@@ -1,6 +1,6 @@
 # Pulsar
 
-A local web workspace for pull requests. Private development preview. **Autopilot · Loop · Chain.**
+An engineering skill library and local web workspace for pull requests. Private development preview. **Autopilot · Loop · Chain.**
 
 Pulsar combines an interactive product preview with real GitHub tracking and local Codex review workers. It uses the GitHub CLI and your existing Codex sign-in. An OpenAI API key is not required when Codex is authenticated through ChatGPT.
 
@@ -16,7 +16,7 @@ npm start
 
 Open **http://localhost:4317**. There are no runtime npm dependencies or build steps. Fonts are bundled locally; project logos load from official external sources.
 
-The app opens to a project launcher with live GitHub data. Choose a project icon to open its PRs, or use **Switch project** to browse the same searchable grid. Projects are discovered from your Moxie adapters (default `~/nvidia/oss/moxie`; configurable in Settings). GitLab adapters are listed but do not have a live connector. Open-PR badges appear only after a successful sync. Project artwork loads directly from official GitHub repositories. Projects without separate artwork use their organization’s mark; an unavailable image falls back to a folder icon. Dark/light appearance is saved locally. Inter is bundled under its OFL license. Use the **Live GitHub** menu to explicitly enter the simulated preview. Add a PR URL, then open its details to inspect checks or start a review. Configure the matching local repository under **Settings** before running agents.
+The app opens to a project launcher with live GitHub data. Choose a project icon to open its PRs, then use **View pull requests** to browse its Open and Closed tabs. Projects are discovered from Pulsar’s owned `library/projects` adapters. The skill library is stored in this repository and has no dependency on another skill checkout. GitLab adapters are listed but do not have a live connector. Open-PR badges appear only after a successful sync. Project artwork loads directly from official GitHub repositories. Projects without separate artwork use their organization’s mark; an unavailable image falls back to a folder icon. Dark/light appearance is saved locally. Inter is bundled under its OFL license. Use the **Live GitHub** menu to explicitly enter the simulated preview. Add a PR URL, then open its details to inspect checks or start a review. Configure the matching local repository under **Settings** before running agents.
 
 If needed, authenticate in a terminal:
 
@@ -49,7 +49,7 @@ This is the **first web implementation**, not a finished autonomous delivery ser
 - Policy-enforced merge-queue entry and auto-land.
 - Chain dependency editing, restacking, and ordered landing.
 - Executable `pulsar` CLI and MCP/ChatGPT plugin. Commands displayed in the preview illustrate the proposed interface.
-- Integration with Moxie's durable graph runtime and complete repository approval gates.
+- Integration with Pulsar's durable graph runtime and complete repository approval gates.
 
 Choosing a mode for an imported PR records its intended workflow; it does not enable automatic mutations. GitHub approval and check summaries are displayed as evidence, never treated as merge authority. Review reports become stale when their recorded head no longer matches the PR.
 
@@ -74,3 +74,11 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright node test/browser.cjs
 The browser tests cover mode switching, the preview journey and celebration, PR details, search, invalid URLs, settings, reduced-motion detection, and desktop/mobile overflow. Domain tests cover URL boundaries, merge-confirmation semantics, mixed checks, and persisted restart behavior. API integration tests use fixture executables to verify review/deep-review/fix completion, sandbox selection, changed-head rejection, and local HTTP boundaries without launching an AI agent or modifying GitHub. Live GitHub import has been exercised; real Codex worker execution must be validated with a deliberately selected PR before relying on its reports.
 
 Project logo references follow the oss-contribs showcase where available. Merged totals are live GitHub search counts for the authenticated author, refreshed hourly; they can differ from manually tracked or externally landed contributions. Unknown counts remain unknown. Historical totals do not trigger confetti.
+
+Repository acceptance rules follow [dj-open-source-tracker](https://github.com/deepujain/dj-open-source-tracker/tree/main/skills/oss-contribution-readme). Spark maintainer merge evidence, PyTorch’s Merged label, and Hermes salvage PRs with matching authored commits count toward merged contributions. The original GitHub state is preserved; details link the acceptance evidence. Historical credit does not trigger confetti.
+
+## Skill library
+
+Pulsar owns `library/`: 29 skill entry points plus project references, playbooks, workflows, scripts, and supporting files. Use **Skills** in the sidebar for the entire library, or **Project skills** inside a project for its guidance. Shared guidance is available in the same browser. Review workers receive the owned core and project skill text; supporting files remain available by path. Imported tools and automations are preserved, not automatically installed or activated.  `library/IMPORT.json` records source-file hashes at import; `library/LICENSE` preserves the original license.
+
+Use the root [SKILL.md](SKILL.md) as the Pulsar agent skill entry point. The web application and bundled library are maintained together; autonomous features remain explicitly marked as unfinished.

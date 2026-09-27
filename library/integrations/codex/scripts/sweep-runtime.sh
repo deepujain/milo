@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Codex adapter for the shared Pulsar sweep runtime.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+exec "$ROOT/scripts/sweep-runtime.sh" "$@"

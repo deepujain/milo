@@ -1,0 +1,26 @@
+---
+description: Run Pulsar sweeps non-interactively on Cursor
+alwaysApply: true
+---
+
+# Pulsar sweep automation
+
+Resolve command scope from `pulsar/references/commands.md` first. Status is
+read-only; Repair excludes new PRs; only Fill or Train fills slots. These
+permission conventions do not expand the requested command or create schedules.
+
+For scheduled or manual Pulsar sweeps:
+
+- Read `pulsar/integrations/cursor/runtime-contract.md`.
+- Initialize the assigned runtime before project work.
+- Do not ask for routine fork PR, GitHub, checkpoint, temporary artifact,
+  tracker, stale lock, generated-output, or owned-worktree cleanup permission.
+- Use the runtime-provided workspace-local `TMPDIR`; do not use system `/tmp`
+  for Pulsar state.
+- If optional cleanup fails, checkpoint `cleanup_deferred`, retain the ignored
+  artifact, and finish the contribution lifecycle.
+- Use bounded retries and waits. Return a partial receipt at the hard runtime
+  limit instead of continuing invisibly.
+
+Pause only for an upstream default-branch force-push, unrequested remote branch
+deletion, unrelated history rewrite, or possible secret commit.

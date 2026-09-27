@@ -1,0 +1,31 @@
+# Project Contribution Limits
+
+This registry is the default authored-open-PR target and cap for supported
+Pulsar projects. It was refreshed from public repository policy on 2026-09-16.
+Always recheck the selected repository's live policy before publication; a
+repository-specific live cap overrides this registry when lower.
+
+| Project | Repository | Pulsar target/cap | Live upstream per-author cap | Evidence |
+| --- | --- | ---: | --- | --- |
+| AIQ | NVIDIA-AI-Blueprints/aiq | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
+| Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
+| Hadoop | apache/hadoop | 5 | Unknown | No public numeric cap found |
+| Spark | apache/spark | 5 | Unknown | No public numeric cap found |
+| Superset | apache/superset | 5 | Unknown | No public numeric cap found |
+| ClawHub | openclaw/clawhub | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
+| Hermes Agent | NousResearch/hermes-agent | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no per-author cap |
+| Inspect AI | UKGovernmentBEIS/inspect_ai | 4 | None stated | Upstream removed its former cap; accepted-issue policy still applies |
+| Inspect Petri | meridianlabs-ai/inspect_petri | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
+| Leaflet | Leaflet/Leaflet | 5 | Unknown | No lower public cap found |
+| Megatron-LM | NVIDIA/Megatron-LM | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
+| NAT | NVIDIA/NeMo-Agent-Toolkit | 5 | Unknown | `docs/source/resources/contributing/index.md` and `AGENTS.md` have no numeric cap; checked 2026-09-17 |
+| NemoClaw | NVIDIA/NemoClaw | 10 | 10 | `.github/pr-limits.json` entry for `deepujain` on canonical `main` |
+| OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault, user decision 2026-09-25: excluded from Train/Fill; repair existing active PRs only. |
+| PyTorch | pytorch/pytorch | 20 | Unknown | Pulsar PyTorch adapter sets 20; live contribution guide has no numeric author cap |
+| SkillSpector | NVIDIA/SkillSpector | 10 | Unknown | User-configured target/cap; no lower public cap found |
+| SkillEvaluator | NVIDIA/SkillEvaluator | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
+| Slurm | SchedMD/slurm | 5 | Unknown | No public numeric cap found |
+| ts-mono | meridianlabs-ai/ts-mono | 0 new; repair only | Unknown | Cold vault, user decision 2026-09-25: former target 10 inactive; excluded from Train/Fill; repair existing active PRs only. |
+
+`oss-contribution-readme` is a documentation/template adapter, not a repository
+with a contribution queue; it has no PR target or cap.
