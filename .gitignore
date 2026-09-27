@@ -1,0 +1,8 @@
+node_modules/
+.pulsar/
+artifacts/
+.DS_Store
+
+.env
+.env.*
+*.log

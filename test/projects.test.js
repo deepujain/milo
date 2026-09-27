@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {discoverProjects} from '../lib/projects.js';
+test('project discovery joins registry and nested adapters, deduplicates, and preserves provider/scope',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-catalog-'));
+ try{
+ await mkdir(join(root,'references'),{recursive:true});
+ await writeFile(join(root,'references/project-contribution-limits.md'),'| Spark | apache/spark | 5 | Unknown | Evidence |\n| OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault |');
+ for(const [slug,content] of [['apache/spark','Repo: https://github.com/apache/spark'],['spark','Repo: https://github.com/apache/spark'],['internal','Canonical repository: https://gitlab.example.com/team/internal'],['new-project','Canonical repository: https://github.com/owner/new-project'],['oss-contribution-readme','Repo: https://github.com/owner/readme-template']]){
+ const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
+ }
+ const result=await discoverProjects(root);
+ assert.equal(result.length,4);assert.equal(result.filter(p=>p.repo==='apache/spark').length,1);
+ assert.equal(result.find(p=>p.repo==='openclaw/openclaw').repairOnly,true);
+ assert.equal(result.find(p=>p.repo==='team/internal').provider,'gitlab');
+ assert.ok(result.find(p=>p.repo==='apache/spark').adapter);
+ assert.ok(result.find(p=>p.repo==='owner/new-project'));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
