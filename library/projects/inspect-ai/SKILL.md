@@ -245,6 +245,8 @@ When calibrating contribution style, also scan recent merged PRs from other cont
 
    `make check` runs ruff and mypy. `make test` runs pytest. If the full suite is blocked by environment or unrelated failures, report the exact blocker and preserve focused feature evidence.
 
+   Give each concurrent PR test process its own short, existing `TMPDIR` (for example under `/tmp`, to stay within Unix socket path limits): the disk-store cleanup test scans that directory for `.pkl` files, and the scanner-resume test shares a fixed marker there. Run pytest invocations serially within one virtual environment, including focused retries; `pytest_sessionfinish` uninstalls `inspect_package`, which can invalidate another running suite. Wait for the full run to exit before retrying its failures. These boundaries are defined in upstream [disk-store tests](https://github.com/UKGovernmentBEIS/inspect_ai/blob/main/tests/test_disk_sample_store.py), [scanner tests](https://github.com/UKGovernmentBEIS/inspect_ai/blob/main/tests/test_eval_set_scanner.py), and [session cleanup](https://github.com/UKGovernmentBEIS/inspect_ai/blob/main/tests/conftest.py).
+
    CI uses `uv` even though the contributor guide also documents `pip install -e ".[dev]"`. To mirror CI more closely in a fresh checkout, use:
 
    ```bash
