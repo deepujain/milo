@@ -165,3 +165,15 @@ reconstructing that metadata from the client-visible provider message. Preserve
 the sanitized logging extension through rendering while retaining client error
 details. The terminal-event regression failed before the repair and passes for
 Chat, Responses and Anthropic rendering afterward.
+
+## 2026-09-28: normalize Responses replay after configured input replacement
+
+Sources: [#857 review](https://github.com/NVIDIA-NeMo/Switchyard/pull/857#discussion_r4119117293), [repair 1f793065](https://github.com/NVIDIA-NeMo/Switchyard/commit/1f793065).
+Classification: verified boundary regression and repair.
+
+A target can remove `input` through `omit_body_fields` and supply another array
+through `extra_body`. Applying a Responses replay policy before those steps
+leaves replacement reasoning unnormalized. The HTTP-client regression saw two
+reasoning items where `PreserveEncrypted` expected one before the ordering fix;
+afterward both `PreserveEncrypted` and `Drop` pass. Apply replay normalization
+after target omissions and defaults, and test the actual emitted HTTP body.
