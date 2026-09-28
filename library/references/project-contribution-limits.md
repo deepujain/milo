@@ -9,6 +9,7 @@ repository-specific live cap overrides this registry when lower.
 | --- | --- | ---: | --- | --- |
 | AIQ | NVIDIA-AI-Blueprints/aiq | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
 | Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
+| Gateway API | kubernetes-sigs/gateway-api | 1 | Unknown; recommends one change at a time | AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
 | Hadoop | apache/hadoop | 5 | Unknown | No public numeric cap found |
 | Spark | apache/spark | 5 | Unknown | No public numeric cap found |
 | Superset | apache/superset | 5 | Unknown | No public numeric cap found |

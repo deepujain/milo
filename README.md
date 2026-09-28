@@ -79,6 +79,6 @@ Repository acceptance rules follow [dj-open-source-tracker](https://github.com/d
 
 ## Skill library
 
-Pulsar owns `library/`: 29 skill entry points plus project references, playbooks, workflows, scripts, and supporting files. Use **Skills** in the sidebar for the entire library, or **Project skills** inside a project for its guidance. Shared guidance is available in the same browser. Review workers receive the owned core and project skill text; supporting files remain available by path. Imported tools and automations are preserved, not automatically installed or activated.  `library/IMPORT.json` records source-file hashes at import; `library/LICENSE` preserves the original license.
+Pulsar owns `library/`: 30 skill entry points plus project references, playbooks, workflows, scripts, and supporting files. Use **Skills** in the sidebar for the entire library, or **Project skills** inside a project for its guidance. Shared guidance is available in the same browser. Review workers receive the owned core and project skill text; supporting files remain available by path. Imported tools and automations are preserved, not automatically installed or activated.  `library/IMPORT.json` records source-file hashes at import; `library/LICENSE` preserves the original license.
 
 Use the root [SKILL.md](SKILL.md) as the Pulsar agent skill entry point. The web application and bundled library are maintained together; autonomous features remain explicitly marked as unfinished.
