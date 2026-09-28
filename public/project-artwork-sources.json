@@ -20,5 +20,6 @@
   "nvidia/megatron-lm": "https://avatars.githubusercontent.com/u/1728152?v=4",
   "nvidia/nemoclaw": "https://raw.githubusercontent.com/NVIDIA/NemoClaw/main/fern/assets/NVIDIA_symbol.svg",
   "nvidia/skillspector": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "ai-cli/ai-pim-utils": "https://raw.githubusercontent.com/NVIDIA/NeMo-Agent-Toolkit/HEAD/docs/source/_static/main_nv_logo_square.png"
+  "ai-cli/ai-pim-utils": "https://raw.githubusercontent.com/NVIDIA/NeMo-Agent-Toolkit/HEAD/docs/source/_static/main_nv_logo_square.png",
+  "kubernetes-sigs/gateway-api": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg"
 }
