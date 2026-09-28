@@ -35,6 +35,7 @@ authored queue (Apache Yetus via Jenkins precommit plus GitHub Actions
 | GitHub Actions build | `Build` (`build_and_test.yml`): full Maven build and test pass |
 | Triage | `triage`/labeler: JIRA component labeling applied correctly |
 | Test workflow notification | `Notify Test Workflow`: test-report plumbing, informational |
+| Cloud endpoint qualification | For object-store changes, [Cloud-AWS](https://github.com/apache/hadoop/blob/trunk/.github/workflows/cloud_aws.yml) fork PRs require maintainer `workflow_dispatch`; skipped pull-request jobs do not prove endpoint behavior. Retain separately requested live-endpoint tests. |
 
 Distinguish workflow-defined checks from committer review. Hadoop merges through
 committers: a green Yetus run is necessary but not sufficient; committer review
