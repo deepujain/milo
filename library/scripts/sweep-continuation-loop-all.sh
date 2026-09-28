@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INTERVAL="${1:-1800}"
-PROJECTS=(skillspector nemoclaw inspect-ai hadoop airflow)
+PROJECTS=(skillspector inspect-ai hadoop airflow)
 SCHED_LOG="${PULSAR_SWEEP_LOG:-$ROOT/.pulsar/sweep-scheduler.log}"
 PID_FILE="$ROOT/.pulsar/sweep-loop.pid"
 

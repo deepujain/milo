@@ -20,6 +20,14 @@ for the user's target. If context does not resolve the scope, ask for the target
 Existing user pauses and repository publication rules apply to every command.
 A command does not grant merge authority or bypass exact-content approval gates.
 
+## Untracked projects
+
+NemoClaw is untracked by user decision (2026-09-28). Exclude it from Fill,
+Repair, Train, sweep aliases, scheduled queue work and tracking summaries.
+Do not inspect or repair its existing PRs, discover candidates, or publish new
+PRs. Keep historical receipts and project guidance only as reference. Resume
+tracking only after an explicit user instruction to re-enable it.
+
 ## Cold vault: repair only
 
 OpenClaw and ts-mono are in the cold vault by user decision (2026-09-25).

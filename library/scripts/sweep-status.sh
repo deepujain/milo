@@ -6,6 +6,11 @@ PROJECT="${1:?usage: sweep-status.sh <skillspector|nemoclaw|inspect-ai|hadoop|ai
 REASON="${2:-status-check}"
 LOG="$ROOT/scripts/sweep-log.sh"
 
+if [[ "$PROJECT" == "nemoclaw" ]]; then
+  echo "NemoClaw tracking is disabled by user request; no Fill or Repair performed." >&2
+  exit 0
+fi
+
 case "$PROJECT" in
   skillspector)
     REPO="NVIDIA/SkillSpector"

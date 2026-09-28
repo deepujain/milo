@@ -14,7 +14,7 @@ fi
 shift
 
 REASON="${1:-manual-maintenance-all}"
-PROJECTS=(skillspector nemoclaw inspect-ai hadoop airflow superset)
+PROJECTS=(skillspector inspect-ai hadoop airflow superset)
 
 rm -rf "$ROOT/.pulsar/maintain-locks"/* 2>/dev/null || true
 mkdir -p "$ROOT/.pulsar/maintain-locks"

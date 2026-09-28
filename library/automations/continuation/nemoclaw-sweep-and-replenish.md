@@ -1,3 +1,6 @@
+> Disabled by user decision 2026-09-28. Do not execute this historical
+> continuation: NemoClaw Fill, Repair and tracking are disabled.
+
 # NemoClaw sweep and replenish (scheduled)
 
 This is a `pulsar train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.

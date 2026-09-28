@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 
-PROJECTS = ("skillspector", "nemoclaw", "inspect-ai", "hadoop", "airflow", "superset")
+PROJECTS = ("skillspector", "inspect-ai", "hadoop", "airflow", "superset")
 
 
 def age_seconds(timestamp: str, now: dt.datetime) -> int:

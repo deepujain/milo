@@ -1,6 +1,8 @@
 # nemoclaw contribution queue policy
 
-Target healthy open contributions: 5
+Tracking: disabled by user decision 2026-09-28. No Fill, Repair, Train or queue tracking; explicit user re-enablement required.
+
+Target healthy open contributions: inactive
 Repository or contributor maximum: 10 for `deepujain` in `.github/pr-limits.json`
 Configured by: user target and live repository policy
 Refresh trigger: before every replenishment run and whenever repository policy changes

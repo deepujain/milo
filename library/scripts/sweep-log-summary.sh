@@ -23,7 +23,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${PULSAR_SUMMARY_OUTPUT:-$ROOT/.pulsar/sweep-output.log}"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"
 AUTHOR=deepujain
-ALL_PROJECTS=(skillspector nemoclaw inspect-ai hadoop airflow superset ts-mono leaflet)
+ALL_PROJECTS=(skillspector inspect-ai hadoop airflow superset ts-mono leaflet)
 
 usage() {
   echo "usage: sweep-log-summary.sh <reason> <project> --maintain M --action A --lesson L" >&2

@@ -8,6 +8,11 @@ PROJECT="${1:?usage: sweep-tick-prompt.sh <skillspector|nemoclaw|inspect-ai|hado
 REASON="${2:-scheduled}"
 PRIVATE_GUIDANCE="$ROOT/.pulsar/private/$PROJECT.md"
 
+if [[ "$PROJECT" == "nemoclaw" ]]; then
+  echo "NemoClaw tracking is disabled by user request; no Fill or Repair performed." >&2
+  exit 0
+fi
+
 case "$PROJECT" in
   skillspector)
     CONT="$ROOT/automations/continuation/skillspector-sweep-and-replenish.md"
