@@ -6,15 +6,15 @@ description: Bootstrap-derived recipe for contributions to NVIDIA/Megatron-LM. U
 # Megatron-LM Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
 This is a provisional project skill, refreshed from `main` at
 [`1cb3264`](https://github.com/NVIDIA/Megatron-LM/commit/1cb3264479f28b8526db3d335faa9c5ef2183989)
 on 2026-08-31. Apply the shared Pulsar contribution protocol as well.
-Every Megatron-LM `train` includes Repair, Learn, and Fill and must use
+Every Megatron-LM `train` includes Repair, Learn, and Launch and must use
 the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 ## Hard gates

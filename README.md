@@ -1,12 +1,58 @@
 # Pulsar
 
-An engineering skill library and local web workspace for pull requests. Private development preview. **Autopilot · Loop · Chain.**
+**AI Agentic Engineering.**
 
-Pulsar combines an interactive product preview with real GitHub tracking and local Codex review workers. It uses the GitHub CLI and your existing Codex sign-in. An OpenAI API key is not required when Codex is authenticated through ChatGPT.
+Bring your projects, pull requests, and engineering skills into one place.
+Pulsar helps you choose the next contribution, review and repair changes, and
+follow delivery with evidence from GitHub.
 
-## Run
+Use Pulsar in two ways: a **web interface** for seeing and managing your work,
+and **chat commands** for doing the work with your coding agent.
 
-Requires Node.js 22+, `gh`, and `codex` on PATH.
+## Two ways to work
+
+| | Web interface | Agent commands |
+| --- | --- | --- |
+| Where | Local browser at `http://localhost:4317` | ChatGPT with coding tools, Cursor, Codex, or another coding agent |
+| Best for | Browsing projects, inspecting PRs, checking progress, reading skills | Onboarding repositories, reviewing, repairing, and creating contributions |
+| Execution | Explicitly started local Codex review and repair workers | The coding agent in your current task executes the skill instructions |
+| Account | Your existing GitHub CLI and Codex sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
+
+Pulsar does not provide a separate model subscription. Agent commands use the
+model and tools already available in your chosen agent. You do not need a new
+API key for Pulsar when your agent already works through your account; providers
+that require API credentials still require their own configuration. Usage counts
+against your agent/provider allowance.
+
+The web interface and chat commands share the skill library. They do not
+implicitly connect a browser session to a ChatGPT or Cursor conversation.
+
+## Web interface
+
+A local workspace for your real projects and PRs:
+
+- **Project launcher:** recognizable project logos, open PR counts, and merged
+  contribution counts. Select a project to open its workspace.
+- **Project workspace:** choose the PR you are working on, inspect its delivery
+  stage, and start a local review, deep review, or repair.
+- **Pull requests:** separate Open and Closed tabs, with merged and unmerged
+  filters, search, and direct links to GitHub.
+- **Latest evidence:** CI workflow attempts with timestamps and run links,
+  CodeRabbit check and review evidence, and clear stale or unavailable states.
+  A passed check is not treated as proof that every finding is resolved.
+- **Skill library:** browse shared engineering guidance and project-specific
+  policies, review instructions, validation steps, and lessons.
+- **Live tracking:** refresh GitHub observations, retain saved data during
+  failures, and pause requests when rate-limited.
+- **Comfortable viewing:** light and dark themes, responsive layouts, and
+  reduced-motion support.
+- **PR journeys:** interactive previews of Autopilot, Loop, and Chain. Real merge
+  celebrations require a newly confirmed GitHub merge.
+
+### Start the web interface
+
+Requires Node.js 22+, Git, the GitHub CLI (`gh`), and the Codex CLI for local
+agent workers. Authenticate `gh` and `codex` with the accounts you want to use.
 
 ```sh
 git clone https://github.com/deepujain/pulsar.git
@@ -14,71 +60,120 @@ cd pulsar
 npm start
 ```
 
-Open **http://localhost:4317**. There are no runtime npm dependencies or build steps. Fonts are bundled locally; project logos load from official external sources.
+Open [localhost:4317](http://localhost:4317). Configure each project's local
+checkout under Settings before running a worker. There are no runtime npm
+dependencies or frontend build steps.
 
-The app opens to a project launcher with live GitHub data. Choose a project icon to open its PRs, then use **View pull requests** to browse its Open and Closed tabs. Projects are discovered from Pulsar’s owned `library/projects` adapters. The skill library is stored in this repository and has no dependency on another skill checkout. GitLab adapters are listed but do not have a live connector. Open-PR badges appear only after a successful sync. Project artwork loads directly from official GitHub repositories. Projects without separate artwork use their organization’s mark; an unavailable image falls back to a folder icon. Dark/light appearance is saved locally. Inter is bundled under its OFL license. Use the **Live GitHub** menu to explicitly enter the simulated preview. Add a PR URL, then open its details to inspect checks or start a review. Configure the matching local repository under **Settings** before running agents.
+Project discovery reads `library/projects` and the contribution registry.
+GitHub PR tracking uses your authenticated identity. GitLab adapters can appear
+in the library, but live GitLab tracking is not implemented.
 
-If needed, authenticate in a terminal:
+### Current web execution boundary
 
-```sh
-gh auth login
-codex login
+The web app supports explicitly started local review and repair workers.
+Review workers read code; repair workers can change an isolated worktree.
+These workers do not publish, push, or merge. Their results remain available
+for inspection. Only one worker runs at a time.
+
+The Autopilot, Loop, and Chain animations are previews. Selecting a mode in the
+web interface does **not** start autonomous delivery, a recurring job, or a
+merge queue. Use the chat workflows below for agent-led execution within the
+current task and its available permissions.
+
+## Chat commands
+
+Load [the Pulsar skill](SKILL.md) into your coding agent, or ask it to read that
+file from your checkout. The entrypoint routes to the shared command contract
+and the selected project's guidance.
+
+These instructions work directly in a coding-agent conversation, including
+ChatGPT environments with repository tools, Cursor, and Codex. The agent needs
+access to the Pulsar library, the target checkout, and appropriate GitHub tools.
+An ordinary chat without those tools cannot edit repositories or push PRs.
+There is no installed `pulsar` shell executable or automatic ChatGPT connector.
+
+### Delivery
+
+| Command | What it does |
+| --- | --- |
+| `pulsar autopilot <project or PR URL>` | Owns review → repair → re-review → checks. Can land only with explicit merge authority and satisfied repository gates. |
+| `pulsar loop <project or PR URL>` | Reviews and repairs in the current task until the revision is clear or an external blocker is identified. Does not auto-merge. |
+| `pulsar chain <parent PR URL> <child PR URL>` | Processes dependent PRs in order and revalidates children after parent changes. Each layer keeps its own checks and merge gates. |
+
+`auto pilot` and `auto-pilot` are accepted spellings of `autopilot`.
+A project scope covers its authored open PRs; a PR URL targets that PR.
+Chain requires real dependencies—it is not a collection of unrelated PRs.
+
+### Contributions and maintenance
+
+| Command | What it does |
+| --- | --- |
+| `pulsar bootstrap <project> <repository URL>` | Creates or refreshes the project adapter from upstream policies, architecture, and validation guidance. Does not begin contributions. |
+| `pulsar repair <project>` | Inspects authored open PRs, repairs contributor-owned review, CI, and conflict issues, validates, pushes authorized fixes, and verifies the result. No new PRs. |
+| `pulsar repair all` | Repairs existing PRs across eligible configured projects, including repair-only projects. |
+| `pulsar launch <project> next` | Repairs first, selects the next eligible issue, implements and validates it, then publishes at most one authorized contribution within the project's cap. |
+| `pulsar launch <project>` | Repairs first, then selects and completes qualified contributions until the live PR cap is reached or eligible work is blocked. |
+| `pulsar learn <project>` | Studies PR outcomes and improves project guidance. Does not repair or publish contributions. |
+| `pulsar status <project>` | Reads live PR, CI, review, and blocker state. Makes no repository or external-service changes. |
+| `pulsar train <project>` | Runs one Repair → Learn → Launch cycle. Does not implicitly merge or create a schedule. |
+
+Launch replaces Fill. The old Fill, replenish, and replinish commands are not
+supported and do not silently start Launch. `setup` remains an alternative to
+Bootstrap.
+
+### Examples
+
+```text
+pulsar bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+pulsar status gateway-api
+pulsar repair gateway-api
+pulsar repair all
+pulsar launch airflow next
+pulsar loop https://github.com/owner/repo/pull/123
+pulsar auto pilot airflow
+pulsar chain https://github.com/owner/repo/pull/123 https://github.com/owner/repo/pull/124
 ```
 
-## What is implemented
+Use a project name or explicit PR URL to keep scope clear. `all` uses configured
+eligible projects and their current restrictions. Paused or untracked projects
+stay excluded; repair-only projects cannot receive new contributions.
 
-- Project launcher with official logos, nonzero open/merged counts, and persistent White/Dark appearance.
-- Separate Open and Closed tabs, with All closed / Merged / Not merged filters. Closed history loads on demand (up to 1,000 PRs per repository).
-- Links from project and PR details to your authored PRs on GitHub.
-- Responsive web interface, three mode tabs, PR search, details, review reports, activity, connection settings, and keyboard-accessible dialogs.
-- Clearly labeled simulated journeys for Autopilot, Loop, and Chain. The sample PRs never trigger GitHub writes.
-- Real PR import, check and review status, commit identity, refresh errors, and once-per-minute GitHub polling.
-- A shared local HTTP API and server-sent update events.
-- Codex code review, deep review, and local fix actions. Each action verifies the repository origin, fetches the PR head, checks its identity, and creates a detached worktree under `.pulsar/worktrees`.
-- Review workers use a read-only sandbox; fix workers use workspace-write. Workers are instructed to avoid posting, pushing, merging, installing packages, or running live external tests. Respect the CLI sandbox limits for your host.
-- One worker at a time, a 20-minute execution deadline, stop control after execution starts, persisted reports, and interrupted-run recovery after service restart.
-- GitHub-confirmed merge transitions trigger celebration once per browser profile. Importing an already merged PR does not celebrate. Reduced motion uses a static message.
-- Local settings and event history saved atomically under ignored `.pulsar/`.
+Launch actively selects issues: it checks ownership, existing PRs, overlap,
+project relevance, and validation before starting. The live contribution cap is
+a limit, not permission to publish weak or duplicate work. Repository rules,
+human-authored communication requirements, and review gates still apply.
 
-## Product boundary
+Commands execute within the current agent task. They do not create recurring
+schedules or continue invisibly after the task ends. When maintainer review,
+test authorization, credentials, or another external action blocks progress,
+Pulsar reports the specific blocker rather than claiming success.
 
-This is the **first web implementation**, not a finished autonomous delivery service. These capabilities remain to be connected:
+## How the skills fit together
 
-- Automatic review dispatch on pushes and automatic repair cycles.
-- Publishing inline GitHub reviews/checks or pushing local fixes.
-- Policy-enforced merge-queue entry and auto-land.
-- Chain dependency editing, restacking, and ordered landing.
-- Executable `pulsar` CLI and MCP/ChatGPT plugin. Commands displayed in the preview illustrate the proposed interface.
-- Integration with Pulsar's durable graph runtime and complete repository approval gates.
+- [Pulsar entrypoint](SKILL.md): load this first.
+- [Command contract](library/references/commands.md): scope, routing, and completion rules.
+- [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop, and Chain execution.
+- [Project adapters](library/projects): repository-specific policies and validation.
+- [Default PR review](library/skills/pr-review/SKILL.md): shared review guidance, supplemented by project skills.
+- [Playbooks](library/playbooks/index.md): reusable engineering workflows.
 
-Choosing a mode for an imported PR records its intended workflow; it does not enable automatic mutations. GitHub approval and check summaries are displayed as evidence, never treated as merge authority. Review reports become stale when their recorded head no longer matches the PR.
+Pulsar is both a skill library and a delivery workspace. The agent reads the
+relevant project guidance, performs the requested work, and verifies the result
+against the current revision. Reviews, checks, approval, and merge are distinct
+states—not interchangeable progress labels.
 
-## Local operation
+## Local data and development
 
-The service binds only to `127.0.0.1`, checks Host and Origin, serves an explicit file allowlist, and requires JSON for mutations. Credentials remain in the existing GitHub/Codex stores; the app returns only connection status. This is a single-user local tool, not a public server.
-
-The Mac and service must stay running for polling or agents to continue. Closing the browser does not stop an agent. Restarted worker processes are marked interrupted; they are not silently resumed. Worktrees are retained for inspection, especially local patches. Use `git worktree remove <path>` after preserving wanted work; never force-remove unreviewed changes.
-
-## Verification
+Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
+commit credentials or runtime data. The web service binds to loopback; it is
+not a hosted multi-user service. Project logos load from external sources;
+fonts are bundled locally.
 
 ```sh
 npm run check
+python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```
 
-Browser tests require Playwright with Chromium:
-
-```sh
-PLAYWRIGHT_MODULE=/absolute/path/to/playwright node test/browser.cjs
-```
-
-The browser tests cover mode switching, the preview journey and celebration, PR details, search, invalid URLs, settings, reduced-motion detection, and desktop/mobile overflow. Domain tests cover URL boundaries, merge-confirmation semantics, mixed checks, and persisted restart behavior. API integration tests use fixture executables to verify review/deep-review/fix completion, sandbox selection, changed-head rejection, and local HTTP boundaries without launching an AI agent or modifying GitHub. Live GitHub import has been exercised; real Codex worker execution must be validated with a deliberately selected PR before relying on its reports.
-
-Project logo references follow the oss-contribs showcase where available. Merged totals are live GitHub search counts for the authenticated author, refreshed hourly; they can differ from manually tracked or externally landed contributions. Unknown counts remain unknown. Historical totals do not trigger confetti.
-
-Repository acceptance rules follow [dj-open-source-tracker](https://github.com/deepujain/dj-open-source-tracker/tree/main/skills/oss-contribution-readme). Spark maintainer merge evidence, PyTorch’s Merged label, and Hermes salvage PRs with matching authored commits count toward merged contributions. The original GitHub state is preserved; details link the acceptance evidence. Historical credit does not trigger confetti.
-
-## Skill library
-
-Pulsar owns `library/`: 30 skill entry points plus project references, playbooks, workflows, scripts, and supporting files. Use **Skills** in the sidebar for the entire library, or **Project skills** inside a project for its guidance. Shared guidance is available in the same browser. Review workers receive the owned core and project skill text; supporting files remain available by path. Imported tools and automations are preserved, not automatically installed or activated.  `library/IMPORT.json` records source-file hashes at import; `library/LICENSE` preserves the original license.
-
-Use the root [SKILL.md](SKILL.md) as the Pulsar agent skill entry point. The web application and bundled library are maintained together; autonomous features remain explicitly marked as unfinished.
+Pulsar is in active development. Web automation, a standalone CLI, and an MCP
+integration remain future work; chat skills can execute today through an agent
+with the required tools and authorization.

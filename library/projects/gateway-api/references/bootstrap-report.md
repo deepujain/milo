@@ -42,7 +42,7 @@ Author search found 0 historical/open Gateway API PRs by deepujain. There were
 TelemetryPolicy, #5294 dynamic request headers, #5271 pre-routing, #5307
 agentgateway reports and #5305 navbar links. These areas need fresh overlap
 inspection if selected. No issue was claimed or declared available; detailed
-candidate body/comment/path screening is deferred to actual Fill.
+candidate body/comment/path screening is deferred to actual Launch.
 
 ## Architecture and ownership map
 

@@ -8,7 +8,7 @@ MAINTAIN="$ROOT/scripts/sweep-maintain-pr.sh"
 LOG="$ROOT/scripts/sweep-log.sh"
 
 if [[ "$PROJECT" == "nemoclaw" ]]; then
-  echo "NemoClaw tracking is disabled by user request; no Fill or Repair performed." >&2
+  echo "NemoClaw tracking is disabled by user request; no Launch or Repair performed." >&2
   exit 0
 fi
 

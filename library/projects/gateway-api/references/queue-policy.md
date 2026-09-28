@@ -5,11 +5,11 @@ Repository or contributor maximum: unknown (no numeric hard cap found)
 Configured by: conservative initial Pulsar cap derived from upstream AI-POLICY.md
 recommendation to start with small changes and one requested change at a time;
 this is a local operating choice, not an upstream numeric prohibition.
-Refresh trigger: before every Fill or Train and whenever contribution policy changes.
+Refresh trigger: before every Launch or Train and whenever contribution policy changes.
 
 Read [shared queue policy](../../../references/contribution-queues.md).
 Count all authored open PRs toward the local hard cap of 1. Setup does not
-start Fill. Before publication recheck the live author queue, overlap, CLA,
+start Launch. Before publication recheck the live author queue, overlap, CLA,
 discussed scope, the human's review of the exact final changes, and their own
 PR description. Repair existing work within the same AI communication rules.
 This project is available to all-project routing, but publication cannot be

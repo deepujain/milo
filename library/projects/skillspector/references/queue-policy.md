@@ -4923,7 +4923,7 @@ Repository or contributor maximum: unknown; no lower limit was found in
 `CONTRIBUTING.md` or public repository settings during the 2026-08-31 bootstrap
 Configured by: user decision, confirmed 2026-09-19. SkillSpector allows 10
 authored open contributions; the project override takes precedence over the
-shared default of 5. Fill qualified work up to this number and never exceed it.
+shared default of 5. Launch qualified work up to this number and never exceed it.
 Refresh trigger: before every replenishment run, after a PR transitions, and
 whenever `CONTRIBUTING.md` or GitHub policy changes
 

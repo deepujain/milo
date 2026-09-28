@@ -9,7 +9,7 @@ test('project discovery joins registry and nested adapters, deduplicates, and pr
  try{
  await mkdir(join(root,'references'),{recursive:true});
  await writeFile(join(root,'references/project-contribution-limits.md'),'| Spark | apache/spark | 5 | Unknown | Evidence |\n| OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault |');
- for(const [slug,content] of [['apache/spark','Repo: https://github.com/apache/spark'],['spark','Repo: https://github.com/apache/spark'],['internal','Canonical repository: https://gitlab.example.com/team/internal'],['new-project','Canonical repository: https://github.com/owner/new-project'],['oss-contribution-readme','Repo: https://github.com/owner/readme-template']]){
+ for(const [slug,content] of [['apache/spark','Repo: https://github.com/apache/spark'],['spark','Repo: https://github.com/apache/spark'],['spark/review/security','Example https://github.com/OWNER/REPO'],['internal','Canonical repository: https://gitlab.example.com/team/internal'],['new-project','Canonical repository: https://github.com/owner/new-project'],['oss-contribution-readme','Repo: https://github.com/owner/readme-template']]){
  const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
  }
  const result=await discoverProjects(root);

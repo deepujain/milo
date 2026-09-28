@@ -6,7 +6,7 @@ alwaysApply: true
 # Pulsar sweep automation
 
 Resolve command scope from `pulsar/references/commands.md` first. Status is
-read-only; Repair excludes new PRs; only Fill or Train fills slots. These
+read-only; Repair excludes new PRs; only Launch or Train fills slots. These
 permission conventions do not expand the requested command or create schedules.
 
 For scheduled or manual Pulsar sweeps:

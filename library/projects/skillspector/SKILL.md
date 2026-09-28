@@ -6,8 +6,8 @@ description: Evidence-backed contribution workflow for NVIDIA/SkillSpector, a Py
 # skillspector Contribution Skill
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -21,7 +21,7 @@ Use [the project learning log](references/learning-log.md) with the shared
 outcomes or periodic project scans.
 Use [the queue policy](references/queue-policy.md) before a scheduled or manual
 sweep and replenish run.
-Plain `sweep` means PR Repair; explicit `fill` additionally fills eligible
+Plain `sweep` means PR Repair; explicit `launch` additionally fills eligible
 slots to the live target/cap. Both use the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 ## Bootstrap status

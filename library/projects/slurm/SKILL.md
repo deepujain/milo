@@ -13,8 +13,8 @@ description: >-
 # Slurm Patch Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -22,7 +22,7 @@ Also apply the shared OSS contribution quality protocol in
 [../../references/contribution-quality.md](../../references/contribution-quality.md).
 Project-specific instructions below override the shared protocol when they
 conflict.
-Every Slurm `train` includes Repair, Learn, and Fill and must use the
+Every Slurm `train` includes Repair, Learn, and Launch and must use the
 shared [sweep output contract](../../references/sweep-output-contract.md). Put
 the SchedMD ticket and patch identity in the `PR` column because Slurm does not
 use GitHub pull requests.

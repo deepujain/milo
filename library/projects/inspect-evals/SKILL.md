@@ -6,8 +6,8 @@ description: Evidence-backed contribution workflow for UKGovernmentBEIS/inspect_
 # Inspect Evals Contribution Skill
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -23,7 +23,7 @@ Read [the shared contribution protocol](../../references/contribution-quality.md
 - Eligible contributors may submit bug fixes and updates to existing evals. New eval implementations belong in an external repository and enter through the register issue workflow.
 - For ordinary code contributions, begin with an issue and obtain assignment before implementation. Screen issue bodies, comments, relationships, and development links, then search open PRs by issue number, title phrase, failure text, and affected paths.
 - Do not answer human review comments. The user must write those replies. Agent replies to clearly labelled automated reviews are permitted and must identify the writing agent.
-- Use the repository PR template. Fill the checklist from evidence and keep "Allow edits from maintainers" enabled.
+- Use the repository PR template. Launch the checklist from evidence and keep "Allow edits from maintainers" enabled.
 
 ## Architecture and ownership
 

@@ -50,14 +50,14 @@ incomplete state instead of stopping at a status report.
 
 Follow [commands.md](commands.md) for requested scope. `status` reads live
 evidence and reports actions without mutations. `repair` (legacy `sweep`) is
-an execution request for existing PRs only. Before reporting Repair, Fill or Train,
+an execution request for existing PRs only. Before reporting Repair, Launch or Train,
 inspect every authored open PR or patch and complete every safe
 contributor-actionable step: resolve current review findings, investigate CI
 failures, synchronize an out-of-date branch, verify signatures, push a valid
 fix, or record a concrete external blocker. A fresh pending check is a state to
 monitor, never a reason to skip another PR or end the sweep early.
 
-For Fill or Train, finish maintenance first and then advance replenishment
+For Launch or Train, finish maintenance first and then advance replenishment
 whenever policy and qualified non-overlapping work permit it. A queue target
 alone does not authorize new contributions during Repair or Status.
 Publish independently validated contributions until the lower of the configured

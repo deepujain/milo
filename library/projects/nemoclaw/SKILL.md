@@ -13,8 +13,8 @@ description: >-
 # NemoClaw PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -371,7 +371,7 @@ successful result or silently scheduling a new recurring task.
 - **Re-read CodeRabbit's live release block.** CodeRabbit can regenerate and overwrite its auto-generated PR-body release notes after a later push or review cycle. After CodeRabbit completes, fetch the live PR body again and verify that the marked release-note block still states concrete controls and failure outcomes accurately; do not trust an earlier local body copy or assume a prior manual correction survived.
 - **Issue linkage discipline:** Use `Fixes #NNNN` only when the PR fully resolves the issue. Use `Refs #NNNN` when the PR handles one symptom, a defensive hardening, or a follow-up while the issue should remain open; explain the remaining scope in the PR body.
 - **Evidence it works is mandatory.** Every PR must show concrete validation, not just "looks correct". For normal code changes, include the exact local test/build commands and outcomes. For environment-sensitive fixes, include the real workflow or smoke/e2e evidence that matches the bug report.
-- **Fill every Quality Gate honestly.** Mark whether tests were added, existing tests cover the change, or tests are not applicable with a concrete justification. For sensitive paths, either cite the reviewer/approval link or explicitly say review is pending. For skipped, non-success, or missing CI, name the check and justification or leave it pending rather than implying it passed.
+- **Launch every Quality Gate honestly.** Mark whether tests were added, existing tests cover the change, or tests are not applicable with a concrete justification. For sensitive paths, either cite the reviewer/approval link or explicitly say review is pending. For skipped, non-success, or missing CI, name the check and justification or leave it pending rather than implying it passed.
 - **DGX Station evidence is a real section.** For Station/platform changes, include tested commit, profile/scenario, result, and supporting evidence links. For non-Station changes, explicitly mark the fields not applicable instead of deleting the section.
 - **Use `npm run check:diff` when hooks are skipped or unavailable.** Recent merged PRs cite this as the broad gate substitute for normal `pre-commit`, `commit-msg`, and `pre-push` hooks. Pair it with targeted tests for the changed behavior.
 - **Before/after evidence is preferred.** For runtime bugs, health probes, installer failures, and workflow behavior changes, include a short pre-fix failure and post-fix success signal when feasible. If live repro is unavailable, say what environment was missing and which focused tests exercise the failing contract.
@@ -421,7 +421,7 @@ never disappear from the report silently:
 
 Plain `sweep` and `pulsar sweep` are compatibility aliases for repair-only
 `pulsar repair`; they maintain existing PRs and do not select a new issue.
-`pulsar fill`, `sweep and replenish`, and their documented aliases first
+`pulsar launch`, `sweep and replenish`, and their documented aliases first
 repair every existing PR and then restore eligible queue slots. A scheduled
 task whose saved objective explicitly includes replenishment keeps that
 behavior even if its display name still contains `sweep`.
@@ -709,7 +709,7 @@ lane is reproduced on current main and does not exercise this diff.>*
   allowed only when the user or maintainer explicitly requests that workflow.
 - **Recent merged practices to mirror when relevant:** `npm run typecheck:cli`, `npm run source-shape:check`, `npm run format:check -- <files>`, `bash -n` for shell scripts, static workflow tests, selective E2E runs/comments, docs-to-skills regeneration, and `make docs`.
 - **Use the full NemoClaw PR template.** Recent project-member merges consistently include Summary, Related Issue when applicable, Changes, Type of Change, Quality Gates, DGX Station Hardware Evidence, Verification, and Signed-off-by. Short custom PR bodies are now lower-probability unless the repo template changes again.
-- **Quality Gates are reviewed content.** Fill tests/docs/sensitive-path/CI-waiver checkboxes with concrete justifications. Do not leave sensitive-path review, skipped CI, or docs warning state ambiguous. During every sweep, refresh these checkboxes from current-head evidence: when a reviewer explicitly records that the sensitive-path review found no blocker, check that gate and link the exact review even if its GitHub state is `COMMENTED`; do not leave the body saying only that review was requested. Use revision-bound wording such as `Security review of latest PR commit <sha> passed`; after an empty CI-retrigger commit, name the new SHA and state that its tree is unchanged from the reviewed content commit rather than using vague `current-head review` wording.
+- **Quality Gates are reviewed content.** Launch tests/docs/sensitive-path/CI-waiver checkboxes with concrete justifications. Do not leave sensitive-path review, skipped CI, or docs warning state ambiguous. During every sweep, refresh these checkboxes from current-head evidence: when a reviewer explicitly records that the sensitive-path review found no blocker, check that gate and link the exact review even if its GitHub state is `COMMENTED`; do not leave the body saying only that review was requested. Use revision-bound wording such as `Security review of latest PR commit <sha> passed`; after an empty CI-retrigger commit, name the new SHA and state that its tree is unchanged from the reviewed content commit rather than using vague `current-head review` wording.
 - **`npm run check:diff` is the normal broad-gate fallback.** When hooks are skipped or unavailable, run and cite it. Pair it with targeted tests for the changed behavior.
 - **PR Review Advisor is part of review handling.** Recent merged PRs addressed or explained PRA findings just like human review findings. Valid PRA items got a focused fix plus commit/test evidence; false positives got concise explanations backed by exact pinned commits, blobs, or tests.
 - **Security-sensitive historical fixtures need exact identity binding.** For old installer, image, archive, or dependency remediation work, bind behavior to exact reviewed identities such as ref + full commit SHA + package version, SRI/tarball URL, and metadata hash. Add negative tests for mixed identities and for failure paths that must not partially rewrite artifacts.
@@ -820,7 +820,7 @@ lane is reproduced on current main and does not exercise this diff.>*
 Say one of these so the agent applies this skill:
 
 - **"repair"** or **"pulsar repair"** - build the NemoClaw readiness matrix and repair every contributor-owned open-PR item without opening a new PR.
-- **"fill"** or **"pulsar fill"** (legacy **"replenish"** / **"replinish"**) - run PR Repair first, then fill eligible missing slots.
+- **"launch"** or **"pulsar launch"** - run PR Repair first, then fill eligible missing slots.
 - **"sweep"** - compatibility alias for `repair` when the active context identifies NemoClaw.
 - **"sweep and replenish"** - compatibility alias for `train`.
 - **"deep batch"** - pick 10 substantial NemoClaw issues by default and run the full PR recipe end-to-end for each.

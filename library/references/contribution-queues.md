@@ -1,7 +1,7 @@
 # Contribution Queue Policy
 
 Use [commands.md](commands.md) for scope: this full queue procedure applies to
-Fill and Train. Repair stops after existing-PR maintenance; Status is read-only.
+Launch and Train. Repair stops after existing-PR maintenance; Status is read-only.
 
 A contribution queue keeps a project supplied with independently healthy open
 PRs or patches. It is not a license to create duplicate work or ignore a

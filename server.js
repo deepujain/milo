@@ -1,3 +1,4 @@
+import { fetchEvidence } from './lib/ci-evidence.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
@@ -19,19 +20,36 @@ const clients = new Set(), processes = new Map();
 let shuttingDown = false;
 const port = Number(process.env.PORT || 4317);
 let refreshing = false;
-const gh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
+const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
+let quotaProbe;
+async function gh(args) {
+  const graphql=args[0]==='pr'||args[1]==='graphql';
+  if(graphql && Date.parse(store.state.syncStatus?.retryAt)>Date.now())throw new Error(store.state.syncStatus.message);
+  try{return await rawGh(args);}catch(error){
+    if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
+      if(!quotaProbe)quotaProbe=(async()=>{
+        let retryAt=new Date(Date.now()+15*60000).toISOString();
+        try{const q=JSON.parse(await rawGh(['api','graphql','-f','query={rateLimit {remaining resetAt}}']));if(q.data?.rateLimit?.remaining===0)retryAt=q.data.rateLimit.resetAt;}catch{}
+        store.state.syncStatus={kind:'rate-limit',retryAt,message:'GitHub rate limit reached. Saved data is shown; sync will resume automatically.'};store.save();broadcast();
+      })().finally(()=>{quotaProbe=null;});
+      await quotaProbe;
+      throw new Error(store.state.syncStatus.message);
+    }
+    throw error;
+  }
+}
 function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
 function event(type, message, id) { store.event(type, message, id); broadcast(); }
-const fields = 'number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels';
+const fields = 'number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels,reviews';
 async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', fields])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
 async function refresh() {
-  if (refreshing) return;
+  if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
   try {
     const projects=store.state.projects.filter(p=>p.provider==='github'&&p.observedAt);
     const projectRepos=new Set(projects.map(p=>p.repo.toLowerCase()));
     const queue=[...projects];
-    async function syncQueue(){while(queue.length){await syncProject(queue.shift());}}
+    async function syncQueue(){while(queue.length){if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())break;await syncProject(queue.shift());}}
     await Promise.all([syncQueue(),syncQueue()]);
     for (const old of [...store.state.prs].filter(p=>!projectRepos.has(p.repo.toLowerCase())&&p.state==='OPEN')) {
       try {
@@ -75,10 +93,11 @@ async function refreshCredit(project,login) {
 async function syncProject(project) {
   if(project.provider!=='github')throw new Error('This project uses GitLab. Its adapter is discovered, but live GitLab tracking is not connected.');
   if(syncingProjects.has(project.id))return project;
+  if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())return {...project,error:store.state.syncStatus.message};
   syncingProjects.add(project.id); project.syncing=true; project.error=null; store.save();broadcast();
   try {
     const login=await githubIdentity();
-    const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields]));
+    const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')]));
     if(!Array.isArray(rows))throw new Error('Invalid GitHub response.');
     const observedAt=new Date().toISOString();
     const seen=new Set();
@@ -100,10 +119,11 @@ async function syncProject(project) {
         if(creditRepos.has(project.repo.toLowerCase()))await refreshCredit(project,login);else project.mergedCount=result.total_count;project.mergedObservedAt=observedAt;delete project.mergedError;
       } catch(e) { project.mergedError=e.message; }
     }
+    if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
     const changed=!project.observedAt||project.openCount!==rows.length;
     project.observedAt=observedAt;project.author=login;project.openCount=rows.length;project.incomplete=rows.length>=1000;
     if(changed)event('sync',`${project.name}: read ${rows.length} open PRs authored by ${login} from GitHub.`);
-  } catch { project.error='GitHub could not load this project. Check repository access or rate limits. Saved data is retained.'; }
+  } catch(e) { project.error=store.state.syncStatus?.kind==='rate-limit'?store.state.syncStatus.message:'GitHub could not load this project. Saved data is retained. '+String(e.stderr||e.message).slice(0,250); }
   finally{project.syncing=false;syncingProjects.delete(project.id);store.save();broadcast();}
   return project;
 }
@@ -220,6 +240,16 @@ const server = http.createServer(async(req,res)=>{
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       store.save();broadcast();return json(res,200,store.state.settings);
     }
+    const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
+    if(evidenceMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===evidenceMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      const fresh=await fetchPR(pr);
+      const evidence=await fetchEvidence(fresh,gh);
+      const latest=store.state.prs.find(p=>p.id===pr.id);
+      if(latest.headRefOid===pr.headRefOid){Object.assign(latest,fresh,{evidence});store.save();}
+      return json(res,200,{...fresh,evidence});
+    }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
     if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','loop','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
@@ -227,14 +257,15 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!child) throw new Error('Run is not yet executing or has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/styles.css':'styles.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/journey.js':'journey.js','/pr-status.js':'pr-status.js','/styles.css':'styles.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; script-src 'self'; frame-ancestors 'none'"});res.end(content);
   } catch(e) { json(res,400,{error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.message}); }
 });
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR) discover(); });
-setInterval(()=>{ if(store.state.prs.length) refresh(); },60000).unref();
+let nextBackgroundSync=Date.now()+10*60000;
+setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 
 function shutdown() {
   if (shuttingDown) return;

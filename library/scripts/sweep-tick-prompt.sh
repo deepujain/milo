@@ -9,7 +9,7 @@ REASON="${2:-scheduled}"
 PRIVATE_GUIDANCE="$ROOT/.pulsar/private/$PROJECT.md"
 
 if [[ "$PROJECT" == "nemoclaw" ]]; then
-  echo "NemoClaw tracking is disabled by user request; no Fill or Repair performed." >&2
+  echo "NemoClaw tracking is disabled by user request; no Launch or Repair performed." >&2
   exit 0
 fi
 
@@ -57,7 +57,7 @@ case "$PROJECT" in
 esac
 
 cat <<EOF
-Pulsar train — COMPLETE Repair → Learn → Fill for project "${PROJECT}" (${REASON} tick).
+Pulsar train — COMPLETE Repair → Learn → Launch for project "${PROJECT}" (${REASON} tick).
 This is ONE end-to-end PR Train pass. It does not create a schedule or merge PRs.
 This full-cycle prompt is not used for Repair or read-only Status.
 
@@ -73,7 +73,7 @@ This full-cycle prompt is not used for Repair or read-only Status.
 9. ${LEARNING}")$([ -r "$PRIVATE_GUIDANCE" ] && echo "
 - ${PRIVATE_GUIDANCE} — local private overlay; apply after public guidance and never disclose its contents or provenance in public artifacts")
 
-## Required work this tick (PR Repair → Learn → Fill)
+## Required work this tick (PR Repair → Learn → Launch)
 
 ### 1. PR Repair
 - Reconcile departed contributions
@@ -99,7 +99,7 @@ This full-cycle prompt is not used for Repair or read-only Status.
 - Update project skill and/or learning log when a durable, evidence-backed lesson
   applies; record "no skill change" with reason when none
 
-### 3. Fill
+### 3. Launch
 - Advance every eligible missing slot per queue policy until the lower of the
   configured target and live contributor maximum is reached. Do not serialize
   research, validation, or publication behind one blocked PR.

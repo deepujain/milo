@@ -6,8 +6,8 @@ description: Evidence-backed contribution workflow for Leaflet. Use for issue se
 # Leaflet Contribution Skill
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -19,7 +19,7 @@ Read [the shared contribution protocol](../../references/contribution-quality.md
 [the queue policy](references/queue-policy.md) before selecting or changing an
 issue. Add durable outcome evidence to
 [the learning log](references/learning-log.md).
-Leaflet `repair` (and legacy `sweep`) maintains existing PRs only; `fill`
+Leaflet `repair` (and legacy `sweep`) maintains existing PRs only; `launch`
 also fills eligible slots. Use the shared
 [PR Repair output contract](../../references/sweep-output-contract.md).
 
@@ -123,7 +123,7 @@ use live required-review and CI state for RFM without implying merge authority.
 
 - Maintain owned open PRs before taking new work.
 - Target five healthy open contributions unless live repository policy or the
-  user sets a lower cap. Fill only with independently validated, non-overlapping
+  user sets a lower cap. Launch only with independently validated, non-overlapping
   work; record evidence-backed blockers instead of manufacturing quota work.
 - Publish independently validated, non-overlapping Leaflet PRs until the lower
   of the configured target and live contributor maximum is reached. Do not add

@@ -6,12 +6,17 @@ not different meanings for the same command.
 
 | Command | Scope and completion |
 | --- | --- |
-| `pulsar setup <project> <repository URL>` | Configure or refresh the project adapter from repository policy, architecture, toolchain and PR history. Does not start contributions. A URL alone may supply the project name. |
-| `pulsar repair [project]` | Inspect every authored open PR, fix contributor-owned CI/review/conflict issues, validate, push and verify. No new PRs. |
-| `pulsar fill [project]` | Repair existing PRs first, then publish qualified independent contributions until the live target/cap is reached or concrete blockers exhaust eligible slots. Capture lessons encountered in the work. |
+| `pulsar autopilot <project or PR URL>` | Own the review → repair → re-review cycle in the current task, validate the latest head, push authorized repairs and follow checks. Land only with explicit merge authority and satisfied repository gates; otherwise report the exact external blocker. No implicit Launch. |
+| `pulsar loop <project or PR URL>` | Run the feedback loop in the current coding-agent task: review, repair actionable findings, validate and re-review until clear or blocked. Return exact-head results and next actions; do not enable auto-land. |
+| `pulsar chain <ordered PR URLs or declared chain>` | Resolve and verify parent dependencies, then apply the review/repair loop to each PR in dependency order. Revalidate descendants after parent changes or merges. No unrelated contribution filling. |
+| `pulsar bootstrap <project> <repository URL>` / `pulsar setup <project> <repository URL>` | Configure or refresh the project adapter from repository policy, architecture, toolchain and PR history. Does not start contributions. A URL alone may supply the project name. |
+| `pulsar repair <project>` | Inspect every authored open PR, fix contributor-owned CI/review/conflict issues, validate, push and verify. No new PRs. |
+| `pulsar repair all` | Enumerate all eligible configured projects, repair their authored open PRs, validate, push and verify. Include repair-only projects; exclude paused/untracked projects. No new PRs. |
+| `pulsar launch <project> next` | Repair existing PRs first, select the next eligible unclaimed issue, implement and validate it, then publish one contribution within authorization and the live cap. Stop after one new PR or a concrete blocker. |
+| `pulsar launch [project]` | Repair existing PRs first, then publish qualified independent contributions until the live target/cap is reached or concrete blockers exhaust eligible slots. Capture lessons encountered in the work. |
 | `pulsar learn [project]` | Run a bounded own/peer PR outcome scan and improve the narrowest guidance supported by evidence. Does not repair PRs or publish new contributions. |
 | `pulsar status [project]` | Read live queue, CI, review, branch and blocker state and report next actions. Read-only for repositories and external services: no repairs, pushes, comments, reruns, skill edits or new PRs. Local report artifacts are allowed. |
-| `pulsar train [project]` | Run one complete PR Train cycle: Repair → Learn → Fill. Includes the bounded learning scan before filling eligible slots. Stops at the cap or evidence-backed blockers. Does not merge PRs or create a schedule. |
+| `pulsar train [project]` | Run one complete PR Train cycle: Repair → Learn → Launch. Includes the bounded learning scan before filling eligible slots. Stops at the cap or evidence-backed blockers. Does not merge PRs or create a schedule. |
 
 Use a project name for one repository, or `all` / `all oss projects` for all
 configured OSS queue projects. Enumerate that scope before execution. An omitted
@@ -20,9 +25,55 @@ for the user's target. If context does not resolve the scope, ask for the target
 Existing user pauses and repository publication rules apply to every command.
 A command does not grant merge authority or bypass exact-content approval gates.
 
+## Bootstrap, Repair and Launch execution
+
+- `pulsar bootstrap <project> <repository URL>` reuses or creates one canonical
+  adapter and registry entry from live upstream guidance. Refresh discovery and
+  verify project skills are visible. Do not duplicate an existing adapter or
+  start a contribution during bootstrap. `bootstrap <repository URL>` may infer
+  the project name; `setup` remains equivalent.
+- `pulsar repair <project>` handles every authored open PR in that project.
+  `pulsar repair for <project>` and `pulsar repair for all` mean the same scopes
+  as `repair <project>` and `repair all`. Read live reviews, latest CI attempts,
+  conflicts and publication rules; review → repair → validate → re-review, push
+  authorized fixes and verify the remote head. Record external blockers per PR
+  and continue other eligible PRs. Never turn Repair into issue discovery/Launch.
+- `pulsar launch <project>` actively picks the next qualified issue after Repair,
+  rather than asking the user to supply one. Screen ownership, linked PRs,
+  duplicate work, maintainer discussion, reproducibility, scope and validation.
+  Implement, review, test, publish within authorization, and verify the result.
+  Recount authored open PRs before each publication. Continue to the configured
+  cap unless the user requested only the next issue or another explicit count.
+  `pulsar launch <project> next` or “launch <project>, pick the next issue” limits
+  the run to one new contribution; it still requires a free eligible slot.
+  If every candidate is blocked, give evidence rather than inventing work.
+- A request only to suggest/select an issue is read-only discovery, not authority
+  to publish. A request to update these command definitions does not execute them.
+
+Accept the obvious `pusalr` typo as `pulsar` when followed by a supported command.
+Use canonical spelling in output. Existing Autopilot, Loop and Chain meanings
+remain unchanged; do not confuse a contribution queue with dependent PRs.
+
+## Agent execution
+
+Autopilot, Loop and Chain are the primary delivery commands. Accept `auto pilot`
+and `auto-pilot` as aliases for `autopilot`, and `stack` as an alias for `chain`.
+Read [delivery command execution](delivery-commands.md) when one is invoked.
+Execute the requested workflow with the current coding agent's available tools;
+do not respond with only a plan, simulation, or a request for an API key when
+working repository tools and model access are already available.
+
+These are skill instructions interpreted by the current agent. They do not
+install a shell executable, connect the web UI to a chat session, or establish
+an unattended process. Report missing repository/tool access precisely. Never
+claim the model alone supplies filesystem, GitHub, scheduling or merge access.
+The utility commands below retain their meanings: `repair`, `launch`, `learn`,
+`status`, `setup`, and `train` remain supported, not silently remapped to modes
+with different scope. `chain` means dependent PRs, not Repair → Learn → Launch.
+
 ## Untracked projects
 
-NemoClaw is untracked by user decision (2026-09-28). Exclude it from Fill,
+NemoClaw is untracked by user decision (2026-09-28). Exclude it from Launch,
 Repair, Train, sweep aliases, scheduled queue work and tracking summaries.
 Do not inspect or repair its existing PRs, discover candidates, or publish new
 PRs. Keep historical receipts and project guidance only as reference. Resume
@@ -32,16 +83,24 @@ tracking only after an explicit user instruction to re-enable it.
 
 OpenClaw and ts-mono are in the cold vault by user decision (2026-09-25).
 Include their existing active PRs in `repair all` and explicit project Repair.
-Exclude both projects from `train all`, `fill all`, and their aliases. An
-explicit project Train or Fill request does not lift this restriction; only
+Exclude both projects from `train all`, `launch all`, and their aliases. An
+explicit project Train or Launch request does not lift this restriction; only
 an explicit user decision to re-enable new contributions does.
 
 Do not discover new issues, replenish slots, create new or replacement PRs,
 or publish parked candidates for either project. Repair concrete CI, review,
 or conflict defects on existing PRs, record external blockers, then stop.
-Report active PR counts and repair state, not missing Fill slots. Once no
+Report active PR counts and repair state, not missing Launch slots. Once no
 active PRs remain, no contribution work remains. Do not close existing PRs
 without instruction. This restriction does not include ClawHub.
+
+## Removed commands
+
+`pulsar fill`, `pulsar replenish`, and `pulsar replinish` are not supported.
+Do not route them to Launch or execute work. State that the command was removed
+and show `pulsar launch <project>` (or `next` for one contribution) instead.
+There is no backward-compatible Fill alias. Internal graph identifiers and
+historical receipt field names are not accepted as chat commands.
 
 ## Command aliases
 
@@ -53,7 +112,6 @@ aliases before routing and preserve their scope:
 | --- | --- |
 | `bootstrap` | `setup` |
 | `sweep` | `repair` |
-| `replenish`, `replinish` | `fill` (retain the legacy bounded learning scan) |
 | `sweep and replenish`, `sweep and replinish` | `train` |
 | `scan <project> lessons` | `learn <project>` |
 
@@ -64,8 +122,8 @@ and quoted old requests retain their original wording.
 
 ## Scheduling
 
-`fill` and `train` each run once. Schedule only when the user explicitly requests
-recurrence. If they request scheduled `fill` or `train` (including aliases)
+`launch` and `train` each run once. Schedule only when the user explicitly requests
+recurrence. If they request scheduled `launch` or `train` (including aliases)
 without an interval, use 30 minutes; preserve an explicit interval. A saved task's
 objective controls its scope, not an old display name containing `sweep`.
 
@@ -76,9 +134,11 @@ mode identifiers stable. They are internal interfaces, not public commands:
 
 | Public command | Existing graph mode |
 | --- | --- |
+| `autopilot`, `loop` | `maintain` (selected PR scope; no Launch) |
+| `chain` | `maintain` per dependency, with an explicit dependency plan and parent validation gates |
 | `setup` | `change` (adapter creation/refresh only) |
 | `repair`, plain `sweep` | `maintain` |
-| `fill` | `replenish` |
+| `launch` | `replenish` |
 | `learn` | `change` (guidance only; plan includes the bounded outcome scan) |
 | `status` | `investigate` (plan explicitly reads live PR delivery state) |
 | `train`, combined sweep alias | `sweep` |
@@ -86,15 +146,15 @@ mode identifiers stable. They are internal interfaces, not public commands:
 The internal graph mode `sweep` is the full train, unlike the public legacy word
 `sweep`, which means repair. Select the mode from this table, never by copying
 the user's verb. The frame and plan retain the requested scope through work and
-delivery. Fill uses the existing replenish evidence route, so its plan must
+delivery. Launch uses the existing replenish evidence route, so its plan must
 explicitly inspect live PR heads, reviews, CI and branches and complete Repair
 before candidate publication, even though that graph route has no separate
 `delivery-state` evidence node. `status` must not inherit mutation steps from a project repair recipe.
 
 Canonical readiness receipts retain `Repair`, `Learn`, `Replenish` phase rows for
-compatibility; `Replenish` records the public Fill phase. Repair reports that row
+compatibility; `Replenish` records the public Launch phase. Repair reports that row
 as `Not requested`; Status reports all mutation phases as `Not requested
-(read-only status)` and records proposed actions without executing them. Fill
+(read-only status)` and records proposed actions without executing them. Launch
 records encountered lessons; Train records the full bounded learning scan.
 The completion gate always applies to the requested command, not unrequested
 phases. Existing scripts such as `bootstrap-project.sh`, `sweep-tick-prompt.sh`

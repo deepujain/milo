@@ -10,28 +10,28 @@ are distinct. Project policy supplies the prerequisites and permitted retries.
 
 ## Command meaning
 
-The [shared command contract](commands.md) owns Setup, Repair, Fill, Learn,
+The [shared command contract](commands.md) owns Setup, Repair, Launch, Learn,
 Status and Train, including compatibility aliases and runtime mapping.
 
 - `pulsar repair` repairs existing contributions only.
-- `pulsar fill` repairs first, then fills eligible slots up to the live cap.
-- `pulsar train` runs the complete Repair → Learn → Fill cycle.
+- `pulsar launch` repairs first, then fills eligible slots up to the live cap.
+- `pulsar train` runs the complete Repair → Learn → Launch cycle.
 - `pulsar status` reads live evidence and reports next actions without executing
   them. No repository or external-service mutations are permitted.
 
 Plain `sweep` is a repair-only alias; combined `sweep and replenish` means Train.
 Keep the receipt's `Repair`, `Learn`, `Replenish` row names for compatibility;
-`Replenish` records Fill. Repair marks it `Not requested`; Status marks all
+`Replenish` records Launch. Repair marks it `Not requested`; Status marks all
 mutation phases `Not requested (read-only status)`.
 
-During Repair, Fill or Train, a completed required gate in `failed`,
+During Repair, Launch or Train, a completed required gate in `failed`,
 `unavailable`, `skipped`, `stale`, or `missing` state is active repair work.
 Repair the contributor-owned defect, launch one bounded supported retry, or
 record the exact exhausted blocker and next owner. Quiet waiting is reserved
 for work already launched and still queued or running. Status records these
 next actions without executing them.
 
-Filling eligible slots is mandatory for Fill and Train, including their aliases,
+Filling eligible slots is mandatory for Launch and Train, including their aliases,
 but outside Repair and Status scope. The live project limit is both the fill
 target and hard ceiling. Never stop after inspecting a readiness matrix while
 requested contributor-owned repairs remain unfinished.
@@ -144,7 +144,7 @@ gate.
   one remaining action after PR Repair, including its prerequisite and
   owner. Use `✅ All Done` only when no action or wait remains.
 - After a repair-only run, when every PR has no contributor-owned repair left,
-  set its `Next Action Item` to `pulsar fill <project>` when the authored queue is below its
+  set its `Next Action Item` to `pulsar launch <project>` when the authored queue is below its
   live target/cap; otherwise use `✅ All Done` or the exact external wait.
 - For permitted base integration, distinguish the temporary worktree from the
   delivery target. Record the merge/rebase method and actual fork/branch push,

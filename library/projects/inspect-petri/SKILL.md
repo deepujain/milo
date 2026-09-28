@@ -12,8 +12,8 @@ description: >-
 # Inspect Petri PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -21,7 +21,7 @@ Also apply the shared OSS contribution quality protocol in
 [../../references/contribution-quality.md](../../references/contribution-quality.md).
 Project-specific instructions below override the shared protocol when they
 conflict.
-Every Inspect Petri `train` includes Repair, Learn, and Fill and must use
+Every Inspect Petri `train` includes Repair, Learn, and Launch and must use
 the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 Use this recipe for [meridianlabs-ai/inspect_petri](https://github.com/meridianlabs-ai/inspect_petri). Keep every PR small, issue-linked, and easy for Meridian Labs maintainers to review.

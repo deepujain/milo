@@ -216,17 +216,17 @@ The six chat commands are defined in the [command contract](references/commands.
 | --- | --- |
 | `pulsar setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
 | `pulsar repair <project>` | Fix existing PRs, validate and push. No new PRs. |
-| `pulsar fill <project>` | Repair first, then fill eligible slots to the live cap. |
+| `pulsar launch <project>` | Repair first, then fill eligible slots to the live cap. |
 | `pulsar learn <project>` | Improve guidance from PR reviews and outcomes. |
 | `pulsar status <project>` | Read-only queue, CI, review and blocker report. |
-| `pulsar train <project>` | One complete Repair → Learn → Fill cycle. |
+| `pulsar train <project>` | One complete Repair → Learn → Launch cycle. |
 
 Use `all` or `all oss projects` to target every configured queue project:
 
 ```text
 pulsar setup pytorch https://github.com/pytorch/pytorch
 pulsar repair all
-pulsar fill switchyard
+pulsar launch switchyard
 pulsar learn switchyard
 pulsar status all
 pulsar train all oss projects
@@ -234,15 +234,15 @@ pulsar train all oss projects
 
 Setup reads policy, architecture, tooling and representative PR history before
 writing an evidence-backed adapter. See the [setup playbook](playbooks/bootstrap-project.md).
-Repair fixes contributor-owned issues on existing PRs. Fill adds qualified,
+Repair fixes contributor-owned issues on existing PRs. Launch adds qualified,
 independent contributions up to the lower of the configured target/cap and live
 contributor maximum. Train also runs the bounded learning scan before filling.
 Status proposes next actions without executing them. None grants merge authority.
 
-Repair, Fill, Train and Status return the complete project-specific readiness
+Repair, Launch, Train and Status return the complete project-specific readiness
 matrices defined by the [output contract](references/sweep-output-contract.md).
 Receipt phase names remain `Repair`, `Learn`, `Replenish` for compatibility;
-Replenish records Fill. Unrequested phases are explicitly marked. Request the
+Replenish records Launch. Unrequested phases are explicitly marked. Request the
 optional compact image explicitly when useful.
 
 For multi-project execution, independent owners handle isolated project
@@ -251,8 +251,8 @@ handoff. Each owner executes only the requested phases. Runtime checkpoints
 and host behavior remain under [`integrations/`](integrations/).
 
 Legacy names continue to work: `bootstrap` → `setup`, plain `sweep` → `repair`,
-`replenish` / `replinish` → `fill`, and `sweep and replenish` / `sweep and replinish`
-→ `train`. Old replenishment aliases retain their bounded learning scan.
+and `sweep and replenish` / `sweep and replinish` → `train`.
+Launch has no legacy Fill or replenishment command aliases.
 
 ### Scheduling
 
@@ -262,7 +262,7 @@ Each command runs once. To request recurring operation explicitly:
 Schedule pulsar train all oss projects every hour
 ```
 
-If a scheduling request for Fill or Train omits the interval, use 30 minutes.
+If a scheduling request for Launch or Train omits the interval, use 30 minutes.
 A plain `pulsar train all` does not create an automation. The
 [continuation pack](automations/continuation/README.md) supplies the portable
 full-cycle prompt; existing helper filenames and saved runtime schemas remain

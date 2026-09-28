@@ -14,8 +14,8 @@ description: >-
 # Apache Spark PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -158,7 +158,7 @@ CI reporting; Contribution policy. Append the shared universal tail. Separate
 successful exact-head fork jobs from upstream aggregate reporting and human
 approval; a stale Build proxy is not a failed source test.
 
-Fill and Train use the shared live target/cap and independent candidate rules.
+Launch and Train use the shared live target/cap and independent candidate rules.
 A maintainer-owned CI reporting failure on an existing PR does not block an
 unrelated qualified candidate. Plain sweep remains repair-only.
 

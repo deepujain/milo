@@ -5,6 +5,17 @@ description: Engineering skill library for project review, repair, contribution 
 
 # Pulsar
 
+Primary chat commands: `pulsar autopilot <project or PR>`,
+`pulsar loop <project or PR>`, and `pulsar chain <ordered PRs>`.
+Also support `pulsar bootstrap <project> <repository URL>`,
+`pulsar repair <project>`, `pulsar repair all`, and
+`pulsar launch <project>` (or `pulsar launch <project> next` for one new issue).
+Accept `auto pilot` as `autopilot`. Read the
+[command contract](library/references/commands.md) and
+[delivery execution](library/references/delivery-commands.md), then execute with
+the current agent’s repository tools. Chat execution is separate from the web
+application’s automation capabilities.
+
 Read [Pulsar engineering guidance](library/pulsar/SKILL.md) first, then select the applicable project under [library/projects](library/projects) and shared [playbook](library/playbooks/index.md).
 
 For PR reviews, use [the default review protocol](library/skills/pr-review/SKILL.md) alongside any project-specific review skill. Review and Repair repeat until all clear; Checks apply to that same revision.

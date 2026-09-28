@@ -13,8 +13,8 @@ description: >-
 # Inspect AI PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -22,7 +22,7 @@ Also apply the shared OSS contribution quality protocol in
 [../../references/contribution-quality.md](../../references/contribution-quality.md).
 Project-specific instructions below override the shared protocol when they
 conflict.
-Every Inspect AI `train` includes Repair, Learn, and Fill and must use
+Every Inspect AI `train` includes Repair, Learn, and Launch and must use
 the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 Use this recipe for [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai), the Inspect AI evaluation framework. Follow the upstream contributor guide closely: agree direction in an issue when required, claim accepted work, branch, code, run `make check`, run `make test`, then open a ready-for-review PR.
@@ -106,10 +106,10 @@ Inspect AI work will naturally use it.
 
 ### Sweep replenishment
 
-Run `fill` or `train` for repair and eligible new contributions. Plain `sweep`
+Run `launch` or `train` for repair and eligible new contributions. Plain `sweep`
 is repair-only, whether invoked manually or by a scheduled task.
 
-- On every Fill or Train, after inspecting all authored open PRs, evaluate whether the
+- On every Launch or Train, after inspecting all authored open PRs, evaluate whether the
   repo's contribution gates allow a new issue PR. Do this even when no authored
   PR merged since the previous sweep.
 - Respect the live gate in this skill: non-qualified contributors need an
@@ -286,7 +286,7 @@ When calibrating contribution style, also scan recent merged PRs from other cont
 
    Use a clean maintainer-facing PR title with a repository-style public prefix and no private provenance prefix or attribution.
 
-   Prefer the repository PR template, filled in with concrete maintainer-facing detail. Fill every template heading: lead with the user-facing problem and outcome, then compatibility and migration before validation. Do not leave template headings empty or invent extra template categories unless the upstream template changes.
+   Prefer the repository PR template, filled in with concrete maintainer-facing detail. Launch every template heading: lead with the user-facing problem and outcome, then compatibility and migration before validation. Do not leave template headings empty or invent extra template categories unless the upstream template changes.
 
    A concise custom structure is also acceptable when it is clearer than the template: Summary, Background/root cause, Changes, Design choices, Breaking changes, and Validation. This is useful for sandbox-tool, recovery, or larger feature work where reviewers need the failure mechanism and tradeoffs.
 

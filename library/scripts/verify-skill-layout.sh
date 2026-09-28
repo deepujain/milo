@@ -49,7 +49,7 @@ if ! rg -Fq 'verify_sweep_output.py' <<<"$sweep_prompt"; then
   echo "generated sweep prompt omits final-output validation" >&2
   errors=1
 fi
-if ! rg -Fq 'PR Repair → Learn → Fill' <<<"$sweep_prompt"; then
+if ! rg -Fq 'PR Repair → Learn → Launch' <<<"$sweep_prompt"; then
   echo "generated sweep prompt omits PR Repair or default replenishment" >&2
   errors=1
 fi

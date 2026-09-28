@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NemoClawPolicyHandoffTests(unittest.TestCase):
-    def test_queue_propagates_handoff_without_claiming_completion(self):
+    def test_untracked_queue_stops_without_inspection_or_completion(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             scripts = directory / "scripts"
@@ -33,7 +33,7 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
                 stub.write_text('#!/bin/sh\nprintf "%s\\n" "$0" >> "$CALLS"\nexit 99\n')
                 stub.chmod(0o755)
             gh = directory / "gh"
-            gh.write_text('#!/bin/sh\nprintf \'%s\\n\' \'[{"number":123,"headRefName":"fix/one"},{"number":124,"headRefName":"fix/two"}]\'\n')
+            gh.write_text('#!/bin/sh\nprintf "%s\\n" gh >> "$CALLS"\nexit 99\n')
             gh.chmod(0o755)
             result = subprocess.run(
                 ["/bin/bash", str(wrapper), "nemoclaw"],
@@ -41,9 +41,9 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
                      "CALLS": str(calls), "PULSAR_RUN_ID": "", "PULSAR_RUNTIME_DIR": str(directory / "runtime")},
                 capture_output=True, text=True, check=False,
             )
-            self.assertEqual(result.returncode, 3, result.stderr)
-            self.assertIn("MAINTAIN_POLICY_HANDOFF=2", result.stdout)
-            self.assertIn("MAINTAIN_PUSHED=0", result.stdout)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("tracking is disabled", result.stderr)
+            self.assertNotIn("MAINTAIN_PUSHED", result.stdout)
             self.assertFalse(calls.exists(), "Handoff emitted completion status/notification")
 
     def test_handoff_precedes_git_github_and_filesystem_mutation(self):

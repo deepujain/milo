@@ -12,8 +12,8 @@ description: >-
 # Hermes Agent PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -463,10 +463,10 @@ For sweeps, perform the learning loop before the final report:
 
 ### Sweep replenishment and PR-count gateway
 
-Run `fill` or `train` for repair and eligible new contributions. Plain `sweep`
+Run `launch` or `train` for repair and eligible new contributions. Plain `sweep`
 is repair-only, whether invoked manually or by a scheduled task.
 
-- For a manual user-triggered `fill` or `train`, evaluate replenishment every time after
+- For a manual user-triggered `launch` or `train`, evaluate replenishment every time after
   completing open-PR maintenance, even if no PR merged since the previous sweep.
 - For scheduled CI/review heartbeats, do not start new issue work unless the
   heartbeat instructions explicitly ask for replenishment. Keep routine

@@ -15,8 +15,8 @@ description: >-
 # Apache Airflow PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -313,10 +313,10 @@ Apply this learning loop on every sweep, not only when a PR disappears:
 
 ### Sweep queue replenishment
 
-Run `fill` or `train` for repair and eligible new contributions. Plain `sweep`
+Run `launch` or `train` for repair and eligible new contributions. Plain `sweep`
 is repair-only, whether invoked manually or by a scheduled task.
 
-- On **every Fill or Train**, after completing higher-priority maintenance on existing
+- On **every Launch or Train**, after completing higher-priority maintenance on existing
   PRs, evaluate whether the current authored-PR queue permits one new PR. A
   merge since the previous sweep is not required.
 - If an explicit numeric open-PR cap applies, count the current authored open

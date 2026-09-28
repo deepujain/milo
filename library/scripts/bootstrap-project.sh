@@ -42,8 +42,8 @@ description: Evidence-backed contribution workflow for $repository_url. Complete
 Canonical repository: $repository_url
 
 Command scope follows [the shared command contract](../../references/commands.md).
-Status is read-only; Repair creates no new PRs; Fill repairs and fills slots;
-Train runs Repair → Learn → Fill. Preserve legacy aliases from that contract.
+Status is read-only; Repair creates no new PRs; Launch repairs and fills slots;
+Train runs Repair → Learn → Launch. Preserve legacy aliases from that contract.
 Use [the readiness output contract](../../references/sweep-output-contract.md)
 for PR reports and execute only the requested phases.
 
@@ -54,7 +54,7 @@ Use [the project learning log](references/learning-log.md) with the shared
 [continuous learning loop](../../references/continuous-learning.md) after PR
 outcomes or periodic project scans.
 Use [the queue policy](references/queue-policy.md) before a scheduled or manual
-Repair, Fill or Train run.
+Repair, Launch or Train run.
 
 ## Bootstrap status
 
@@ -99,7 +99,7 @@ and refresh triggers.
 
 - setup $slug
 - repair $slug
-- fill $slug
+- launch $slug
 - learn $slug
 - status $slug
 - train $slug

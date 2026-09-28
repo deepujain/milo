@@ -14,8 +14,8 @@ description: >-
 # PyTorch PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -407,7 +407,7 @@ durable lessons in the canonical `Learn` phase row.
 ### Repair and replenishment command scope
 
 Plain `sweep` follows the shared command definition and means PR Repair only.
-It does not create new contributions. Explicit `fill` requests additionally
+It does not create new contributions. Explicit `launch` requests additionally
 screen independent eligible work up to the configured target/cap of 20 and any
 lower verified live upstream cap. The upstream numeric cap is unknown at this
 refresh. Preserve actionable-issue,

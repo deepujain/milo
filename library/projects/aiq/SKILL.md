@@ -6,15 +6,15 @@ description: Contribute focused, merge-ready pull requests to NVIDIA-AI-Blueprin
 # AIQ PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
 Apply the shared OSS quality protocol in
 [../../references/contribution-quality.md](../../references/contribution-quality.md).
 Project-specific instructions below override it when they conflict.
-Every AIQ `train` includes Repair, Learn, and Fill and must use the
+Every AIQ `train` includes Repair, Learn, and Launch and must use the
 shared [sweep output contract](../../references/sweep-output-contract.md).
 
 Use this recipe for [NVIDIA-AI-Blueprints/aiq](https://github.com/NVIDIA-AI-Blueprints/aiq),
@@ -283,7 +283,7 @@ commit local PR-body files. Publish only when the user has authorized it; use
 `--force-with-lease` after an authorized history rewrite.
 
 Target `develop` unless a maintainer explicitly requested a release branch.
-Fill the repository PR template exactly:
+Launch the repository PR template exactly:
 
 - `Overview`: problem, root cause, solution, and intentional non-goals.
 - `DCO sign-off for the squash commit`: replace the placeholder with

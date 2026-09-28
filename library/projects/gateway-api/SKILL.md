@@ -137,4 +137,4 @@ Base integration. Mark contextual checks not applicable with evidence.
 Read actual current-head statuses and checks, including Prow from
 `kubernetes/test-infra/config/jobs/kubernetes-sigs/gateway-api`, not just Actions.
 Missing member authorization is pending, not green. Learn records source-linked
-lessons; Setup configures only; Fill must respect the human publication gate.
+lessons; Setup configures only; Launch must respect the human publication gate.

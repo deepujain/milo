@@ -98,17 +98,34 @@ overlap, or validation blocker when a missing slot cannot safely be filled.
 Read the [command contract](../references/commands.md) for exact scope,
 aliases, scheduling and runtime mappings.
 
-- `pulsar setup <project> <repository>` configures or refreshes a project.
-- `pulsar repair [project]` repairs existing PRs, validates and pushes. No new PRs.
-- `pulsar fill [project]` repairs first, then fills eligible slots to the live cap.
+Primary delivery commands (execute using the current coding agent):
+
+- `pulsar autopilot <project or PR>` owns review, repair, checks and authorized landing.
+- `pulsar loop <project or PR>` reviews and repairs in this task until clear or blocked, without auto-land.
+- `pulsar chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
+
+Read [delivery execution](../references/delivery-commands.md) for these commands.
+`auto pilot` and `auto-pilot` mean `autopilot`; `stack` means `chain`.
+Model and tool access already available in this task should be used directly;
+these commands do not require a separate API key or launch a simulated agent.
+
+Utility commands remain available:
+
+- `pulsar bootstrap <project> <repository>` configures or refreshes a project; `setup` is equivalent.
+- `pulsar repair <project>` repairs that project’s existing PRs, validates and pushes. No new PRs.
+- `pulsar repair all` repairs every eligible configured project, including repair-only projects.
+- `pulsar launch <project>` repairs first, picks qualified issues and fills eligible slots to the live cap.
+- `pulsar launch <project> next` selects and completes at most one new contribution after Repair.
 - `pulsar learn [project]` scans outcomes and improves project guidance.
 - `pulsar status [project]` reports live state and next actions without mutations.
-- `pulsar train [project]` runs one complete Repair → Learn → Fill cycle.
+- `pulsar train [project]` runs one complete Repair → Learn → Launch cycle.
 
 Use `all` or `all oss projects` for every configured queue project. Plain `sweep`
-remains a repair-only alias; `bootstrap` maps to setup, `replenish` / `replinish`
-to fill, and combined `sweep and replenish` / `sweep and replinish` to train.
-No command merges PRs or schedules future runs implicitly.
+remains a repair-only alias; `bootstrap` maps to setup, and combined
+`sweep and replenish` / `sweep and replinish` map to train.
+Launch has no Fill, replenish or replinish command aliases. For removed commands,
+show the Launch syntax without executing the requested contribution work.
+No command grants merge authority or schedules future runs implicitly. Autopilot and Chain can land only when explicit merge authority and repository gates permit it.
 
 The following execution rules apply only to the requested phases. For `status`,
 read live evidence and propose next actions without executing repairs, reruns,
@@ -141,7 +158,7 @@ status tail and `Next Action Item` required by the output contract.
 
 **Own the completion loop.** Finish every requested phase and verify delivery.
 Repair ends after existing-PR actions and exact external blockers are recorded.
-Fill and Train continue issue screening, implementation, validation, publication
+Launch and Train continue issue screening, implementation, validation, publication
 and remote verification until the live target/cap is reached or concrete
 evidence-backed blockers prevent every remaining slot. Do not
 return a partial queue and ask the user to remind, guide, or re-invoke Pulsar
@@ -271,10 +288,10 @@ only independent, bounded work that materially improves confidence. Use
 isolated worktrees or output paths for writers. Prefer a single owner when one
 agent can finish safely.
 
-For multi-project Repair, Fill or Train, project repositories are the stable ownership
+For multi-project Repair, Launch or Train, project repositories are the stable ownership
 boundaries. Launch one independent local subagent per configured project in one
 parallel tool call. Each project agent owns the requested phases for its repository. Train owns
-`PR Repair → Learn → Fill`; Repair excludes new contributions. Apply the decision system,
+`PR Repair → Learn → Launch`; Repair excludes new contributions. Apply the decision system,
 relevant playbooks, project skill, task artifact, helper programs, and
 verification gate. Do not run Maintain serially in the main agent first and do
 not split one project's lifecycle across phase agents.
@@ -331,10 +348,10 @@ Do not report success until all of these are true:
 
 ## Trigger phrases
 
-Use the [command contract](../references/commands.md) for the six canonical
+Use the [command contract](../references/commands.md) for the primary delivery commands, utility
 commands and all legacy aliases. Natural-language `pulsar <outcome>`, `pulsar
 mode <outcome>`, `run this with pulsar`, and `continue pulsar` remain supported.
-Schedule Fill or Train only on an explicit recurring request; default to 30
+Schedule Launch or Train only on an explicit recurring request; default to 30
 minutes only when that request omits its interval.
 
 Follow-up messages remain in the current Pulsar task until the user clearly

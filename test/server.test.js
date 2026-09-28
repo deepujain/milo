@@ -16,6 +16,8 @@ import {mkdirSync,appendFileSync} from 'node:fs';
 const name=basename(process.argv[1]),a=process.argv.slice(2);
 appendFileSync(process.env.CALL_LOG,JSON.stringify({name,args:a})+'\\n');
 if(name==='gh') {
+ if(a[1]==='graphql'){console.log(JSON.stringify({data:{rateLimit:{remaining:0,resetAt:'2099-01-01T00:00:00Z'}}}));process.exit(0);}
+ if(a[0]==='pr'&&a[2]==='9'){console.error('GraphQL: API rate limit already exceeded');process.exit(1);}
  if(a[0]==='api') console.log(JSON.stringify({login:'fixture'}));
  else if(a[1]==='diff') console.log('diff --git a/example.js b/example.js');
  else console.log(JSON.stringify({number:Number(a[2]),title:'Fixture PR',url:'https://github.com/example/repo/pull/7',state:'OPEN',headRefOid:a[2]==='8'?'changed':'abc123',baseRefOid:'base456',baseRefName:'main',headRefName:'feature',body:'Example',statusCheckRollup:[]}));
@@ -60,7 +62,12 @@ if(name==='gh') {
  let staleRun;
  for(let i=0;i<100;i++){staleRun=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(staleRun.status!=='running')break;await sleep(20);}
  assert.equal(staleRun.status,'failed');assert.match(staleRun.error,/changed during preparation/);
+ const limited=await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
+ assert.match(limited.data.error,/rate limit/);
+ assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00Z');
+ await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
+ assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
  const workers=calls.filter(c=>c.name==='codex');assert.equal(workers.length,3);
  assert.equal(workers[0].args[workers[0].args.indexOf('-s')+1],'read-only');
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');

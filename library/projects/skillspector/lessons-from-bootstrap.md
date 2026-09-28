@@ -16,7 +16,7 @@ run it verbatim, and stop improvising.
 replenish," the assistant wrote the cron job body with its own paraphrased,
 custom instructions for repair, replenish, and reporting — instead of
 deferring to the Pulsar skill, which already defines all of that as one
-combined `pulsar fill <project>` command.
+combined `pulsar launch <project>` command.
 
 **(b) Deepak's correction** (2026-09-19 21:28 PDT):
 
@@ -26,7 +26,7 @@ combined `pulsar fill <project>` command.
 
 **(c) Durable lesson.** The schedule only names the skill, the orchestrator
 contract, the project adapter, and the sweep output contract, then runs the
-skill's command verbatim (e.g. `pulsar fill skillspector`). Repair +
+skill's command verbatim (e.g. `pulsar launch skillspector`). Repair +
 replenish, the output contract, the readiness matrix — all of it comes from the
 skill. The only thing in the job description besides that is scheduling
 bookkeeping (overlap lock, activity log entry, daily log). Deepak repeated the

@@ -6,8 +6,8 @@ description: Bootstrap, contribute to, repair, and replenish NVIDIA/NeMo-Agent-T
 # NVIDIA NeMo Agent Toolkit Contribution Skill
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -149,5 +149,5 @@ upstream imposes a lower limit. Refresh this profile after changes to packaging,
 plugin contracts, supported Python versions, CI, or maintainer guidance.
 
 Trigger phrases: `pulsar setup nat`, `pulsar repair nat`,
-`pulsar fill nat`, `pulsar learn nat`, `pulsar status nat`, `pulsar train nat`,
+`pulsar launch nat`, `pulsar learn nat`, `pulsar status nat`, `pulsar train nat`,
 and NeMo Agent Toolkit equivalents.

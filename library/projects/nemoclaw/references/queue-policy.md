@@ -1,6 +1,6 @@
 # nemoclaw contribution queue policy
 
-Tracking: disabled by user decision 2026-09-28. No Fill, Repair, Train or queue tracking; explicit user re-enablement required.
+Tracking: disabled by user decision 2026-09-28. No Launch, Repair, Train or queue tracking; explicit user re-enablement required.
 
 Target healthy open contributions: inactive
 Repository or contributor maximum: 10 for `deepujain` in `.github/pr-limits.json`

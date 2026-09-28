@@ -71,10 +71,10 @@ Each tick runs **PR Repair → Learn → Replenish** (all three mandatory):
    before each publication, refresh the live authored open queue and project
    limit. Record a source-backed blocker for every unavailable slot.
 
-The canonical full-cycle command is `pulsar train`; `pulsar fill` repairs and
+The canonical full-cycle command is `pulsar train`; `pulsar launch` repairs and
 fills slots while capturing encountered lessons. Resolve legacy aliases through
 `references/commands.md`. Plain `sweep` means Repair only and does not invoke
-this full-cycle prompt. Fill becomes a verified no-op when the queue is at cap.
+this full-cycle prompt. Launch becomes a verified no-op when the queue is at cap.
 This prompt describes one run; only an explicit scheduling request creates
 recurring work. No command grants merge authority.
 

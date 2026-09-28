@@ -3,7 +3,7 @@
 Status: cold vault, repair only (user decision, 2026-09-25).
 New-contribution target: 0; former target 10 is inactive.
 Apply the [shared cold-vault contract](../../../references/commands.md#cold-vault-repair-only).
-Repair existing active PRs only, then stop. No Fill, Train, new issue discovery,
+Repair existing active PRs only, then stop. No Launch, Train, new issue discovery,
 parked-candidate publication, or replacement PRs until explicitly re-enabled.
 
 The historical screening notes below are inactive while vaulted.

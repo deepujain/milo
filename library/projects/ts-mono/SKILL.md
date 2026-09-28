@@ -1,6 +1,6 @@
 ---
 name: ts-mono
-description: Repair existing ts-mono PRs. Cold vault by user decision; no new PRs, Fill, or Train until explicitly re-enabled.
+description: Repair existing ts-mono PRs. Cold vault by user decision; no new PRs, Launch, or Train until explicitly re-enabled.
 ---
 
 # ts-mono Contribution Skill
@@ -10,14 +10,14 @@ description: Repair existing ts-mono PRs. Cold vault by user decision; no new PR
 User decision, 2026-09-25: stop new ts-mono PRs. Apply the shared
 [cold-vault contract](../../references/commands.md#cold-vault-repair-only).
 Keep existing active PRs in `repair all` and `repair ts-mono`; exclude this
-project from Fill and Train. The former target of 10 is inactive. Do not
+project from Launch and Train. The former target of 10 is inactive. Do not
 discover issues, publish parked candidates, or create replacement PRs.
 Repair existing PRs, record external blockers, then stop. The contribution
 recipes below do not re-enable new work; that requires explicit user direction.
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 

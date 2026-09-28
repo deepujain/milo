@@ -1,5 +1,5 @@
 > Disabled by user decision 2026-09-28. Do not execute this historical
-> continuation: NemoClaw Fill, Repair and tracking are disabled.
+> continuation: NemoClaw Launch, Repair and tracking are disabled.
 
 # NemoClaw sweep and replenish (scheduled)
 

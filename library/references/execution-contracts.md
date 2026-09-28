@@ -53,7 +53,7 @@ documentation update does not need design alternatives or a decision log.
 Resume the earliest incomplete lifecycle state rather than replying with status
 alone. A continuation such as `continue` or `do it` inherits the
 active contract until it reaches the stated done condition or a real blocker.
-Plain `sweep` selects Repair only. For Fill or Train, a missing slot remains active work until an independently validated
+Plain `sweep` selects Repair only. For Launch or Train, a missing slot remains active work until an independently validated
 PR is open, or the receipt records the evidence-backed reason it cannot be
 filled.
 

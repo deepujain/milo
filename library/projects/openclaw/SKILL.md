@@ -2,7 +2,7 @@
 name: openclaw-pr-contribution
 description: >-
   Repair existing OpenClaw PRs through scoped CI, review, and conflict fixes.
-  OpenClaw is repair-only by user decision: excluded from Train and Fill,
+  OpenClaw is repair-only by user decision: excluded from Train and Launch,
   with no new PRs or issue discovery unless the user explicitly re-enables them.
 ---
 
@@ -11,11 +11,11 @@ description: >-
 ## Cold vault: repair only
 
 User decision, 2026-09-25: put OpenClaw in the cold vault, stop new PRs, and remove it from
-Train and Fill. Keep existing authored open PRs in `pulsar repair all` and
+Train and Launch. Keep existing authored open PRs in `pulsar repair all` and
 `pulsar repair openclaw`. This overrides the contribution recipes below.
 
-- Exclude OpenClaw from `train all`, `fill all`, and their aliases. A generic
-  Train or Fill request does not re-enable it.
+- Exclude OpenClaw from `train all`, `launch all`, and their aliases. A generic
+  Train or Launch request does not re-enable it.
 - Do not discover new issues, replenish slots, publish parked candidates, or
   create replacement PRs. Sections 1-7 are inactive unless the user explicitly
   restores new-contribution work.
@@ -26,8 +26,8 @@ Train and Fill. Keep existing authored open PRs in `pulsar repair all` and
   not missing replenishment slots. Do not close existing PRs without instruction.
 
 Command scope follows the [shared command contract](../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 

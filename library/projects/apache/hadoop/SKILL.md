@@ -15,8 +15,8 @@ description: >-
 # Apache Hadoop PR Contribution Recipe
 
 Command scope follows the [shared command contract](../../../references/commands.md):
-Setup configures; Repair maintains existing PRs; Fill repairs and fills slots;
-Learn improves guidance; Status is read-only; Train runs Repair → Learn → Fill.
+Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
+Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.
 Apply the instructions below only to the requested phases. Legacy plain `sweep`
 means Repair, never new-PR creation.
 
@@ -284,7 +284,7 @@ reviewers separately in `Review Comments`.
 
 ### Sweep replenishment after merge
 
-Run `fill` or `train` for repair and eligible new contributions. Plain `sweep`
+Run `launch` or `train` for repair and eligible new contributions. Plain `sweep`
 is repair-only, whether invoked manually or by a scheduled task.
 
 - If one or more authored Hadoop PRs **merged since the previous sweep**, and

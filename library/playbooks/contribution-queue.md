@@ -1,8 +1,8 @@
 # Contribution Queue Playbook
 
 Use the [shared command contract](../references/commands.md) to select scope.
-`fill` repairs existing PRs and fills eligible slots; `train` explicitly runs
-Repair → Learn → Fill. Repair and its plain `sweep` alias create no new PRs.
+`launch` repairs existing PRs and fills eligible slots; `train` explicitly runs
+Repair → Learn → Launch. Repair and its plain `sweep` alias create no new PRs.
 Status uses read-only live inspection and must not execute this playbook's
 mutation steps. Legacy aliases retain the scope defined by the command contract.
 
@@ -12,11 +12,10 @@ before work begins.
 
 ## Requested phases
 
-Train runs all three phases in order. Fill repairs first, records lessons from
-the work, then fills eligible slots; legacy replenishment aliases retain their
-bounded learning scan. Repair runs existing-PR maintenance only and may capture
+Train runs all three phases in order. Launch repairs first, records lessons from
+the work, then fills eligible slots. Repair runs existing-PR maintenance only and may capture
 lessons from those repairs. Do not add an unrequested phase. Runtime identifiers
-and the receipt's `Replenish` row remain stable and represent Fill.
+and the receipt's `Replenish` row remain stable and represent Launch.
 
 The agent owns continuation within the same run. If a qualified issue has been
 selected for a missing slot, continue through implementation, validation, fork
@@ -31,7 +30,7 @@ the sweep or direct ordinary next steps.
 
 For `pulsar repair`, complete the PR Repair row and report Replenish as `Not
 requested`; when the queue is below target, the matrix's next action is
-`pulsar fill <project>`. For `pulsar train`, continue through all three rows without
+`pulsar launch <project>`. For `pulsar train`, continue through all three rows without
 waiting for another user prompt.
 
 Then read the project queue policy, current contributor limit, project skill, and
@@ -47,7 +46,7 @@ the configured fork SSH remote before requesting broader token scope.
 
 ## Multi-project sweep orchestration
 
-For multi-project Repair, Fill or Train, the main
+For multi-project Repair, Launch or Train, the main
 agent must launch one independent local subagent per project in a single
 parallel delegation step. Each project subagent owns its complete ordered
 lifecycle, executing only phases authorized by the selected command:
@@ -220,7 +219,7 @@ suites that GitHub omits from the ordinary PR status rollup.
   queue policy in place of the lesson.
 
 Append the final table after all requested phases complete. Train includes Learn
-and Fill; Repair records new-contribution work as Not requested.
+and Launch; Repair records new-contribution work as Not requested.
 
 2. **Learn:** Run the bounded continuous-learning scan (see
    [continuous-learning.md](continuous-learning.md)): inspect review comments,
@@ -260,6 +259,6 @@ and Fill; Repair records new-contribution work as Not requested.
   remaining qualified non-overlapping candidates after the complete screen, or
   a blocking authority/environment condition that prevents every candidate.
 
-Fill every missing target/cap slot with qualified work, but do not lower the
+Launch every missing target/cap slot with qualified work, but do not lower the
 quality bar, bypass the overlap screen or project policy, or weaken the
 truthful-evidence gate merely to do so.
