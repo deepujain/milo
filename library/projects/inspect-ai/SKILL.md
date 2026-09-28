@@ -119,14 +119,15 @@ is repair-only, whether invoked manually or by a scheduled task.
   when they also carry `accepted` (the maintainer has parked the demand; e.g.
   #4193, deferred by ransomr 2026-09-17). Do not treat them as qualified
   accepted work until the deferred marker is removed.
-- Verify each peer claim against the live PR state, not the issue comments
-  alone: batch-query every claimed PR number for open/closed/merged state in
-  one GraphQL call. A claim blocks a slot only while its PR is open or its
-  replacement is actively in flight; a closed-not-merged peer PR with no
-  replacement resets the slot to eligible after a short grace window for the
-  original claimant. (#4782 was closed-not-merged ~7h before the 2026-09-23
-  01:31 sweep while claim comments still said "active"; the closure was only
-  caught by a direct state query.)
+- Verify peer claims against both live PR state and the final issue/PR
+  discussion. A closed PR does not release an issue when a maintainer has
+  requested a replacement or the original author has handed it to another
+  contributor. Preserve that ownership until it is explicitly released or a
+  maintainer confirms reassignment; elapsed time or a missing replacement PR
+  alone is insufficient. Before publication, refresh the replacement search
+  and handoff discussion. [#5539](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5539)
+  was closed as a duplicate of #5570 because the maintainer had already asked
+  for a replacement of #4782, despite #4782 being closed when work began.
 - For each slot below the configured target that contributor policy allows,
   pick a well-scoped accepted issue using the normal Inspect AI issue-selection
   rules in this skill and run the full new-PR recipe in the same sweep.
