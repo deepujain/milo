@@ -73,11 +73,11 @@ with different scope. `chain` means dependent PRs, not Repair → Learn → Laun
 
 ## Untracked projects
 
-NemoClaw is untracked by user decision (2026-09-28). Exclude it from Launch,
-Repair, Train, sweep aliases, scheduled queue work and tracking summaries.
-Do not inspect or repair its existing PRs, discover candidates, or publish new
-PRs. Keep historical receipts and project guidance only as reference. Resume
-tracking only after an explicit user instruction to re-enable it.
+NemoClaw contribution work resumed by explicit user request on 2026-09-29.
+Use its current registry target and recheck live repository limits and publication
+gates. Dropping an individual contribution does not pause the whole project.
+Other paused or untracked projects remain excluded from contribution work;
+dashboard visibility and read-only tracking alone do not resume them.
 
 ## Cold vault: repair only
 

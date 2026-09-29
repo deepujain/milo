@@ -20,6 +20,6 @@ Read [Pulsar engineering guidance](library/pulsar/SKILL.md) first, then select t
 
 For PR reviews, use [the default review protocol](library/skills/pr-review/SKILL.md) alongside any project-specific review skill. Review and Repair repeat until all clear; Checks apply to that same revision.
 
-The web application supports project browsing, PR tracking, skill browsing, and explicitly started local review/repair workers. Autonomous delivery modes remain in development. Do not infer that a displayed mode has enabled publishing, merging, or background execution. Follow the user's authorized scope and the selected repository's contribution rules.
+The web application supports project browsing, PR tracking, skill browsing, local PR review/repair workers, and a full-page command runner. Command runs use the current local Codex sign-in and explicit per-run publication/landing permissions. Do not infer that a displayed mode or preview has started execution. Follow the user's authorized scope and the selected repository's contribution rules.
 
 Library scripts resolve their resources from `library/`. Treat that directory as the library root when following relative commands in its documents. Runtime artifacts are local and ignored by Git.

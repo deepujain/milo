@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+
+test('issue runs use one result status and keep live logs inline',()=>{
+ assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Action<\/th>/);
+ assert.doesNotMatch(source,/<th>Outcome<\/th>/);
+ assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
+ assert.match(source,/class="issue-live-log" aria-live="polite"/);
+ assert.doesNotMatch(source,/<summary>Technical log<\/summary>/);
+});
+
+test('issue discovery has no duplicate progress banner or footer',()=>{
+ assert.doesNotMatch(source,/Searching for eligible issues/);
+ assert.doesNotMatch(source,/Results will appear when this run finishes/);
+ assert.doesNotMatch(source,/Pulsar · Every step in sight/);
+ assert.match(source,/class="button amber compact" data-command-stop/);
+});
+
+test('issue results render only inside each run as a compact list',()=>{
+ assert.match(source,/class="issue-result-list"/);
+ assert.doesNotMatch(source,/Not available to pick/);
+ assert.doesNotMatch(source,/Available to pick/);
+ assert.doesNotMatch(source,/rows\.length\+' available to pick'/);
+ assert.doesNotMatch(source,/<th>Issue discussed<\/th><th>Why it cannot be picked<\/th>/);
+});

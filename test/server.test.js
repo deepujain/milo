@@ -62,6 +62,19 @@ if(name==='gh') {
  let staleRun;
  for(let i=0;i<100;i++){staleRun=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(staleRun.status!=='running')break;await sleep(20);}
  assert.equal(staleRun.status,'failed');assert.match(staleRun.error,/changed during preparation/);
+ await request('/api/projects/discover',{});
+ const command=await request('/api/commands',{command:'status',target:'all',publish:true,merge:true});
+ assert.equal(command.status,202);assert.equal(command.data.permissions.publish,false);assert.equal(command.data.permissions.merge,false);
+ let commandRun;for(let i=0;i<100;i++){commandRun=(await request('/api/state')).data.runs.find(r=>r.id===command.data.id);if(commandRun.status!=='running')break;await sleep(20);}
+ assert.equal(commandRun.status,'completed');assert.ok(Array.isArray(commandRun.prResults));
+ assert.equal((await request('/api/commands',{command:'fill',target:'all'})).status,400);
+ const project=(await request('/api/state')).data.projects.find(p=>!p.contributionPaused&&p.queueTracked!==false);
+ const batch=await request('/api/project-runs',{command:'status',projectIds:[project.id],publish:true});
+ assert.equal(batch.status,202);assert.equal(batch.data.publish,false);assert.equal(batch.data.projects.length,1);
+ let finished;for(let i=0;i<150;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(20);}
+ assert.equal(finished.status,'failed','fixture returns invalid PR list: failure is surfaced per project');
+ assert.equal(finished.projects[0].status,'failed');assert.ok(finished.projects[0].runId);
+ assert.equal((await request('/api/project-runs',{command:'repair',projectIds:['missing']})).status,400);
  const limited=await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  assert.match(limited.data.error,/rate limit/);
  assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00Z');
@@ -69,7 +82,9 @@ if(name==='gh') {
  const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
  const workers=calls.filter(c=>c.name==='codex');assert.equal(workers.length,3);
- assert.equal(workers[0].args[workers[0].args.indexOf('-s')+1],'read-only');
+
+
+ assert.ok(workers[0].args.includes('default_permissions="pulsar-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
  assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}

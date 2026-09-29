@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {batchPlan,executeBatch,projectResult} from '../lib/project-batches.js';
+const projects=[{id:'a',repo:'o/a',name:'A'},{id:'b',repo:'o/b',name:'B',repairOnly:true},{id:'c',repo:'o/c',name:'C',contributionPaused:true}];
+test('batch respects selected scope, paused and repair-only projects and write permissions',()=>{
+ const repair=batchPlan({command:'repair'},projects,'');assert.deepEqual(repair.projects.map(p=>p.status),['queued','queued','skipped']);
+ const launch=batchPlan({command:'launch',projectIds:['a','b'],next:false,publish:true},projects,'');assert.deepEqual(launch.projects.map(p=>p.status),['queued','skipped']);assert.equal(launch.next,false);assert.equal(launch.publish,true);
+ assert.equal(batchPlan({command:'status',publish:true},projects,'').publish,false);
+ assert.throws(()=>batchPlan({command:'repair',projectIds:[]},projects,''));assert.throws(()=>batchPlan({command:'repair',projectIds:['bogus']},projects,''));
+});
+test('batch continues after failure and never starts excluded projects',async()=>{
+ const batch={...batchPlan({command:'repair'},projects,''),status:'running'},calls=[];
+ await executeBatch(batch,{start:async item=>{calls.push(item.projectId);if(item.projectId==='a')throw Error('Access failed');return {id:'run-b',status:'completed'};},wait:async()=>{},save:()=>{},stopping:()=>false});
+ assert.deepEqual(calls,['a','b']);assert.equal(batch.projects[0].reason,'Access failed');assert.equal(batch.projects[1].runId,'run-b');assert.equal(batch.status,'failed');
+});
+test('stop all prevents queued projects starting',async()=>{
+ const batch={...batchPlan({command:'repair'},projects,''),status:'running'},calls=[];
+ await executeBatch(batch,{start:async item=>{calls.push(item.projectId);return {id:'run',status:'stopped'};},wait:async()=>{batch.status='stopped';},save:()=>{},stopping:()=>false});
+ assert.deepEqual(calls,['a']);assert.equal(batch.projects[1].status,'stopped');assert.equal(batch.status,'stopped');
+});
+
+test('project reports validate outcomes and retain explicit blockers',()=>{
+ assert.equal(projectResult('success'),null);
+ assert.equal(projectResult('```pulsar-project\n{"outcome":"merged","summary":"trust me"}\n```'),null);
+ assert.deepEqual(projectResult('```pulsar-project\n{"outcome":"blocked","summary":"Maintainer approval required"}\n```'),{outcome:'blocked',summary:'Maintainer approval required'});
+});
+
+test('adapter-only projects stay outside bulk scope',()=>{
+ const list=[...projects,{id:'adapter',repo:'o/tool',name:'Tool',queueTracked:false}];
+ assert.equal(batchPlan({command:'repair'},list,'').projects.some(p=>p.projectId==='adapter'),false);
+ assert.throws(()=>batchPlan({command:'repair',projectIds:['adapter']},list,''),/not in the OSS/);
+});

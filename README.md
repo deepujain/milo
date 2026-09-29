@@ -15,7 +15,7 @@ and **chat commands** for doing the work with your coding agent.
 | --- | --- | --- |
 | Where | Local browser at `http://localhost:4317` | ChatGPT with coding tools, Cursor, Codex, or another coding agent |
 | Best for | Browsing projects, inspecting PRs, checking progress, reading skills | Onboarding repositories, reviewing, repairing, and creating contributions |
-| Execution | Explicitly started local Codex review and repair workers | The coding agent in your current task executes the skill instructions |
+| Execution | Full-page command runner plus local PR review and repair workers | The coding agent in your current task executes the skill instructions |
 | Account | Your existing GitHub CLI and Codex sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
 
 Pulsar does not provide a separate model subscription. Agent commands use the
@@ -33,6 +33,9 @@ A local workspace for your real projects and PRs:
 
 - **Project launcher:** recognizable project logos, open PR counts, and merged
   contribution counts. Select a project to open its workspace.
+- **Workspace commands:** run Bootstrap, Status, Repair, Launch, Learn, Train, Autopilot,
+  Loop, and Chain from a full page with project scope, permission controls,
+  live reports, Stop, and saved run history.
 - **Project workspace:** choose the PR you are working on, inspect its delivery
   stage, and start a local review, deep review, or repair.
 - **Pull requests:** separate Open and Closed tabs, with merged and unmerged
@@ -60,25 +63,60 @@ cd pulsar
 npm start
 ```
 
-Open [localhost:4317](http://localhost:4317). Configure each project's local
-checkout under Settings before running a worker. There are no runtime npm
+Open [localhost:4317](http://localhost:4317). Pulsar finds existing local
+checkouts and worktrees before preparing a new checkout. There are no runtime npm
 dependencies or frontend build steps.
 
 Project discovery reads `library/projects` and the contribution registry.
 GitHub PR tracking uses your authenticated identity. GitLab adapters can appear
 in the library, but live GitLab tracking is not implemented.
 
-### Current web execution boundary
+### Onboard a project
 
-The web app supports explicitly started local review and repair workers.
-Review workers read code; repair workers can change an isolated worktree.
-These workers do not publish, push, or merge. Their results remain available
-for inspection. Only one worker runs at a time.
+On **Projects**, choose **Launch project**, enter a GitHub repository URL, and
+select **Onboard project**. The inline panel runs Bootstrap with your local
+Codex account, shows the report, and links to the project after discovery.
+This sets up project skills; it does not launch a contribution.
 
-The Autopilot, Loop, and Chain animations are previews. Selecting a mode in the
-web interface does **not** start autonomous delivery, a recurring job, or a
-merge queue. Use the chat workflows below for agent-led execution within the
-current task and its available permissions.
+### Run commands from the web
+
+Open a project from **Projects**. Its Workspace is organized around two tasks:
+
+- **Existing PRs:** select PRs from the list and choose an action in the adjacent
+  panel: Autopilot, Loop, Chain, Repair, Learn, or Status. Repair supports selected
+  PRs or all open PRs. Learn includes recent open and closed PRs. Chain lets you
+  order selected PRs; the agent verifies their dependencies before work.
+- **Next contribution:** choose **Pick next issue**. Launch repairs the queue
+  before selecting a qualified issue. Enable the learning pass for the full
+  Repair → Learn → Launch cycle (Train).
+
+No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
+Reports and run history remain below the work area. The project, page, and action
+are included in the URL so reloads restore the same view.
+
+The web runner launches your local Codex agent with the same Pulsar skill
+instructions used in chat. It does not run inside a ChatGPT or Cursor session.
+Pulsar checks an explicit checkout override first, then project skill paths and
+existing repositories under `~/nvidia/oss`, `~/workspace`, and
+`~/Documents/ChatGPT`. It verifies the upstream or origin remote before reuse.
+Only when no matching checkout is found does it prepare a managed clone.
+Repairs use isolated worktrees to preserve existing local changes.
+
+Status is read-only. Other commands default to local preparation. Enable
+**Allow in-scope pushes and PR publication** for delivery work; Autopilot and
+Chain additionally offer explicit landing authorization. These options do not
+bypass repository policies, branch protection, or required human review.
+A blocked sandbox or missing human action is reported rather than bypassed.
+
+Reports stream into the page and remain in run history. Only one worker can
+run at once. Stop interrupts a run; service restarts mark unfinished runs as
+interrupted. Runs have a 60-minute limit and do not create recurring jobs.
+“Agent finished” means the worker exited successfully; read its report for
+verified outcomes and blockers. It does not assert that PRs merged.
+
+The individual review/repair buttons on PR details still prepare local work
+without publication. Journey animations remain previews; choosing a mode tab
+alone does not launch execution. Use the project Workspace to start a workflow.
 
 ## Chat commands
 
@@ -174,6 +212,11 @@ npm run check
 python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```
 
-Pulsar is in active development. Web automation, a standalone CLI, and an MCP
-integration remain future work; chat skills can execute today through an agent
-with the required tools and authorization.
+Pulsar is in active development. A standalone CLI and MCP integration remain
+future work. Web commands and chat skills execute through an agent with the
+required tools and authorization; unattended scheduling is not enabled by a
+command invocation.
+
+## Web UI responsibilities
+
+See [page responsibilities](docs/page-contracts.md) before changing navigation or adding controls. Projects is the overview; Workspace owns execution; Activity owns run history.

@@ -21,19 +21,29 @@ export function prSignals(pr){
  return {ci,codeRabbit:{...check,label:(rabbit.length||evidence?.rabbit)?`Check ${check.label.toLowerCase()}`:review?reviewLabel:'Not reported',reviewLabel,reviewCurrent:Boolean(current),reviewUrl:review?.url,reviewAt:review?.submittedAt,checkUrl:rabbit[0]?.detailsUrl||rabbit[0]?.targetUrl}};
 }
 
+// Shared review assessment for every repository, badge and next-action surface.
+export function reviewDisposition(pr){
+ const requested=pr.reviewDecision==='CHANGES_REQUESTED'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current);
+ if(!requested)return 'none';
+ const evidence=pr.headRefOid&&pr.evidence?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.head===pr.headRefOid?pr.evidence.reviewRepair:null;
+ if(evidence?.state==='addressed')return 'addressed';
+ if(evidence?.state==='new-feedback'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current))return 'actionable';
+ return 'unknown';
+}
+
 // Recommendations describe the next owner of work, never imply merge authorization.
 export function nextAction(pr){
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
- const requested=pr.reviewDecision==='CHANGES_REQUESTED'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&!r.earlier);
- const repair=pr.headRefOid&&pr.evidence?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.head===pr.headRefOid?pr.evidence.reviewRepair:null;
- if(requested&&repair?.state!=='addressed'&&!ci.failed)return repair?.state==='new-feedback'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&!r.earlier)?{owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'}:{owner:'Unknown',label:'Fetch Status',detail:'Changes were requested; whether the current head addresses them is not verified.',action:'status'};
+ const review=reviewDisposition(pr);
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
+ if(review==='actionable')return {owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'};
+ if(review==='unknown')return {owner:'Unknown',label:'Fetch Status',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
- if(requested&&repair?.state==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
+ if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
  if(pr.isDraft)return {owner:'You',label:'Finish draft',detail:'Complete and validate the PR before requesting review.',action:'loop'};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:'Checks are still running.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
@@ -46,18 +56,21 @@ export function reviewActivity(pr){
  for(const review of [...(pr.reviews||[])].sort((a,b)=>String(a.submittedAt||'').localeCompare(String(b.submittedAt||'')))){
   if(['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(review.state))latest.set(review.author?.login||review.id,review);
  }
- return [...latest.values()].filter(r=>r.state!=='DISMISSED').map(r=>({state:r.state,login:r.author?.login||'Unknown reviewer',at:r.submittedAt,url:r.url,earlier:Boolean(r.commit?.oid&&r.commit.oid!==pr.headRefOid),bot:r.author?.__typename==='Bot'||r.author?.type==='Bot'||/\[bot\]$/.test(r.author?.login||'')||rabbitName(r.author?.login)}));
+ return [...latest.values()].filter(r=>r.state!=='DISMISSED').map(r=>({state:r.state,login:r.author?.login||'Unknown reviewer',at:r.submittedAt,url:r.url,current:Boolean(pr.headRefOid&&r.commit?.oid===pr.headRefOid),earlier:Boolean(r.commit?.oid&&r.commit.oid!==pr.headRefOid),bot:r.author?.__typename==='Bot'||r.author?.type==='Bot'||/\[bot\]$/.test(r.author?.login||'')||rabbitName(r.author?.login)}));
 }
 export function currentPRStatus(pr){
  if(pr.state==='MERGED')return {label:'Merged',tone:'green'};
  if(pr.state==='CLOSED')return {label:'Closed',tone:'muted'};
  if(pr.isDraft)return {label:'Draft',tone:'muted'};
  if(pr.error)return {label:'Status unavailable',tone:'muted'};
- if(pr.reviewDecision==='CHANGES_REQUESTED'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&!r.earlier))return {label:'Changes requested',tone:'amber'};
  if(pr.mergeable==='CONFLICTING')return {label:'Conflicts',tone:'amber'};
  const {ci}=prSignals(pr);
  if(ci.approvalRequired)return {label:'Awaiting CI approval',tone:'amber'};
  if(ci.failed)return {label:'Checks failing',tone:'amber'};
+ const review=reviewDisposition(pr);
+ if(review==='addressed')return {label:'Awaiting re-review',tone:'muted',detail:'Fixes pushed'};
+ if(review==='actionable')return {label:'Changes requested',tone:'amber',detail:'Review findings need attention'};
+ if(review==='unknown')return {label:'Review needs assessment',tone:'muted',detail:'Earlier requested changes · repair status unverified'};
  if(ci.pending)return {label:'Checks running',tone:'purple'};
  if(pr.reviewDecision==='APPROVED')return {label:'Approved',tone:'green'};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {label:'Awaiting review',tone:'purple'};

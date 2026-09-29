@@ -20,3 +20,11 @@ test('project discovery joins registry and nested adapters, deduplicates, and pr
  assert.ok(result.find(p=>p.repo==='owner/new-project'));
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('a paused contribution project can remain visible on the dashboard',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-visible-'));
+ try{await mkdir(join(root,'references'),{recursive:true});await mkdir(join(root,'projects'));
+ await writeFile(join(root,'references/project-contribution-limits.md'),'| NemoClaw | NVIDIA/NemoClaw | Untracked | N/A | Dashboard visible; contribution work paused |\n| Hidden | owner/hidden | Untracked | N/A | Paused |');
+ const projects=await discoverProjects(root);assert.equal(projects.length,1);assert.equal(projects[0].name,'NemoClaw');
+ }finally{await rm(root,{recursive:true,force:true});}
+});
