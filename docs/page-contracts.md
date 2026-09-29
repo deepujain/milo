@@ -4,11 +4,16 @@ Use this document when deciding where UI belongs. New functionality must fit a
 page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
+Primary navigation has four pages: Projects, Workspace, Pull requests and
+Activity. Skills, Guide, theme and Settings are icon buttons in the top bar. On
+narrow screens the four pages move to a bottom bar. Do not add a fifth primary
+page without removing one.
+
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
 | Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. No bulk run form or execution table. |
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Pull Requests and New Issues tabs, relevant actions, selection, current run progress and Stop. |
-| Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status and navigation to project work. |
+| Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
 | Skills | Inspect guidance | Project and shared skills and references. |
 | Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme and preferences. |
@@ -25,6 +30,10 @@ again on the server.
   single-project PR actions remain available.
 - New Issues: Launch and Train for project batches; discovery and selected-issue
   actions for a single project.
+- Selecting PRs reveals a floating action bar. Every action opens a
+  confirmation dialog that lists the PRs and permissions; nothing starts on
+  selection alone.
+- Each PR row states whose move it is next, in plain language.
 - Show action names and progress in the relevant rows. Expand details inline.
 - Keep results from issue work out of PR work. Historical batch selection belongs
   in Activity; Workspace shows the latest run for its active tab.
@@ -39,7 +48,10 @@ again on the server.
   project details. Reloading must not replay historical failures as new errors.
 - Progress: keep each project's run and report separate; preserve results and
   honest interrupted/stopped states after a restart.
-- Details: use expandable rows for reports; reserve dialogs for action setup.
+- Details: use expandable rows for reports; reserve dialogs for action setup
+  and the side drawer for PR details.
+- Colour: gem tones carry meaning everywhere. Amethyst is running, emerald is
+  done, topaz needs you, ruby is broken, sapphire is information.
 - Read-only pages must not start repairs or contributions through navigation.
 
 ## Change acceptance

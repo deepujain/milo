@@ -29,17 +29,24 @@ implicitly connect a browser session to a ChatGPT or Cursor conversation.
 
 ## Web interface
 
-A local workspace for your real projects and PRs:
+A local workspace for your real projects and PRs. The top bar has four pages:
+**Projects**, **Workspace**, **Pull requests**, and **Activity**, plus icons for
+Skills, Guide, theme, and Settings. A pill in the top bar shows the running agent
+from any page.
 
-- **Project launcher:** recognizable project logos, open PR counts, and merged
-  contribution counts. Select a project to open its workspace.
-- **Workspace commands:** run Bootstrap, Status, Repair, Launch, Learn, Train, Autopilot,
-  Loop, and Chain from a full page with project scope, permission controls,
-  live reports, Stop, and saved run history.
-- **Project workspace:** choose the PR you are working on, inspect its delivery
-  stage, and start a local review, deep review, or repair.
-- **Pull requests:** separate Open and Closed tabs, with merged and unmerged
-  filters, search, and direct links to GitHub.
+- **Projects:** a card per project with its logo, open PRs against the slot
+  limit, merged count, and how many PRs need you. Select a card to open its
+  workspace.
+- **Workspace:** tick PRs and pick an action from the floating action bar:
+  Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. Each row says
+  whose move it is next. The New issues tab finds, picks, and launches issue work.
+  Choose **All projects** to run Fetch status, Repair, or Learn (or Launch and
+  Train from New issues) across eligible projects.
+- **Pull requests:** Open, Merged, and Closed views across projects with search,
+  a "Needs you" filter, and a details drawer with checks, reviews, and local
+  review or repair.
+- **Activity:** every run on one day-by-day timeline with its report, plus a live
+  feed of GitHub updates.
 - **Latest evidence:** CI workflow attempts with timestamps and run links,
   CodeRabbit check and review evidence, and clear stale or unavailable states.
   A passed check is not treated as proof that every finding is resolved.
@@ -73,7 +80,7 @@ in the library, but live GitLab tracking is not implemented.
 
 ### Onboard a project
 
-On **Projects**, choose **Launch project**, enter a GitHub repository URL, and
+On **Projects**, choose **Add project**, enter a GitHub repository URL, and
 select **Onboard project**. The inline panel runs Bootstrap with your local
 Codex account, shows the report, and links to the project after discovery.
 This sets up project skills; it does not launch a contribution.
@@ -82,13 +89,14 @@ This sets up project skills; it does not launch a contribution.
 
 Open a project from **Projects**. Its Workspace is organized around two tasks:
 
-- **Existing PRs:** select PRs from the list and choose an action in the adjacent
-  panel: Autopilot, Loop, Chain, Repair, Learn, or Status. Repair supports selected
-  PRs or all open PRs. Learn includes recent open and closed PRs. Chain lets you
-  order selected PRs; the agent verifies their dependencies before work.
-- **Next contribution:** choose **Pick next issue**. Launch repairs the queue
-  before selecting a qualified issue. Enable the learning pass for the full
-  Repair → Learn → Launch cycle (Train).
+- **Pull requests:** tick PRs in the list and choose an action from the action
+  bar: Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. A dialog
+  confirms the PRs and permissions before anything starts. Loop and Autopilot
+  take one PR; Chain takes two or more and lets you set the order, and the agent
+  verifies their dependencies before work. Learn and Fetch status also accept
+  recently closed PRs.
+- **New issues:** choose **Find issues** to screen open issues read-only, tick
+  the available ones, and **Launch** them.
 
 No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
 Reports and run history remain below the work area. The project, page, and action
@@ -102,8 +110,8 @@ existing repositories under `~/nvidia/oss`, `~/workspace`, and
 Only when no matching checkout is found does it prepare a managed clone.
 Repairs use isolated worktrees to preserve existing local changes.
 
-Status is read-only. Other commands default to local preparation. Enable
-**Allow in-scope pushes and PR publication** for delivery work; Autopilot and
+Fetch status and Explain are read-only. Other commands default to local
+preparation. Switch on **Push verified repairs** for delivery work; Autopilot and
 Chain additionally offer explicit landing authorization. These options do not
 bypass repository policies, branch protection, or required human review.
 A blocked sandbox or missing human action is reported rather than bypassed.
@@ -114,8 +122,8 @@ interrupted. Runs have a 60-minute limit and do not create recurring jobs.
 “Agent finished” means the worker exited successfully; read its report for
 verified outcomes and blockers. It does not assert that PRs merged.
 
-The individual review/repair buttons on PR details still prepare local work
-without publication. Journey animations remain previews; choosing a mode tab
+The Review, Deep review, and Prepare local repair buttons in the PR details
+drawer prepare local work without publication. Journey animations remain previews; choosing a mode tab
 alone does not launch execution. Use the project Workspace to start a workflow.
 
 ## Chat commands
@@ -140,7 +148,7 @@ There is no installed `pulsar` shell executable or automatic ChatGPT connector.
 
 `auto pilot` and `auto-pilot` are accepted spellings of `autopilot`.
 A project scope covers its authored open PRs; a PR URL targets that PR.
-Chain requires real dependencies—it is not a collection of unrelated PRs.
+Chain requires real dependencies. It is not a collection of unrelated PRs.
 
 ### Contributions and maintenance
 
@@ -198,7 +206,7 @@ Pulsar reports the specific blocker rather than claiming success.
 Pulsar is both a skill library and a delivery workspace. The agent reads the
 relevant project guidance, performs the requested work, and verifies the result
 against the current revision. Reviews, checks, approval, and merge are distinct
-states—not interchangeable progress labels.
+states, not interchangeable progress labels.
 
 ## Local data and development
 

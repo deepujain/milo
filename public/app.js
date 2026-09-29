@@ -1,566 +1,1088 @@
-// Lucide icons (ISC), matching Spark. See lucide-LICENSE.txt.
-const navIcons={
-  "grid": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-gauge icon\" aria-hidden=\"true\"><path d=\"m12 14 4-4\"></path><path d=\"M3.34 19a10 10 0 1 1 17.32 0\"></path></svg>",
-  "code": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-panels-top-left icon\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M3 9h18\"></path><path d=\"M9 21V9\"></path></svg>",
-  "git": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-git-pull-request icon\" aria-hidden=\"true\"><circle cx=\"18\" cy=\"18\" r=\"3\"></circle><circle cx=\"6\" cy=\"6\" r=\"3\"></circle><path d=\"M13 6h3a2 2 0 0 1 2 2v7\"></path><line x1=\"6\" x2=\"6\" y1=\"9\" y2=\"21\"></line></svg>",
-  "pulse": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-activity icon\" aria-hidden=\"true\"><path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"></path></svg>",
-  "book": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-book-open icon\" aria-hidden=\"true\"><path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z\"></path><path d=\"M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"></path></svg>",
-  "guide": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-circle-help icon\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"></path><path d=\"M12 17h.01\"></path></svg>",
-  "settings": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-settings icon\" aria-hidden=\"true\"><path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle></svg>",
-  "sun": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-sun icon\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"></circle><path d=\"M12 2v2\"></path><path d=\"M12 20v2\"></path><path d=\"m4.93 4.93 1.41 1.41\"></path><path d=\"m17.66 17.66 1.41 1.41\"></path><path d=\"M2 12h2\"></path><path d=\"M20 12h2\"></path><path d=\"m6.34 17.66-1.41 1.41\"></path><path d=\"m19.07 4.93-1.41 1.41\"></path></svg>",
-  "moon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-moon icon\" aria-hidden=\"true\"><path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"></path></svg>"
-};
+// Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity} from './run-progress.js';
-import { prSignals, nextAction, reviewActivity, currentPRStatus, projectChecks } from './pr-status.js';
-import { createJourney } from './journey.js';
-const paths = {
- sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 1.5 1.5 M5 19l1.5-1.5 M17.5 6.5 1.5-1.5',
- spark:'M12 2 14.5 9.5 22 12 14.5 14.5 12 22 9.5 14.5 2 12 9.5 9.5Z',
- grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
- pulse:'M2 12h5l3-8 4 16 3-8h5', arrow:'M5 12h14 M13 6l6 6-6 6',
- check:'m5 12 4 4L19 6', plus:'M12 5v14 M5 12h14', close:'m6 6 12 12 M6 18 18 6',
- branch:'M6 3v12a4 4 0 0 0 8 0V9 M11 6l3 3 3-3 M3 3h6 M3 19h6',
- git:'M7 6a3 3 0 1 0 0 .1 M7 9v9 M7 18a3 3 0 1 0 0 .1 M17 6a3 3 0 1 0 0 .1 M17 9v3a6 6 0 0 1-6 6',
- eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
- wrench:'m14 6 4 4 4-4a7 7 0 0 1-9 9l-6 6-4-4 6-6a7 7 0 0 1 9-9Z',
- code:'m8 7-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',
- queue:'M3 5h18 M6 10h12 M9 15h6 M11 20h2',
- flag:'M5 21V3h13l-3 5 3 5H5',
- chain:'m9 15 6-6 M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',
- loop:'M20 7a8 8 0 0 0-14-1L3 9 M3 3v6h6 M4 17a8 8 0 0 0 14 1l3-3 M15 15h6v6',
- bolt:'m13 2-9 12h7l-1 8 10-13h-7Z',
- settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z',
- search:'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 M15 15l6 6',
- external:'M14 3h7v7 M21 3 10 14 M10 3H3v18h18v-7',
- clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',
- chevron:'m9 5 7 7-7 7', down:'m6 9 6 6 6-6', terminal:'m4 6 6 6-6 6 M13 18h7',
- book:'M12 5c-4-3-9-1-9-1v15s5-2 9 1c4-3 9-1 9-1V4s-5-2-9 1Zm0 0v15',
- pause:'M8 5v14 M16 5v14', play:'m8 4 13 8-13 8Z', folder:'M3 5h7l2 3h9v12H3Z',
- moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11', github:'M9 19c-5 2-5-3-7-3 M9 22v-4c-6 0-7-9-4-11-1-2 0-4 0-4s3 0 5 2h4c2-2 5-2 5-2s1 2 0 4c3 2 2 11-4 11v4',
- shield:'m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6Zm-4 10 3 3 5-6',
- bell:'M5 17V9a7 7 0 0 1 14 0v8l2 2H3Zm5 5h4',
- layers:'m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5 M2 16l10 5 10-5'
+import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
+import {createJourney} from './journey.js';
+
+/* ───────────────────────── Primitives ───────────────────────── */
+
+const ICONS={
+ grid:'<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
+ workspace:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+ pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/>',
+ merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+ activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+ book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+ help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+ settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+ moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+ x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>',
+ right:'<path d="m9 18 6-6-6-6"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+ left:'<path d="m15 18-6-6 6-6"/>',
+ up:'<path d="m18 15-6-6-6 6"/>',
+ external:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+ refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+ play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+ stop:'<rect width="14" height="14" x="5" y="5" rx="2"/>',
+ wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+ loop:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+ zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+ link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+ eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+ bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+ message:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>',
+ scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/>',
+ rocket:'<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+ cap:'<path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+ github:'<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
+ back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+ arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+ alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+ clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+ gem:'<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>',
+ folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+ copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+ sparkles:'<path d="M9.94 14.5A2 2 0 0 0 8.5 13.06L2.36 11.48a.5.5 0 0 1 0-.96L8.5 8.94A2 2 0 0 0 9.94 7.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 7.5A2 2 0 0 0 15.5 8.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 13.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+ terminal:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+ shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+ layers:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+ user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+ inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+ file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/><path d="M16 13h-2"/>'
 };
-const icon = (name, cls='') => navIcons[name]?navIcons[name].replace('class="',`class="${cls} `):`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.spark}"/></svg>`;
-const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const app=document.querySelector('#app'), modal=document.querySelector('#modal');
-if(localStorage.getItem('pulsar-data-version')!=='2'){localStorage.setItem('pulsar-source','live');localStorage.setItem('pulsar-data-version','2');}
-let projectSort='merged';
-let prLimit=25, prFilter='open', historyLoading=false, historyError='';
-let projectId=localStorage.getItem('pulsar-project')||'all';
-let source=localStorage.getItem('pulsar-source')||'live', mode=source==='demo'?'autopilot':'loop', page=source==='demo'?'overview':'projects', query='', selected='demo-1';
-const initialRoute=new URLSearchParams(location.search);
-if(initialRoute.has('project')){projectId=initialRoute.get('project').toLowerCase().replaceAll('/','--');source='live';page=({workspace:'overview',prs:'prs',activity:'activity',skills:'skills',settings:'settings',guide:'guide'})[initialRoute.get('page')]||'overview';selected='';}
-else if(['workspace','prs','activity','skills','settings','guide'].includes(initialRoute.get('page'))){projectId='all';source='live';page=initialRoute.get('page')==='workspace'?'overview':initialRoute.get('page');}
-else if(page==='projects'){projectId='all';localStorage.setItem('pulsar-project','all');}
-function writeRoute(replace=false){const url=new URL(location.href);url.search='';if(source==='live'&&projectId!=='all'){url.searchParams.set('project',project()?.repo||projectId);url.searchParams.set('page',page==='overview'?'workspace':page);}else if(page!=='projects')url.searchParams.set('page',page==='overview'?'workspace':page);if(page==='overview'&&source==='live')url.searchParams.set('command',commandDraft.command);if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);}
-window.addEventListener('popstate',()=>{const route=new URLSearchParams(location.search);projectId=route.get('project')?.toLowerCase().replaceAll('/','--')||'all';page=({workspace:'overview',prs:'prs',activity:'activity',skills:'skills',settings:'settings',guide:'guide',projects:'projects'})[route.get('page')]||(projectId==='all'?'projects':'overview');source='live';selected='';query='';commandDraft={...commandDraft,target:projectId,prUrls:'',prIds:[],workspace:'',publish:false,merge:false,command:commandOptions[route.get('command')]?route.get('command'):'loop'};commandRunId='';if(modal.open)modal.close();render();if(['skills','settings','guide'].includes(page))loadUtilityPage(page);});
-let state={projects:[],catalog:{},prs:[],runs:[],events:[],settings:{},celebrations:[]}, connections={}, detailTab='overview', paused=false, demoStep=2, timer=null, busy=false;
-let demoEvents=[{type:'review',message:'Review complete. Two actionable findings grouped into one fix.',time:'Just now'},{type:'checks',message:'Baseline checks passed on commit 8a7c2f1.',time:'1m ago'},{type:'connected',message:'Autopilot started. Repository rules loaded.',time:'2m ago'}];
-const demoPRs=[
-{id:'demo-1',number:142,title:'Add streaming responses to the agent gateway',repo:'pulsar/observatory',mode:'autopilot',additions:184,deletions:32,author:{login:'you'},headRefOid:'8a7c2f16f49',baseRefName:'main',headRefName:'feat/streaming-responses',state:'OPEN',summary:{stage:'fix',status:'Applying repairs',tone:'purple',checks:{total:12,passed:10,pending:2,failed:0}}},
-{id:'demo-2',number:139,title:'Handle expired sessions without interrupting work',repo:'pulsar/observatory',mode:'loop',additions:62,deletions:18,author:{login:'you'},headRefOid:'f31a9247a',baseRefName:'main',headRefName:'fix/session-refresh',state:'OPEN',summary:{stage:'review',status:'Waiting for your agent',tone:'amber',checks:{total:8,passed:8,pending:0,failed:0}}},
-{id:'demo-3',number:136,title:'Make background jobs resumable',repo:'pulsar/observatory',mode:'chain',additions:246,deletions:51,author:{login:'you'},headRefOid:'c71e4934a',baseRefName:'main',headRefName:'feat/durable-jobs',state:'OPEN',summary:{stage:'checks',status:'Checks running',tone:'purple',checks:{total:12,passed:9,pending:3,failed:0}}},
-{id:'demo-4',number:131,title:'Preserve review context across revisions',repo:'pulsar/observatory',mode:'autopilot',additions:97,deletions:24,author:{login:'you'},headRefOid:'92ec7134b',baseRefName:'main',headRefName:'fix/review-context',state:'MERGED',summary:{stage:'landed',status:'Landed',tone:'green',checks:{total:12,passed:12,pending:0,failed:0}}}
-];
-const stages=[['code','Submitted','Your agent'],['eye','Review','Understand the change'],['wrench','Repair','Resolve findings'],['check','Checks','Prove it works'],['queue','Queue','Wait for the gates'],['flag','Landed','Welcome to main']];
-const modeInfo={autopilot:{icon:'bolt',title:'Autopilot',subtitle:'From PR to main, on its own.',description:'Review. Repair. Verify. Land. Keep the work moving while you focus on what’s next.',command:'pulsar autopilot'},loop:{icon:'loop',title:'Loop',subtitle:'Your agent. A better feedback loop.',description:'Pulsar reviews the change. Your agent makes the fix. Every revision gets the attention it deserves.',command:'pulsar loop'},chain:{icon:'layers',title:'Chain',subtitle:'Connected changes. One clear path.',description:'Keep dependent pull requests in order. Review each layer, then land them together, one by one.',command:'pulsar chain'}};
-function project(){return (state.projects||[]).find(p=>p.id===projectId);}
-function prs(){return source==='demo'?demoPRs:state.prs.filter(p=>!project()||p.repo.toLowerCase()===project().repo.toLowerCase());}
-function projectName(){return source==='demo'?'Sample workspace':project()?.name||'All projects';}
-function current(){return prs().find(p=>p.id===selected)||prs().find(p=>p.state==='OPEN')||prs()[0];}
-function status(p){if(source==='demo'&&p.id==='demo-1'){return {...p.summary,stage:['submitted','review','fix','checks','queue','landed'][demoStep],status:['Submitted','Reviewing changes','Applying repairs','Checks running','Ready to land','Landed'][demoStep],tone:demoStep===5?'green':'purple'};}if(source==='live'){const current=currentPRStatus(p);return {...p.summary,status:current.label,tone:current.tone};}return p.summary;}
-function badge(text,tone='muted'){return `<span class="badge ${tone}"><i></i>${esc(text)}</span>`;}
-let toastTimer;
-function toast(message,tone='default'){const el=document.querySelector('#toast');if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;clearTimeout(toastTimer);el.classList.toggle('error-toast',tone==='error');el.setAttribute('role',tone==='error'?'alert':'status');el.innerHTML=`<span>${esc(message)}</span><button aria-label="Dismiss notification">${icon('close')}</button>`;el.querySelector('button').onclick=()=>el.classList.remove('visible');el.classList.add('visible');toastTimer=setTimeout(()=>el.classList.remove('visible'),8000);}
-const notifiedProjectErrors=new Map();
-function notifyProjectError(){const p=project();if(p?.error&&notifiedProjectErrors.get(p.id)!==p.error){notifiedProjectErrors.set(p.id,p.error);toast(p.error,'error');}else if(p&&!p.error)notifiedProjectErrors.delete(p.id);}
+const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.sparkles}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const plural=(n,word,many=word+'s')=>`${n} ${n===1?word:many}`;
+const app=document.querySelector('#app'),modal=document.querySelector('#modal');
+const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const notifiedRunErrors=new Set();
-let errorsInitialized=false;
-function initializeHistoricalErrors(next){
- if(errorsInitialized)return;
- errorsInitialized=true;
- for(const b of next.batches||[])for(const item of b.projects||[])if(item.reason)notifiedRunErrors.add(b.id+item.projectId+item.reason);
- for(const r of next.runs||[])if(r.error)notifiedRunErrors.add(r.id+r.error);
- for(const p of next.projects||[])if(p.error)notifiedProjectErrors.set(p.id,p.error);
- for(const p of next.prs||[])if(p.error)notifiedRunErrors.add('pr:'+p.id+p.error);
+function relative(value){
+ if(!value)return 'never';
+ const seconds=Math.max(0,Math.floor((Date.now()-new Date(value))/1000));
+ return seconds<60?'just now':seconds<3600?`${Math.floor(seconds/60)}m ago`:seconds<86400?`${Math.floor(seconds/3600)}h ago`:seconds<86400*7?`${Math.floor(seconds/86400)}d ago`:new Date(value).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 }
-function notifyRunErrors(){
- if(page==='projects'){for(const b of state.batches||[])for(const item of b.projects||[]){const key=b.id+item.projectId+item.reason;if(item.status==='failed'&&item.reason&&!notifiedRunErrors.has(key)){notifiedRunErrors.add(key);toast(item.name+': '+item.reason,'error');}}}
- const run=state.runs.find(r=>!r.abandonedAt&&r.scope?.includes(project()?.repo)&&r.error&&!notifiedRunErrors.has(r.id+r.error));
- const rowErrors=prs().filter(p=>p.error&&!notifiedRunErrors.has('pr:'+p.id+p.error));
- if(run){notifiedRunErrors.add(run.id+run.error);toast(run.error,'error');}
- else if(rowErrors.length){for(const p of rowErrors)notifiedRunErrors.add('pr:'+p.id+p.error);toast((rowErrors.length>1?`${rowErrors.length} PRs could not refresh. `:'')+rowErrors[0].error,'error');}
+function exactTime(value){return value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Time unavailable';}
+function duration(start,end){
+ if(!start)return '';
+ const s=Math.max(0,Math.round((new Date(end||Date.now())-new Date(start))/1000));
+ return s<60?`${s}s`:s<3600?`${Math.floor(s/60)}m ${s%60}s`:`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`;
 }
-async function api(path,data){if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Pulsar.');const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const json=await r.json();if(!r.ok){toast(json.error||'Something went wrong.','error');throw new Error(json.error||'Something went wrong.');}return json;}
-let backgroundTimer, backgroundLoading=false, deferredRender=false;
-function visibleSnapshot(data){const repo=project()?.repo?.toLowerCase();return JSON.stringify({projects:page==='projects'?data.projects:data.projects.filter(p=>!repo||p.repo.toLowerCase()===repo),prs:page==='projects'?[]:data.prs.filter(p=>!repo||p.repo.toLowerCase()===repo),runs:data.runs,batches:data.batches,events:page==='activity'?data.events:[],settings:data.settings},(key,value)=>['observedAt','mergedObservedAt','historyObservedAt','syncing','updatedAt'].includes(key)?undefined:value);}
-async function load(background=false){try {const next=await api('/api/state');initializeHistoricalErrors(next);const changed=visibleSnapshot(next)!==visibleSnapshot(state);state=next;if(!background||changed){if(background&&(document.activeElement?.matches('input,select,textarea')||modal.open)){deferredRender=true;}else{render();deferredRender=false;}}celebrateNew();}catch{if(!background)toast('Local service is unavailable. Reconnect to resume.','error');}}
-document.addEventListener('focusout',()=>{setTimeout(()=>{if(deferredRender&&!modal.open&&!document.activeElement?.matches('input,select,textarea')){deferredRender=false;render();}},0);});
-modal.addEventListener('close',()=>{if(deferredRender){deferredRender=false;render();}});
-function themeControl(){return `<button class="spark-theme-toggle" data-theme-toggle aria-label="Toggle theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>`;}
+function dayLabel(value){
+ const d=new Date(value),today=new Date();const start=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+ const diff=(start(today)-start(d))/86400000;
+ return diff===0?'Today':diff===1?'Yesterday':d.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+}
 
-let utilityContent='',utilityTicket=0;
-function pageHeader(title,subtitle,symbol){return `<header class="spark-page-header"><h1>${icon(symbol)}${esc(title)}</h1><p>${esc(subtitle)}</p></header>`;}
-function utilityHeader(){return page==='skills'?pageHeader('Skill library','Browse shared guidance and project-specific skills.','book'):page==='settings'?pageHeader('Settings','Manage connections and workspace preferences.','settings'):pageHeader('Quick guide','Three ways to move work forward. One shared view of progress.','guide');}
-function skillTabs(){return `<div class="spark-tabs" role="tablist" aria-label="Skill scope">${[['all','All','book'],['project','This project','code'],['shared','Shared','layers']].filter(([key])=>key!=='project'||project()).map(([key,label,symbol])=>`<button role="tab" id="skill-tab-${key}" aria-controls="skill-results" aria-selected="${skillScope===key}" tabindex="${skillScope===key?0:-1}" data-skill-scope="${key}">${icon(symbol)}${label}</button>`).join('')}</div>`;}
-function utilityPage(){return `<section class="utility-page" aria-busy="${!utilityContent}">${utilityContent||`${utilityHeader()}${page==='skills'?skillTabs():''}<div class="page-loading" role="status"><div><span class="loading-symbol">${icon(page==='skills'?'book':page==='settings'?'settings':'guide')}</span><p>${icon(page==='skills'?'book':page==='settings'?'settings':'guide')}Loading ${page}…</p></div></div>`}</section>`;}
-async function navigateUtility(target){page=target;if(modal.open)modal.close();writeRoute();window.scrollTo(0,0);await loadUtilityPage(target);}
-async function loadUtilityPage(target){const ticket=++utilityTicket;utilityContent='';render();try{
- if(target==='skills'){const docs=await api('/api/skills');if(ticket!==utilityTicket||page!==target)return;skillDocs=docs;showSkills();}
- else if(target==='settings'){const c=await api('/api/connections');if(ticket!==utilityTicket||page!==target)return;connections=c;utilityContent=settingsDialog();render();}
- else{utilityContent=guideDialog();render();}
- }catch(e){if(ticket===utilityTicket&&page===target){utilityContent=`<h1>${esc(target)}</h1><p role="alert">${esc(e.message)}</p><button class="button secondary" data-page="${target}">Retry</button>`;render();}}}
-function render(){
-const all=prs(),active=all.filter(p=>status(p).stage!=='landed'&&p.state!=='CLOSED'),landed=all.filter(p=>status(p).stage==='landed');
-app.innerHTML=`<nav class="bottom-nav" aria-label="Main navigation">${[['projects','grid','Projects'],['overview','code','Workspace'],['prs','git','Pull requests'],['activity','pulse','Activity']].map(([id,symbol,label])=>`<button class="dock-item ${page===id?'active':''}" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></button>`).join('')}${[['skills','book','Skills'],['guide','guide','Guide'],['settings','settings','Settings']].map(([action,symbol,label])=>`<button class="dock-item ${page===action?'active':''}" ${page===action?'aria-current="page"':''} data-page="${action}">${icon(symbol)}<span>${label}</span></button>`).join('')}</nav>
-<div class="shell"><header class="topbar"><a class="dock-brand" href="/" aria-label="Pulsar home">${icon('spark')}<strong>Pulsar</strong></a><div class="topbar-right">${projectMenu()}${themeControl()}<details class="account-menu"><summary aria-label="Account menu" title="Account menu"><span>${esc((connections.github?.login||'P').slice(0,2).toUpperCase())}</span></summary><div class="account-dropdown"><strong>${esc(connections.github?.login||'Personal workspace')}</strong><small>GitHub · ${connections.github?.connected?'Connected':'Not connected'}</small><hr><button data-page="settings">${icon('settings')} Settings</button><button data-page="skills">${icon('book')} Skills</button><button data-page="guide">${icon('guide')} Guide</button></div></details></div></header>
-<main class="${page==='projects'?'launcher-page':''}">${!['projects','commands','skills','settings','guide'].includes(page)&&!(page==='overview'&&source==='live')?`<div class="page-heading"><div><h1>${icon(page==='prs'?'git':page==='activity'?'pulse':'code')}${page==='overview'?(project()?esc(project().name):'From idea to orbit.'):page==='prs'?(project()?esc(project().name)+' pull requests':'All pull requests'):page==='projects'?'Your projects.':'The story of your work.'}</h1><p>${page==='overview'?(project()?esc(project().repo)+' · Review, repair, and follow this project’s changes.':'Review, repair, and follow every change on its way to main.'):page==='prs'?'See what’s moving, what’s waiting, and what needs you.':page==='projects'?'Pick a project. Make something great.':'Reviews, repairs, and milestones. Nothing lost between steps.'}</p></div>${page==='overview'&&project()?`<button class="button primary" data-page="prs">View pull requests ${icon('arrow')}</button>`:`<button class="button primary" data-action="import">${icon('plus')} Add pull request</button>`}</div>`:''}
-${['skills','settings','guide'].includes(page)?utilityPage():page==='overview'?overview(active,landed):page==='prs'?prTable(true):page==='projects'?projectsPage():activity(true)}
-</main></div>`;
- notifyProjectError();notifyRunErrors();
- const selectAll=document.getElementById('workspace-select-all');if(selectAll)selectAll.indeterminate=selectAll.dataset.partial==='true';
-}
-const commandOptions={bootstrap:['Bootstrap','Bring a repository into Pulsar.'],status:['Fetch Status','Read live PRs, checks and blockers.'],repair:['Repair','Resolve findings on existing PRs.'],launch:['Launch','Pick the next qualified contribution.'],learn:['Learn','Turn PR outcomes into better guidance.'],train:['Train','Repair, learn, then launch.'],autopilot:['Autopilot','Own the journey through authorized delivery.'],loop:['Loop','Review and repair until clear or blocked.'],chain:['Chain','Work through dependent PRs in order.']};
-let commandDraft={command:commandOptions[initialRoute.get('command')]?initialRoute.get('command'):'loop',target:projectId==='all'?'':projectId,repository:'',prUrls:'',prIds:[],workspace:'',next:true,publish:false,merge:false},commandRunId='',commandError='';
-let workspaceHistoryLoading=false,workspaceHistoryError='';
-function chooseWorkspaceAction(action){commandDraft.command=action;commandDraft.prIds=(commandDraft.prIds||[]).filter(id=>workspacePRs().some(p=>p.id===id));commandDraft.publish=false;commandDraft.merge=false;commandError='';writeRoute(true);render();}
-function workspacePRs(){const rows=prs().filter(p=>commandDraft.command==='learn'||p.state==='OPEN').sort((a,b)=>String(b.updatedAt||b.observedAt).localeCompare(String(a.updatedAt||a.observedAt)));return commandDraft.command==='learn'?rows.slice(0,30):rows;}
-const journeySelection=new Map();
-function liveRunJourney(run){
- if(!run||!['autopilot','loop','repair','chain'].includes(run.action))return '';
- const steps=journeySteps(run),active=steps.find(s=>['active','finished','failed','stopped'].includes(s.state));
- const selected=steps.find(s=>s.id===journeySelection.get(run.id))||active||steps[0];
- const names={active:'In progress',visited:'Activity recorded',waiting:'Not reached',finished:'Run finished',failed:'Failed',stopped:'Stopped'};
- const symbols={prepare:'code',review:'eye',repair:'wrench',checks:'check',delivery:'flag',result:'spark'};
- const legacy=!run.progress?.length;
- const logs=selected.logs.length?selected.logs:legacy&&selected.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
- return `<section class="live-journey card" aria-label="Live run journey"><div class="journey-heading"><div><small>${esc(commandOptions[run.action]?.[0]||run.action)} · LIVE JOURNEY</small><h3>${run.status==='running'?'Work in motion':run.status==='completed'?'Run finished':run.status==='failed'?'Run failed':'Run stopped'}</h3></div><span>Review ↔ Repair → Checks</span></div><div class="journey-boxes">${steps.map((s,i)=>`<button type="button" class="journey-box ${s.state} ${s.id===selected.id?'selected':''}" data-journey-stage="${s.id}" data-journey-run="${run.id}" aria-pressed="${s.id===selected.id}" aria-controls="journey-stage-logs"><span class="journey-node">${icon(symbols[s.id])}</span><strong>${s.label}</strong><small>${names[s.state]}</small>${i<steps.length-1?'<span class="journey-link" aria-hidden="true"></span>':''}</button>`).join('')}</div><div class="journey-stage-logs" id="journey-stage-logs"><div><h4>${selected.label} activity</h4><button class="text-button" data-journey-follow="${run.id}">${journeySelection.has(run.id)?'Follow live progress':'Following live progress'}</button></div>${logs.length?logs.map(log=>`<article><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></article>`).join(''):'<p>No activity recorded for this stage yet.</p>'}${legacy?'<small>This run started before stage tracking was available. Its full log is shown for the current stage.</small>':''}</div></section>`;
-}
-function workspaceRunReport(runs,run){
- const running=run?.status==='running',failed=run?.status==='failed';
- const title=running?'Running':failed?'Run failed':run?.status==='completed'?'Run finished':run?.status==='stopped'?'Run stopped':'Run interrupted';
- const explanation=running?(run.phase||'Preparing project guidance and checkout…'):failed?(run.agentStartedAt?'The agent stopped with an error. Review the details before retrying.':'Codex did not start. No repair was performed by this run.'):run?.status==='completed'?'Codex finished. The report below describes changes, tests, and any remaining blockers.':'This run is no longer active.';
- return `${liveRunJourney(run)}<section class="workspace-report card"><div class="card-heading"><h3>Run activity</h3></div>${run?`<div class="command-report-body"><div class="run-outcome ${running?'is-running':failed?'is-failed':'is-finished'}" role="status"><strong>${esc(title)}</strong><p>${esc(explanation)}</p></div><code>${esc(run.command)}</code><small>Started ${esc(exactTime(run.startedAt))}${run.finishedAt?` · Finished ${esc(exactTime(run.finishedAt))}`:''}${run.lastActivityAt?` · Last activity ${esc(exactTime(run.lastActivityAt))}`:''}</small>${running?`<button class="button secondary" data-command-stop="${run.id}">Stop run</button>`:''}${run.error?`<div class="run-failure"><h4>What went wrong</h4><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?'<p>The server could not find Codex. The agent never started.</p>':''}${run.exitCode!=null?`<small>Exit code: ${esc(run.exitCode)}</small>`:''}</div>`:''}${run.diagnostics?`<details ${failed?'open':''}><summary>Failure details / Codex output</summary><pre>${esc(run.diagnostics)}</pre></details>`:''}<h4>${running?'Live progress':'Agent report'}</h4><pre>${esc(run.output||(running?'Preparing your run…':'No agent report was produced.'))}</pre></div>`:'<p class="workspace-idle">Choose the PRs above. Progress and results will appear here when you start.</p>'}${runs.length?`<details class="workspace-history"><summary>Recent runs · ${runs.length}</summary>${runs.map(r=>`<button class="text-button" data-command-run="${r.id}">${esc(r.command)} · ${esc(r.status)} · ${esc(exactTime(r.startedAt))}</button>`).join('')}</details>`:''}</section>`;
-}
-let expandedPRActivity='';
-function prActivityPanel(p){
- const activity=state.runs.map(r=>prRunActivity(r,p)).filter(Boolean);
- return `<section class="pr-activity-panel" aria-label="Activity for PR ${p.number}"><h3>PR #${p.number} activity</h3>${p.error?`<p class="error-text" role="alert">${esc(p.error)}</p>`:''}${activity.length?activity.map(({run,logs,single})=>`<article><div class="pr-activity-heading"><strong>${esc(prActionName(run))} · ${esc(run.status==='completed'?'Run finished':run.status)}</strong><time>${esc(exactTime(run.startedAt))}</time></div>${!single?'<small>Part of a batch run. The status above applies to the run.</small>':''}${logs.length?logs.map(log=>`<div><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`):'<p>No activity attributed to this PR yet. Shared batch logs are hidden.</p>'}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</article>`).join(''):'<p>No runs recorded for this PR.</p>'}</section>`;
-}
-document.addEventListener('click',e=>{const button=e.target.closest('[data-pr-activity]');if(!button)return;expandedPRActivity=expandedPRActivity===button.dataset.prActivity?'':button.dataset.prActivity;render();});
-function prActionName(run){return run.intent==='explain'?'Explain PR':commandOptions[run.action]?.[0]||run.action;}
-function prRowProgress(p){
- const run=state.runs.filter(r=>!r.issueTask).map(r=>prRunActivity(r,p)).find(Boolean)?.run;
- if(!run)return '<span class="muted">—</span>';
- return `<button class="text-button pr-row-progress" data-pr-activity="${p.id}" aria-expanded="${expandedPRActivity===p.id}">${run.status==='running'?'<span class="row-spinner" aria-hidden="true"></span>':''}${esc(prActionName(run))}</button><small>${esc(({running:'Running',completed:'Finished',failed:'Failed',stopped:'Stopped'})[run.status]||run.status)}</small>${run.status==='running'?`<button class="text-button" data-command-stop="${esc(run.id)}">Stop</button>`:''}`;
-}
-function prRFR(p){
- const ci=prSignals(p).ci;
- if(p.state!=='OPEN')return badge('N/A','muted');
- if(p.isDraft)return badge('Not ready','amber')+'<small>Draft</small>';
- if(p.error||!p.headRefOid||p.evidence?.head!==p.headRefOid)return badge('Unverified','muted');
- if(ci.failed||ci.pending||ci.approvalRequired||p.mergeable==='CONFLICTING')return badge('Not ready','amber')+'<small>'+esc(ci.approvalRequired?'Workflow approval needed':p.mergeable==='CONFLICTING'?'Conflicts':ci.failed?'Checks failing':'Checks pending')+'</small>';
- if(currentPRStatus(p).label==='Changes requested')return badge('Not ready','amber')+'<small>Changes requested</small>';
- return badge('Unverified','muted')+'<small>Review readiness not yet confirmed</small>';
-}
-function workspacePRTable(rows,selectedPRs,selection,multi){
- const showRabbit=prs().some(p=>prSignals(p).codeRabbit.label!=='Not reported');
- return `<div class="workspace-table-scroll"><table class="workspace-pr-table"><thead><tr><th scope="col">${selection?`<input type="checkbox" id="workspace-select-all" aria-label="Select all displayed PRs" ${rows.length&&selectedPRs.length===rows.length?'checked':''} ${!rows.length?'disabled':''} data-partial="${selectedPRs.length>0&&selectedPRs.length<rows.length}">`:'Select'}</th><th scope="col">Pull request</th><th scope="col">Issue</th><th scope="col">Current status</th><th scope="col">Checks</th>${showRabbit?'<th scope="col">CodeRabbit</th>':''}<th scope="col" title="Ready for review">RFR</th><th scope="col">Progress</th></tr></thead><tbody>${rows.map(p=>{const signals=prSignals(p),next=nextAction(p),chosen=selectedPRs.some(r=>r.id===p.id);return `<tr class="${chosen?'selected':''}"><td>${selection?`<input aria-label="Select PR ${p.number}" type="checkbox" name="workspace-selection" value="${p.id}" ${chosen?'checked':''}>`:'—'}</td><td><a class="workspace-pr-title" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)} ${icon('external')}</a><small>#${p.number} · Checked ${relative(p.observedAt)}${p.isDraft?' · Draft':''}</small></td><td>${(p.closingIssuesReferences||[]).map(i=>`<a href="${esc(i.url)}" title="${esc(i.title)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a>`).join('<br>')||(p.closingIssuesReferences?'<small>No linked issue</small>':'<small>Fetch status to load</small>')}</td><td>${badge(currentPRStatus(p).label,currentPRStatus(p).tone)}<small>${esc(currentPRStatus(p).detail||(p.state==='OPEN'?'Open PR':p.state==='MERGED'?'Merged PR':'Closed PR'))}</small>${reviewActivity(p).length?'<details class="table-check-details"><summary>Review history</summary>':''}${reviewActivity(p).map(r=>`<small>${esc(r.state==='CHANGES_REQUESTED'?'Changes requested':'Approved')} · ${esc(r.login)}${r.bot?' (bot)':''}${r.at?` · ${esc(exactTime(r.at))}`:''}${r.earlier?' · earlier commit':''}</small>`).join('')}${reviewActivity(p).length?'</details>':''}${p.reviewRequests?.length?`<small>Review requested: ${esc(p.reviewRequests.map(r=>r.login||r.name||r.slug||'Reviewer').join(', '))}</small>`:''}</td><td>${badge(signals.ci.label,signals.ci.tone)}<small>${signals.ci.approvalRequired?'Awaiting maintainer':signals.ci.label==='Unavailable'?'Refresh required':signals.ci.total?`${signals.ci.passed} passed · ${signals.ci.failed} failed`:''}</small>${projectChecks(p).length?`<details class="table-check-details"><summary>${projectChecks(p).length} checks</summary>${projectChecks(p).map(c=>`<div><strong>${esc(c.name)}</strong><small>${esc(String(c.status||'Unknown').toLowerCase().replaceAll('_',' '))}${c.at?' · '+esc(exactTime(c.at)):''}</small></div>`).join('')}</details>`:''}</td>${showRabbit?`<td>${badge(signals.codeRabbit.label,signals.codeRabbit.tone)}<small>${esc(signals.codeRabbit.reviewLabel==='No review reported'?'':signals.codeRabbit.reviewLabel)}</small></td>`:''}<td>${prRFR(p)}</td><td>${prRowProgress(p)}</td></tr>${expandedPRActivity===p.id?`<tr class="pr-activity-row"><td colspan="${showRabbit?8:7}">${prActivityPanel(p)}</td></tr>`:''}`;}).join('')||`<tr><td colspan="${showRabbit?8:7}">No pull requests to show.</td></tr>`}</tbody></table></div>`;
-}
-function workspacePRRuns(){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(project()?.repo));}
-function actionProgressBar(){
- const runs=workspacePRRuns(),active=runs.find(r=>r.status==='running');
- const relevant=Boolean(active);
- const run=active||runs[0];
- if(!run)return '';
- const refreshFailed=run.prResults?.some(r=>r.error)||(run.action==='status'&&prs().some(p=>run.prIds?.includes(p.id)&&p.error?.startsWith('Post-run refresh failed:')));
- const running=run.status==='running',done=run.status==='completed'&&!refreshFailed,failed=run.status==='failed'||refreshFailed;
- const stage=run.progress?.at(-1)?.stage;
- const stageNames={prepare:'Preparing checkout',review:'Reviewing',repair:'Repairing',checks:'Checking',delivery:'Checking delivery gates',result:'Finishing'};
- const title=running?(relevant?(run.action==='status'?'Fetching status':stageNames[stage]||run.phase||'Agent running'):'Another run is active'):done?'Run finished':failed?(run.action==='status'?'Fetch failed':'Run failed'):'Run stopped';
- return `<div class="action-progress ${running?'running':done?'complete':'halted'}" aria-live="polite"><div><strong>${esc(title)}</strong><small>${running&&!relevant?esc(run.command||run.action):`${run.prIds?.length||'Selected'} PR${run.prIds?.length===1?'':'s'} · ${run.lastActivityAt?'Last activity '+esc(relative(run.lastActivityAt)):'Started '+esc(relative(run.startedAt))}`}</small></div><div class="action-progress-track" role="progressbar" aria-label="${esc(title)}" ${running?'':done?'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"':''}><span></span></div></div>`;
-}
-function workspaceBulkBar(d,selected,rows,busy,paused){
- if(!rows.length)return '';
- const count=selected.length,single=['loop','autopilot'].includes(d.command),invalid=!count||(single&&count!==1)||(d.command==='chain'&&count<2);
- const actions=[['explain','book','Explain PR','Explain the change and its user impact'],['repair','wrench','Repair','Address review findings and CI failures'],['loop','loop','Loop','Review and repair one PR until clear'],['autopilot','bolt','Autopilot','Take one PR through delivery'],['chain','chain','Chain','Work through dependent PRs in order'],['status','pulse','Fetch Status','Read checks, reviews, and blockers'],['learn','book','Learn','Improve guidance from PR outcomes']];
+// Gem tones: amethyst = in motion, emerald = done, topaz = needs attention, ruby = broken, sapphire = info.
+const TONES={green:'emerald',amber:'topaz',purple:'amethyst',muted:'muted',red:'ruby',blue:'sapphire'};
+function badge(text,tone='muted'){return `<span class="badge tone-${TONES[tone]||tone}"><i aria-hidden="true"></i>${esc(text)}</span>`;}
+function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||tone} ${extra}" aria-hidden="true"></span>`;}
 
- return `<aside class="workspace-bulk-bar"><div class="bulk-toolbar">${count?`<strong>${count} PR${count===1?'':'s'} selected</strong>`:''}<details class="bulk-actions"><summary class="button primary"><span aria-hidden="true" class="action-ellipsis">⋮</span> Actions ${icon('down')}</summary><div class="bulk-dropdown"><div class="selection-submenu"><button type="button" class="selection-trigger" aria-haspopup="true" aria-expanded="false">${icon('queue')}<span>Selection</span>${icon('chevron')}</button><div class="selection-options" aria-label="Selection options">${[['all',`Select all eligible (${rows.length})`],['attention',`Needs my attention (${rows.filter(p=>nextAction(p).owner==='You').length})`],['review',`Awaiting review (${rows.filter(p=>p.reviewDecision==='REVIEW_REQUIRED'||p.reviewRequests?.length).length})`],['clear','Clear selection']].map(([id,label])=>`<button type="button" data-bulk-select="${id}" ${id==='clear'&&!count?'disabled':''}>${id==='all'?icon('plus'):''}${label}</button>`).join('')}</div></div><hr>${actions.map(([key,symbol,label,detail])=>`<button type="button" data-command-choice="${key}" ${!count?'disabled':''}>${icon(symbol)}<span><strong>${label}</strong><small>${detail}</small></span>${d.command===key?'✓':''}</button>`).join('')}</div></details>${count?'<button type="button" class="text-button" data-bulk-select="clear">Clear selection</button>':''}</div></aside>`;
+/* ───────────────────────── Domain vocabulary ───────────────────────── */
+
+const ACTIONS={
+ status:{label:'Fetch status',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
+ repair:{label:'Repair',icon:'wrench',desc:'Fix review findings, CI failures and conflicts on the selected PRs.'},
+ loop:{label:'Loop',icon:'loop',desc:'Review and repair one PR, again and again, until it is clear or blocked.'},
+ autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
+ chain:{label:'Chain',icon:'link',desc:'Work through dependent PRs in parent-to-child order.'},
+ explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
+ learn:{label:'Learn',icon:'bulb',desc:'Improve project guidance from PR outcomes. The PRs themselves are not changed.',readOnly:true},
+ launch:{label:'Launch',icon:'rocket',desc:'Repair the queue first, then implement eligible issues within each project’s limit.'},
+ train:{label:'Train',icon:'cap',desc:'One full Repair → Learn → Launch cycle.'},
+ bootstrap:{label:'Add project',icon:'plus',desc:'Read the repository’s policies and set up its project skills.'},
+ discover:{label:'Find issues',icon:'search',desc:'Screen open issues for eligible work. Read-only.'},
+ review:{label:'Local review',icon:'eye'},deep:{label:'Deep review',icon:'sparkles'},fix:{label:'Local repair',icon:'wrench'}
+};
+const PR_ACTIONS=['repair','loop','autopilot','chain','explain','status','learn'];
+const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
+const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
+
+const projectArtwork={
+ 'kubernetes-sigs/gateway-api':'https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg',
+ 'apache/airflow':'https://apache.org/logos/res/airflow/default.png',
+ 'apache/hadoop':'https://apache.org/logos/res/hadoop/hadoop.png',
+ 'apache/spark':'https://apache.org/logos/res/spark/spark.png',
+ 'apache/superset':'https://apache.org/logos/res/superset/default.png',
+ 'pytorch/pytorch':'https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg',
+ 'openclaw/clawhub':'https://raw.githubusercontent.com/openclaw/clawhub/main/public/og-logo.png',
+ 'openclaw/openclaw':'https://raw.githubusercontent.com/openclaw/openclaw/main/ui/public/favicon.svg',
+ 'nousresearch/hermes-agent':'https://raw.githubusercontent.com/NousResearch/hermes-agent/main/website/static/img/logo.png',
+ 'ukgovernmentbeis/inspect_ai':'https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_ai/main/docs/images/aisi-logo.svg',
+ 'ukgovernmentbeis/inspect_evals':'https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_evals/HEAD/docs/images/inspect-evals-logo.png',
+ 'leaflet/leaflet':'https://avatars.githubusercontent.com/u/2854298?v=4',
+ 'nvidia/skillevaluator':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'nvidia-nemo/switchyard':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'schedmd/slurm':'https://raw.githubusercontent.com/SchedMD/slurm/HEAD/doc/html/slurm_logo.png',
+ 'meridianlabs-ai/ts-mono':'https://avatars.githubusercontent.com/u/196480008?v=4',
+ 'meridianlabs-ai/inspect_petri':'https://raw.githubusercontent.com/meridianlabs-ai/inspect_petri/main/docs/images/petri.svg',
+ 'nvidia-ai-blueprints/aiq':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'nvidia/nemo-agent-toolkit':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'nvidia/megatron-lm':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'nvidia/nemoclaw':'https://raw.githubusercontent.com/NVIDIA/NemoClaw/main/fern/assets/NVIDIA_symbol.svg',
+ 'nvidia/skillspector':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'ai-cli/ai-pim-utils':'https://avatars.githubusercontent.com/u/1728152?v=4'
+};
+function hue(text){let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h;}
+function projectLogo(p,size='md'){
+ const src=projectArtwork[p.repo.toLowerCase()];
+ const fallback=`<span class="logo-fallback" style="--hue:${hue(p.repo)}" ${src?'hidden':''}>${esc(p.name.slice(0,1).toUpperCase())}</span>`;
+ return `<span class="logo logo-${size}">${src?`<img class="project-logo" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}${fallback}</span>`;
 }
-function actionSetupDialog(){
- const d=commandDraft,rows=workspacePRs(),selected=(d.prIds||[]).map(id=>rows.find(p=>p.id===id)).filter(Boolean),busy=state.runs.some(r=>r.status==='running'),paused=project()?.contributionPaused&&d.command!=='status';
- const count=selected.length,single=['loop','autopilot'].includes(d.command),invalid=!count||(single&&count!==1)||(d.command==='chain'&&count<2);
- const actions=[['explain','book','Explain PR','Explain the change and its user impact'],['repair','wrench','Repair','Address review findings and CI failures'],['loop','loop','Loop','Review and repair one PR until clear'],['autopilot','bolt','Autopilot','Take one PR through delivery'],['chain','chain','Chain','Work through dependent PRs in order'],['status','pulse','Fetch Status','Read checks, reviews, and blockers'],['learn','book','Learn','Improve guidance from PR outcomes']];
+document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.target.hidden=true;e.target.nextElementSibling.hidden=false;}},true);
+
+/* ───────────────────────── State ───────────────────────── */
+
+let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrations:[],capabilities:{}};
+let loaded=false,connections={};
+const ui={
+ page:'projects',projectId:'all',tab:'prs',
+ projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
+ onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
+ prFilter:'open',selectedPRs:[],expandedPR:'',historyLoading:false,historyError:'',
+ batch:{command:'repair',mode:'all',ids:new Set(),publish:false,next:true},
+ prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,
+ activityFilter:'all',activityLimit:25,
+ skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
+ settingsNote:''
+};
+const issueSelections=new Map(),expandedIssueRuns=new Set(),expandedRuns=new Set(),expandedBatchRows=new Set(),journeySelection=new Map();
+const detailsState=new Map();
+const evidenceCache=new Map();
+let modalRender=null;
+
+const project=()=>state.projects.find(p=>p.id===ui.projectId);
+const projectByRepo=repo=>state.projects.find(p=>p.repo.toLowerCase()===String(repo||'').toLowerCase());
+const projectNameByRepo=repo=>projectByRepo(repo)?.name||String(repo||'').split('/').pop();
+const projectPRs=p=>state.prs.filter(pr=>pr.repo.toLowerCase()===p.repo.toLowerCase());
+const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(String(a.updatedAt||a.observedAt||''));
+const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
+const needsYou=pr=>pr.state==='OPEN'&&nextAction(pr).owner==='You';
+const activeRun=()=>state.runs.find(r=>r.status==='running');
+const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
+const isBusy=()=>Boolean(activeRun()||activeBatch());
+function runAction(run){return run.intent==='explain'?'explain':run.issueTask==='discover'?'discover':run.issueTask==='implement'?'launch':run.action;}
+function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
+function runScopeName(run){
+ if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?`${projectNameByRepo(pr.repo)} #${pr.number}`:'Pull request';}
+ if(run.action==='bootstrap')return String(run.repository||run.command||'').replace('pulsar bootstrap ','').replace('https://github.com/','').replace(/\/$/,'');
+ const names=(run.scope||[]).map(projectNameByRepo);
+ const prs=run.prIds?.length?` · ${plural(run.prIds.length,'PR')}`:'';
+ return (names.length>2?`${names.length} projects`:names.join(', '))+prs;
+}
+const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScopeName(run)}`;
+
+/* ───────────────────────── Data ───────────────────────── */
+
+async function api(path,data){
+ if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Pulsar.');
+ const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ let json={};try{json=await r.json();}catch{}
+ if(!r.ok)throw new Error(json.error||'Something went wrong.');
+ return json;
+}
+
+// Errors that already existed when the page opened are history, not new failures.
+const notified=new Set();let errorsInitialized=false;
+function errorKeys(next){
+ const keys=[];
+ for(const b of next.batches||[])for(const item of b.projects||[])if(item.status==='failed'&&item.reason)keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${item.reason}`]);
+ for(const r of next.runs||[])if(r.error&&!r.abandonedAt)keys.push([`r:${r.id}:${r.error}`,r.error]);
+ for(const p of next.projects||[])if(p.error)keys.push([`p:${p.id}:${p.error}`,p.error,p.id]);
+ return keys;
+}
+function notifyErrors(next){
+ const keys=errorKeys(next);
+ if(!errorsInitialized){errorsInitialized=true;keys.forEach(([k])=>notified.add(k));return;}
+ const fresh=keys.filter(([k])=>!notified.has(k));
+ fresh.forEach(([k])=>notified.add(k));
+ const shown=fresh.filter(([,,pid])=>!pid||pid===ui.projectId);
+ if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
+}
+
+let lastSignature='';
+async function load(background=false){
+ try{
+  const next=await api('/api/state');
+  next.batches||=[];
+  const signature=JSON.stringify(next);
+  if(background&&signature===lastSignature)return;
+  lastSignature=signature;
+  notifyErrors(next);
+  state=next;loaded=true;
+  if(background&&document.activeElement?.tagName==='SELECT'&&app.contains(document.activeElement))deferred=true;
+  else render();
+  if(modal.open&&modalRender)refreshModal();
+  celebrateNew();
+ }catch{if(!background)toast('The local Pulsar service is unavailable. Reconnect to resume.','error');}
+}
+let deferred=false;
+document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&document.activeElement?.tagName!=='SELECT'){deferred=false;render();}},0));
+
+/* ───────────────────────── Routing ───────────────────────── */
+
+const PAGES=['projects','workspace','prs','activity','skills','guide','settings'];
+function readRoute(){
+ const q=new URLSearchParams(location.search),repo=q.get('project');
+ ui.projectId=repo?repo.toLowerCase().replaceAll('/','--'):'all';
+ const page=q.get('page');
+ ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
+ ui.tab=q.get('tab')==='issues'||['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.skillDocId=q.get('doc')||'';
+}
+function writeRoute(replace=false){
+ const url=new URL(location.href);url.search='';
+ if(ui.page!=='projects')url.searchParams.set('page',ui.page);
+ const p=project();
+ if(p&&['workspace','prs','activity','skills','settings'].includes(ui.page))url.searchParams.set('project',p.repo);
+ if(ui.page==='workspace'&&ui.tab==='issues')url.searchParams.set('tab','issues');
+ if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
+ if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
+}
+window.addEventListener('popstate',()=>{readRoute();if(modal.open)modal.close();render();if(ui.page==='skills')loadSkills();if(ui.page==='settings')loadConnections();});
+function go(page,{replace=false}={}){
+ ui.page=page;if(page!=='skills')ui.skillDocId='';
  if(modal.open)modal.close();
- openModal(`<h2 id="action-dialog-title">${esc(actions.find(a=>a[0]===d.command)?.[2]||d.command)}</h2><p class="dialog-description">${selected.length} selected PR${selected.length===1?'':'s'} · ${esc(project()?.name||'')}</p><form id="command-form" class="action-dialog-form"><div><strong>${esc(actions.find(a=>a[0]===d.command)?.[2]||d.command)}</strong><small>${esc(actions.find(a=>a[0]===d.command)?.[3]||'')}${single&&count!==1?' · Select exactly one PR.':d.command==='chain'&&count<2?' · Select at least two PRs.':''}</small></div>${!['status','learn'].includes(d.command)?`<label class="command-toggle"><input type="checkbox" name="publish" ${d.publish?'checked':''}>Push verified repairs</label>${['autopilot','chain'].includes(d.command)?`<label class="command-toggle"><input type="checkbox" name="merge" ${d.merge?'checked':''}>Land after gates pass</label>`:''}`:''}<details class="workspace-advanced"><summary>Run settings</summary><label>Local checkout override<input class="field" name="workspace" value="${esc(d.workspace)}" placeholder="Automatic"></label></details><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary" type="submit" ${busy||invalid||paused?'disabled':''}>${icon('play')}${busy?'Agent is working':`Run ${actions.find(a=>a[0]===d.command)?.[2]||d.command}`}</button>${paused?'<p class="form-note">Contribution work is paused for this project.</p>':''}${commandError?`<p class="error-text" role="alert">${esc(commandError)}</p>`:''}${d.command==='chain'?`<ol class="workspace-chain-order">${selected.map((p,i)=>`<li>#${p.number} <button type="button" class="text-button" data-chain-up="${p.id}" ${i===0?'disabled':''} aria-label="Move PR ${p.number} earlier">↑</button><button type="button" class="text-button" data-chain-down="${p.id}" ${i===count-1?'disabled':''} aria-label="Move PR ${p.number} later">↓</button></li>`).join('')}</ol>`:''}<small class="bulk-permission-note">${['status','learn'].includes(d.command)?'Only selected PRs are included.':d.publish?'Verified repairs may be pushed for the selected PRs.':'Local preparation only. Nothing will be pushed.'}</small></form>`);
- modal.classList.add('action-setup-dialog');modal.setAttribute('aria-labelledby','action-dialog-title');
+ writeRoute(replace);render();window.scrollTo({top:0});
+ if(page==='skills')loadSkills();
+ if(page==='settings')loadConnections();
+}
+function setProject(id){
+ if(id===ui.projectId)return;
+ ui.projectId=id;ui.selectedPRs=[];ui.expandedPR='';ui.prFilter='open';ui.historyError='';ui.prLimit=30;
+ const p=project();if(p&&!p.observedAt&&p.provider==='github')syncProject(p,true);
 }
 
-const issueSelections=new Map();
-function issueRuns(){return state.runs.filter(r=>r.kind==='command'&&r.scope?.includes(project()?.repo)&&(r.issueTask||['launch','train'].includes(r.action)));}
-function issueLaunchBlock(){return project()?.contributionPaused?'Contribution work is paused for this project. Find issues is read-only; Launch requires resuming contributions.':project()?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
-function eligibleIssues(){if(issueLaunchBlock())return [];const run=issueRuns()[0];return (run?.status==='completed'?run.issueShortlist?.issues||[]:[]).filter(i=>i.status==='ready');}
-let workspacePRCommand='loop';
-function workspaceTabs(active){return `<div class="workspace-desk-heading">${pageHeader('Workspace','Manage pull requests and find your next contribution.','dashboard')}${pulsarPicker('workspace','Scope',projectId,[['all','All eligible projects'],...state.projects.map(p=>[p.id,p.name])])}</div><div class="spark-tabs" role="tablist" aria-label="Workspace views">${[['prs','Pull Requests','git'],['issues','New Issues','plus']].map(([key,label,symbol])=>`<button type="button" role="tab" id="workspace-tab-${key}" aria-controls="workspace-panel" aria-selected="${active===key}" tabindex="${active===key?0:-1}" data-workspace-tab="${key}">${icon(symbol)}${label}</button>`).join('')}</div>`;}
-function switchWorkspaceTab(tab){
- if(!['launch','train'].includes(commandDraft.command))workspacePRCommand=commandDraft.command;
- commandDraft.command=tab==='issues'?'launch':workspacePRCommand;
- commandError='';writeRoute();render();document.querySelector(`[data-workspace-tab="${tab}"]`)?.focus();
+/* ───────────────────────── Rendering ───────────────────────── */
+
+function render(){
+ const active=document.activeElement,focusId=app.contains(active)?active.id:'';
+ let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
+ app.innerHTML=shell();
+ if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
+ const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
 }
-document.addEventListener('click',e=>{const tab=e.target.closest('[data-workspace-tab]');if(tab)switchWorkspaceTab(tab.dataset.workspaceTab);});
-document.addEventListener('keydown',e=>{const tab=e.target.closest('[data-workspace-tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();switchWorkspaceTab(e.key==='Home'?'prs':e.key==='End'?'issues':tab.dataset.workspaceTab==='prs'?'issues':'prs');});
-function issueWorkspace(){
- const runs=issueRuns(),run=runs[0],shortlist=run?.status==='completed'?run.issueShortlist:null;
- const rows=eligibleIssues(),selected=(issueSelections.get(projectId)||[]).filter(url=>rows.some(i=>i.url===url)),running=run?.status==='running',busy=state.runs.some(r=>r.status==='running');
- issueSelections.set(projectId,selected);
- return `<section class="issue-workspace">${workspaceTabs('issues')}<div id="workspace-panel" role="tabpanel" aria-labelledby="workspace-tab-issues"><div class="issue-toolbar">${selected.length?`<strong>${selected.length} selected</strong>`:''}<button class="button primary" data-find-issues ${busy?'disabled':''}>${icon('search')}Find issues</button><details class="bulk-actions"><summary class="button primary"><span aria-hidden="true" class="action-ellipsis">⋮</span> Actions ${icon('down')}</summary><div class="bulk-dropdown"><button data-issue-action="implement" ${!selected.length||busy||issueLaunchBlock()?'disabled':''}>${icon('plus')}<span><strong>Launch</strong><small>${esc(issueLaunchBlock()||'Implement the selected available issues')}</small></span></button><hr>${[['loop','Loop','Review and repair an existing PR'],['bolt','Autopilot','Follow an existing PR through delivery'],['wrench','Repair','Fix findings on an existing PR']].map(([symbol,label,detail])=>`<button disabled>${icon(symbol)}<span><strong>${label}</strong><small>${detail} · select it on Pull requests</small></span></button>`).join('')}</div></details></div>${issueLaunchBlock()?`<p class="issue-summary" role="status">${esc(issueLaunchBlock())}</p>`:''}${!running&&!shortlist?`<div class="card issue-summary">${run?.status==='failed'?'This run failed. No current results are available.':run?.status==='stopped'?'This run was stopped. No current results are available.':run?'This run returned no issue list. Open its details below.':'Use Find issues to look for eligible work.'}</div>`:''}${issueRunHistory(runs)}</div></section>`;
+function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
+document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);},true);
+
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity']];
+function shell(){
+ const run=activeRun(),batch=activeBatch();
+ const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
+ const login=connections.github?.login;
+ return `<header class="topbar"><div class="topbar-inner">
+  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span>Pulsar</span></a>
+  <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
+  <div class="top-actions">
+   ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
+   <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
+   <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
+   <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
+   <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${login?esc(login.slice(0,2).toUpperCase()):icon('user')}</button>
+  </div></div></header>
+ <main class="page page-${ui.page}" id="main">${pageBody()}</main>
+ <nav class="bottom-nav" aria-label="Main">${navItems('bottom-item')}</nav>`;
+}
+function brandMark(live){return `<svg class="brand-mark ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pulsar-gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M16 2 19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z" fill="url(#pulsar-gem)"/><circle cx="16" cy="16" r="3" fill="var(--bg)"/></svg>`;}
+function pageBody(){
+ switch(ui.page){
+  case 'workspace':return workspacePage();
+  case 'prs':return prsPage();
+  case 'activity':return activityPage();
+  case 'skills':return skillsPage();
+  case 'guide':return guidePage();
+  case 'settings':return settingsPage();
+  default:return projectsPage();
+ }
+}
+function pageHeader(title,subtitle,actions=''){return `<header class="page-header"><div><h1>${esc(title)}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div>${actions?`<div class="page-header-actions">${actions}</div>`:''}</header>`;}
+function loadingBlock(text){return `<div class="loading-block" role="status"><span class="spinner" aria-hidden="true"></span><p>${esc(text)}</p></div>`;}
+function emptyState(ic,title,text,action=''){return `<div class="empty-state">${icon(ic)}<h3>${esc(title)}</h3><p>${text}</p>${action}</div>`;}
+function projectSelect(id,allLabel='All projects'){
+ return `<label class="select-pill">${icon('layers')}<select id="${id}" data-change="project" aria-label="Project"><option value="all">${esc(allLabel)}</option>${[...state.projects].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}" ${p.id===ui.projectId?'selected':''}>${esc(p.name)}</option>`).join('')}</select>${icon('down','select-caret')}</label>`;
+}
+function segmented(name,options,value){
+ return `<div class="segmented" role="group">${options.map(([key,label,count])=>`<button type="button" data-do="${name}" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${count!=null&&count!==''?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
+}
+
+/* ───────────────────────── Projects ───────────────────────── */
+
+function greeting(){const h=new Date().getHours();return h<5?'Burning the midnight oil':h<12?'Good morning':h<18?'Good afternoon':'Good evening';}
+function projectsPage(){
+ if(!loaded)return loadingBlock('Loading your projects…');
+ const tracked=state.projects.filter(p=>p.queueTracked!==false);
+ const open=state.prs.filter(p=>p.state==='OPEN'&&projectByRepo(p.repo));
+ const needs=open.filter(needsYou).length;
+ const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
+ const running=state.runs.filter(r=>r.status==='running').length+(activeBatch()?1:0);
+ const login=connections.github?.login;
+ const list=[...state.projects];
+ const needsCount=p=>openPRs(p).filter(needsYou).length;
+ list.sort(ui.projectSort==='name'?(a,b)=>a.name.localeCompare(b.name):ui.projectSort==='attention'?(a,b)=>needsCount(b)-needsCount(a)||(b.openCount||0)-(a.openCount||0)||a.name.localeCompare(b.name):(a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
+ return `<section class="hero">
+  <div class="hero-copy"><h1>${esc(greeting())}${login?`, <span>${esc(login)}</span>`:''}.</h1><p>${needs?`${plural(needs,'pull request')} ${needs===1?'is':'are'} waiting on you.`:'Nothing is waiting on you right now.'} Pick a project to get moving.</p></div>
+  <div class="hero-gems">
+   ${heroGem('emerald','merge',merged,'merged','prs','merged')}
+   ${heroGem('sapphire','pr',open.length,'open PRs','prs','open')}
+   ${heroGem('topaz','alert',needs,'need you','prs','needs')}
+   ${heroGem('amethyst','sparkles',running,running===1?'agent running':'agents running','activity','')}
+  </div>
+ </section>
+ <div class="toolbar">
+  ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
+  <span class="toolbar-spacer"></span>
+  <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
+ </div>
+ ${onboardingPanel()}
+ ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>GitHub’s rate limit was reached. Saved counts are shown. Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
+ <div class="project-grid">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
+ <p class="footnote">${plural(tracked.length,'project')} in your contribution queue · ${plural(state.projects.length-tracked.length,'library project')} outside it.</p>`;
+}
+function heroGem(tone,ic,value,label,page,filter){
+ return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
+}
+function projectCard(p){
+ const open=openPRs(p),needs=open.filter(needsYou).length,limit=p.contributionLimit;
+ const count=p.observedAt?(p.openCount??open.length):null;
+ const running=state.runs.some(r=>r.status==='running'&&runRepos(r).includes(p.repo));
+ const tags=[p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const pct=limit&&count!=null?Math.min(100,Math.round(count/limit*100)):0;
+ return `<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+  <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:needs?`<span class="needs-chip">${needs}</span>`:''}</span>
+  <span class="project-card-stats">
+   <span><b>${count??'-'}</b><small>open${limit?` of ${limit}`:''}</small></span>
+   <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
+   <span><b class="${needs?'needs':''}">${p.observedAt?needs:'-'}</b><small>need you</small></span>
+  </span>
+  ${limit&&count!=null?`<span class="capacity ${count>=limit?'full':''}" title="${count} of ${limit} contribution slots in use"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
+  ${tags.length?`<span class="tags">${tags.map(([t,tone])=>`<span class="tag tone-${tone}">${esc(t)}</span>`).join('')}</span>`:''}
+ </button>`;
+}
+function onboardingPanel(){
+ if(!ui.onboardingOpen)return '';
+ const runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
+ const repo=run?runScopeName(run):'',added=run&&projectByRepo(repo);
+ return `<section class="panel onboarding">
+  <div class="onboarding-form">
+   <header><span class="step-icon">${icon('plus')}</span><div><h2>Add a project</h2><p>Pulsar reads the repository’s contribution policies and sets up its skills. No contributions start.</p></div><button class="icon-button" data-do="onboardingClose" aria-label="Close">${icon('x')}</button></header>
+   <form id="onboarding-form">
+    <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
+    <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${isBusy()?'Agent is busy':'Add project'}</button></div>
+    <p class="hint">${icon('shield')}Uses your local Codex sign-in. Existing project skills are refreshed, not replaced blindly.</p>
+    ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
+   </form>
+  </div>
+  ${run?`<div class="onboarding-progress">
+   <div class="row-between"><strong>${esc(repo||'Onboarding')}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}</div>
+   ${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}
+   <pre class="log">${esc(run.output||'Reading repository guidance…')}</pre>
+   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="openProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
+   ${runs.length>1?`<label class="select-pill small"><select id="onboarding-history" data-change="onboardingRun" aria-label="Recent onboarding">${runs.map(r=>`<option value="${esc(r.id)}" ${r.id===run.id?'selected':''}>${esc(runScopeName(r))} · ${esc(runStatus(r.status)[0])}</option>`).join('')}</select>${icon('down','select-caret')}</label>`:''}</div>
+  </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
+ </section>`;
+}
+
+/* ───────────────────────── Workspace ───────────────────────── */
+
+function workspacePage(){
+ if(!loaded)return loadingBlock('Loading workspace…');
+ const p=project();
+ return p?projectWorkspace(p):allProjectsWorkspace();
+}
+function workspaceTabs(prCount){
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']].map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
+}
+function projectWorkspace(p){
+ const open=openPRs(p);
+ const notices=[
+  p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.'],
+  p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions are disabled.'],
+  p.provider==='gitlab'&&['muted','alert','GitLab tracking is not connected.','Project skills are available, but live PR tracking is GitHub-only.'],
+  p.error&&['ruby','alert','Refresh failed.',esc(p.error)]
+ ].filter(Boolean);
+ return `<header class="ws-header">
+  <div class="ws-identity">${projectLogo(p,'xl')}<div><h1>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${open.length} of ${p.contributionLimit} slots used`:''}</p></div></div>
+  <div class="ws-header-actions">${projectSelect('scope-select')}<button class="button ghost" data-do="syncProject" ${p.syncing||p.provider!=='github'?'disabled':''}>${icon('refresh',p.syncing?'spin':'')}Refresh</button><button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
+ </header>
+ ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
+ ${workspaceTabs(open.length)}
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='issues'?issueWorkspace(p):prWorkspace(p)}</div>`;
+}
+
+function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
+function prWorkspace(p){
+ const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
+ const closed=all.filter(pr=>pr.state!=='OPEN').sort(byUpdated).slice(0,30);
+ const waiting=open.filter(pr=>['Maintainer','Reviewer / maintainer','CI'].includes(nextAction(pr).owner));
+ const rows=ui.prFilter==='you'?open.filter(needsYou):ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:open;
+ const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
+ const runs=workspacePRRuns(p),latest=runs[0];
+ const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
+ return `${latest?.status==='running'?runCard(latest,{heading:'Running now'}):''}
+ <section class="panel pr-panel">
+  <div class="list-toolbar">
+   <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',open.filter(needsYou).length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',p.historyObservedAt?closed.length:'']],ui.prFilter)}
+   <span class="toolbar-spacer"></span>
+   ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair, loop or explain them</span>`:''}
+   ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':p.historyObservedAt?'Reload closed':'Load closed PRs'}</button>`:''}
+  </div>
+  ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
+  ${ui.prFilter==='closed'?'<p class="hint pad">Closed PRs can be used for Learn, Explain and Fetch status. Up to 30 most recent.</p>':''}
+  <div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>
+ </section>
+ ${actionDock(p,selected)}
+ ${latest&&latest.status!=='running'?runCard(latest,{heading:'Latest run'}):''}`;
+}
+function prListEmpty(p){
+ if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':'No closed PRs loaded',p.historyObservedAt?'GitHub returned no closed PRs authored by you.':'Load your recent closed PRs to learn from them.');
+ if(ui.prFilter==='you')return emptyState('check','Nothing needs you','Every open PR is waiting on someone else, or on checks.');
+ if(ui.prFilter==='waiting')return emptyState('clock','Nothing waiting on others','Every open PR has a next step for you.');
+ return emptyState('pr',p.observedAt?'No open pull requests':'Not synced yet',p.observedAt?'GitHub reports no open PRs authored by you here. Find a new issue to work on.':'Refresh to read this project’s PRs from GitHub.',p.observedAt&&!p.repairOnly?'<button class="button ghost" data-do="tab" data-value="issues">'+icon('rocket')+'Find new issues</button>':'');
+}
+function ciBadge(pr){
+ const ci=prSignals(pr).ci;
+ if(ci.approvalRequired)return badge('CI needs approval','amber');
+ if(ci.failed)return `<span title="${ci.passed} passed · ${ci.failed} failed">${badge(`${ci.failed} ${ci.failed===1?'check':'checks'} failing`,'red')}</span>`;
+ if(ci.pending)return badge('Checks running','purple');
+ if(ci.label==='Passed')return `<span title="${ci.passed} of ${ci.total} passed">${badge('Checks passed','green')}</span>`;
+ return badge(ci.label==='Not reported'?'No checks':ci.label==='Unavailable'?'Checks unavailable':`Checks ${ci.label.toLowerCase()}`,'muted');
+}
+function workspaceRow(pr){
+ const st=currentPRStatus(pr),next=nextAction(pr),chosen=ui.selectedPRs.includes(pr.id),expanded=ui.expandedPR===pr.id;
+ const issues=(pr.closingIssuesReferences||[]).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||'Linked issue')}">fixes #${esc(i.number)}</a>`).join(' ');
+ const mine=next.owner==='You';
+ return `<div class="pr-row ${chosen?'selected':''} ${expanded?'expanded':''}" role="listitem">
+  <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
+  <div class="pr-main">
+   <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+  </div>
+  <div class="pr-signals">${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
+  <div class="pr-next ${mine?'mine':''}" title="${esc(next.detail)}"><small>${mine?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`}</small><span>${esc(next.label)}</span></div>
+  <div class="pr-progress">${prRowProgress(pr)}</div>
+  <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
+ </div>${expanded?`<div class="pr-expanded">${prActivityPanel(pr)}</div>`:''}`;
+}
+function prRowProgress(pr){
+ const run=state.runs.filter(r=>!r.issueTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
+ if(!run)return '<span class="muted">No runs yet</span>';
+ const [label,tone]=runStatus(run.status);
+ return `<button class="link-button" data-do="prActivity" data-id="${esc(pr.id)}" aria-expanded="${ui.expandedPR===pr.id}">${run.status==='running'?'<span class="spinner tiny" aria-hidden="true"></span>':gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
+}
+function prActivityPanel(pr){
+ const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean);
+ return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${activity.length?activity.slice(0,5).map(({run,logs,single})=>`<article><div class="row-between"><strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}<time>${esc(exactTime(run.startedAt))}</time></div>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${logs.length?logs.slice(-6).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity attributed to this PR yet.</p>'}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</article>`).join(''):'<p class="hint">No runs recorded for this PR.</p>'}</section>`;
+}
+function actionAvailability(action,selected,p){
+ const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
+ if(!selected.length)return 'Select pull requests first.';
+ if(p.contributionPaused&&!['status','explain'].includes(action))return 'Contributions are paused for this project.';
+ if(['repair','loop','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
+ if(['loop','autopilot'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
+ if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
+ return '';
+}
+function actionDock(p,selected){
+ if(!selected.length)return '';
+ return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
+  <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
+  <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why||isBusy()?'disabled':''} title="${esc(why||(isBusy()?'Another agent is running. Wait for it to finish or stop it.':ACTIONS[a].desc))}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
+ </div>`;
+}
+function actionDialog(action,prefs={}){
+ const p=project();if(!p)return;
+ const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
+ const meta=ACTIONS[action],writes=!meta.readOnly,chain=action==='chain',canLand=['autopilot','chain'].includes(action);
+ const why=actionAvailability(action,selected,p);
+ openModal(`<form id="action-form" data-action="${action}" class="dialog-form">
+  <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(meta.desc)}</p></div></header>
+  <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
+   <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
+   ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
+  </section>
+  ${writes?`<section class="dialog-section"><h3>Permissions</h3>
+   ${switchRow('publish',prefs.publish,'Push verified repairs','Off: changes are prepared locally. Nothing is pushed.')}
+   ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
+  </section>
+  <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+  <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Another agent is running':`Run ${meta.label}`}</button></footer>
+ </form>`,{label:'dialog-title'});
+}
+function switchRow(name,checked,title,detail,disabled=false){
+ return `<label class="switch-row ${disabled?'is-disabled':''}"><input type="checkbox" name="${name}" role="switch" ${checked?'checked':''} ${disabled?'disabled':''}><span class="switch" aria-hidden="true"></span><span><strong>${title}</strong><small>${detail}</small></span></label>`;
+}
+
+/* Run card: shared by Workspace and Activity */
+function runExplanation(run){
+ if(run.status==='running')return run.phase||'Preparing project guidance and checkout…';
+ if(run.status==='failed')return run.agentStartedAt||run.prId?'The agent stopped with an error. Read the details before retrying.':'Codex did not start. No work was done by this run.';
+ if(run.status==='completed')return runAction(run)==='explain'?'Explanation ready below.':'Codex finished. The report covers changes, tests and anything still blocked. It does not mean anything merged.';
+ if(run.status==='interrupted')return 'The local service stopped while this run was active.';
+ return 'Stopped before completion.';
+}
+function runSummary(run){
+ if(run.projectResult?.summary)return run.projectResult.summary;
+ if(run.error)return run.error;
+ if(run.issueShortlist)return issueRunResult(run);
+ return runExplanation(run);
+}
+function journeyStrip(run){
+ if(!run||run.issueTask||!['autopilot','loop','repair','chain'].includes(run.action))return '';
+ const steps=journeySteps(run),active=steps.find(s=>['active','finished','failed','stopped'].includes(s.state));
+ const chosen=steps.find(s=>s.id===journeySelection.get(run.id))||active||steps[0];
+ const names={active:'In progress',visited:'Done',waiting:'Not reached',finished:'Finished',failed:'Failed',stopped:'Stopped'};
+ const icons={prepare:'terminal',review:'eye',repair:'wrench',checks:'check',delivery:'rocket',result:'gem'};
+ const legacy=!run.progress?.length;
+ const logs=chosen.logs.length?chosen.logs:legacy&&chosen.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
+ return `<div class="journey" aria-label="Run stages">${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${names[s.state]}</small></button>`).join('')}</div>
+ <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`;
+}
+function runBody(run){
+ const running=run.status==='running';
+ return `${journeyStrip(run)}
+ <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}</span>`:''}</div>
+ ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?'<p>The server could not find Codex. The agent never started.</p>':''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
+ ${run.projectResult?`<div class="callout ${run.projectResult.outcome==='completed'?'emerald':'topaz'}">${icon(run.projectResult.outcome==='completed'?'check':'alert')}<div><strong>${run.projectResult.outcome==='completed'?'Reported complete':'Reported blocked'}</strong><p>${esc(run.projectResult.summary)}</p></div></div>`:''}
+ <details class="report" data-key="report-${esc(run.id)}" ${isOpen('report-'+run.id,running||runAction(run)==='explain')?'open':''}><summary>${running?'Live output':'Agent report'}</summary><pre class="log">${esc(run.output||(running?'Preparing your run…':'No agent report was produced.'))}</pre>${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}</details>
+ ${run.diagnostics?`<details class="report" data-key="diag-${esc(run.id)}" ${isOpen('diag-'+run.id,run.status==='failed')?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
+}
+function runCard(run,{heading='Latest run'}={}){
+ const [label,tone]=runStatus(run.status),running=run.status==='running';
+ return `<section class="run-card tone-${tone}" aria-live="${running?'polite':'off'}">
+  <header><span class="run-icon">${icon(ACTIONS[runAction(run)]?.icon||'sparkles')}</span><div><small>${esc(heading)}</small><h3>${esc(runTitle(run))}</h3><p>${esc(runExplanation(run))}</p></div><div class="run-head-actions">${badge(label,tone)}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</div></header>
+  ${runBody(run)}
+ </section>`;
+}
+
+/* New issues */
+function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&r.scope?.includes(p.repo)&&(r.issueTask||['launch','train'].includes(r.action)));}
+function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Find issues still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
+function eligibleIssues(p){if(issueLaunchBlock(p))return [];const run=issueRuns(p)[0];return (run?.status==='completed'?run.issueShortlist?.issues||[]:[]).filter(i=>i.status==='ready');}
+function issueWorkspace(p){
+ const runs=issueRuns(p),run=runs[0],ready=eligibleIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
+ const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url));issueSelections.set(p.id,selected);
+ if(run&&!expandedIssueRuns.has('auto:'+run.id)){expandedIssueRuns.add('auto:'+run.id);expandedIssueRuns.add(run.id);}
+ return `<section class="issue-hero panel">
+  <div class="issue-steps">
+   <div class="issue-step ${run?'done':'current'}"><span>1</span><div><strong>Find issues</strong><small>The agent screens up to 15 open issues for ownership, overlap and readiness. Read-only.</small></div></div>
+   <div class="issue-step ${ready.length?selected.length?'done':'current':''}"><span>2</span><div><strong>Pick what’s available</strong><small>${ready.length?`${plural(ready.length,'issue')} available in the latest search.`:'Available issues appear in the search results below.'}</small></div></div>
+   <div class="issue-step ${selected.length?'current':''}"><span>3</span><div><strong>Launch</strong><small>Implement and validate. PRs are published only if you allow it.</small></div></div>
+  </div>
+  <div class="issue-actions"><button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${run?'Search again':'Find issues'}</button><button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
+  ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}Another agent is running. You can start once it finishes.</p>`:''}
+ </section>
+ ${!run?emptyState('search','No searches yet','Use <strong>Find issues</strong> to look for eligible work in this project.'):''}
+ ${issueRunHistory(runs,p)}`;
 }
 function issueRunResult(run){
  if(run.status==='running')return 'In progress';
  if(run.status==='stopped')return 'Stopped before completion';
  if(run.status==='failed')return 'Could not complete';
- if(!run.issueShortlist)return 'No issue list returned';
+ if(run.status==='interrupted')return 'Interrupted';
+ if(!run.issueShortlist)return run.issueTask==='implement'?'Finished · read the report':'No issue list returned';
  const issues=run.issueShortlist.issues||[],ready=issues.filter(i=>i.status==='ready').length;
  return `${ready} available · ${issues.length-ready} ruled out`;
 }
-const expandedIssueRuns=new Set();
-function issueRunHistory(runs){
+function issueRunHistory(runs,p){
  if(!runs.length)return '';
- return `<section class="card issue-run-history"><div class="card-heading"><h3>Run history</h3></div><div class="workspace-table-scroll"><table><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${runs.map(r=>{const expanded=r.status==='running'||expandedIssueRuns.has(r.id);return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':'Find issues'}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="text-button" data-issue-run-detail="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'chevron')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail-box">${issueRunDetails(r)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div></section>`;
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>Searches and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${runs.map(r=>{const expanded=r.status==='running'||expandedIssueRuns.has(r.id);return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Find issues':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div></section>`;
 }
-function issueRunDetails(run){
- const selected=new Set(issueSelections.get(projectId)||[]),issues=[...(run.issueShortlist?.issues||[])].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
- const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p><div class="issue-result-list">${issues.map(i=>`<article class="${i.status==='ready'?'is-ready':'is-unavailable'}">${i.status==='ready'&&!issueLaunchBlock()?`<input type="checkbox" data-issue-url="${esc(i.url)}" aria-label="Select issue ${i.number}" ${selected.has(i.url)?'checked':''}>`:''}<div><div class="issue-result-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${i.number} · ${esc(i.title)}</a>${badge(i.status==='ready'?'Available':'Not available',i.status==='ready'?'green':'muted')}</div><p>${esc(i.reason||'Eligibility has not been verified yet.')}</p></div></article>`).join('')}</div>`:'';
+function issueRunDetails(run,p){
+ const selected=new Set(issueSelections.get(p.id)||[]),latest=issueRuns(p)[0]?.id===run.id,block=issueLaunchBlock(p);
+ const issues=[...(run.issueShortlist?.issues||[])].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
+ const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p><div class="issue-result-list">${issues.map(i=>{const pickable=i.status==='ready'&&!block&&latest;return `<label class="issue-result ${i.status==='ready'?'is-ready':'is-unavailable'}">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:`<span class="issue-marker">${gemDot(i.status==='ready'?'green':'muted')}</span>`}<span class="issue-body"><span class="issue-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)} · ${esc(i.title)}</a>${badge(i.status==='ready'?'Available':i.status==='blocked'?'Blocked':'Needs assessment',i.status==='ready'?'green':i.status==='blocked'?'amber':'muted')}</span><small>${esc(i.reason||'Eligibility has not been verified yet.')}</small></span></label>`;}).join('')}</div>${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest search can be launched. Search again for fresh results.</p>':''}`:'';
  const log=run.status==='running'||!run.issueShortlist?`<pre class="issue-live-log" aria-live="polite">${esc(run.output||(run.status==='running'?'Waiting for activity…':'No activity recorded.'))}</pre>`:'';
- return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is retained; no PR will be published.</p>':''}${run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'?`<div class="issue-summary"><strong>${run.savedWork?'Saved locally · not published':'Continue this contribution'}</strong><p>${run.savedWork?esc(run.savedWork.commit+' · '+run.savedWork.path):'Pulsar can resume this work and publish a PR after the required checks pass.'}</p><button class="button primary" data-issue-publish="${esc(run.id)}" ${issueLaunchBlock()||state.runs.some(r=>r.status==='running')?'disabled':''}>Review &amp; publish PR</button></div>`:''}${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${log}${run.diagnostics?`<pre class="issue-live-log">${esc(run.diagnostics)}</pre>`:''}`;
+ const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Saved locally · not published':'Continue this contribution'}</strong><p>${run.savedWork?esc(run.savedWork.commit+' · '+run.savedWork.path):'Pulsar can resume this work and publish a PR once the required checks pass.'}</p><button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Review &amp; publish PR</button></div></div>`:'';
+ return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
-document.addEventListener('click',e=>{
- const button=e.target.closest('[data-issue-run-detail]');if(!button)return;
- const id=button.dataset.issueRunDetail;
- expandedIssueRuns.has(id)?expandedIssueRuns.delete(id):expandedIssueRuns.add(id);
- render();
- document.querySelector(`[data-issue-run-detail="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
-});
-document.addEventListener('click',e=>{const button=e.target.closest('[data-issue-publish]');if(!button)return;openModal(`<h2>Review &amp; publish PR</h2><p>Pulsar will check your saved work and publish or update your PR when it’s ready. Your PR will remain open for review.</p><form id="issue-publish-form" data-run="${esc(button.dataset.issuePublish)}">${!state.capabilities?.issueRecovery?'<p role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||state.runs.some(r=>r.status==='running')?'disabled':''}>Review &amp; publish PR</button></form>`);});
-document.addEventListener('submit',async e=>{if(e.target.id!=='issue-publish-form')return;e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const run=await api('/api/commands',{target:projectId,resumeRunId:e.target.dataset.run});state.runs.unshift(run);expandedIssueRuns.add(run.id);modal.close();render();}catch(err){modal.close();toast(err.message,'error');}});
-async function startIssueAction(task,publish=false){
- if(task!=='discover'&&issueLaunchBlock())throw new Error(issueLaunchBlock());
- const urls=task==='discover'?[]:(issueSelections.get(projectId)||[]).filter(url=>eligibleIssues().some(i=>i.url===url));
- if(task!=='discover'&&!urls.length)throw new Error('Select an available issue first.');
- const run=await api('/api/commands',{command:task==='implement'?'launch':'status',target:projectId,issueTask:task,issueUrls:urls,publish});
- state.runs.unshift(run);expandedIssueRuns.add(run.id);if(modal.open)modal.close();render();
+
+/* All projects: one action across the queue */
+const BATCH_ACTIONS={prs:['status','repair','learn'],issues:['launch','train']};
+function batchSkip(p,command){return p.contributionPaused&&command!=='status'?'Paused':['launch','train'].includes(command)&&p.repairOnly?'Repair only':'';}
+function allProjectsWorkspace(){
+ const actions=BATCH_ACTIONS[ui.tab];
+ const d=ui.batch;if(!actions.includes(d.command))d.command=actions[ui.tab==='prs'?1:0];
+ const eligible=state.projects.filter(p=>p.queueTracked!==false);
+ const batch=(state.batches||[]).find(b=>actions.includes(b.command));
+ const chosen=d.mode==='all'?eligible:eligible.filter(p=>d.ids.has(p.id));
+ const runnable=chosen.filter(p=>!batchSkip(p,d.command));
+ const running=batch?.status==='running',busy=isBusy();
+ const openCount=p=>state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN').length;
+ return `<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Run one action across your contribution queue, or pick a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
+ ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">
+ <form id="batch-form" class="panel batch-form">
+  <div class="batch-step"><span class="step-num">1</span><div class="batch-step-body"><h3>What should the agent do?</h3>
+   <div class="choice-grid">${actions.map(a=>`<label class="choice ${d.command===a?'chosen':''}"><input type="radio" name="batch-command" value="${a}" data-change="batchCommand" ${d.command===a?'checked':''}><span class="choice-icon">${icon(ACTIONS[a].icon)}</span><span><strong>${ACTIONS[a].label}</strong><small>${a==='status'?'Refresh PRs, checks and reviews. Read-only.':a==='repair'?'Fix existing PRs and validate the repairs. No new PRs.':a==='learn'?'Study PR outcomes and improve project guidance.':esc(ACTIONS[a].desc)}</small></span></label>`).join('')}</div>
+  </div></div>
+  <div class="batch-step"><span class="step-num">2</span><div class="batch-step-body"><h3>Which projects?</h3>
+   ${segmented('batchMode',[['all',`All eligible`,eligible.length],['selected','Choose',d.ids.size||'']],d.mode)}
+   <p class="hint">${runnable.length===chosen.length?`${plural(runnable.length,'project')} will run, one at a time.`:`${plural(runnable.length,'project')} will run. ${chosen.length-runnable.length} skipped by project rules (shown below).`}</p>
+  </div></div>
+  ${['repair','launch','train'].includes(d.command)?`<div class="batch-step"><span class="step-num">3</span><div class="batch-step-body"><h3>Permissions</h3>
+   <label class="switch-row"><input type="checkbox" data-change="batchPublish" role="switch" ${d.publish?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>${d.command==='repair'?'Push verified repairs':'Push changes and publish eligible PRs'}</strong><small>Off: everything stays local. Project limits and pauses always apply.</small></span></label>
+   ${d.command==='launch'?segmented('batchNext',[['true','At most one new PR per project'],['false','Fill available slots']],String(d.next)):''}
+  </div></div>`:''}
+  <div class="batch-run"><button class="button primary large" type="submit" ${busy||!runnable.length?'disabled':''}>${icon('play')}${busy?'An agent is running':`Run ${ACTIONS[d.command].label} on ${plural(runnable.length,'project')}`}</button>${running?`<button type="button" class="button ghost" data-do="stopBatch" data-id="${esc(batch.id)}">${icon('stop')}Stop all</button>`:''}</div>
+ </form>
+ <section class="panel"><header class="panel-head"><h3>${batch?`${ACTIONS[batch.command]?.label} · ${esc(exactTime(batch.startedAt))}`:'Projects'}</h3>${batch?badge(runStatus(batch.status)[0],runStatus(batch.status)[1]):''}${batch&&!running?'<span class="toolbar-spacer"></span><button class="link-button" data-do="nav" data-page="activity">All runs in Activity '+icon('arrow')+'</button>':''}</header>
+ <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><span class="sr-only">Include</span></th><th>Project</th><th>Open / limit</th><th>Status</th><th>Result</th></tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,d)).join('')}</tbody></table></div></section>
+ </div>`;
 }
-document.addEventListener('change',e=>{if(e.target.hasAttribute('data-issue-url')){const selected=new Set(issueSelections.get(projectId)||[]);e.target.checked?selected.add(e.target.dataset.issueUrl):selected.delete(e.target.dataset.issueUrl);issueSelections.set(projectId,[...selected]);render();}if(e.target.hasAttribute('data-issue-all')){issueSelections.set(projectId,e.target.checked?eligibleIssues().map(i=>i.url):[]);render();}});
-document.addEventListener('click',async e=>{const button=e.target.closest('[data-find-issues],[data-issue-action]');if(!button)return;if(button.hasAttribute('data-find-issues')){button.disabled=true;try{await startIssueAction('discover');}catch(err){toast(err.message,'error');button.disabled=false;}return;}const task=button.dataset.issueAction;button.closest('details')?.removeAttribute('open');openModal(`<h2>Launch selected issues</h2><p>${(issueSelections.get(projectId)||[]).length} issues selected. ${task==='assess'?'Check readiness and blockers without changing code.':'Recheck readiness, then implement eligible selections within project limits.'}</p><form id="issue-action-form" data-task="${task}">${task==='implement'?'<label class="checkbox-row"><input name="publish" type="checkbox">Push changes and publish PRs</label>':''}<button class="button primary" type="submit">Run Launch</button></form>`);});
-document.addEventListener('submit',async e=>{if(e.target.id!=='issue-action-form')return;e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await startIssueAction(e.target.dataset.task,e.target.elements.publish?.checked===true);}catch(err){if(modal.open)modal.close();toast(err.message,'error');button.disabled=false;}});
-
-function commandsPage(){
- if(!project())return `<section class="pr-workspace">${workspaceTabs(['launch','train'].includes(commandDraft.command)?'issues':'prs')}<div id="workspace-panel" role="tabpanel" aria-labelledby="workspace-tab-${['launch','train'].includes(commandDraft.command)?'issues':'prs'}">${projectRunControls()}</div></section>`;
- if(['launch','train'].includes(commandDraft.command))return issueWorkspace();
- const d=commandDraft;if(d.command==='bootstrap')d.command='loop';
- const rows=workspacePRs(),selectedPRs=(d.prIds||[]).map(id=>rows.find(p=>p.id===id)).filter(Boolean),open=prs().filter(p=>p.state==='OPEN');
- const selection=['autopilot','loop','chain','repair','learn','status'].includes(d.command),multi=selection,busy=state.runs.some(r=>r.status==='running');
- const labels={autopilot:'Autopilot',loop:'Loop',chain:'Chain',status:'Fetch Status',repair:'Repair',learn:'Learn',launch:'Find next issue',train:'Contribution cycle'};
- const descriptions={autopilot:'Review and repair this PR, verify checks, then land if you allow it.',loop:'Review → Repair → Review. Repeat until clear, then verify checks.',chain:'Select dependent PRs in parent-to-child order. Each layer is reviewed and checked.',status:'Read checks, reviews, and blockers for only the PRs you select below.',repair:'Repair the selected PRs using their review findings, CI failures and conflicts.',learn:'Choose recent open or closed PRs. Learn from their reviews and outcomes without repairing them.',launch:'Repair the existing queue, then find and implement the next eligible issue. This does not onboard a project.',train:'Run a project-wide Repair → Learn → Find next issue cycle. Autopilot instead delivers a selected existing PR.'};
- const runs=workspacePRRuns(),run=runs.find(r=>r.id===commandRunId)||runs[0];
- const scope=selection?(selectedPRs.length?selectedPRs.map(p=>'#'+p.number).join(', '):'No PR selected'):d.command==='status'?`All ${open.length} open PRs`:'Project contribution queue';
- const paused=project()?.contributionPaused&&d.command!=='status';
- const invalid=selection&&(selectedPRs.length===0||(d.command==='chain'&&selectedPRs.length<2));
- return `<section class="pr-workspace">${workspaceTabs('prs')}<div id="workspace-panel" role="tabpanel" aria-labelledby="workspace-tab-prs"><div class="workspace-task-grid">${selection?workspaceBulkBar(d,selectedPRs,rows,busy,paused):`<aside class="card workspace-action"><form id="command-form">${!['launch','train'].includes(d.command)?`<label class="workspace-action-label" for="workspace-action-choice">Action<select id="workspace-action-choice" class="field">${['loop','autopilot','chain','repair','learn','status'].map(key=>`<option value="${key}" ${d.command===key?'selected':''}>${labels[key]}</option>`).join('')}</select></label><p class="workspace-action-description">${descriptions[d.command]}</p>`:`<h3>Pick next issue</h3><p class="workspace-action-description">Repair the current queue first, then select and implement an eligible issue within the project’s PR cap.</p><label class="command-toggle"><input type="checkbox" id="workspace-train" ${d.command==='train'?'checked':''}>Include a learning pass before picking issues</label>${d.command==='train'?'<small class="form-note">Full contribution cycle: Repair → Learn → Launch.</small>':''}`}<div class="workspace-selection-summary"><span class="section-kicker">${selection?'SELECTED PRS':'SCOPE'}</span><h3 class="workspace-scope">${esc(scope)}</h3></div>${paused?'<p class="form-note">Contribution work is paused for this project. PR browsing and Project status remain available.</p>':''}${d.command==='chain'&&selectedPRs.length?`<ol class="workspace-chain-order">${selectedPRs.map((p,i)=>`<li><span>#${p.number}</span><button type="button" class="text-button" data-chain-up="${p.id}" ${i===0?'disabled':''} aria-label="Move PR ${p.number} earlier">↑</button><button type="button" class="text-button" data-chain-down="${p.id}" ${i===selectedPRs.length-1?'disabled':''} aria-label="Move PR ${p.number} later">↓</button></li>`).join('')}</ol><p class="form-note">Order expresses the intended dependency chain. The agent verifies actual branch dependencies before editing.</p>`:''}${d.command==='launch'?`<label class="command-toggle"><input name="next" type="checkbox" ${d.next?'checked':''}>One new contribution only</label>`:''}${!['status','learn'].includes(d.command)?`<div class="workspace-permissions"><label class="command-toggle"><input type="checkbox" name="publish" ${d.publish?'checked':''}>Push verified repairs${['launch','train'].includes(d.command)?' and publish PRs':''}</label>${['autopilot','chain'].includes(d.command)?`<label class="command-toggle"><input type="checkbox" name="merge" ${d.merge?'checked':''}>Land after all gates pass</label>`:''}<small>Unchecked: prepare changes locally.</small></div>`:''}${d.command==='learn'?'<p class="form-note">Updates project guidance from these PRs. Does not repair or publish them.</p>':''}${d.command==='status'?'<p class="form-note">Read-only report for the selected PRs. Use Select all only when you want every listed PR.</p>':''}${d.command!=='status'?`<details class="workspace-advanced"><summary>Run settings</summary><label>Local checkout override (optional)<input class="field" name="workspace" value="${esc(d.workspace)}" placeholder="Automatic · Pulsar prepares a checkout"></label></details>`:''}${commandError?`<p role="alert" class="error-text">${esc(commandError)}</p>`:''}<button class="button primary" type="submit" ${busy||invalid||paused?'disabled':''}>${icon('play')}${busy?'Agent is working':selection?`${labels[d.command]} ${selectedPRs.length?selectedPRs.length===1?'#'+selectedPRs[0].number:selectedPRs.length+' PRs':'selected PRs'}`:labels[d.command]}</button><small class="form-note">Uses your Codex account. Only the scope shown above is sent to the agent.</small></form></aside>`}<section class="card workspace-pr-picker"><div class="card-heading"><h3>${d.command==='learn'?'Recent pull requests':'Open pull requests'} <span>${rows.length}</span></h3></div>${d.command==='learn'?`<div class="workspace-history-loader"><button class="text-button" data-workspace-load-history ${workspaceHistoryLoading?'disabled':''}>${workspaceHistoryLoading?'Loading recent history…':'Load closed PRs'}</button>${workspaceHistoryError?`<p class="error-text">${esc(workspaceHistoryError)}</p>`:''}<small>Up to 30 most recently updated · open, merged and closed.</small></div>`:''}${workspacePRTable(rows,selectedPRs,selection,multi)}</section></div>${selection?'':workspaceRunReport(runs,run)}</div></section>`;
+function batchRow(p,batch,d){
+ const item=batch?.projects.find(x=>x.projectId===p.id),run=item?.runId&&state.runs.find(r=>r.id===item.runId),key=(batch?.id||'')+p.id,expanded=expandedBatchRows.has(key);
+ const skip=batchSkip(p,d.command),included=d.mode==='all'||d.ids.has(p.id);
+ const open=state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN');
+ const [label,tone]=item?runStatus(item.status):['',''];
+ return `<tr class="${included?'':'excluded'}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
+  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${skip&&included?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}</td>
+  <td>${p.observedAt?open.length:'-'}${p.contributionLimit?` / ${p.contributionLimit}`:''}${p.contributionLimit&&open.length>=p.contributionLimit?' <span class="tag tone-topaz">Full</span>':''}</td>
+  <td>${item?`${item.status==='running'?'<span class="spinner tiny" aria-hidden="true"></span>':''}${badge(label,tone)}${['running','queued'].includes(item.status)?`<button class="link-button" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}`:'<span class="muted">-</span>'}</td>
+  <td class="result-cell">${item?`<span>${esc(item.reason||(item.status==='completed'?'Finished · see report':item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':'-'))}</span>${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}`:'<span class="muted">-</span>'}</td></tr>
+  ${expanded?`<tr class="expanded-row"><td colspan="5">${run?runBody(run):`<p class="hint">${esc(item?.reason||'No project activity recorded yet.')}</p>`}</td></tr>`:''}`;
 }
-document.addEventListener('change',e=>{if(e.target.id==='workspace-select-all'){commandDraft.prIds=e.target.checked?workspacePRs().map(p=>p.id):[];render();return;}if(e.target.id==='workspace-action-choice'||e.target.id==='workspace-train'){chooseWorkspaceAction(e.target.id==='workspace-train'?(e.target.checked?'train':'launch'):e.target.value);return;}if(e.target.name==='workspace-selection'){const id=e.target.value;commandDraft.prIds=e.target.checked?[...new Set([...(commandDraft.prIds||[]),id])]:(commandDraft.prIds||[]).filter(p=>p!==id);render();}});
-document.addEventListener('click',async e=>{const el=e.target.closest('button');if(!el)return;if(el.dataset.bulkSelect){const kind=el.dataset.bulkSelect;commandDraft.prIds=kind==='clear'?[]:workspacePRs().filter(p=>kind==='all'||(kind==='attention'?nextAction(p).owner==='You':p.reviewDecision==='REVIEW_REQUIRED')).map(p=>p.id);render();}if(el.dataset.recommendAction){chooseWorkspaceAction(el.dataset.recommendAction);commandDraft.prIds=[el.dataset.recommendPr];render();actionSetupDialog();document.querySelector('.workspace-bulk-bar, .workspace-action')?.scrollIntoView({block:'nearest',behavior:'smooth'});}if(el.dataset.chainUp||el.dataset.chainDown){const id=el.dataset.chainUp||el.dataset.chainDown,ids=commandDraft.prIds||[],i=ids.indexOf(id),j=i+(el.dataset.chainUp?-1:1);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];render();if(modal.classList.contains('action-setup-dialog')&&modal.open)actionSetupDialog();}if(el.hasAttribute('data-workspace-load-history')){workspaceHistoryLoading=true;workspaceHistoryError='';const id=project()?.id;render();try{await api(`/api/projects/${id}/history`,{});await load();}catch(err){workspaceHistoryError=err.message;}finally{workspaceHistoryLoading=false;render();}}});
 
-document.addEventListener('input',e=>{if(e.target.form?.id==='command-form'){commandDraft[e.target.name]=e.target.type==='checkbox'?e.target.checked:e.target.value;}});
-document.addEventListener('submit',async e=>{if(e.target.id!=='command-form')return;e.preventDefault();const button=e.target.querySelector('[type="submit"]');button.disabled=true;commandError='';try{const target=project();if(!target)throw new Error('Choose a project.');const selectedAction=['autopilot','loop','chain','repair','learn','status'].includes(commandDraft.command);const ids=selectedAction?(commandDraft.prIds||[]):[];if(selectedAction&&!ids.length)throw new Error('Select the PRs to work on.');const run=await api('/api/commands',{...commandDraft,target:target.id,prUrls:'',prIds:ids});commandRunId=run.id;modal.close();modal.removeAttribute('aria-labelledby');state.runs.unshift(run);render();await load();}catch(err){commandError=err.message;render();if(modal.open)actionSetupDialog();}});
-document.addEventListener('click',async e=>{const el=e.target.closest('button');if(!el)return;if(el.dataset.journeyStage){journeySelection.set(el.dataset.journeyRun,el.dataset.journeyStage);render();}if(el.dataset.journeyFollow){journeySelection.delete(el.dataset.journeyFollow);render();}if(el.dataset.commandChoice==='explain'){const ids=commandDraft.prIds||[];if(!ids.length)return;try{el.disabled=true;const run=await api('/api/commands',{command:'status',intent:'explain',target:projectId,prIds:ids});state.runs.unshift(run);render();}catch(err){toast(err.message,'error');el.disabled=false;}return;}if(el.dataset.commandChoice){chooseWorkspaceAction(el.dataset.commandChoice);if(['repair','loop','autopilot','chain','status','learn'].includes(el.dataset.commandChoice))actionSetupDialog();}if(el.dataset.commandRun){commandRunId=el.dataset.commandRun;render();}if(el.dataset.commandStop){try{await api(`/api/runs/${el.dataset.commandStop}/stop`,{});await load();}catch(err){commandError=err.message;render();}}});
+/* ───────────────────────── Pull requests ───────────────────────── */
 
-function workspaceTarget(){if(source==='demo')return '';const p=current(),open=prs().filter(p=>p.state==='OPEN');const options=p&&!open.some(r=>r.id===p.id)?[p,...open]:open;return `<div class="workspace-target"><div class="target-context"><label for="workspace-pr">Working on</label><button class="text-button" data-page="overview">Workspace ${icon('arrow')}</button></div><select id="workspace-pr" class="field" ${options.length?'':'disabled'}>${options.length?options.map(r=>`<option value="${r.id}" ${r.id===p?.id?'selected':''}>#${r.number} · ${esc(r.title)}</option>`).join(''):'<option>No open pull requests</option>'}</select>${p?`<div class="target-context"><span>${esc(p.repo)} · ${esc(p.headRefOid?.slice(0,7))}</span><button class="text-button" data-pr="${p.id}">PR details ${icon('arrow')}</button></div><div class="target-actions"><button class="button secondary" data-run="review">${icon('eye')} Review #${p.number}</button><button class="button secondary" data-run="deep">${icon('spark')} Deep review</button><button class="button primary" data-run="fix">${icon('wrench')} Prepare local repair</button></div>`:''}<p class="form-note">These buttons prepare local work. Workspace to run complete Pulsar workflows.</p></div>`;}
-function overview(active,landed){if(source==='live')return commandsPage();return `<section class="stats"><div><span>In flight ${icon('git')}</span><strong>${String(active.length).padStart(2,'0')}<small>changes moving forward</small></strong></div><div><span>Needs you ${icon('bell')}</span><strong>${source==='demo'?'01':String(active.filter(p=>p.reviewDecision==='REVIEW_REQUIRED'||p.error).length).padStart(2,'0')}<small>${source==='demo'?'one handoff, then onward':'review or connection needed'}</small></strong></div><div><span>Landed ${icon('flag')}</span><strong>${(source==='live'&&project()?(project().mergedCount===undefined?'—':String(project().mergedCount)):String(landed.length)).padStart(2,'0')}<small>${source==='demo'?'in this preview':'merged contributions'}</small></strong></div><div class="stats-message"><div class="mini-orbit"><i></i><span>✧</span></div><span>Less tending.<br><strong>More creating.</strong></span></div></section>
-<section class="flight-panel">${workspaceTarget()}<div class="mode-tabs" role="tablist" aria-label="Workflow mode">${Object.entries(modeInfo).map(([key,m])=>`<button role="tab" aria-selected="${mode===key}" class="mode-tab ${mode===key?'selected':''}" data-mode="${key}">${icon(m.icon)}<span>${m.title}<small>${key==='autopilot'?'Let Pulsar take it from here':key==='loop'?'Keep your agent in the loop':'Bring connected PRs home'}</small></span>${mode===key?'<span class="selected-dot"></span>':''}</button>`).join('')}</div>
-<div class="flight-content"><div class="flight-heading"><div><span class="section-kicker">${source==='demo'?'SIMULATED WORKFLOW':'OBSERVED PR STATUS · NOT AN ACTIVE AGENT'}</span><h2>${modeInfo[mode].subtitle}</h2><p>${modeInfo[mode].description}</p></div><button class="text-button" data-action="mode-info">How it works ${icon('arrow')}</button></div>
-<div class="pipeline-tools"><div>${badge(source==='demo'?'Preview run':'GitHub evidence',source==='demo'?'purple':'green')}<span class="tool-separator"></span><span class="pipeline-setting">${icon('shield')}${mode==='loop'?'Agent owns repairs':source==='demo'?'Auto-repair on':'Manual actions'} </span>${mode!=='loop'?`<span class="pipeline-setting">${icon('flag')}${source==='demo'?'Auto-land on':'Landing not enabled'}</span>`:''}</div><button class="command-chip" data-action="copy-command">${icon('terminal')}${modeInfo[mode].command}<span>↗</span></button></div>
-${pipeline()}
-<div class="review-loop-note">${icon('loop')} <strong>Review ↔ Repair</strong><span>Repeat until all clear, then Checks.</span></div>
-${mode==='chain'?chainRows():flightCaption()}
-<div class="flight-bottom"><button class="button secondary" data-action="journey">${icon('play')} Play PR journey</button><span>${icon('shield')}${source==='demo'?'A safe preview. No repositories are changed.':'Every review is tied to a commit. Fixes stay in an isolated worktree.'}</span><button class="text-button" data-action="${source==='demo'?'advance':'refresh'}">${source==='demo'?(timer?'Pause preview':demoStep===5?'Replay journey':'See it in motion'):'Refresh GitHub'}${icon(source==='demo'?(timer?'pause':'play'):'loop')}</button></div></div></section>
-<div class="lower-grid">${prTable()}${activity()}</div>`;}
-let journeyTimer=null,journeyStep=0,journeyPaused=false,journeyMode='autopilot';
-// Stage, state, headline, explanation, findings, commits, completed layers.
-const journeyScenes={
- autopilot:[
- [0,'opened','Your agent opens the PR.','Pulsar takes it from here.',0,0,0],
- [1,'reviewing','Review finds two issues.','Repository guidance and surrounding code inform every finding.',2,0,0],
- [2,'repairing','Pulsar prepares a focused repair.','Two findings become one tested patch.',2,1,0],
- [1,'re-review','Review the new revision.','One issue remains. The loop continues.',1,1,0],
- [2,'repairing','One more repair.','Resolve the remaining issue without expanding scope.',1,2,0],
- [1,'all clear','Review gives the all clear.','No actionable findings remain on this revision.',0,2,0],
- [3,'checking','Now run the checks.','CI validates the same revision that passed review.',0,2,0],
- [4,'queued','Ready for the merge queue.','Required approvals and repository gates still apply.',0,2,0],
- [5,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
- loop:[
- [0,'opened','Your agent opens the PR.','The agent waits for actionable review feedback.',0,0,0],
- [1,'reviewing','Findings return to your agent.','Pulsar reviews; your agent owns the repairs.',2,0,0],
- [0,'repairing','Your agent repairs the change.','Feedback travels back to the agent, then a new revision returns.',2,1,0],
- [1,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,1,0],
- [0,'repairing','Your agent repairs again.','The loop repeats until the review is clear.',1,2,0],
- [1,'all clear','All clear on the latest revision.','The agent hands the reviewed change to Checks.',0,2,0],
- [3,'checking','Checks prove the change.','The repair agent is bypassed in this mode.',0,2,0],
- [4,'queued','The queue takes over.','Approval gates are checked before landing.',0,2,0],
- [5,'merged','Your agent is free for the next idea.','Preview: the PR lands on main.',0,2,1]],
- chain:[
- [0,'5 linked PRs','Five changes. One connected journey.','Each PR depends on the one beneath it.',0,0,0],
- [1,'reviewing','Review every layer.','Check the changes and the contracts between them.',3,0,0],
- [2,'repairing','Repair the chain.','Fix findings while preserving dependency order.',3,1,0],
- [1,'all clear','All five reviews are clear.','Checks run against the updated revisions.',0,1,0],
- [3,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],
- [2,'repairing layer 3','Repair the failing layer.','Update the dependent revisions after the repair.',0,2,2],
- [1,'re-review','Review the repair and its dependents.','A changed revision needs fresh evidence.',0,2,0],
- [3,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],
- [4,'queued','Land in dependency order.','Parents first, then the changes built on top.',0,2,0],
- [5,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],
- [5,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],
- [5,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
-};
-let journeyFrames=journeyScenes.autopilot;
-let journeyPlayer=null;
-function journey(nextMode=mode){journeyPlayer?.destroy();if(modal.open)modal.close();journeyMode=nextMode;journeyFrames=journeyScenes[journeyMode];openModal(`<div class="journey-studio"><div class="studio-heading"><span>PR JOURNEY</span><small>Simulation · no PR changes</small></div><div class="studio-tabs" role="tablist" aria-label="Journey mode">${Object.entries(modeInfo).map(([k,m])=>`<button role="tab" data-journey-mode="${k}" aria-selected="${k===journeyMode}">${m.title}<small>${k==='autopilot'?'Pulsar repairs':k==='loop'?'Your agent repairs':'Five linked changes'}</small></button>`).join('')}</div><canvas class="journey-canvas" role="img" aria-label="Animated ${modeInfo[journeyMode].title} PR journey"></canvas><div class="studio-caption" aria-live="polite"><h3></h3><p></p></div><div class="studio-controls"><button class="text-button" data-action="journey-toggle"></button><button class="text-button" data-action="journey-next">Next step ${icon('arrow')}</button><span class="journey-count"></span></div></div>`,true);modal.classList.add('journey-studio-modal');journeyPlayer=createJourney(modal.querySelector('canvas'),journeyFrames,journeyMode,{reduced:state.settings.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches,onStep:(step,frame,end)=>{journeyStep=step;modal.querySelector('.studio-caption h3').textContent=frame[2];modal.querySelector('.studio-caption p').textContent=frame[3];modal.querySelector('.journey-count').textContent=`${step+1} / ${journeyFrames.length}`;modal.querySelector('[data-action="journey-next"]').disabled=end;paintJourney();}});paintJourney();}
-function paintJourney(){const button=modal.querySelector('[data-action="journey-toggle"]');if(button)button.innerHTML=icon(journeyStep===journeyFrames.length-1?'loop':journeyPlayer?.paused?'play':'pause')+' '+(journeyStep===journeyFrames.length-1?'Replay':journeyPlayer?.paused?'Play':'Pause');}
-modal.addEventListener('close',()=>{if(!modal.open)journeyPlayer?.destroy();});
-function pipeline(){const pr=current();if(source==='live'&&!pr)return `<div class="empty-state">${icon('git')}<h3>${project()?.observedAt?'No open PRs in this queue':project()?.provider==='gitlab'?'GitLab tracking is not connected':'No GitHub evidence loaded yet'}</h3><p>${project()?.observedAt?'GitHub returned no authored open PRs. Nothing is running.':'Choose a GitHub project and sync it to see real pull requests.'}</p></div>`;let s=source==='demo'?demoStep:pr?['submitted','review','fix','checks','queue','landed'].indexOf(status(pr).stage):-1;if(s<0)s=0;
-return `<div class="pipeline ${source==='demo'&&timer?'is-playing':''}"><div class="pipeline-track"></div><div class="pipeline-progress" style="width:${Math.min(s,5)*16.4}%"></div>${stages.map(([i,label,sub],index)=>`<button class="stage ${(source==='demo'?index<s:index===0)?'done':''} ${index===s?'current':''} ${index===5&&s===5?'landed-stage':''}" data-stage="${index}" aria-label="${label}: ${(source==='demo'?index<s:index===0)?'complete':index===s?'current stage':'not yet verified'}"><div class="stage-node">${icon((source==='demo'?index<s:index===0)?'check':i)}${index===s?'<span class="orbit-ring"></span>':''}</div><strong>${label}</strong><small>${source==='live'&&index===4?'Not queued':index===s&&source==='demo'?(s===5?'Mission complete':s===2?'Patch in progress':sub):sub}</small>${index===s?'<span class="stage-current-label">'+(s===5?'LANDED':'YOU ARE HERE')+'</span>':''}</button>`).join('')}</div>`;}
-function flightCaption(){const pr=current();const title=source==='demo'?(mode==='loop'?'Your agent has the next move.':demoStep===5?'A little celebration. A real milestone.':['A new journey begins.','A second pair of eyes, on every change.','Two findings. One thoughtful fix.','Good changes come with proof.','All clear. Next stop, main.'][demoStep]):pr?pr.title:'Your next great change starts here.';const description=source==='demo'?(mode==='loop'?'Actionable feedback is ready. Your agent can pick it up with pr wait.':demoStep===5?'Preview complete. In live mode, we celebrate only after GitHub confirms the merge.':['Pulsar picks up the PR and reads the repository rules.','Reviewing the diff, linked issues, and the code around the change.','Resolving an edge case and adding a regression test.','Running the checks that matter for this repository.','Waiting for approval and the repository’s merge requirements.'][demoStep]):pr?`#${pr.number} · ${pr.repo} · ${status(pr).status}`:'Connect a pull request to see its review, checks, and next step.';
-return `<div class="flight-caption"><div class="caption-mark">${icon(source==='demo'&&demoStep===5?'spark':modeInfo[mode].icon)}</div><div><strong>${esc(title)}</strong><p>${esc(description)}</p></div>${source==='demo'&&demoStep===5?'<span class="landed-stamp">✓ DEMO COMPLETE</span>':''}</div>`;}
-function chainRows(){return `<div class="chain-preview"><div class="chain-title">${icon('layers')} ${source==='demo'?'Streaming gateway':'Dependent pull requests'} <span>${source==='demo'?'3 connected changes':'Preview of Chain'}</span></div>${(source==='demo'?[['#140','Shared response types','Landed'],['#141','Gateway transport',demoStep>=4?'Landed':'Checks running'],['#142','Streaming responses',demoStep===5?'Landed':'Waiting on #141']]:[['1','Connect related PRs','Plan'],['2','Declare parent dependencies','Plan'],['3','Verify and land in order','Plan']]).map(([n,t,s],i)=>`<div class="chain-layer"><span class="layer-line"></span><span class="layer-dot ${s==='Landed'?'complete':''}">${s==='Landed'?icon('check'):i+1}</span><code>${n}</code><span>${t}</span>${badge(s,s==='Landed'?'green':'muted')}</div>`).join('')}</div>`;}
-function historyTabs(){const closed=prFilter!=='open';return `<div class="pr-state-tabs" role="tablist" aria-label="Pull requests"><button role="tab" data-pr-filter="open" aria-selected="${!closed}">${icon('git')} Open</button><button role="tab" data-pr-filter="closed" aria-selected="${closed}">${icon('check')} Closed</button></div>${closed?`<div class="pr-filters" role="group" aria-label="Closed pull request outcome">${[['closed','All closed'],['merged','Merged'],['unmerged','Not merged']].map(([key,label])=>`<button data-pr-filter="${key}" aria-pressed="${prFilter===key}">${label}</button>`).join('')}${historyLoading?'<span>Loading history…</span>':''}<button data-action="history-refresh">Refresh history</button></div>`:''}${historyError?`<p class="history-note" role="alert">${esc(historyError)}</p>`:''}${project()?.historyIncomplete&&closed?'<p class="history-note">Showing the most recent 1,000 closed PRs.</p>':''}`;}
-async function loadHistory(force=false){if(source==='demo'||historyLoading)return;const targets=project()?[project()]:state.projects.filter(p=>p.provider==='github');historyLoading=true;historyError='';render();try{for(const p of targets){if(p.provider!=='github')throw new Error('GitLab history is not connected.');if(force||!p.historyObservedAt)await api(`/api/projects/${p.id}/history`,{});}await load();}catch(e){historyError=e.message;}finally{historyLoading=false;render();}}
-function signalBadges(p){const s=prSignals(p);return `<span class="pr-signal-badges">${badge('CI · '+s.ci.label,s.ci.tone)}${badge('CodeRabbit · '+s.codeRabbit.label,s.codeRabbit.tone)}</span>`;}
-function exactTime(value){return value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'long'}):'Time unavailable';}
-function runBadge(state){const v=String(state||'unknown').toUpperCase();return badge(v==='SUCCESS'?'Passed':v==='COMPLETED'?'Completed':v==='IN_PROGRESS'?'Running':v==='QUEUED'?'Queued':v.toLowerCase().replaceAll('_',' '),v==='SUCCESS'?'green':['IN_PROGRESS','QUEUED','PENDING'].includes(v)?'purple':'amber');}
-function signalDetails(p){
- const r=prSignals(p).codeRabbit,e=p.evidence?.head===p.headRefOid?p.evidence:null;
- const link=(url,label)=>`<a href="${esc(/^https:\/\//.test(url||'')?url:p.url)}" target="_blank" rel="noopener noreferrer">${label} ${icon('external')}</a>`;
- return `<div class="pr-evidence" data-evidence-pr="${esc(p.id)}"><section><h3>CI · latest runs</h3><p>Latest attempt per workflow · current commit</p>${!e?'<p>Loading latest runs…</p>':e.ciError?'<p>Could not load workflow runs. Try reopening this PR.</p>':!e.workflows.length?'<p>No GitHub Actions runs reported for this commit.</p>':e.workflows.map((w,i)=>`${i===1?'<details class="other-workflows"><summary>Other workflows · latest attempts</summary>':''}<article class="workflow-evidence"><strong>${esc(w.name)}</strong>${runBadge(w.status==='completed'?w.conclusion:w.status)}<small>Run #${w.id} · Attempt ${w.attempt}</small><small>Started ${esc(exactTime(w.startedAt))}</small><small>Updated ${esc(exactTime(w.updatedAt))}</small>${link(w.url,'View run')}</article>${i===e.workflows.length-1&&i>0?'</details>':''}`).join('')}${link(p.url+'/checks','View all checks')}</section><section><h3>CodeRabbit ${e?.rabbit?runBadge(e.rabbit.state):badge(e?.rabbitError?'Unavailable':e?'Not reported':'Loading','muted')}</h3>${e?.rabbit?`<p>Latest check · ${esc(exactTime(e.rabbit.at))}</p>${link(e.rabbit.url||p.url,'View check')}`:''}<p>${esc(r.reviewLabel)}</p>${r.reviewAt?`<small>Review posted ${esc(exactTime(r.reviewAt))}</small>`:''}${link(r.reviewUrl||p.url,'View review')}<small>A passed check does not mean every review finding is resolved.</small></section><p class="evidence-time">${e?'Fetched '+esc(exactTime(e.observedAt)):'Fetching GitHub evidence'} · revision ${esc(p.headRefOid?.slice(0,7))}</p></div>`;
-}
-async function loadDetailEvidence(pr){try{
- const fresh=await api(`/api/prs/${pr.id}/evidence`);
- const index=state.prs.findIndex(p=>p.id===pr.id);if(index>=0)state.prs[index]=fresh;
- const target=modal.querySelector('[data-evidence-pr]');if(modal.open&&target?.dataset.evidencePr===pr.id)target.outerHTML=signalDetails(fresh);
-}catch{const target=modal.querySelector('[data-evidence-pr]');if(target?.dataset.evidencePr===pr.id)target.innerHTML='<p>Could not load latest runs. Close and reopen this PR to retry.</p>';}}
-
-function prTable(full=false){const filtered=prs().filter(p=>!full?p.state==='OPEN':prFilter==='open'?p.state==='OPEN':prFilter==='merged'?(p.state==='MERGED'||Boolean(p.acceptance)):prFilter==='unmerged'?(p.state==='CLOSED'&&!p.acceptance):p.state!=='OPEN');const matches=filtered.filter(p=>`${p.title} ${p.number} ${p.repo}`.toLowerCase().includes(query.toLowerCase()));const all=matches.slice(0,full?prLimit:5);return `<section class="card pr-card ${full?'full':''}"><div class="card-heading"><h3>Pull requests <span>${filtered.length}</span></h3>${full?`<label class="search">${icon('search')}<input id="search" placeholder="Search pull requests…" value="${esc(query)}" aria-label="Search pull requests"></label>`:'<button class="text-button" data-page="prs">View all '+icon('arrow')+'</button>'}</div>${full?historyTabs():''}${all.length?`<div class="pr-list">${all.map(p=>`<button class="pr-row" data-pr="${p.id}"><span class="pr-icon ${status(p).stage==='landed'?'merged':''}">${icon(status(p).stage==='landed'?'git':'branch')}</span><span class="pr-main"><strong>${esc(p.title)}</strong><span><code>#${p.number}</code><i>·</i>${esc(p.repo.split('/')[1])}<i>·</i>${icon(modeInfo[p.mode]?.icon||'loop')}${modeInfo[p.mode]?.title||'Loop'}</span></span><span class="pr-status">${source==='live'?signalBadges(p):''}${badge(p.error?'Refresh failed':status(p).status,p.error?'amber':status(p).tone)}${source==='live'?`<time class="observed-time" title="${esc(p.observedAt||'Not checked')}">Checked ${relative(p.observedAt)}</time>`:''}<small><span class="additions">+${p.additions||0}</span> <span class="deletions">−${p.deletions||0}</span></small></span>${icon('chevron','row-chevron')}</button>`).join('')}</div>`:`<div class="empty-state">${icon('git')}<h3>${query?'No matching pull requests':historyLoading?'Loading pull requests…':historyError?'Could not load history':prFilter==='open'?'No open pull requests':'No matching closed pull requests'}</h3><p>${query?'Try a different title or PR number.':historyError||'Choose another status to explore this project’s pull requests.'}</p></div>`}${full&&matches.length>prLimit?`<button class="load-more" data-action="more-prs">Show more · ${prLimit} of ${matches.length} pull requests ${icon('down')}</button>`:''}<div class="card-foot"><span class="online-dot"></span>${source==='demo'?'SIMULATED PRs · these are not your repositories':`GitHub observations · ${project()?.author?`authored by ${esc(project().author)}`:'your imported and synced PRs'} · status is not a complete review`}</div></section>`;}
-function activity(full=false){const ids=new Set(prs().map(p=>p.id));const events=source==='demo'?demoEvents:state.events.filter(e=>!project()||ids.has(e.prId)||(e.type==='sync'&&e.message.startsWith(project().name+':')));return `${full&&source==='live'&&(state.batches||[]).length?projectRunControls(true):''}<section class="card activity-card ${full?'full':''}"><div class="card-heading"><h3>Flight log</h3><span class="live-label"><i></i>${source==='demo'?'PREVIEW':'LIVE'}</span></div><div class="event-list">${events.length?events.slice(0,full?50:4).map((e,i)=>`<div class="event"><span class="event-icon ${e.type==='merged'?'green':i===0?'purple':''}">${icon(e.type==='merged'?'flag':e.type==='checks'?'check':e.type==='error'?'bell':e.type==='review'?'eye':'spark')}</span><div><p>${esc(e.message)}</p><time>${e.time||relative(e.at)}</time></div></div>`).join(''):'<div class="empty-log">Your flight log will appear here.<br>Every review, repair, and milestone.</div>'}</div><div class="activity-bottom">${icon('pulse')} Every step leaves a signal.</div></section>`;}
-function relative(value){const seconds=Math.max(0,Math.floor((Date.now()-new Date(value))/1000));return seconds<60?'Just now':seconds<3600?`${Math.floor(seconds/60)}m ago`:seconds<86400?`${Math.floor(seconds/3600)}h ago`:new Date(value).toLocaleDateString();}
-function openModal(content,wide=false){modal.removeAttribute('aria-labelledby');modal.className=wide?'wide':'';modal.innerHTML=`<button class="modal-close icon-button" data-action="close" aria-label="Close dialog">${icon('close')}</button>${content}`;modal.showModal();}
-function projectMenu(){
+function prsPage(){
+ if(!loaded)return loadingBlock('Loading pull requests…');
  const p=project();
- const art=q=>projectArtwork[q.repo.toLowerCase()]?`<img src="${esc(projectArtwork[q.repo.toLowerCase()])}" alt="">`:icon('folder');
- return `<details class="project-menu"><summary aria-label="Project menu">${p?art(p):icon('grid')}<span>${esc(p?.name||'Projects')}</span>${icon('down')}</summary><div class="project-dropdown">${p?`<div class="project-menu-context"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small><small>${p.syncing?'Refreshing…':p.error?'Refresh failed · saved data':p.observedAt?'Checked '+relative(p.observedAt):'Not synced'}</small></div><button data-action="project-skills">${icon('book')} Project skills</button>${p.provider==='github'?`<a href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener noreferrer">${icon('external')} View on GitHub</a>`:''}<button data-action="sync-project">${icon('loop')} Refresh project</button><hr>`:''}<div class="project-menu-label">Switch project</div><div class="project-menu-list">${state.projects.map(q=>`<button data-project="${esc(q.id)}" ${q.id===p?.id?'aria-current="true"':''}>${art(q)}<span>${esc(q.name)}</span>${q.id===p?.id?icon('check'):''}</button>`).join('')}</div><hr><button data-page="projects">${icon('grid')} All projects</button></div></details>`;
+ const scoped=state.prs.filter(pr=>(p?pr.repo.toLowerCase()===p.repo.toLowerCase():projectByRepo(pr.repo)));
+ const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(pr=>pr.state==='MERGED'||pr.acceptance),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
+ let rows=ui.prState==='merged'?merged:ui.prState==='unmerged'?unmerged:open;
+ if(ui.prState==='open'&&ui.prNeedsYou)rows=rows.filter(needsYou);
+ const q=ui.prQuery.toLowerCase();
+ if(q)rows=rows.filter(pr=>`${pr.title} ${pr.number} ${pr.repo} ${projectNameByRepo(pr.repo)}`.toLowerCase().includes(q));
+ rows=[...rows].sort(ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
+ const shown=rows.slice(0,ui.prLimit);
+ return `${pageHeader('Pull requests',p?`Your PRs in <strong>${esc(p.name)}</strong>.`:'Every PR you’ve authored across your projects.',`<button class="button ghost" data-do="trackPR">${icon('plus')}Track a PR</button>`)}
+ <div class="toolbar">
+  ${segmented('prState',[['open','Open',open.length],['merged','Merged',merged.length||''],['unmerged','Closed · not merged',unmerged.length||'']],ui.prState)}
+  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button>`:''}
+  <span class="toolbar-spacer"></span>
+  ${projectSelect('prs-project')}
+  <label class="search">${icon('search')}<input id="pr-search" data-input="prQuery" placeholder="Search title or number…" value="${esc(ui.prQuery)}" aria-label="Search pull requests"><kbd>/</kbd></label>
+ </div>
+ ${ui.historyLoading?`<p class="hint pad">${icon('refresh','spin')}Loading closed PR history from GitHub…</p>`:''}
+ ${ui.historyError?`<p class="error-text pad" role="alert">${esc(ui.historyError)}</p>`:''}
+ ${p?.historyIncomplete&&ui.prState!=='open'?'<p class="hint pad">Showing the most recent 1,000 closed PRs.</p>':''}
+ <section class="panel"><div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
+ ${rows.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${rows.length}</button>`:''}</section>
+ <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
+}
+function prsRow(pr){
+ const p=projectByRepo(pr.repo),st=pr.acceptance?{label:'Credited upstream',tone:'green'}:currentPRStatus(pr),next=nextAction(pr),mine=next.owner==='You';
+ return `<button class="pr-line ${mine?'mine':''}" role="listitem" data-do="prDetail" data-id="${esc(pr.id)}">
+  ${p?projectLogo(p,'sm'):'<span class="logo logo-sm"></span>'}
+  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
+  <span class="pr-line-signals">${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</span>
+  ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${mine?'Your move':`Waiting on ${esc(next.owner.toLowerCase())}`}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
+  ${icon('right','row-chevron')}
+ </button>`;
+}
+async function loadHistory(force=false){
+ if(ui.historyLoading)return;
+ const p=project(),targets=(p?[p]:state.projects.filter(q=>q.provider==='github'&&q.observedAt)).filter(q=>force||!q.historyObservedAt);
+ if(!targets.length)return;
+ ui.historyLoading=true;ui.historyError='';render();
+ try{for(const t of targets){if(t.provider!=='github')throw new Error('GitLab history is not connected.');await api(`/api/projects/${t.id}/history`,{});}await load();}
+ catch(e){ui.historyError=e.message;}
+ finally{ui.historyLoading=false;render();}
 }
 
-const projectArtwork = {
-  "kubernetes-sigs/gateway-api": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg",
-  "apache/airflow": "https://apache.org/logos/res/airflow/default.png",
-  "apache/hadoop": "https://apache.org/logos/res/hadoop/hadoop.png",
-  "apache/spark": "https://apache.org/logos/res/spark/spark.png",
-  "apache/superset": "https://apache.org/logos/res/superset/default.png",
-  "pytorch/pytorch": "https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg",
-  "openclaw/clawhub": "https://raw.githubusercontent.com/openclaw/clawhub/main/public/og-logo.png",
-  "openclaw/openclaw": "https://raw.githubusercontent.com/openclaw/openclaw/main/ui/public/favicon.svg",
-  "nousresearch/hermes-agent": "https://raw.githubusercontent.com/NousResearch/hermes-agent/main/website/static/img/logo.png",
-  "ukgovernmentbeis/inspect_ai": "https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_ai/main/docs/images/aisi-logo.svg",
-  "ukgovernmentbeis/inspect_evals": "https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_evals/HEAD/docs/images/inspect-evals-logo.png",
-  "leaflet/leaflet": "https://avatars.githubusercontent.com/u/2854298?v=4",
-  "nvidia/skillevaluator": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "nvidia-nemo/switchyard": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "schedmd/slurm": "https://raw.githubusercontent.com/SchedMD/slurm/HEAD/doc/html/slurm_logo.png",
-  "meridianlabs-ai/ts-mono": "https://avatars.githubusercontent.com/u/196480008?v=4",
-  "meridianlabs-ai/inspect_petri": "https://raw.githubusercontent.com/meridianlabs-ai/inspect_petri/main/docs/images/petri.svg",
-  "nvidia-ai-blueprints/aiq": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "nvidia/nemo-agent-toolkit": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "nvidia/megatron-lm": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "nvidia/nemoclaw": "https://raw.githubusercontent.com/NVIDIA/NemoClaw/main/fern/assets/NVIDIA_symbol.svg",
-  "nvidia/skillspector": "https://avatars.githubusercontent.com/u/1728152?v=4",
-  "ai-cli/ai-pim-utils": "https://avatars.githubusercontent.com/u/1728152?v=4"
+/* PR detail drawer */
+function prDetail(id){
+ const draw=()=>{
+  const pr=state.prs.find(p=>p.id===id);if(!pr)return '<p>This PR is no longer available.</p>';
+  const p=projectByRepo(pr.repo),st=currentPRStatus(pr),next=nextAction(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr);
+  const e=evidenceCache.get(id);
+  return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
+  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
+  ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
+  ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
+  <section class="drawer-section"><h3>Latest CI runs</h3>${pr.state!=='OPEN'?'<p class="hint">Checks are shown for open PRs.</p>':!e?`<p class="hint">${icon('refresh','spin')}Fetching the latest runs for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p>`:e.failed?'<p class="hint">Could not load workflow runs. Close and reopen to retry.</p>':e.ciError?'<p class="hint">GitHub did not return workflow runs.</p>':!e.workflows?.length?'<p class="hint">No GitHub Actions runs for this commit.</p>':`<ul class="check-list">${e.workflows.map(w=>{const s=w.status==='completed'?w.conclusion:w.status;return `<li>${gemDot(s==='success'?'green':['in_progress','queued','pending'].includes(s)?'purple':s==='skipped'||s==='neutral'?'muted':'red')}<span><strong>${esc(w.name)}</strong><small>${esc(String(s||'unknown').replaceAll('_',' '))} · attempt ${esc(w.attempt)} · ${relative(w.updatedAt||w.startedAt)}</small></span><a href="${esc(/^https:\/\//.test(w.url||'')?w.url:pr.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(w.name)} run">${icon('external')}</a></li>`;}).join('')}</ul>`}
+   ${checks.length&&!e?.workflows?.length?`<details class="report" data-key="checks-${esc(pr.id)}" ${isOpen('checks-'+pr.id)?'open':''}><summary>${plural(checks.length,'reported check')}</summary><ul class="check-list">${checks.map(c=>`<li>${gemDot(/SUCCESS/i.test(c.status)?'green':/FAIL|ERROR|TIMED/i.test(c.status)?'red':'muted')}<span><strong>${esc(c.name)}</strong><small>${esc(String(c.status).toLowerCase().replaceAll('_',' '))}</small></span></li>`).join('')}</ul></details>`:''}
+   ${pr.state==='OPEN'?`<a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a>`:''}
+  </section>
+  <section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
+   ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
+   ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
+  </section>
+  ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy()?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy()?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy()?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
+   ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(runStatus(r.status)[0],runStatus(r.status)[1])}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}<details class="report" data-key="local-${esc(r.id)}" ${isOpen('local-'+r.id,r.status==='running')?'open':''}><summary>Report</summary><pre class="log">${esc(r.output||'Reading repository guidance and inspecting the change…')}</pre>${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}</details></article>`).join('')}
+  </section>`:''}
+  <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
+ };
+ openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
+ const pr=state.prs.find(p=>p.id===id);
+ if(pr?.state==='OPEN'&&!evidenceCache.has(id))api(`/api/prs/${id}/evidence`).then(fresh=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});refreshModal();}).catch(()=>{evidenceCache.set(id,{failed:true});refreshModal();});
+}
+
+/* ───────────────────────── Activity ───────────────────────── */
+
+function activityPage(){
+ if(!loaded)return loadingBlock('Loading activity…');
+ const p=project(),batches=state.batches||[];
+ const inBatch=new Set(batches.flatMap(b=>b.projects.map(x=>x.runId).filter(Boolean)));
+ const matchesProject=entry=>!p||(entry.batch?entry.batch.projects.some(x=>x.projectId===p.id):runRepos(entry.run).some(r=>r.toLowerCase()===p.repo.toLowerCase()));
+ let entries=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:r.status}))].filter(matchesProject).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+ const counts={all:entries.length,running:entries.filter(e=>e.status==='running').length,attention:entries.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};
+ if(ui.activityFilter==='running')entries=entries.filter(e=>e.status==='running');
+ if(ui.activityFilter==='attention')entries=entries.filter(e=>['failed','interrupted','blocked'].includes(e.status));
+ const shown=entries.slice(0,ui.activityLimit);
+ let lastDay='';
+ const timeline=shown.map(e=>{const day=dayLabel(e.at);const head=day!==lastDay?`<h4 class="day">${esc(day)}</h4>`:'';lastDay=day;return head+(e.batch?batchEntry(e.batch):runEntry(e.run));}).join('');
+ const ids=new Set(state.prs.filter(pr=>!p||pr.repo.toLowerCase()===p.repo.toLowerCase()).map(pr=>pr.id));
+ const events=state.events.filter(ev=>!p||ids.has(ev.prId)||(ev.type==='sync'&&ev.message.startsWith(p.name+':'))).slice(0,40);
+ return `${pageHeader('Activity','Every run, what it did and what it found.',projectSelect('activity-project'))}
+ <div class="toolbar">${segmented('activityFilter',[['all','All runs',counts.all],['running','Running',counts.running||''],['attention','Needs a look',counts.attention||'']],ui.activityFilter)}</div>
+ <div class="activity-layout">
+  <section class="timeline">${timeline||emptyState('activity',ui.activityFilter==='all'?'No runs yet':'Nothing here','Runs you start from a Workspace appear here with their reports.',ui.activityFilter==='all'?'<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>':'')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
+  <aside class="panel feed"><header class="panel-head"><h3>GitHub updates</h3><span class="live-label"><i></i>Live</span></header>${events.length?`<ol class="feed-list">${events.map(ev=>`<li class="feed-${esc(ev.type)}">${gemDot(ev.type==='merged'?'green':ev.type==='error'?'red':ev.type==='agent'?'purple':'muted')}<div><p>${esc(ev.message)}</p><time title="${esc(exactTime(ev.at))}">${relative(ev.at)}</time></div></li>`).join('')}</ol>`:'<p class="hint pad">Syncs, merges and new commits appear here.</p>'}</aside>
+ </div>`;
+}
+function entryHead(id,ic,title,sub,status,tone){
+ const expanded=expandedRuns.has(id)||status==='running';
+ return `<button class="timeline-head" data-do="toggleRun" data-id="${esc(id)}" aria-expanded="${expanded}"><span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(runStatus(status)[0],tone)}${icon(expanded?'down':'right','row-chevron')}</button>`;
+}
+function runEntry(run){
+ const [,tone]=runStatus(run.status),expanded=expandedRuns.has(run.id)||run.status==='running';
+ const sub=`${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
+ return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
+}
+function batchEntry(b){
+ const [,tone]=runStatus(b.status),expanded=expandedRuns.has(b.id)||b.status==='running';
+ const done=b.projects.filter(x=>['completed','blocked','failed','stopped','interrupted'].includes(x.status)).length;
+ const sub=`${new Date(b.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${plural(b.projects.length,'project')} · ${done} done${b.publish?' · push allowed':' · local only'}`;
+ return `<article class="timeline-item tone-${tone}">${entryHead(b.id,ACTIONS[b.command]?.icon||'layers',`${ACTIONS[b.command]?.label||b.command} · ${b.projects.length>2?plural(b.projects.length,'project'):b.projects.map(x=>x.name).join(', ')}`,sub,b.status,tone)}
+ ${expanded?`<div class="timeline-body">${b.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopBatch" data-id="${esc(b.id)}">${icon('stop')}Stop all</button></div>`:''}<ul class="batch-results">${b.projects.map(x=>{const run=x.runId&&state.runs.find(r=>r.id===x.runId),key=b.id+x.projectId,open=expandedBatchRows.has(key),[l,t]=runStatus(x.status);return `<li><div class="batch-result-head">${gemDot(t,x.status==='running'?'pulse':'')}<strong>${esc(x.name)}</strong>${badge(l,t)}<span class="batch-reason">${esc(x.reason||(x.status==='queued'?'Waiting to start':x.status==='running'?run?.phase||'Preparing…':''))}</span>${run?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${open}">${open?'Hide report':'Report'}</button>`:''}${['running','queued'].includes(x.status)&&b.status==='running'?`<button class="link-button" data-do="stopBatch" data-id="${esc(b.id)}" data-project="${esc(x.projectId)}">Stop</button>`:''}</div>${open&&run?`<div class="batch-result-body">${runBody(run)}</div>`:''}</li>`;}).join('')}</ul></div>`:''}</article>`;
+}
+
+/* ───────────────────────── Skills ───────────────────────── */
+
+function skillGroupOf(doc){
+ const id=doc.id;
+ if(id.startsWith('.pulsar/'))return 'runs';
+ if(id.startsWith('projects/'))return 'project:'+(doc.projectId||id.split('/')[1]);
+ if(id.startsWith('references/'))return 'references';
+ if(id.startsWith('playbooks/'))return 'playbooks';
+ if(id.startsWith('integrations/')||id.startsWith('automations/'))return 'integrations';
+ return 'core';
+}
+function skillGroupName(key){
+ if(key==='runs')return 'Run notes';if(key==='references')return 'References';if(key==='playbooks')return 'Playbooks';if(key==='integrations')return 'Integrations & automations';if(key==='core')return 'Pulsar core';
+ const id=key.slice(8),p=state.projects.find(x=>x.id===id);return p?.name||id.split('-').map(w=>w[0]?.toUpperCase()+w.slice(1)).join(' ');
+}
+async function loadSkills(){
+ try{
+  if(!ui.skillDocs){ui.skillDocs=await api('/api/skills');render();}
+  if(ui.skillDocId&&ui.skillDoc?.id!==ui.skillDocId){ui.skillDoc=null;ui.skillError='';render();const d=await api('/api/skills/read?id='+encodeURIComponent(ui.skillDocId));if(ui.page==='skills'&&ui.skillDocId===d.id){ui.skillDoc=d;render();}}
+ }catch(e){ui.skillError=e.message;render();}
+}
+function skillsPage(){
+ if(ui.skillDocId)return skillDocPage();
+ if(!ui.skillDocs)return `${pageHeader('Skills','The guidance your agent follows, shared and per project.')}${ui.skillError?`<p class="error-text">${esc(ui.skillError)}</p><button class="button ghost" data-do="nav" data-page="skills">Retry</button>`:loadingBlock('Loading the skill library…')}`;
+ const groups=new Map();
+ for(const d of ui.skillDocs){const g=skillGroupOf(d);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(d);}
+ const order=['core','references','playbooks','integrations',...[...groups.keys()].filter(k=>k.startsWith('project:')).sort((a,b)=>skillGroupName(a).localeCompare(skillGroupName(b))),'runs'].filter(k=>groups.has(k));
+ const p=project();
+ if(!ui.skillGroup||!groups.has(ui.skillGroup))ui.skillGroup=p&&groups.has('project:'+p.id)?'project:'+p.id:'core';
+ const q=ui.skillQuery.toLowerCase();
+ const docs=(q?ui.skillDocs.filter(d=>skillGroupOf(d)!=='runs'||ui.skillGroup==='runs'):groups.get(ui.skillGroup)).filter(d=>!q||`${d.title} ${d.id}`.toLowerCase().includes(q)).sort((a,b)=>Number(b.kind==='Skill')-Number(a.kind==='Skill')||a.title.localeCompare(b.title));
+ const nav=key=>`<button class="side-item ${ui.skillGroup===key&&!q?'active':''}" data-do="skillGroup" data-value="${esc(key)}">${key.startsWith('project:')?icon('folder'):key==='runs'?icon('clock'):key==='core'?icon('gem'):icon('book')}<span>${esc(skillGroupName(key))}</span><span class="count">${groups.get(key).length}</span></button>`;
+ return `${pageHeader('Skills','The guidance your agent follows, shared and per project.')}
+ <div class="skills-layout">
+  <aside class="side-nav"><div class="side-label">Shared</div>${order.filter(k=>!k.startsWith('project:')&&k!=='runs').map(nav).join('')}<div class="side-label">Projects</div>${order.filter(k=>k.startsWith('project:')).map(nav).join('')}${groups.has('runs')?`<div class="side-label">History</div>${nav('runs')}`:''}</aside>
+  <section class="skills-main">
+   <label class="search wide">${icon('search')}<input id="skill-search" data-input="skillQuery" placeholder="Search every skill…" value="${esc(ui.skillQuery)}" aria-label="Search skills"><kbd>/</kbd></label>
+   <h2 class="section-title">${q?`Results for “${esc(ui.skillQuery)}”`:esc(skillGroupName(ui.skillGroup))}<span class="count">${docs.length}</span></h2>
+   ${ui.skillGroup==='runs'&&!q?'<p class="hint">Notes and receipts written by past runs. Useful for audits; not part of the guidance.</p>':''}
+   <div class="doc-list">${docs.slice(0,ui.skillLimit).map(d=>`<button class="doc-item" data-do="skillDoc" data-id="${esc(d.id)}">${icon(d.kind==='Skill'?'gem':'file')}<span><strong>${esc(d.title)}</strong><small>${esc(d.id)}</small></span>${d.kind==='Skill'?'<span class="tag tone-amethyst">Skill</span>':''}${icon('right','row-chevron')}</button>`).join('')||emptyState('search','No skills found','Try a different search.')}</div>
+   ${docs.length>ui.skillLimit?`<button class="load-more" data-do="moreSkills">Show more · ${ui.skillLimit} of ${docs.length}</button>`:''}
+  </section>
+ </div>`;
+}
+function skillDocPage(){
+ const d=ui.skillDoc;
+ return `<button class="back-link" data-do="skillBack">${icon('back')}All skills</button>
+ ${d?`${pageHeader(d.title,`<code>${esc(d.id)}</code>`,`<button class="button ghost small" data-do="copy" data-text="${esc(d.content)}">${icon('copy')}Copy</button>`)}<article class="panel markdown">${markdown(d.content)}</article>`:ui.skillError?`<p class="error-text" role="alert">${esc(ui.skillError)}</p>`:loadingBlock('Opening document…')}`;
+}
+function inline(text){
+ return esc(text).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<em>$2</em>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function markdown(src){
+ const lines=String(src).replace(/\r/g,'').split('\n'),out=[];let i=0;
+ while(i<lines.length){
+  const line=lines[i];
+  if(/^```/.test(line)){const buf=[];i++;while(i<lines.length&&!/^```/.test(lines[i]))buf.push(lines[i++]);i++;out.push(`<pre class="log">${esc(buf.join('\n'))}</pre>`);continue;}
+  const h=/^(#{1,4})\s+(.*)$/.exec(line);if(h){out.push(`<h${h[1].length+1}>${inline(h[2])}</h${h[1].length+1}>`);i++;continue;}
+  if(/^\s*\|/.test(line)){const rows=[];while(i<lines.length&&/^\s*\|/.test(lines[i]))rows.push(lines[i++]);const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const body=rows.filter(r=>!/^\s*\|[\s:|-]+\|\s*$/.test(r));out.push(`<div class="table-scroll"><table class="data-table"><thead><tr>${cells(body[0]).map(c=>`<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.slice(1).map(r=>`<tr>${cells(r).map(c=>`<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);continue;}
+  if(/^\s*([-*]|\d+\.)\s+/.test(line)){const ordered=/^\s*\d+\./.test(line),items=[];while(i<lines.length&&/^\s*([-*]|\d+\.)\s+/.test(lines[i]))items.push(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/,''));out.push(`<${ordered?'ol':'ul'}>${items.map(t=>`<li>${inline(t)}</li>`).join('')}</${ordered?'ol':'ul'}>`);continue;}
+  if(/^>\s?/.test(line)){const buf=[];while(i<lines.length&&/^>\s?/.test(lines[i]))buf.push(lines[i++].replace(/^>\s?/,''));out.push(`<blockquote>${inline(buf.join(' '))}</blockquote>`);continue;}
+  if(!line.trim()){i++;continue;}
+  const buf=[];while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|```|\s*\||\s*([-*]|\d+\.)\s|>)/.test(lines[i]))buf.push(lines[i++]);
+  out.push(`<p>${inline(buf.join(' '))}</p>`);
+ }
+ return out.join('');
+}
+
+/* ───────────────────────── Guide ───────────────────────── */
+
+const journeyScenes={
+ autopilot:[[0,'opened','Your agent opens the PR.','Pulsar takes it from here.',0,0,0],[1,'reviewing','Review finds two issues.','Repository guidance and surrounding code inform every finding.',2,0,0],[2,'repairing','Pulsar prepares a focused repair.','Two findings become one tested patch.',2,1,0],[1,'re-review','Review the new revision.','One issue remains. The loop continues.',1,1,0],[2,'repairing','One more repair.','Resolve the remaining issue without expanding scope.',1,2,0],[1,'all clear','Review gives the all clear.','No actionable findings remain on this revision.',0,2,0],[3,'checking','Now run the checks.','CI validates the same revision that passed review.',0,2,0],[4,'queued','Ready for the merge queue.','Required approvals and repository gates still apply.',0,2,0],[5,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
+ loop:[[0,'opened','Your agent opens the PR.','The agent waits for actionable review feedback.',0,0,0],[1,'reviewing','Findings return to your agent.','Pulsar reviews; your agent owns the repairs.',2,0,0],[0,'repairing','Your agent repairs the change.','Feedback travels back to the agent, then a new revision returns.',2,1,0],[1,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,1,0],[0,'repairing','Your agent repairs again.','The loop repeats until the review is clear.',1,2,0],[1,'all clear','All clear on the latest revision.','The agent hands the reviewed change to Checks.',0,2,0],[3,'checking','Checks prove the change.','The repair agent is bypassed in this mode.',0,2,0],[4,'queued','The queue takes over.','Approval gates are checked before landing.',0,2,0],[5,'merged','Your agent is free for the next idea.','Preview: the PR lands on main.',0,2,1]],
+ chain:[[0,'5 linked PRs','Five changes. One connected journey.','Each PR depends on the one beneath it.',0,0,0],[1,'reviewing','Review every layer.','Check the changes and the contracts between them.',3,0,0],[2,'repairing','Repair the chain.','Fix findings while preserving dependency order.',3,1,0],[1,'all clear','All five reviews are clear.','Checks run against the updated revisions.',0,1,0],[3,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],[2,'repairing layer 3','Repair the failing layer.','Update the dependent revisions after the repair.',0,2,2],[1,'re-review','Review the repair and its dependents.','A changed revision needs fresh evidence.',0,2,0],[3,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],[4,'queued','Land in dependency order.','Parents first, then the changes built on top.',0,2,0],[5,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],[5,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],[5,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
 };
-function projectTiles(sorted=false){const projects=[...(state.projects||[])];if(sorted&&projectSort==='merged')projects.sort((a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));return projects.map(p=>{const src=projectArtwork[p.repo.toLowerCase()];return `<button class="app-tile" data-project="${p.id}" data-project-name="${esc((p.name+' '+p.repo).toLowerCase())}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced'}"><span class="app-art project-artwork">${src?`<img class="project-logo" src="${esc(src)}" alt="${esc(p.name)} project or organization logo" loading="lazy" referrerpolicy="no-referrer">`:icon('folder')}<span class="artwork-unavailable" hidden>${icon('folder')}</span>${p.mergedCount>0?`<span class="app-count merged-count" aria-label="${p.mergedCount} merged pull requests" title="${p.mergedCount} merged PR${p.mergedCount===1?'':'s'}">${p.mergedCount}</span>`:''}${p.observedAt&&p.openCount?`<span class="app-count" aria-label="${p.openCount} open pull requests">${p.openCount}</span>`:''}</span><strong>${esc(p.name)}</strong><small>${p.error?(state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed'):p.provider==='gitlab'?'Not connected':p.observedAt?(p.openCount?`${p.openCount} open PR${p.openCount===1?'':'s'}`:''):'Not synced'}${p.repairOnly?' · repair only':''}</small><small class="merged-total" title="${esc(p.mergedObservedAt?'GitHub checked '+new Date(p.mergedObservedAt).toLocaleString():'Merged count not checked')}">${p.mergedCount?`${p.mergedCount} merged PR${p.mergedCount===1?'':'s'}`:''}${p.mergedError?' · refresh failed':''}</small></button>`;}).join('');}
-document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.target.hidden=true;e.target.nextElementSibling.hidden=false;}},true);
-function launcherSearch(id){return `<label class="search launcher-search">${icon('search')}<input id="${id}" aria-label="Find a project" placeholder="Find a project…" autocomplete="off"></label>`;}
-let onboardingOpen=false,onboardingRepository='',onboardingError='',onboardingRunId='';
-function projectOnboarding(){const runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===onboardingRunId)||runs[0],busy=state.runs.some(r=>r.status==='running');if(!onboardingOpen)return '';const repo=(run?.repository||run?.command?.replace('pulsar bootstrap ','')||'').replace('https://github.com/','').replace(/\/$/,'');const added=state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase());return `<section class="card onboarding-panel"><div class="card-heading"><div><h2>Launch a project</h2><p>Bring a repository into your Pulsar workspace.</p></div><button class="text-button" data-onboarding-close>Close</button></div><div class="onboarding-content"><form id="onboarding-form"><label for="onboarding-repository">GitHub repository</label><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository" value="${esc(onboardingRepository)}"><p>Pulsar reads the project’s contribution policies, sets up its skills, and adds it to Projects. Existing adapters are refreshed. No contributions are started.</p><p class="form-note">Uses your local Codex sign-in and model allowance.</p>${onboardingError?`<p class="error-text" role="alert">${esc(onboardingError)}</p>`:''}<button class="button primary" type="submit" ${busy?'disabled':''}>${icon('plus')}${busy?'Agent is working':'Onboard project'}</button></form><div class="onboarding-progress"><h3>${run?'Onboarding progress':'A home for your next project'}</h3>${run?`${badge(run.status==='completed'?'Agent finished':run.status,run.status==='running'?'purple':'muted')}<p><code>${esc(run.command)}</code></p>${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}<pre>${esc(run.output||'Reading repository guidance…')}</pre>${run.status==='running'?`<button class="button secondary" data-command-stop="${run.id}">Stop run</button>`:''}${added?`<button class="button primary" data-project="${added.id}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p>No project adapter was discovered. Read the report for blockers.</p>':''}`:'<p>Your setup report will appear here. The project icon appears once its adapter is discovered.</p>'}${runs.length>1?`<label>Recent onboarding<select class="field" id="onboarding-history">${runs.map(r=>`<option value="${r.id}" ${run?.id===r.id?'selected':''}>${esc(r.command)} · ${esc(r.status)}</option>`).join('')}</select></label>`:''}</div></div></section>`;}
-document.addEventListener('click',e=>{if(e.target.closest('[data-onboarding-open]')){onboardingOpen=true;render();document.querySelector('#onboarding-repository')?.focus();}if(e.target.closest('[data-onboarding-close]')){onboardingOpen=false;render();}});
-document.addEventListener('input',e=>{if(e.target.id==='onboarding-repository')onboardingRepository=e.target.value;});
-document.addEventListener('change',e=>{if(e.target.id==='onboarding-history'){onboardingRunId=e.target.value;render();}});
-document.addEventListener('submit',async e=>{if(e.target.id!=='onboarding-form')return;e.preventDefault();e.target.querySelector('[type="submit"]').disabled=true;onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:onboardingRepository,publish:false,merge:false});onboardingRunId=run.id;await load();}catch(err){onboardingError=err.message;render();}});
+function guidePage(){
+ const card=(key,pushes)=>`<article class="guide-card"><span class="guide-icon">${icon(ACTIONS[key].icon)}</span><div><h3>${ACTIONS[key].label}</h3><p>${esc(ACTIONS[key].desc)}</p><small>${pushes}</small></div></article>`;
+ const commands=[['pulsar status gateway-api','Read live PR, CI and review state'],['pulsar repair airflow','Repair your open PRs in one project'],['pulsar repair all','Repair across every eligible project'],['pulsar loop https://github.com/owner/repo/pull/123','Review ↔ repair one PR until clear'],['pulsar auto pilot airflow','Own delivery for a project’s PRs'],['pulsar chain <parent PR> <child PR>','Dependent PRs, in order'],['pulsar launch airflow next','Repair first, then one new contribution'],['pulsar learn airflow','Improve project guidance'],['pulsar train airflow','Repair → Learn → Launch, once'],['pulsar bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api','Add a project']];
+ return `${pageHeader('Guide','How Pulsar moves your work from pull request to main.')}
+ <section class="guide-flow">
+  <div class="flow-step"><span class="flow-num">1</span>${icon('grid')}<h3>Pick a project</h3><p><strong>Projects</strong> shows every repository you contribute to, how full its PR queue is, and what needs you.</p></div>
+  <div class="flow-step"><span class="flow-num">2</span>${icon('workspace')}<h3>Do the work</h3><p>In <strong>Workspace</strong>, tick the PRs you care about and choose an action, or find a new issue to launch.</p></div>
+  <div class="flow-step"><span class="flow-num">3</span>${icon('activity')}<h3>Follow the run</h3><p><strong>Activity</strong> keeps every run, its live stages, the agent’s report and anything that blocked it.</p></div>
+ </section>
+ <div class="callout sapphire">${icon('shield')}<div><strong>You stay in control.</strong> <span>Nothing is pushed unless you switch on push for that run. Landing needs a separate, explicit switch and still obeys branch rules and required reviews. One agent runs at a time, runs stop after 60 minutes, and you can stop any run.</span></div></div>
+ <h2 class="section-title">Fix existing pull requests</h2>
+ <div class="guide-grid">${card('status','Read-only')}${card('explain','Read-only')}${card('repair','Pushes only if you allow')}${card('loop','One PR · pushes only if you allow')}${card('autopilot','One PR · may land only with explicit permission')}${card('chain','Two or more PRs · may land only with explicit permission')}${card('learn','Updates Pulsar’s project guidance only')}</div>
+ <h2 class="section-title">Start new work</h2>
+ <div class="guide-grid">${card('discover','Read-only')}${card('launch','Publishes only if you allow')}${card('train','Publishes only if you allow')}${card('bootstrap','Updates the local skill library')}</div>
+ <section class="panel journey-promo"><div><h2>Watch a PR journey</h2><p>A short animated preview of how Autopilot, Loop and Chain move a change toward main. It’s only a simulation, so no repository changes.</p></div><div class="row-actions">${Object.keys(journeyScenes).map(m=>`<button class="button ${m==='autopilot'?'primary':'ghost'}" data-do="playJourney" data-mode="${m}">${icon(m==='autopilot'?'zap':m==='loop'?'loop':'link')}${ACTIONS[m].label}</button>`).join('')}</div></section>
+ <h2 class="section-title">Prefer chat? Use the same commands with your coding agent</h2>
+ <p class="hint">Load <code>SKILL.md</code> from your Pulsar checkout into Cursor, Codex or ChatGPT with coding tools, then type a command. Your agent uses its own model and account.</p>
+ <div class="panel command-list">${commands.map(([c,d])=>`<div class="command-row"><code>${esc(c)}</code><span>${esc(d)}</span><button class="icon-button small" data-do="copy" data-text="${esc(c)}" aria-label="Copy ${esc(c)}" title="Copy">${icon('copy')}</button></div>`).join('')}</div>`;
+}
+let journeyPlayer=null,journeyFrames=journeyScenes.autopilot,journeyStep=0;
+function playJourney(mode){
+ journeyPlayer?.destroy();journeyFrames=journeyScenes[mode];
+ openModal(`<div class="journey-studio"><header class="dialog-head"><span class="dialog-icon">${icon(mode==='autopilot'?'zap':mode==='loop'?'loop':'link')}</span><div><h2 id="dialog-title">${ACTIONS[mode].label} journey</h2><p>Simulation · no PRs change</p></div></header><div class="segmented" role="tablist">${Object.keys(journeyScenes).map(k=>`<button role="tab" data-do="playJourney" data-mode="${k}" aria-pressed="${k===mode}" aria-selected="${k===mode}">${ACTIONS[k].label}</button>`).join('')}</div><canvas class="journey-canvas" role="img" aria-label="Animated ${ACTIONS[mode].label} PR journey"></canvas><div class="studio-caption" aria-live="polite"><h3></h3><p></p></div><div class="row-actions"><button class="button ghost small" data-do="journeyToggle"></button><button class="button ghost small" data-do="journeyNext">Next step ${icon('arrow')}</button><span class="journey-count muted"></span></div></div>`,{kind:'wide',label:'dialog-title'});
+ journeyPlayer=createJourney(modal.querySelector('canvas'),journeyFrames,mode,{reduced:reducedMotion(),onStep:(step,frame,end)=>{journeyStep=step;modal.querySelector('.studio-caption h3').textContent=frame[2];modal.querySelector('.studio-caption p').textContent=frame[3];modal.querySelector('.journey-count').textContent=`${step+1} / ${journeyFrames.length}`;modal.querySelector('[data-do="journeyNext"]').disabled=end;journeyPlayer&&paintJourney(step);}});
+ paintJourney(0);
+}
+function paintJourney(step){const b=modal.querySelector('[data-do="journeyToggle"]');if(!b)return;const end=step===journeyFrames.length-1;b.innerHTML=icon(end?'refresh':journeyPlayer?.paused?'play':'stop')+(end?'Replay':journeyPlayer?.paused?'Play':'Pause');}
 
-const projectRunDraft={command:'repair',scope:'all',next:true,publish:false,ids:new Set()};
-const expandedProjectRuns=new Set();
-let viewedProjectBatch='';
-const projectActionNames={status:'Fetch Status',repair:'Repair',launch:'Launch',learn:'Learn',train:'Train'};
-function pulsarPicker(field,label,value,options){
- const current=options.find(([key])=>String(key)===String(value));
- return `<div class="pulsar-picker"><span>${esc(label)}</span><details><summary class="button secondary" aria-label="${esc(label)}">${esc(current?.[1]||label)} ${icon('down')}</summary><div class="pulsar-picker-menu">${options.map(([key,text])=>`<button type="button" data-picker-field="${esc(field)}" data-picker-value="${esc(key)}" aria-pressed="${String(key)===String(value)}"><span>${esc(text)}</span>${String(key)===String(value)?icon('check'):''}</button>`).join('')}</div></details></div>`;
+/* ───────────────────────── Settings ───────────────────────── */
+
+async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
+function settingsPage(){
+ const gh=connections.github,cx=connections.codex,p=project(),theme=document.documentElement.dataset.theme;
+ const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
+ return `${pageHeader('Settings','Connections, appearance and where your code lives.')}
+ <div class="settings-grid">
+  <section class="panel"><header class="panel-head"><h3>Connections</h3></header>
+   ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
+   ${cx?conn('sparkles','Codex',cx.connected,cx.connected?cx.method:cx.message||'Checking sign-in…',cx.connected?'Connected':cx.state==='missing'?'Not installed':cx.state==='signed-out'?'Sign-in needed':'Check needed'):''}
+   <div class="connection-foot"><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button>${cx?.verifiedAt?`<small>Checked ${relative(cx.verifiedAt)}. No agent is started and no tokens are used.</small>`:''}</div>
+   ${cx&&!cx.connected?`<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${cx.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:<div class="command-row"><code>${esc(cx.loginCommand)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cx.loginCommand)}" aria-label="Copy command">${icon('copy')}</button></div></li>`:'<li>Install or reopen the Codex app so Pulsar can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`:''}
+  </section>
+  <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
+   <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
+   <form id="settings-form" class="settings-form">
+    <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
+    <label class="field-label" for="settings-workspace">Local checkout${p?` for <strong>${esc(p.name)}</strong>`:' · default'}</label>
+    <input class="field" id="settings-workspace" name="workspace" value="${esc(state.settings.workspaces?.[p?.repo.toLowerCase()]||state.settings.workspace||'')}" placeholder="/Users/you/projects/repository">
+    <p class="hint">Pulsar verifies the repository remote and uses a separate worktree for each run. ${p?'Choose “All projects” in Workspace to edit the default.':'Pick a project in Workspace to set its own path.'}</p>
+    <p class="error-text" role="alert" data-form-error></p>
+    <div class="row-actions"><button class="button primary" type="submit">${icon('check')}Save settings</button></div>
+   </form>
+  </section>
+  <section class="panel"><header class="panel-head"><h3>Skill library</h3></header><p class="hint pad">Skills and project guidance live inside this Pulsar installation and are shared with chat commands.</p><div class="row-actions pad"><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></div></section>
+ </div>`;
 }
-function projectRunControls(history=false){
- const issueTab=['launch','train'].includes(commandDraft.command);
- if(!history&&!((issueTab?['launch','train']:['status','repair','learn']).includes(projectRunDraft.command)))projectRunDraft.command=issueTab?'launch':'repair';
- const d=projectRunDraft,batches=(state.batches||[]).filter(b=>history?(!project()||b.projects.some(p=>p.projectId===projectId)):(issueTab?['launch','train']:['status','repair','learn']).includes(b.command)),batch=(history?batches.find(b=>b.id===viewedProjectBatch):null)||batches[0],busy=state.runs.some(r=>r.status==='running')||(state.batches||[]).some(b=>b.status==='running');
- const descriptions={status:'Refresh PRs, checks and reviews. Read-only.',repair:'Fix existing PRs and validate repairs. No new PRs.',launch:'Repair first, then implement eligible issues within each project’s limit.',learn:'Review PR outcomes and improve project guidance.',train:'Run Repair, Learn and Launch once for each project.'};
- return `<section class="card project-runs">${!history?`<form id="project-run-form" class="project-run-controls"><div class="project-run-primary">${pulsarPicker('scope','Projects',d.scope,[['all','All eligible projects'],['selected','Selected projects']])}${pulsarPicker('command','Action',d.command,Object.entries(projectActionNames).filter(([k])=>(issueTab?['launch','train']:['status','repair','learn']).includes(k)))}${d.command==='launch'?pulsarPicker('next','New PRs per project',String(d.next),[['true','At most one'],['false','Fill available slots']]):''}<div class="project-run-buttons"><button class="button primary" ${busy||d.scope==='selected'&&!d.ids.size?'disabled':''}>Run ${projectActionNames[d.command]}</button>${batch?.status==='running'?`<button type="button" class="button secondary" data-project-batch-stop="${esc(batch.id)}">Stop all</button>`:''}</div></div><p class="project-action-description">${descriptions[d.command]}</p>${['repair','launch','train'].includes(d.command)?`<div class="project-run-options"><label class="checkbox-row"><input type="checkbox" data-project-run-field="publish" ${d.publish?'checked':''}>${d.command==='repair'?'Push verified repairs':'Push changes and publish eligible PRs'}</label><span>Project limits and pauses apply.</span></div>`:''}</form>`:''}
- ${history&&batches.length?`<div class="project-run-history">${pulsarPicker('history','Run',batch?.id,batches.map(b=>[b.id,projectActionNames[b.command]+' · '+exactTime(b.startedAt)+' · '+b.status]))}</div>`:''}
- <div class="workspace-table-scroll"><table class="project-run-table"><thead><tr>${!history?'<th>Select</th>':''}<th>Project</th><th>Open / limit</th><th>Progress</th><th>Result</th></tr></thead><tbody>${state.projects.filter(p=>history?batch?.projects.some(x=>x.projectId===p.id):p.queueTracked!==false).map(p=>{
- const item=batch?.projects.find(x=>x.projectId===p.id),run=item?.runId&&state.runs.find(r=>r.id===item.runId),key=(batch?.id||'')+p.id,open=state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN'),restriction=p.contributionPaused?'Paused':p.repairOnly?'Repair only':'',isBusy=item?.status==='running',expanded=expandedProjectRuns.has(key);
- return `<tr>${!history?`<td><input type="checkbox" data-project-run-select="${esc(p.id)}" aria-label="Select ${esc(p.name)}" ${d.ids.has(p.id)?'checked':''}></td>`:''}<td><button class="text-button" data-project="${esc(p.id)}">${esc(p.name)}</button><small>${esc(restriction||p.repo)}</small></td><td>${p.observedAt?open.length:'—'} / ${esc(p.contributionLimit??'—')}<small>${p.contributionLimit?'Rechecked before publication':'Live limit checked during run'}</small></td><td>${isBusy?'<i class="row-spinner" aria-hidden="true"></i> ':''}${item?esc(projectActionNames[batch.command])+' · '+esc(item.status):'—'}${item&&['running','queued'].includes(item.status)?`<button class="text-button" data-project-batch-stop="${esc(batch.id)}" data-project-stop="${esc(p.id)}">Stop</button>`:''}</td><td>${esc(item?.reason|| (item?.status==='completed'?'Run finished · see report':item?.status==='running'?run?.phase||'Preparing…':item?.status==='queued'?'Waiting to start':'—'))}${item?`<button class="text-button" data-project-run-expand="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} details</button>`:''}</td></tr>${expanded?`<tr><td colspan="${history?4:5}"><div class="issue-run-detail-box"><strong>${esc(p.name)} · ${esc(item?.status||'')}</strong>${item?.reason?`<p class="error-text">${esc(item.reason)}</p>`:''}<div>${open.map(pr=>`<p><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${pr.number} · ${esc(pr.title)}</a></p>`).join('')}</div><details><summary>Project activity</summary><pre class="issue-live-log">${esc(run?.output||'No project activity recorded yet.')}</pre></details></div></td></tr>`:''}`;
- }).join('')}</tbody></table></div></section>`;
+
+/* ───────────────────────── Modal, toast, celebration ───────────────────────── */
+
+function openModal(content,{kind='dialog',label='',render:renderer=null}={}){
+ journeyPlayer?.destroy();journeyPlayer=null;
+ modalRender=renderer;
+ modal.className=kind;
+ if(label)modal.setAttribute('aria-labelledby',label);else modal.removeAttribute('aria-labelledby');
+ modal.innerHTML=`<button class="icon-button modal-close" data-do="closeModal" aria-label="Close">${icon('x')}</button><div class="modal-body">${content}</div>`;
+ if(!modal.open)modal.showModal();
 }
+function refreshModal(){
+ if(!modal.open||!modalRender)return;
+ const body=modal.querySelector('.modal-body'),top=body?.scrollTop||0;
+ if(body){body.innerHTML=modalRender();body.scrollTop=top;}
+}
+modal.addEventListener('close',()=>{modalRender=null;journeyPlayer?.destroy();journeyPlayer=null;});
+modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
+
+let toastTimer;
+function toast(message,tone='default'){
+ const el=document.querySelector('#toast');
+ if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
+ clearTimeout(toastTimer);
+ el.classList.toggle('error-toast',tone==='error');el.setAttribute('role',tone==='error'?'alert':'status');
+ el.innerHTML=`${icon(tone==='error'?'alert':'check')}<span>${esc(message)}</span><button aria-label="Dismiss notification">${icon('x')}</button>`;
+ el.querySelector('button').onclick=()=>el.classList.remove('visible');
+ el.classList.add('visible');toastTimer=setTimeout(()=>el.classList.remove('visible'),tone==='error'?10000:5000);
+}
+function celebrate(message){
+ toast(message);if(reducedMotion())return;
+ const el=document.querySelector('#confetti');
+ el.innerHTML=Array.from({length:70},(_,i)=>`<i style="--x:${Math.random()*100}vw;--delay:${Math.random()*.8}s;--rot:${Math.random()*720-360}deg;--color:${['#a78bfa','#34d399','#fbbf24','#60a5fa','#f472b6'][i%5]};--drift:${Math.random()*300-150}px"></i>`).join('');
+ setTimeout(()=>el.innerHTML='',4500);
+}
+function celebrateNew(){
+ const seen=JSON.parse(localStorage.getItem('pulsar-celebrated')||'[]');
+ for(const c of state.celebrations||[])if(!seen.includes(c.id)){seen.push(c.id);celebrate(`${c.title} landed. Confirmed by GitHub.`);}
+ localStorage.setItem('pulsar-celebrated',JSON.stringify(seen));
+}
+
+/* ───────────────────────── Actions ───────────────────────── */
+
+async function syncProject(p,quiet=false){
+ try{const result=await api(`/api/projects/${p.id}/sync`,{});await load();if(result.error)toast(result.error,'error');else if(!quiet)toast(`${p.name}: ${plural(result.openCount,'open PR')} read from GitHub.`);}
+ catch(e){toast(e.message,'error');}
+}
+async function startCommand(data,success){
+ const run=await api('/api/commands',data);
+ state.runs.unshift(run);
+ toast(success||`${runTitle(run)} started.`);
+ await load();
+ return run;
+}
+function setTheme(theme){
+ document.documentElement.dataset.theme=theme;localStorage.setItem('pulsar-theme',theme);
+ document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#0b0d14':'#f6f5fb';
+ render();
+}
+
+const actions={
+ nav:t=>go(t.dataset.page),
+ heroGem:t=>{if(t.dataset.page==='prs'){ui.projectId='all';ui.prState=t.dataset.filter==='merged'?'merged':'open';ui.prNeedsYou=t.dataset.filter==='needs';if(ui.prState==='merged')loadHistory();}go(t.dataset.page);},
+ openProject:t=>{setProject(t.dataset.id);ui.tab='prs';go('workspace');},
+ tab:t=>{ui.tab=t.dataset.value;writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
+ projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
+ onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
+ onboardingClose:()=>{ui.onboardingOpen=false;render();},
+ syncProject:()=>{const p=project();if(p)syncProject(p);},
+ projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
+ prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed'&&!project()?.historyObservedAt)loadHistory();},
+ loadHistory:()=>loadHistory(true),
+ clearSelection:()=>{ui.selectedPRs=[];render();},
+ openAction:t=>actionDialog(t.dataset.action),
+ chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
+ prActivity:t=>{ui.expandedPR=ui.expandedPR===t.dataset.id?'':t.dataset.id;render();},
+ prDetail:t=>prDetail(t.dataset.id),
+ workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectByRepo(pr.repo);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter='open';ui.selectedPRs=[pr.id];go('workspace');},
+ localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
+ stopRun:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/stop`,{});toast('Stopping the run…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
+ stopBatch:async t=>{t.disabled=true;try{await api(`/api/project-runs/${t.dataset.id}/stop`,t.dataset.project?{projectId:t.dataset.project}:{});toast(t.dataset.project?'Stopping that project…':'Stopping all projects…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
+ journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
+ journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
+ findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Searching for issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
+ launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+ issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
+ toggleIssueRun:t=>{const id=t.dataset.id;expandedIssueRuns.has(id)?expandedIssueRuns.delete(id):expandedIssueRuns.add(id);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
+ batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
+ batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
+ toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
+ prState:t=>{ui.prState=t.dataset.value;ui.prLimit=30;render();if(ui.prState!=='open')loadHistory();},
+ toggleNeedsYou:()=>{ui.prNeedsYou=!ui.prNeedsYou;render();},
+ morePRs:()=>{ui.prLimit+=30;render();},
+ trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Pulsar reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
+ activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
+ toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
+ moreActivity:()=>{ui.activityLimit+=25;render();},
+ skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
+ skillDoc:t=>{ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
+ skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
+ moreSkills:()=>{ui.skillLimit+=150;render();},
+ copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
+ playJourney:t=>playJourney(t.dataset.mode),
+ journeyToggle:()=>{journeyPlayer?.toggle();paintJourney(journeyStep);},
+ journeyNext:()=>journeyPlayer?.next(),
+ theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
+ themeChoice:t=>setTheme(t.dataset.value),
+ checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},
+ closeModal:()=>modal.close()
+};
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('[data-do]');
+ if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();await actions[t.dataset.do](t,e);return;}
+ const stop=e.target.closest('[data-command-stop]');
+ if(stop){stop.disabled=true;try{await api(`/api/runs/${stop.dataset.commandStop}/stop`,{});await load();}catch(err){toast(err.message,'error');stop.disabled=false;}}
+});
+
+const changes={
+ project:t=>{setProject(t.value);writeRoute();render();},
+ onboardingRun:t=>{ui.onboardingRunId=t.value;render();},
+ selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
+ selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
+ selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
+ batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
+ batchProject:t=>{const b=ui.batch;if(b.mode==='all'){b.mode='selected';b.ids=new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id));}t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
+ batchPublish:t=>{ui.batch.publish=t.checked;}
+};
 document.addEventListener('change',e=>{
- const field=e.target.dataset.projectRunField;
- if(field){projectRunDraft[field]=field==='publish'?e.target.checked:field==='next'?e.target.value==='true':e.target.value;render();}
- if(e.target.dataset.projectRunSelect){const id=e.target.dataset.projectRunSelect;e.target.checked?projectRunDraft.ids.add(id):projectRunDraft.ids.delete(id);projectRunDraft.scope='selected';render();}
- if(e.target.id==='project-batch-history'){viewedProjectBatch=e.target.value;render();}
+ const fn=changes[e.target.dataset?.change];if(fn){fn(e.target);return;}
+ const form=e.target.closest('#action-form');
+ if(form&&e.target.name==='publish'){const merge=form.elements.merge;if(merge){merge.disabled=!e.target.checked;if(!e.target.checked)merge.checked=false;merge.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
-document.addEventListener('submit',async e=>{
- if(e.target.id!=='project-run-form')return;e.preventDefault();const d=projectRunDraft,button=e.target.querySelector('button');button.disabled=true;
- try{const batch=await api('/api/project-runs',{command:d.command,...(d.scope==='selected'?{projectIds:[...d.ids]}:{}),next:d.next,publish:['repair','launch','train'].includes(d.command)&&d.publish});viewedProjectBatch=batch.id;await load();}catch(error){toast(error.message,'error');button.disabled=false;}
-});
-document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-project-batch-stop],[data-project-run-expand]');if(!b)return;
- if(b.dataset.projectRunExpand){const key=b.dataset.projectRunExpand;expandedProjectRuns.has(key)?expandedProjectRuns.delete(key):expandedProjectRuns.add(key);render();return;}
- try{await api(`/api/project-runs/${b.dataset.projectBatchStop}/stop`,{projectId:b.dataset.projectStop});await load();}catch(error){toast(error.message,'error');}
-});
-
-function projectsPage(){return `<section class="launcher"><div class="launcher-intro projects-heading">${pageHeader('Projects','Pick a project. Make something great.','folder')}<button class="button primary" data-onboarding-open>${icon('plus')} Launch project</button></div>${projectOnboarding()}${state.syncStatus?.kind==='rate-limit'?`<div class="info-box" role="status"><strong>GitHub sync paused</strong><p>GitHub’s rate limit was reached. Showing saved PR counts. Sync resumes automatically after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div>`:''}<div class="app-grid">${projectTiles(true)}</div></section>`;}
-function sortProjects(){const before=new Map([...app.querySelectorAll('.app-tile')].map(el=>[el.dataset.project,el.getBoundingClientRect()]));projectSort='merged';localStorage.setItem('pulsar-project-sort',projectSort);render();app.querySelector('[data-action="sort-merged"]')?.focus({preventScroll:true});if(state.settings.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;app.querySelectorAll('.app-tile').forEach(el=>{const old=before.get(el.dataset.project),now=el.getBoundingClientRect();if(old)el.animate([{transform:`translate(${old.left-now.left}px,${old.top-now.top}px)`},{transform:'translate(0,0)'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});});}
-function projectDialog(){openModal(`<div class="launcher-dialog-heading"><h2>Your projects</h2><p>Where would you like to work?</p></div>${launcherSearch('project-search')}<div class="app-grid">${projectTiles()}</div><p class="launcher-empty" hidden>No projects match your search.</p><button class="text-button" data-project="all">All projects ${icon('arrow')}</button>`,true);modal.classList.add('launcher-dialog');}
-async function selectProject(id){prFilter='open';historyError='';projectId=id;source='live';selected='';query='';prLimit=25;mode='loop';if(timer){clearInterval(timer);timer=null;}localStorage.setItem('pulsar-project',id);localStorage.setItem('pulsar-source','live');if(modal.open)modal.close();page=id==='all'?'prs':'overview';selected=current()?.id||'';mode=current()?.mode||'loop';commandDraft={...commandDraft,command:'loop',target:id,prUrls:'',prIds:[],workspace:'',publish:false,merge:false};commandRunId='';writeRoute();render();if(project()&&!project().observedAt&&project().provider==='github')await syncSelected();}
-async function syncSelected(){const p=project();if(!p)return;try{const result=await api(`/api/projects/${p.id}/sync`,{});await load();if(result.error)toast(result.error,'error');else toast(`${p.name}: ${result.openCount} open PRs read from GitHub.`);}catch(e){toast(e.message,'error');}}
-let syncingAll=false;
-async function syncAll(){if(syncingAll)return;syncingAll=true;toast('Reading your GitHub project queues…');const queue=(state.projects||[]).filter(p=>p.provider==='github');let failures=0;async function work(){while(queue.length){const p=queue.shift();try{const result=await api(`/api/projects/${p.id}/sync`,{});if(result.error)failures++;}catch{failures++;}}}await Promise.all([work(),work()]);syncingAll=false;await load();toast(failures?`Finished with ${failures} project errors. Saved data is retained.`:'Your GitHub project queues are up to date.');}
-function sourceDialog(){openModal(`<span class="dialog-symbol">${icon('spark')}</span><h2>Your workspace, your pace.</h2><p class="dialog-description">Explore the experience, or connect real work.</p><div class="source-options"><button data-source="demo"><span>${icon('play')}<strong>Interactive preview</strong><p>Try every mode with sample PRs. Nothing is pushed or merged.</p></span>${source==='demo'?icon('check'):icon('arrow')}</button><button data-source="live"><span>${icon('github')}<strong>Live GitHub workspace</strong><p>Track real PRs and run local Codex reviews with your subscription.</p></span>${source==='live'?icon('check'):icon('arrow')}</button></div>`);}
-function importDialog(){openModal(`<span class="dialog-symbol">${icon('git')}</span><span class="section-kicker">BRING YOUR WORK</span><h2>One PR. A clearer path.</h2><p class="dialog-description">Paste a GitHub pull request. Pulsar will load its checks and review state using your existing GitHub sign-in.</p><form id="import-form"><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123"><label class="field-label" for="pr-mode">Workflow</label><select class="field" id="pr-mode" name="mode"><option value="loop">Loop · agent handoff</option><option value="autopilot">Autopilot · track readiness</option><option value="chain">Chain · track a dependent PR</option></select><p class="form-note">Importing is read-only. Reviews and local fixes are started explicitly. Automatic publishing and landing are not enabled in this build.</p><div class="form-error" role="alert"></div><button class="button primary wide-button" type="submit">Connect pull request ${icon('arrow')}</button></form>`);}
-function settingsDialog(){return `${utilityHeader()}<section class="settings-connections card"><h3>Connections</h3><div class="connection-row"><span class="service-icon">${icon('github')}</span><span><strong>GitHub</strong><small>${esc(connections.github?.connected?connections.github.login:'Run gh auth login to connect')}</small></span>${badge(connections.github?.connected?'Connected':'Not connected',connections.github?.connected?'green':'amber')}</div><div class="connection-row"><span class="service-icon">${icon('spark')}</span><span><strong>Codex</strong><small>${esc(connections.codex?.connected?connections.codex.method:connections.codex?.message||'Checking sign-in…')}</small></span>${badge(connections.codex?.connected?'Connected':connections.codex?.state==='missing'?'Not installed':connections.codex?.state==='signed-out'?'Sign-in needed':'Check needed',connections.codex?.connected?'green':'amber')}</div><div class="codex-recovery"><button type="button" class="button secondary" data-check-connection>Check connection</button>${connections.codex?.verifiedAt?`<small>Checked ${esc(exactTime(connections.codex.verifiedAt))} · local sign-in status</small>`:''}${!connections.codex?.connected?`<ol><li>Open the Codex app and sign in with your ChatGPT account.</li>${connections.codex?.loginCommand?`<li>If still disconnected, run this in Terminal and complete the browser sign-in:<pre>${esc(connections.codex.loginCommand)}</pre><button class="text-button" data-copy-login>Copy command</button></li>`:'<li>Install or reopen the Codex app so Pulsar can find its executable.</li>'}<li>Click <strong>Check connection</strong> above.</li></ol>`:''}<p class="form-note">This checks your saved sign-in without starting an agent or using model tokens.</p></div></section><form id="settings-form" class="settings-preferences card"><h3>Workspace preferences</h3><div class="info-box"><strong>Pulsar skill library</strong><p>Skills and project guidance are owned by this Pulsar installation.</p><button type="button" class="text-button" data-action="skills">Browse skills</button></div><label class="field-label" for="workspace">Local repository path${project()?' · '+esc(project().name):' · default'}</label><input class="field" id="workspace" name="workspace" value="${esc(state.settings.workspaces?.[project()?.repo.toLowerCase()]||state.settings.workspace||'')}" placeholder="/Users/you/projects/repository"><p class="form-note">Used for reviews and local fixes. Pulsar verifies the repository origin and creates a separate worktree for each run.</p><label class="checkbox-row"><input name="reducedMotion" type="checkbox" ${state.settings.reducedMotion?'checked':''}> Reduce motion and use a static merge celebration</label><div class="form-error" role="alert"></div><button class="button primary wide-button" type="submit">Save settings ${icon('check')}</button></form>`;}
-let skillDocs=[],skillScope='all';
-async function skillsDialog(scope='all'){skillScope=scope;await navigateUtility('skills');}
-function showSkills(){utilityTicket++;utilityContent=`${utilityHeader()}${skillTabs()}<div id="skill-results" role="tabpanel" aria-labelledby="skill-tab-${skillScope}"><label class="search"><input id="skill-search" aria-label="Find a skill" placeholder="Find a skill…"></label><div class="skill-list">${skillDocs.filter(d=>skillScope==='all'||skillScope==='shared'&&d.scope==='shared'||skillScope==='project'&&d.projectId===project()?.id).map(d=>`<button data-skill-id="${esc(d.id)}" data-skill-name="${esc((d.title+' '+d.id).toLowerCase())}"><strong>${esc(d.title)}</strong><small>${esc(d.kind+' · '+d.id)}</small>${icon('chevron')}</button>`).join('')||'<p>No project-specific documents found.</p>'}</div></div>`;render();}
-async function showSkill(id){const ticket=++utilityTicket;utilityContent='';render();try{const d=await api('/api/skills/read?id='+encodeURIComponent(id));if(ticket!==utilityTicket||page!=='skills')return;utilityContent=`<button class="text-button" data-action="skills-back">${icon('book')} Back to skills</button>${pageHeader(d.title,d.id+' · Pulsar library','book')}<pre class="skill-document">${esc(d.content)}</pre>`;render();}catch(e){if(ticket===utilityTicket){utilityContent=`<p role="alert">${esc(e.message)}</p><button class="text-button" data-action="skills-back">Back to skills</button>`;render();}}}
-function guideDialog(){return `${utilityHeader()}<div class="guide-modes">${Object.entries(modeInfo).map(([k,m])=>`<div>${icon(m.icon)}<span><strong>${m.title}</strong><p>${m.description}</p></span></div>`).join('')}</div><div class="info-box"><strong>What works in this build</strong><p>Live GitHub tracking, commit-aware status, local Codex review, deep review, and isolated fix worktrees. Automatic publication, merge-queue control, and chain restacking are not yet connected. The preview lets you explore their intended experience.</p></div><button class="button primary wide-button" data-action="import">Connect your first pull request ${icon('arrow')}</button>`;}
-function detail(id){selected=id;const pr=current();if(!pr)return;const s=status(pr),runs=state.runs.filter(r=>r.prId===pr.id);const demo=source==='demo';
-openModal(`<div class="detail-eyebrow">${icon('git')} ${esc(pr.repo)} <span>#${pr.number}</span></div><h2 class="detail-title">${esc(pr.title)}</h2><div class="detail-meta">${badge(s.status,s.tone)}<code>${esc(pr.headRefOid?.slice(0,7))}</code><span class="additions">+${pr.additions||0}</span><span class="deletions">−${pr.deletions||0}</span>${!demo?`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Open in GitHub ${icon('external')}</a>`:'<span class="preview-tag">SAMPLE PR</span>'}</div><div class="detail-tabs">${['overview','reviews','activity'].map(t=>`<button class="${detailTab===t?'active':''}" data-detail-tab="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>
-${detailTab==='overview'?`${!demo?signalDetails(pr):''}${pr.acceptance?`<div class="info-box"><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View acceptance evidence ${icon('external')}</a></div>`:''}${pr.error?`<div class="info-box warning">${esc(pr.error)}</div>`:''}<div class="info-box"><strong>${demo?'Next up: verify the fix.':'Next action'}</strong><p>${demo?'Pulsar is adding a regression test before sending the change through CI.':pr.acceptance?'The contribution was accepted upstream. See the linked evidence above.':s.stage==='landed'?'GitHub confirms this PR has merged.':pr.reviewDecision==='REVIEW_REQUIRED'?'Human review is still required. Run a local review to inspect findings and prepare your handoff.':'Inspect the current checks and findings. Local reviews and fixes do not publish changes.'}</p></div>}`:detailTab==='reviews'?demo?`<div class="finding"><span class="severity">P2</span><div><strong>Handle a disconnected stream before sending chunks</strong><code>src/gateway/stream.ts:84</code><p>The client can disconnect while a response is in flight. Guard the write and release the iterator.</p>${badge('Fix in progress','purple')}</div></div><div class="finding"><span class="severity">P2</span><div><strong>Cover an empty response in the regression test</strong><code>test/gateway/stream.test.ts:112</code><p>Verify that an empty stream completes without leaving the connection open.</p>${badge('Included in repair batch','green')}</div></div>`:runs.length?runs.map(r=>`<article class="run-report"><div><strong>${r.action==='deep'?'Deep review':r.action==='fix'?'Local repair':'Code review'}</strong>${badge(r.status,r.status==='completed'?'green':r.status==='running'?'purple':'amber')}<code>${r.head.slice(0,7)}</code>${r.head!==pr.headRefOid?badge('Stale commit','amber'):''}</div>${r.reviewSkills?.length?`<p class="form-note">Review guidance: ${r.reviewSkills.map(p=>esc(p.split('/').slice(-2).join('/'))).join(' · ')}</p>`:''}${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}<pre>${esc(r.output||'The agent is reading repository guidance and inspecting the change…')}</pre>${r.workspace?`<p class="form-note">Worktree: <code>${esc(r.workspace)}</code></p>`:''}${r.patch?`<pre>${esc(r.patch)}</pre>`:''}${r.status==='running'?`<button class="button secondary" data-stop="${r.id}">Stop run</button>`:''}</article>`).join(''):'<div class="empty-state">'+icon('eye')+'<h3>A fresh perspective starts here.</h3><p>Run a review or go deeper into cross-file behavior.</p></div>':`<div class="detail-activity">${(demo?demoEvents:state.events.filter(e=>e.prId===pr.id)).map(e=>`<div>${icon('pulse')}<span>${esc(e.message)}<small>${e.time||relative(e.at)}</small></span></div>`).join('')||'<p>No activity recorded yet.</p>'}</div>`}
-${!demo?`<p class="detail-project-link"><a target="_blank" rel="noopener noreferrer" href="https://github.com/${esc(pr.repo)}/pulls/${encodeURIComponent(connections.github?.login||project()?.author||'')}">${icon('github')} GitHub Project PRs ${icon('external')}</a></p>`:''}<div class="detail-actions"><button class="button secondary" data-run="review">${icon('eye')} Review</button><button class="button secondary" data-run="deep">${icon('spark')} Deep review</button><button class="button primary" data-run="fix">${icon('wrench')} ${demo?'Preview repair':'Prepare local repair'}</button></div>${!demo?'<p class="form-note">Agent runs use your Codex allowance. Changes stay local; nothing is posted, pushed, or merged.</p>':''}`,true);
-if(!demo&&detailTab==='overview')loadDetailEvidence(pr);
-}
-function advance(){if(timer){clearInterval(timer);timer=null;render();return;}if(demoStep===5){demoStep=0;demoEvents=[{type:'connected',message:'A fresh preview journey started.',time:'Just now'}];}timer=setInterval(()=>{demoStep=Math.min(5,demoStep+1);demoEvents.unshift({type:demoStep===5?'merged':demoStep===3?'checks':'review',message:['PR submitted. Repository guidance loaded.','Reviewing the change and its surrounding code.','Repair batch prepared. Adding regression coverage.','All 12 checks passed in this simulated run.','Approval gates satisfied in this simulated run.','Preview complete: #142 landed on main. No real PR was merged.'][demoStep],time:'Just now'});if(demoStep===5){clearInterval(timer);timer=null;celebrate('Preview complete. That’s the feeling of landing.');}render();},1800);render();}
-function celebrate(message){toast(message);if(state.settings.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const el=document.querySelector('#confetti');el.innerHTML=Array.from({length:65},(_,i)=>`<i style="--x:${Math.random()*100}vw;--delay:${Math.random()*.8}s;--rot:${Math.random()*720-360}deg;--color:${['#8064ed','#bfa8fa','#dce9b2','#f5c883','#6caa94'][i%5]};--drift:${Math.random()*300-150}px"></i>`).join('');setTimeout(()=>el.innerHTML='',4500);}
-function celebrateNew(){if(source!=='live')return;const seen=JSON.parse(localStorage.getItem('pulsar-celebrated')||'[]');for(const c of state.celebrations||[]){if(!seen.includes(c.id)){seen.push(c.id);celebrate(`${c.title} landed. Confirmed by GitHub.`);}}localStorage.setItem('pulsar-celebrated',JSON.stringify(seen));}
-document.addEventListener('click',async e=>{
-const el=e.target.closest('button,[data-action]');if(!el)return;
-if(el.dataset.journeyMode){journey(el.dataset.journeyMode);return;}
-if(el.dataset.skillId){await showSkill(el.dataset.skillId);return;}
-if(el.dataset.skillScope){skillScope=el.dataset.skillScope;showSkills();return;}
-if(el.hasAttribute('data-theme-toggle')||el.dataset.themeChoice){
- const theme=el.dataset.themeChoice||(document.documentElement.dataset.theme==='dark'?'light':'dark');
- document.documentElement.dataset.theme=theme;
- localStorage.setItem('pulsar-theme',theme);
- document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#0b0e14':'#f4f6fa';
- document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===theme)));
- return;
-}
-if(el.dataset.prFilter){prFilter=el.dataset.prFilter;query='';prLimit=25;render();if(prFilter!=='open')await loadHistory();return;}
-if(el.dataset.page){if(['skills','settings','guide'].includes(el.dataset.page)){await navigateUtility(el.dataset.page);return;}utilityTicket++;page=el.dataset.page;if(page==='commands')page='overview';if(page==='overview'&&project())commandDraft.target=project().id;if(page==='projects'){projectId='all';selected='';localStorage.setItem('pulsar-project','all');}query='';writeRoute();render();return;}
-if(el.dataset.mode){const next=el.dataset.mode;try{if(source==='live'&&current()){const target=current();await api(`/api/prs/${target.id}/mode`,{mode:next});target.mode=next;}mode=next;render();}catch(err){toast(err.message,'error');}return;}
-if(el.dataset.project){await selectProject(el.dataset.project);return;}
-if(el.dataset.source){source=el.dataset.source;if(timer){clearInterval(timer);timer=null;}localStorage.setItem('pulsar-source',source);selected=prs()[0]?.id;page=source==='demo'?'overview':'projects';modal.close();render();return;}
-if(el.dataset.pr){detailTab='overview';detail(el.dataset.pr);return;}
-if(el.dataset.detailTab){detailTab=el.dataset.detailTab;modal.close();detail(selected);return;}
-if(el.dataset.stage){const index=Number(el.dataset.stage);openModal(`<span class="dialog-symbol">${icon(stages[index][0])}</span><h2>${stages[index][1]}</h2><p class="dialog-description">${['Your agent opens a pull request. Pulsar records its commit and discovers repository rules.','Inspect the code, diff, and issue context. Every finding belongs to a specific commit.','Group valid findings, prepare a focused patch, and validate the changed behavior.','Read the actual CI results. Pending, failed, and skipped are different outcomes.','Check approvals and repository requirements before requesting a merge.','Confirm the merge directly with GitHub. Then, and only then, celebrate.'][index]}</p>${source==='demo'?'<div class="info-box">You’re viewing an interactive preview with sample data.</div>':'<div class="info-box">Live tracking and local agent actions are available. Automatic publishing and queue operations are not connected yet.</div>'}`);return;}
-if(el.dataset.run){if(source==='demo'){if(el.dataset.run==='deep'){detailTab='reviews';modal.close();detail(selected);toast('Preview: systemic findings shown in the review panel.');}else{modal.close();advance();}return;}
-const targetId=current()?.id;if(!targetId)return;try{el.disabled=true;await api(`/api/prs/${targetId}/run`,{action:el.dataset.run});await load();detailTab='reviews';modal.close();detail(targetId);}catch(err){toast(err.message,'error');}finally{el.disabled=false;}return;}
-if(el.dataset.stop){try{await api(`/api/runs/${el.dataset.stop}/stop`,{});await load();modal.close();detail(selected);}catch(err){toast(err.message,'error');}return;}
-const action=el.dataset.action;
-if(action==='journey'){journey();return;}
-if(action==='journey-toggle'){journeyPlayer?.toggle();paintJourney();return;}
-if(action==='journey-next'){journeyPlayer?.next();return;}
-if(action==='history-refresh')await loadHistory(true);
-if(action==='skills')await skillsDialog();
-if(action==='project-skills')await skillsDialog('project');
-if(action==='skills-back')showSkills();
-if(action==='close')modal.close();
-if(action==='sources')sourceDialog();
-if(action==='import'){if(modal.open)modal.close();importDialog();}
-if(action==='settings')await navigateUtility('settings');
-if(action==='guide'||action==='mode-info')await navigateUtility('guide');
-if(action==='sort-merged')sortProjects();
-if(action==='more-prs'){prLimit+=25;render();}
-if(action==='project'){page='prs';render();}
-if(action==='projects')projectDialog();
-if(action==='discover'){await api('/api/projects/discover',{});await load();toast('Project adapters refreshed.');}
-if(action==='sync-project'){await syncSelected();}
-if(action==='sync-all'){await syncAll();}
-if(action==='advance')advance();
-if(action==='refresh'){el.disabled=true;try{if(project())await api(`/api/projects/${project().id}/sync`,{});else await api('/api/refresh',{});await load();toast('GitHub state refreshed.');}catch(err){toast(err.message,'error');}finally{el.disabled=false;}}
-if(action==='copy-command'){await navigator.clipboard.writeText(modeInfo[mode].command);toast('Concept command copied. The CLI is not installed yet.');}
-});
-document.addEventListener('submit',async e=>{if(!['import-form','settings-form'].includes(e.target.id))return;e.preventDefault();const form=e.target,data=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;const old=button.innerHTML;button.textContent='Connecting…';try{if(form.id==='import-form'){const pr=await api('/api/prs',{url:data.get('url'),mode:data.get('mode')});source='live';selected=pr.id;mode=pr.mode;projectId=state.projects.find(p=>p.repo.toLowerCase()===pr.repo.toLowerCase())?.id||'all';localStorage.setItem('pulsar-project',projectId);localStorage.setItem('pulsar-source',source);toast('Pull request connected. You’re looking at real GitHub data.');}else{await api('/api/settings',{workspace:data.get('workspace'),repo:project()?.repo,pulsarRoot:data.get('pulsarRoot'),reducedMotion:data.has('reducedMotion')});await api('/api/projects/discover',{});toast('Settings saved.');}modal.close();writeRoute();await load();}catch(err){form.querySelector('.form-error').textContent=err.message;}finally{button.disabled=false;button.innerHTML=old;}});
-document.addEventListener('change',e=>{if(e.target.id==='workspace-pr'){selected=e.target.value;mode=current()?.mode||'loop';render();}});
-document.addEventListener('input',e=>{if(e.target.id==='skill-search'){const q=e.target.value.toLowerCase();app.querySelectorAll('[data-skill-name]').forEach(el=>el.hidden=!el.dataset.skillName.includes(q));return;}if(['project-search','launcher-search'].includes(e.target.id)){const q=e.target.value.toLowerCase();const root=e.target.id==='project-search'?modal:app;let count=0;root.querySelectorAll('[data-project-name]').forEach(el=>{el.hidden=!el.dataset.projectName.includes(q);if(!el.hidden)count++;});root.querySelector('.launcher-empty').hidden=count>0;return;}if(e.target.id==='search'){const pos=e.target.selectionStart;query=e.target.value;prLimit=25;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(pos,pos);}});
-modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();}});
-render();load().then(()=>{if(['skills','settings','guide'].includes(page))loadUtilityPage(page);});api('/api/connections').then(c=>{connections=c;if(document.activeElement?.matches('input,select,textarea')||modal.open)deferredRender=true;else render();}).catch(()=>{});
-const stream=new EventSource('/api/events');
-stream.onmessage=()=>{clearTimeout(backgroundTimer);backgroundTimer=setTimeout(async()=>{if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},300);};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const menu=document.querySelector('.bulk-actions[open]');if(menu){menu.open=false;menu.querySelector('summary').focus();}}});
-document.addEventListener('click',e=>{const menu=document.querySelector('.bulk-actions[open]');if(menu&&!menu.contains(e.target))menu.open=false;});
-
-document.addEventListener('click',e=>{const menu=document.querySelector('.account-menu[open]');if(menu&&!menu.contains(e.target))menu.open=false;});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const menu=document.querySelector('.account-menu[open]');if(menu){menu.open=false;menu.querySelector('summary').focus();}}});
-
-document.addEventListener('click',e=>{const trigger=e.target.closest('.selection-trigger');if(trigger){const parent=trigger.closest('.selection-submenu');const open=parent.classList.toggle('expanded');trigger.setAttribute('aria-expanded',String(open));}});
-document.addEventListener('keydown',e=>{const sub=e.target.closest('.selection-submenu');if(!sub)return;if(e.key==='ArrowRight'){e.preventDefault();sub.classList.add('expanded');sub.querySelector('.selection-trigger').setAttribute('aria-expanded','true');sub.querySelector('.selection-options button:not(:disabled)')?.focus();}if(e.key==='ArrowLeft'){e.preventDefault();sub.classList.remove('expanded');sub.querySelector('.selection-trigger').setAttribute('aria-expanded','false');sub.querySelector('.selection-trigger').focus();}});
-
-app.addEventListener('keydown',event=>{const tab=event.target.closest('[data-skill-scope]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...app.querySelectorAll('[data-skill-scope]')],index=tabs.indexOf(tab);const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;skillScope=tabs[next].dataset.skillScope;showSkills();app.querySelector(`[data-skill-scope="${skillScope}"]`).focus();});
-
-document.addEventListener('click',async e=>{const button=e.target.closest('[data-check-connection],[data-copy-login]');if(!button)return;if(button.hasAttribute('data-copy-login')){try{await navigator.clipboard.writeText(connections.codex.loginCommand);toast('Sign-in command copied.');}catch{toast('Select and copy the command above.');}return;}button.disabled=true;button.textContent='Checking…';try{connections=await api('/api/connections');if(page==='settings'){utilityContent=settingsDialog();render();}}catch{toast('Could not reach Pulsar. Check that the local server is running.');}finally{button.disabled=false;button.textContent='Check connection';}});
-
-document.addEventListener('click',e=>{const menu=app.querySelector('.project-menu');if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.project-dropdown button,.project-dropdown a')))menu.open=false;});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const menu=app.querySelector('.project-menu[open]');if(menu){menu.open=false;menu.querySelector('summary').focus();}}});
-
-function positionActionMenus(){
- document.querySelectorAll('.bulk-actions[open],.pulsar-picker details[open]').forEach(details=>{
-  const menu=details.querySelector('.bulk-dropdown,.pulsar-picker-menu'),anchor=details.querySelector('summary').getBoundingClientRect();
-  if(!menu)return;
-  if(menu.classList.contains('pulsar-picker-menu'))menu.style.width=`${Math.min(anchor.width,window.innerWidth-16)}px`;
-  const bottom=Math.min(window.innerHeight,document.querySelector('.bottom-nav')?.getBoundingClientRect().top??window.innerHeight)-8;
-  const below=Math.max(0,bottom-anchor.bottom-8),above=Math.max(0,anchor.top-16);
-  const upward=below<180&&above>below;
-  const available=upward?above:below;
-  menu.style.maxHeight=`${available}px`;
-  menu.style.left=`${Math.max(8,Math.min(anchor.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-8))}px`;
-  menu.style.right='auto';
-  menu.style.top=`${upward?Math.max(8,anchor.top-8-Math.min(menu.scrollHeight,available)):anchor.bottom+8}px`;
- });
-}
-document.addEventListener('toggle',e=>{if(e.target.matches('.bulk-actions,.pulsar-picker details'))positionActionMenus();},true);
-window.addEventListener('resize',positionActionMenus);
-window.addEventListener('scroll',e=>{if(!e.target.closest?.('.bulk-dropdown'))positionActionMenus();},true);
-
-document.addEventListener('change',e=>{if(e.target.id!=='workspace-project-scope')return;projectId=e.target.value;localStorage.setItem('pulsar-project',projectId);commandDraft.target=projectId;commandDraft.prIds=[];commandDraft.publish=false;commandDraft.merge=false;selected='';writeRoute();render();});
-
-document.addEventListener('click',e=>{
- const b=e.target.closest('[data-picker-field]');
- if(!b){if(!e.target.closest('.pulsar-picker'))document.querySelectorAll('.pulsar-picker details[open]').forEach(d=>d.removeAttribute('open'));return;}
- const {pickerField:field,pickerValue:value}=b.dataset;
- if(field==='workspace'){projectId=value;localStorage.setItem('pulsar-project',value);commandDraft.target=value;commandDraft.prIds=[];commandDraft.publish=false;commandDraft.merge=false;selected='';writeRoute();}
- else if(field==='history')viewedProjectBatch=value;
- else{projectRunDraft[field]=field==='next'?value==='true':value;if(field==='command')projectRunDraft.publish=false;}
- render();document.querySelector(`.pulsar-picker [data-picker-field="${field}"]`)?.closest('details')?.querySelector('summary')?.focus();
+document.addEventListener('input',e=>{
+ const key=e.target.dataset?.input;if(!key)return;
+ ui[key]=e.target.value;
+ if(key==='prQuery')ui.prLimit=30;
+ if(key!=='onboardingRepository')render();
 });
 document.addEventListener('keydown',e=>{
- const picker=e.target.closest('.pulsar-picker');if(!picker)return;
- const details=picker.querySelector('details'),items=[...picker.querySelectorAll('[data-picker-field]')];
- if(e.key==='Escape'){details.open=false;details.querySelector('summary').focus();}
- if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();details.open=true;const i=items.indexOf(document.activeElement);items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();}
+ if(e.key==='/'&&!e.target.closest('input,textarea,select')&&!modal.open){const s=app.querySelector('.search input');if(s){e.preventDefault();s.focus();}}
+ const tab=e.target.closest?.('[role="tab"][data-do="tab"]');
+ if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();ui.tab=e.key==='Home'?'prs':e.key==='End'?'issues':ui.tab==='prs'?'issues':'prs';writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();}
 });
 
-document.addEventListener('click',e=>{const summary=e.target.closest('.pulsar-picker summary');if(!summary)return;document.querySelectorAll('.pulsar-picker details[open]').forEach(d=>{if(d!==summary.parentElement)d.open=false;});},true);
+async function submitForm(form,work){
+ const button=form.querySelector('[type="submit"]'),error=form.querySelector('[data-form-error]');
+ if(button)button.disabled=true;if(error)error.textContent='';
+ try{await work();}catch(err){if(error&&modal.contains(form))error.textContent=err.message;else toast(err.message,'error');if(button)button.disabled=false;}
+}
+const submits={
+ 'action-form':form=>submitForm(form,async()=>{
+  const action=form.dataset.action,p=project(),data=new FormData(form);
+  const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),workspace:data.get('workspace')||'',next:true};
+  await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
+  ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
+ }),
+ 'issue-launch-form':form=>submitForm(form,async()=>{
+  const p=project(),urls=(issueSelections.get(p.id)||[]).filter(u=>eligibleIssues(p).some(i=>i.url===u));
+  if(!urls.length)throw new Error('Select an available issue first.');
+  const run=await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:form.elements.publish.checked},'Launch started. Follow it below or in Activity.');
+  expandedIssueRuns.add(run.id);issueSelections.set(p.id,[]);modal.close();render();
+ }),
+ 'issue-publish-form':form=>submitForm(form,async()=>{const run=await startCommand({target:ui.projectId,resumeRunId:form.dataset.run},'Resuming your contribution.');expandedIssueRuns.add(run.id);modal.close();render();}),
+ 'batch-form':form=>submitForm(form,async()=>{
+  const d=ui.batch;
+  const batch=await api('/api/project-runs',{command:d.command,...(d.mode==='selected'?{projectIds:[...d.ids]}:{}),next:d.next,publish:['repair','launch','train'].includes(d.command)&&d.publish});
+  toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
+ }),
+ 'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),
+ 'import-form':form=>submitForm(form,async()=>{
+  const pr=await api('/api/prs',{url:new FormData(form).get('url'),mode:'loop'});
+  const p=projectByRepo(pr.repo);if(p)setProject(p.id);else ui.projectId='all';
+  await load();modal.close();ui.prState=pr.state==='OPEN'?'open':pr.state==='MERGED'?'merged':'unmerged';ui.prNeedsYou=false;go('prs');toast('Pull request tracked. You’re looking at live GitHub data.');prDetail(pr.id);
+ }),
+ 'settings-form':form=>submitForm(form,async()=>{
+  const data=new FormData(form);
+  await api('/api/settings',{workspace:data.get('workspace'),repo:project()?.repo,reducedMotion:data.has('reducedMotion')});
+  await api('/api/projects/discover',{});await load();toast('Settings saved.');
+  form.querySelector('[type="submit"]').disabled=false;
+ })
+};
+document.addEventListener('submit',e=>{const fn=submits[e.target.id];if(fn){e.preventDefault();fn(e.target);}});
+
+/* ───────────────────────── Boot ───────────────────────── */
+
+readRoute();render();
+load().then(()=>{if(ui.page==='skills')loadSkills();const p=project();if(p&&!p.observedAt&&p.provider==='github')syncProject(p,true);});
+loadConnections();
+let backgroundTimer,backgroundLoading=false;
+const stream=new EventSource('/api/events');
+stream.onmessage=()=>{clearTimeout(backgroundTimer);backgroundTimer=setTimeout(async()=>{if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},300);};
