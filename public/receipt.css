@@ -180,13 +180,21 @@ html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
 .rc-check{position:relative}
 .rc-check svg{position:absolute;left:-25%;top:50%;width:150%;aspect-ratio:1;transform:translateY(-50%);overflow:visible;fill:none;stroke:var(--rc-add);stroke-width:1.9;stroke-linecap:square;stroke-linejoin:miter}
 .rc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* Each row feeds over its own --d starting at --t (ms from the start of the feed), linear so the paper moves
-   continuously; --rc-el is how far the feed has run, so a re-render resumes exactly where it was. */
+/* The paper feeds out of the slot bottom first: the last row starts at --t 0 and the header comes out last. A row
+   not yet printed has no height, so the row feeding always sits at the top of the paper, right under the slot, and
+   grows over its own --d (linear, so the paper moves continuously) while the printed rows slide down below it.
+   --rc-el is how far the feed has run, so a re-render resumes exactly where it was. */
 .rm.is-printing .rc-r{animation:rc-feed var(--d) linear both;animation-delay:calc(var(--t) - var(--rc-el))}
 /* Like a thermal head, a whole line prints at once across the full width, one dot row after another from the top,
-   so no glyph is ever cut sideways. The barcode takes its whole slower feed. */
-.rm.is-printing .rc-t{animation:rc-ink clamp(80ms,var(--d),140ms) linear both;animation-delay:calc(var(--t) - var(--rc-el))}
-.rm.is-printing .rc-s4 .rc-t{animation-duration:var(--d)}
+   so no glyph is ever cut sideways. It inks over the last --i of its feed, so the ink never runs past the paper
+   already out of the slot. The barcode inks over its whole slower feed. */
+.rm.is-printing .rc-t{animation:rc-ink var(--i) linear both;animation-delay:calc(var(--t) + var(--d) - var(--i) - var(--rc-el))}
+/* Reduced motion: the finished receipt fades in and is torn off without the drop. --rc-calm is ms since it
+   appeared, so re-renders never replay the fade. A fade is not motion, so its duration outranks a host page rule
+   that cuts every animation short under reduced motion. */
+.rm-paper.is-calm{animation:rc-fade .4s ease both;animation-duration:.4s!important;animation-delay:calc(0ms - var(--rc-calm,0ms))}
+.rm-paper.is-calm.is-torn{animation:none}
+@keyframes rc-fade{from{opacity:0}}
 @keyframes rc-feed{from{height:0}}
 @keyframes rc-ink{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes rc-jitter{from{transform:translateX(-.5px)}to{transform:translateX(.5px)}}

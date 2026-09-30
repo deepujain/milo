@@ -76,7 +76,7 @@ export function createReceiptUI(host={}){
   const toast=(m,tone)=>chrome.toast?.(m,tone);
   const receipts=new Map(),jobs=new Map();
   // isl: {key,gathered,at,cancel} for the toolbar's dynamic island; at is when it last gathered or bubbled out.
-  let sound=null,want=null,timer=0,following=0,isl=null;
+  let sound=null,want=null,timer=0,isl=null;
   const stopTimer=()=>{clearTimeout(timer);timer=0;};
   const keyFor=(r=range(),sc=scope())=>{if(sc==null)return null;const w=receiptWindow(r);return `${sc}|${w.since}|${w.until||''}`;};
   function count(r='today',sc=scope()){const hit=receipts.get(keyFor(r,sc));return hit?.data?hit.data.items.length:null;}
@@ -94,22 +94,6 @@ export function createReceiptUI(host={}){
   win.__receiptAudio=()=>sound?.debug()||{status:'not created',lib:'loaded'};
   // Any press while the machine is on screen wakes audio, so a suspended or interrupted context is ready.
   for(const type of ['pointerdown','keydown'])doc.addEventListener(type,()=>{if(active()&&!sound?.muted)getSound()?.unlock();},{capture:true,passive:true});
-
-  // Keeps the newest printed line in view while the paper feeds; any scroll input from the user hands control back.
-  const followMargin=host.followMargin??72;
-  function follow(){
-    if(following)return;
-    const give=()=>{for(const j of jobs.values())j.follow=false;};
-    for(const type of ['wheel','touchstart','keydown'])win.addEventListener(type,give,{once:true,passive:true});
-    const step=()=>{
-      const job=jobs.get(keyFor()),paper=doc.querySelector('.rm.is-printing .rm-paper');
-      if(!job?.follow||!paper||!active()){following=0;return;}
-      const over=paper.getBoundingClientRect().bottom-(win.innerHeight-followMargin);
-      if(over>0)win.scrollBy(0,Math.min(over,24));
-      following=win.requestAnimationFrame(step);
-    };
-    following=win.requestAnimationFrame(step);
-  }
 
   // Record: the page draws the machine and its paper onto a canvas (receipt-video.js) from the same print job, and
   // records it with the machine's own audio. No screen capture, so there is no share prompt.
@@ -263,7 +247,7 @@ export function createReceiptUI(host={}){
     // Printing only starts from the machine's PRINT key; a press made while GitHub is still answering waits here.
     let job=key?jobs.get(key):null;
     if(rows&&!job&&want?.key===key){
-      job=lib.printJob({rows,now,reduced:reducedMotion(),start:Math.max(want.at,now-lib.WARM_MS)});job.follow=true;job.rows=rows;jobs.set(key,job);want=null;
+      job=lib.printJob({rows,now,reduced:reducedMotion(),start:Math.max(want.at,now-lib.WARM_MS)});job.rows=rows;jobs.set(key,job);want=null;
       const ph0=lib.jobPhase(job,now);
       if(ph0.phase==='warming'||ph0.phase==='printing')s?.print({times:job.times,durs:job.durs,kinds:job.kinds,warm:job.warm,offset:ph0.elapsed,outcome:m.void||!n?'error':'sale',tearAfter:job.tearAfter+lib.PACE.tail});
     }
@@ -273,7 +257,6 @@ export function createReceiptUI(host={}){
     stopTimer();
     const wake=ph?.next??out.wait;
     if(wake!=null)timer=setTimeout(()=>{timer=0;if(active())render();},wake+30);
-    if(printing&&job.follow)follow();
     if(recorder?.active){if(warming||printing)recorder.printed();else if(torn)recorder.torn(TEAR_ANIM_MS-(ph.tornFor||0));}
     const recOn=Boolean(recorder&&recorder.state!=='idle');
     const totals=`${plural(n,'ITEM','ITEMS')}  +${sum('additions').toLocaleString('en-US')} −${sum('deletions').toLocaleString('en-US')}`;
@@ -298,7 +281,7 @@ export function createReceiptUI(host={}){
    <div class="rm-mouth" aria-hidden="true"><span class="rm-slot"><i class="rm-head"></i></span></div>
   </div>
   <button type="button" class="rm-tearbar" data-rc="tear" aria-label="Tear off the receipt now" title="${torn?'Torn off':'Tears off by itself. Select to tear now.'}" ${ph?.phase==='ready'?'':'disabled'}><span class="rm-teeth"></span></button>`;
-    const paper=fed?`<div class="rm-feed"><span class="rm-stub" aria-hidden="true"></span><div class="rm-paper ${torn?'is-torn':''}" style="--rc-el:${ph.paper}ms;--rc-tel:${ph.tornFor||0}ms;--rc-total:${job.total}ms;--rc-tilt:${Math.min(1,60/rows.length).toFixed(3)}"><article class="receipt" aria-label="Receipt of merged pull requests">${rows.map((row,i)=>rowHtml(row,i,job)).join('')}</article></div></div>`:'<div class="rm-feed"></div>';
+    const paper=fed?`<div class="rm-feed"><span class="rm-stub" aria-hidden="true"></span><div class="rm-paper ${torn?'is-torn':''} ${job.reduced?'is-calm':''}" style="--rc-el:${ph.paper}ms;--rc-tel:${ph.tornFor||0}ms;--rc-calm:${Math.max(0,ph.elapsed-job.warm-job.total)}ms;--rc-total:${job.total}ms;--rc-tilt:${Math.min(1,60/rows.length).toFixed(3)}"><article class="receipt" aria-label="Receipt of merged pull requests">${rows.map((row,i)=>rowHtml(row,i,job)).join('')}</article></div></div>`:'<div class="rm-feed"></div>';
     const allHit=key?receipts.get(keyFor('all'))?.data:null,allCount=allHit?allHit.items.length.toLocaleString('en-US')+(allHit.truncated?'+':''):'';
     const today=blocked?null:todayCount();
     const outCls=out.shown?'rc-out is-shown':'rc-out is-hidden',outAttrs=out.shown?'':'disabled inert aria-hidden="true"';

@@ -241,16 +241,17 @@ export function drawReceipt(canvas,rows,{scale=2}={}){
   return {width:W,height:H,scale,layout};
 }
 // How far each row has fed and inked at paper time `paper` (ms from the start of the feed), matching the page:
-// a row's height grows over its own duration, and its ink wipes top to bottom over 80 to 140 ms (the barcode over
-// its whole feed).
-export const inkDuration=(job,i)=>job.kinds?.[i]==='barcode'?job.durs[i]:Math.min(140,Math.max(80,job.durs[i]));
+// a row's height grows over its own duration, and its ink wipes top to bottom over the last 140 ms of that feed at
+// most (the barcode over its whole feed), so the ink always stays inside the paper already fed.
+export const inkDuration=(job,i)=>job.kinds?.[i]==='barcode'?job.durs[i]:Math.min(140,job.durs[i]);
 export function feedState(job,paper,layout){
   const n=job.times.length,fed=new Array(n).fill(0),ink=new Array(n).fill(0);
   let height=layout.pad*2;
   for(let i=0;i<n;i++){
     const t=paper-job.times[i];
-    if(t<=0)break;
-    fed[i]=Math.min(1,t/job.durs[i]);ink[i]=Math.min(1,t/inkDuration(job,i));
+    if(t<=0)continue;
+    const d=job.durs[i],id=inkDuration(job,i);
+    fed[i]=Math.min(1,t/d);ink[i]=Math.max(0,Math.min(1,(t-(d-id))/id));
     height+=layout.heights[i]*fed[i];
   }
   return {fed,ink,height};
@@ -259,36 +260,46 @@ export function feedState(job,paper,layout){
 // A print job is a fixed timeline measured from job.at: warm up, feed the paper, wait, tear off.
 // Phases come from the clock alone, so re-renders never restart or double it.
 export const WARM_MS=3000,TEAR_MS=3000;
-// Thermal printer pace: the first SLOW_LINES lines take 120 to 250 ms each with small variation, blank rows
-// (section breaks) pause, the barcode is one slow feed, and later lines speed up toward FAST_MS. When the whole
-// slip would still run past CAP_MS, the lines after SLOW_LINES are scaled down to fit.
+// The paper feeds out of the slot bottom first, like a real receipt printer: the last row prints first and the
+// header prints last, while the rows already printed slide down with the paper. Every array stays indexed by row;
+// printOrder(n)[k] is the row printed k-th.
+export const printOrder=n=>Array.from({length:n},(_,k)=>n-1-k);
+// Thermal printer pace, in print order: the first SLOW_LINES lines take 120 to 250 ms each with small variation,
+// blank rows (section breaks) pause, the barcode is one slow feed, and later lines speed up toward FAST_MS. When
+// the whole slip would still run past CAP_MS, the lines after SLOW_LINES are scaled down to fit.
 export const PACE={slow:[130,230],slowLines:40,fast:40,decay:0.94,pause:[280,380],barcode:1000,cap:20000,tail:300};
 export function printSchedule(rows){
   const list=typeof rows==='number'?Array.from({length:rows},()=>null):rows;
-  let seed=list.length*2654435761>>>0;
+  const n=list.length,order=printOrder(n),pos=i=>n-1-i;
+  let seed=n*2654435761>>>0;
   const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
   const within=([lo,hi])=>lo+rnd()*(hi-lo);
   const kind=r=>r?.kind==='barcode'?'barcode':r&&r.kind==='text'&&!rowText(r).trim()?'break':'line';
-  const durs=list.map((r,i)=>{
-    const k=kind(r);
-    if(k==='barcode')return PACE.barcode;
-    if(k==='break')return within(PACE.pause);
-    const base=i<PACE.slowLines?within(PACE.slow):Math.max(PACE.fast,PACE.slow[1]*PACE.decay**(i-PACE.slowLines))*(0.9+rnd()*0.2);
-    return base*Math.min(2,r?.size||1)**0.5;
+  const durs=new Array(n);
+  order.forEach((i,k)=>{
+    const r=list[i],kd=kind(r);
+    if(kd==='barcode'){durs[i]=PACE.barcode;return;}
+    if(kd==='break'){durs[i]=within(PACE.pause);return;}
+    const base=k<PACE.slowLines?within(PACE.slow):Math.max(PACE.fast,PACE.slow[1]*PACE.decay**(k-PACE.slowLines))*(0.9+rnd()*0.2);
+    durs[i]=base*Math.min(2,r?.size||1)**0.5;
   });
   const sum=durs.reduce((a,b)=>a+b,0);
   if(sum+PACE.tail>PACE.cap){
-    const late=(r,i)=>i>=PACE.slowLines&&kind(r)!=='barcode';
-    const fixed=durs.reduce((n,d,i)=>late(list[i],i)?n:n+d,0),flex=sum-fixed,room=Math.max(0,PACE.cap-PACE.tail-fixed);
+    const late=i=>pos(i)>=PACE.slowLines&&kind(list[i])!=='barcode';
+    const fixed=durs.reduce((m,d,i)=>late(i)?m:m+d,0),flex=sum-fixed,room=Math.max(0,PACE.cap-PACE.tail-fixed);
     const f=flex>0?Math.min(1,room/flex):1;
-    list.forEach((r,i)=>{if(late(r,i))durs[i]*=f;});
+    list.forEach((r,i)=>{if(late(i))durs[i]*=f;});
   }
-  const times=[];let t=0;
-  for(const d of durs){times.push(Math.round(t));t+=d;}
+  const times=new Array(n);let t=0;
+  for(const i of order){times[i]=Math.round(t);t+=durs[i];}
   return {times,durs:durs.map(d=>Math.max(1,Math.round(d))),kinds:list.map(kind),total:Math.round(t+PACE.tail)};
 }
-// Inline timing for paper row i: when it starts feeding and for how long, in ms from the start of the feed.
-export const rowTiming=(job,i)=>`--t:${job.times[i]??job.total}ms;--d:${job.durs[i]??1}ms`;
+// Inline timing for paper row i: when it starts feeding, for how long, and how long its ink takes, in ms from the
+// start of the feed.
+export function rowTiming(job,i){
+  const d=job.durs[i]??1,ink=job.durs[i]==null?1:inkDuration(job,i);
+  return `--t:${job.times[i]??job.total}ms;--d:${d}ms;--i:${ink}ms`;
+}
 // Keypad self-test during warm-up: each of the 8 keys lights at its own offset in a 900 ms cycle, uneven on
 // purpose, then every key flashes KEY_FLASH_MS before the feed. CSS and the key-click ticks share these numbers.
 export const KEY_CYCLE_MS=900,KEY_CHASE_MS=[0,120,230,290,430,560,610,760],KEY_FLASH_MS=260;
@@ -302,18 +313,19 @@ export function keyTicks(warm=WARM_MS){
 export function chatterTimes({times,durs,kinds=[]}){
   const out=[];let last=-Infinity;
   const push=t=>{if(t-last>=30){out.push(Math.round(t));last=t;}};
-  times.forEach((t,i)=>{
-    if(kinds[i]==='break')return;
-    if(kinds[i]==='barcode'){for(let x=t;x<t+durs[i];x+=60)push(x);return;}
+  for(const i of times.map((_,i)=>i).sort((a,b)=>times[a]-times[b])){
+    const t=times[i];
+    if(kinds[i]==='break')continue;
+    if(kinds[i]==='barcode'){for(let x=t;x<t+durs[i];x+=60)push(x);continue;}
     push(t);
-  });
+  }
   return out;
 }
 // rows: the receipt rows (or a count of plain lines). Reduced motion starts the job already printed.
 export function printJob({rows,now,reduced=false,start=now}){
   const {times,durs,kinds,total}=printSchedule(rows);
   const base={times,durs,kinds,total,tearAfter:TEAR_MS,tearAt:null};
-  return reduced?{...base,at:now-total,warm:0}:{...base,at:Math.min(start,now),warm:WARM_MS};
+  return reduced?{...base,at:now-total,warm:0,reduced:true}:{...base,at:Math.min(start,now),warm:WARM_MS};
 }
 // phase: warming | printing | ready | torn. paper: ms of paper fed. next: ms until the display changes, or null.
 export function jobPhase(job,now){
@@ -460,7 +472,7 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
     const out=bus();current=out;
     const now0=ctx.currentTime+0.02,w=warm/1000,o=Math.max(0,offset)/1000;
     warmUp(out,now0,w,Math.min(o,w));
-    const n=line.times.length,feed=(line.times[n-1]+line.durs[n-1])/1000;
+    const feed=line.times.reduce((m,t,i)=>Math.max(m,t+line.durs[i]),0)/1000;
     const t0=now0+Math.max(0,w-o),skip=Math.max(0,o-w),left=Math.max(0,feed-skip);
     if(skip<0.2)burst(out,t0,0.32,700,{q:0.8,gain:0.4,to:2600});
     if(left>0)hum(out,t0,t0+left);

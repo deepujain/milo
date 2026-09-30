@@ -37,7 +37,7 @@ test('the tear drops and twists like the page animation, and the stage grows wit
   const at=ms=>stageHeight(jobPhase(job,ms),job,layout);
   assert.equal(at(100),STAGE.machine+STAGE.teeth,'warming shows only the machine');
   const feed=job.warm,end=job.warm+job.total;
-  assert.ok(at(feed+job.times[2])<at(feed+job.times[4]),'the stage grows as lines feed');
+  assert.ok(at(feed+job.times[4])<at(feed+job.times[2]),'the stage grows as lines feed, bottom first');
   const printed=at(end),torn=at(end+job.tearAfter+1000);
   assert.ok(Math.abs(printed-(STAGE.paperTop+layout.H*STAGE.paperWidth/layout.W+STAGE.shadow))<1e-6,'the finished paper is the whole receipt');
   assert.equal(torn,printed+14+34+10,'the dropped slip stays in frame');
@@ -65,14 +65,16 @@ test('one line renderer: the PNG draws every line, the video draws the first lin
   assert.equal(strokes.length,1);assert.ok(strokes[0]>clipAt&&strokes[0]<outer,'the check inks inside the line clip like the text beside it');
 });
 
-test('feed state matches the page: rows grow over their duration, ink wipes over 80 to 140 ms, the barcode over its feed',()=>{
+test('feed state matches the page: rows feed bottom first, and ink wipes over the end of each feed, the barcode over its whole feed',()=>{
   const g=fakeContext(),layout=receiptLayout(g,ROWS),job=printJob({rows:ROWS,now:0});
   assert.equal(inkDuration(job,4),job.durs[4],'the barcode inks over its whole feed');
-  for(const i of [0,1,2])assert.ok(inkDuration(job,i)>=80&&inkDuration(job,i)<=140);
+  for(const i of [0,1,2])assert.ok(inkDuration(job,i)<=140&&inkDuration(job,i)<=job.durs[i]);
   const start=feedState(job,0,layout);assert.equal(start.height,layout.pad*2);assert.deepEqual(start.fed,[0,0,0,0,0]);
   const mid=feedState(job,job.times[1]+job.durs[1]/2,layout);
-  assert.equal(mid.fed[0],1);assert.ok(Math.abs(mid.fed[1]-0.5)<0.01);assert.equal(mid.fed[2],0);
-  assert.ok(Math.abs(mid.height-(layout.pad*2+layout.heights[0]+layout.heights[1]*mid.fed[1]))<1e-9);
+  assert.deepEqual([mid.fed[2],mid.fed[3],mid.fed[4]],[1,1,1],'the rows below are out');
+  assert.ok(Math.abs(mid.fed[1]-0.5)<0.01);assert.equal(mid.fed[0],0,'the header is not printed yet');
+  assert.ok(mid.ink[1]<=mid.fed[1],'the ink never runs past the paper fed');
+  assert.ok(Math.abs(mid.height-(layout.pad*2+layout.heights[2]+layout.heights[3]+layout.heights[4]+layout.heights[1]*mid.fed[1]))<1e-9);
   assert.equal(feedState(job,job.total,layout).height,layout.pad*2+layout.heights.reduce((a,b)=>a+b,0));
 });
 
@@ -81,11 +83,15 @@ test('the video stage draws a frame per animation tick from the page snapshot an
   const main=fakeContext(log),doc={createElement:()=>({width:0,height:0,getContext:()=>main,captureStream:fps=>({fps,getVideoTracks:()=>[{kind:'video',fps}]})})};
   let now=0;const job=printJob({rows:ROWS,now:0});job.rows=ROWS;
   const stage=createVideoStage({doc,raf:f=>{queued=f;return 7;},caf:()=>{cancelled=true;},clock:()=>now,
-    snapshot:()=>({phase:'printing',lcd:'PRINTING 1 ITEM',progress:0.5,key:{disabled:true},sound:'on',job,rows:ROWS,now:job.warm+job.times[2]+5})});
+    snapshot:()=>({phase:'printing',lcd:'PRINTING 1 ITEM',progress:0.5,key:{disabled:true},sound:'on',job,rows:ROWS,now:job.warm+job.times[1]+job.durs[1]-5})});
   assert.equal(stage.width,1080);assert.equal(stage.height,1920);assert.equal(stage.track.fps,60);
   assert.equal(stage.scale,1,'a short receipt fills the width');
   const drawn=log.filter(e=>e[0]==='text').map(e=>e[1]);
-  assert.ok(drawn.includes('NEMOCLAW MERGE MART'),'finished lines are drawn');assert.ok(drawn.includes('PRINTING 1 ITEM'),'the LCD shows the page text');
-  assert.ok(drawn.includes('15 FILES')&&drawn.includes('+701/-34'),'the current line prints both columns at once');
+  assert.ok(drawn.includes('15 FILES')&&drawn.includes('+701/-34'),'the lines below are already out, both columns at once');
+  assert.ok(drawn.includes('FIX ISSUE#1 PR#2'),'the current line prints at the slot');
+  assert.ok(!drawn.includes('NEMOCLAW MERGE MART'),'the header prints last');
+  assert.ok(drawn.includes('PRINTING 1 ITEM'),'the LCD shows the page text');
+  const layout=receiptLayout(fakeContext(),ROWS),block=log.find(e=>e[0]==='image');
+  assert.ok(block[6]>layout.pad,'the finished rows hang below the line at the slot');
   now=16;queued();stage.stop();assert.ok(cancelled);
 });

@@ -1,6 +1,7 @@
 // Draws the MERGE-O-MATIC 40 and its paper onto a fixed 1080x1920 canvas for Record & Print, from the same print
-// job the page animates, so the video matches the page and its sound. The machine and every line printed so far
-// are always fully in frame: the whole stage scales down smoothly as the paper grows.
+// job the page animates, so the video matches the page and its sound. The paper comes out of the slot bottom first,
+// the footer leading and the header printing last. The machine and every line printed so far are always fully in
+// frame: the whole stage scales down smoothly as the paper grows.
 import {jobPhase,receiptLayout,paintRows,feedState,PAPER,KEY_CHASE_MS,KEY_CYCLE_MS,KEY_FLASH_MS} from './receipt.js';
 
 export const VIDEO={width:1080,height:1920,marginX:54,marginY:96};
@@ -150,16 +151,17 @@ export function createVideoStage({doc=document,raf=globalThis.requestAnimationFr
   const canvas=doc.createElement('canvas');canvas.width=video.width;canvas.height=video.height;
   const g=canvas.getContext('2d',{alpha:false});
   const base=baseScale(video),avail=availableHeight(video);
-  let rows=null,layout=null,cache=null,cg=null,cs=1,cached=0,scale=null,last=null,handle=0,live=true;
+  // done: the first row of the finished block painted into the cache; rows print bottom first, so it counts down.
+  let rows=null,layout=null,cache=null,cg=null,cs=1,done=0,scale=null,last=null,handle=0,live=true;
   function prepare(next){
-    rows=next;layout=null;cache=null;cached=0;if(!rows)return;
+    rows=next;layout=null;cache=null;done=rows?.length||0;if(!rows)return;
     layout=receiptLayout(g,rows);cs=Math.min(2.2,32000/layout.H);
     cache=doc.createElement('canvas');cache.width=Math.ceil(layout.W*cs);cache.height=Math.ceil(layout.H*cs);
     cg=cache.getContext('2d');cg.setTransform(cs,0,0,cs,0,0);cg.fillStyle=PAPER;cg.fillRect(0,0,layout.W,layout.H);
   }
   function drawPaper(ph,job,t){
     const k=STAGE.paperWidth/layout.W,st=feedState(job,ph.paper,layout),torn=ph.phase==='torn';
-    for(;cached<rows.length&&st.fed[cached]>=1&&st.ink[cached]>=1;cached++)paintRows(cg,rows,layout,{from:cached,to:cached+1});
+    for(;done>0&&st.fed[done-1]>=1&&st.ink[done-1]>=1;done--)paintRows(cg,rows,layout,{from:done-1,to:done});
     const cx=STAGE.width/2,tilt=Math.min(1,60/rows.length),pose=torn?tearPose(ph.tornFor||0,tilt):{x:0,y:0,r:0};
     g.save();
     if(ph.phase==='printing'&&Math.floor(t/100)%2)g.translate(.5,0);else if(ph.phase==='printing')g.translate(-.5,0);
@@ -167,11 +169,16 @@ export function createVideoStage({doc=document,raf=globalThis.requestAnimationFr
     const h=st.height,r=16/k;
     g.save();g.shadowColor='#1b124666';g.shadowBlur=14*k*base*(scale||1);g.shadowOffsetY=8*k*base*(scale||1);
     rrect(g,0,0,layout.W,h,[0,0,r,r]);g.fillStyle=PAPER;g.fill();g.restore();
-    g.save();g.beginPath();g.rect(0,0,layout.W,Math.max(0,h-layout.pad));g.clip();
-    const visible=Math.max(0,h-layout.pad);
-    if(visible>0)g.drawImage(cache,0,0,cache.width,Math.min(cache.height,visible*cs),0,0,layout.W,Math.min(layout.H,visible));
-    for(let i=cached;i<rows.length&&st.fed[i]>0;i++)paintRows(g,rows,layout,{from:i,to:i+1,ink:st.ink[i]});
-    g.restore();
+    // The row feeding sits at the top of the paper, right under the slot, and the finished rows hang below it.
+    const cur=done-1,feeding=cur>=0&&st.fed[cur]>0?layout.heights[cur]*st.fed[cur]:0,below=layout.pad+feeding;
+    if(done<rows.length){
+      const from=layout.tops[done],sy=Math.min(cache.height,from*cs);
+      g.drawImage(cache,0,sy,cache.width,cache.height-sy,0,below,layout.W,layout.H-from);
+    }
+    if(feeding>0){
+      g.save();g.beginPath();g.rect(0,layout.pad,layout.W,feeding);g.clip();g.translate(0,layout.pad-layout.tops[cur]);
+      paintRows(g,rows,layout,{from:cur,to:cur+1,ink:st.ink[cur]});g.restore();
+    }
     if(torn){zigzag(g,0,0,layout.W,14/k,true);g.fillStyle=background;g.fill();}
     g.restore();
     if(torn){g.save();g.translate(cx,STAGE.paperTop);g.fillStyle='#ffffff';g.beginPath();const w=STAGE.paperWidth;g.rect(-w/2,0,w,4);g.fill();zigzag(g,-w/2,4,w,10,true);g.fill();g.restore();}

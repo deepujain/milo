@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {printJob,printSchedule,jobPhase,rowTiming,chatterTimes,keyTicks,drawReceipt,printTitle,receiptRows,rowsText,storeIdentity,
+import {printJob,printSchedule,printOrder,jobPhase,rowTiming,chatterTimes,keyTicks,drawReceipt,printTitle,receiptRows,rowsText,storeIdentity,
   WARM_MS,TEAR_MS,PACE,KEY_CHASE_MS,KEY_CYCLE_MS,KEY_FLASH_MS,BARCODE_ITEMS} from '../public/receipt.js';
 
 // Mirrors the Receipt tab: every render reads the phase and keeps at most one timer for the next change.
@@ -50,41 +50,51 @@ const model=items=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'
 const item=n=>({repo:'NVIDIA/NemoClaw',repoLabel:'NemoClaw',number:n,title:'fix: x',url:'u',mergedAt:'2026-09-29T18:00:00Z',time:'TUE 11:00 AM',additions:10,deletions:2,
   changedFiles:1,commits:1,checks:{total:5,passed:5,waiting:0,failed:0},reviewers:['a'],approvals:1,fixes:[],changesRequested:0,testLines:4,docLines:0,mergeSha:'abcdef1',headSha:'1234567'});
 
-test('printing runs at a thermal printer pace with section pauses and a slow barcode',()=>{
+test('printing runs bottom first at a thermal printer pace with section pauses and a slow barcode',()=>{
   const rows=receiptRows(model([item(1),item(2),item(3)])),s=printSchedule(rows);
   const lines=s.durs.filter((d,i)=>s.kinds[i]==='line'),breaks=s.durs.filter((d,i)=>s.kinds[i]==='break');
   assert.ok(lines.every(d=>d>=120&&d<=250*1.5),'first 40 lines take 120 to 250 ms (taller rows a little more)');
   assert.ok(new Set(lines).size>lines.length/2,'with natural variation');
   assert.ok(breaks.length>=3&&breaks.every(d=>d>=PACE.pause[0]),'blank rows pause between sections');
   assert.equal(s.durs[s.kinds.indexOf('barcode')],PACE.barcode,'the barcode feeds for a second');
-  assert.ok(s.times.every((t,i)=>i===0||t>s.times[i-1]),'every line starts after the one before');
+  const last=s.times.length-1;
+  assert.equal(s.times[last],0,'the paper feeds bottom first: the last row prints first');
+  assert.ok(s.times.every((t,i)=>i===last||t>s.times[i+1]),'every line starts after the one below it, so the header prints last');
+  assert.equal(Math.max(...s.times),s.times[0]);
+  const text=i=>rows[i].segs.map(x=>x.t).join('');
+  assert.equal(text(last),'*** CUSTOMER COPY ***');assert.match(text(0),/NEMOCLAW MERGE MART/);
+  const contributor=rows.findIndex((r,i)=>/^CONTRIBUTOR/.test(text(i)));
+  assert.ok(s.times[s.kinds.indexOf('barcode')]<s.times[contributor],'the barcode is out before the contributor line');
   assert.ok(s.total>5000&&s.total<PACE.cap,`a short receipt takes a few seconds (${s.total} ms)`);
   assert.deepEqual(printSchedule(rows),s,'the same receipt always prints the same way');
 });
 
 test('long receipts speed up after 40 lines, never below 40 ms until the 20 s cap needs it',()=>{
-  const mid=printSchedule(200);
-  assert.ok(mid.durs.slice(PACE.slowLines).every(d=>d>=PACE.fast*0.9),'fast lines stay near 40 ms');
-  assert.ok(mid.durs[PACE.slowLines+60]<mid.durs[5],'later lines are faster');
+  const printed=s=>printOrder(s.durs.length).map(i=>s.durs[i]);
+  const mid=printSchedule(200),midRun=printed(mid);
+  assert.ok(midRun.slice(PACE.slowLines).every(d=>d>=PACE.fast*0.9),'fast lines stay near 40 ms');
+  assert.ok(midRun[PACE.slowLines+60]<midRun[5],'later lines are faster');
+  assert.ok(mid.durs[0]<mid.durs[199],'in print order: the footer leads slowly and the header comes out fast');
   assert.ok(mid.total<=PACE.cap,'200 lines finish within 20 s');
   const huge=printSchedule(3000);assert.ok(huge.total<=PACE.cap+5,`3000 lines still finish in about 20 s (${huge.total} ms)`);
-  assert.ok(huge.durs.slice(0,PACE.slowLines).every(d=>d>=120),'the first lines keep the realistic pace');
+  assert.ok(printed(huge).slice(0,PACE.slowLines).every(d=>d>=120),'the first lines out keep the realistic pace');
 });
 
 test('rows carry their own start and length so a re-render resumes mid-print',()=>{
-  const job=printJob({rows:receiptRows(model([item(1)])),now:0});
-  assert.match(rowTiming(job,0),/^--t:0ms;--d:\d+ms$/);
-  assert.equal(rowTiming(job,3),`--t:${job.times[3]}ms;--d:${job.durs[3]}ms`);
+  const job=printJob({rows:receiptRows(model([item(1)])),now:0}),last=job.times.length-1;
+  assert.match(rowTiming(job,last),/^--t:0ms;--d:\d+ms;--i:\d+ms$/,'the last row feeds first');
+  assert.equal(rowTiming(job,3),`--t:${job.times[3]}ms;--d:${job.durs[3]}ms;--i:${Math.min(140,job.durs[3])}ms`);
   assert.doesNotMatch(rowTiming(job,999),/undefined|NaN/,'extra rows from refreshed data still get valid timing');
   const calm=printJob({rows:30,now:50000,reduced:true});
-  assert.equal(calm.warm,0);assert.equal(jobPhase(calm,50000).phase,'ready','reduced motion prints at once');
+  assert.equal(calm.warm,0);assert.equal(calm.reduced,true);assert.equal(jobPhase(calm,50000).phase,'ready','reduced motion prints at once');
 });
 
 test('chatter follows the lines, runs across the barcode, skips blank feed, and is never under 30 ms apart',()=>{
   const job=printJob({rows:receiptRows(model([item(1),item(2)])),now:0}),ticks=chatterTimes(job);
   assert.ok(ticks.every((t,i)=>i===0||t-ticks[i-1]>=30));
   const b=job.kinds.indexOf('barcode');assert.ok(ticks.filter(t=>t>=job.times[b]&&t<job.times[b]+job.durs[b]).length>=10,'the barcode buzzes');
-  job.kinds.forEach((k,i)=>{if(k==='break')assert.ok(!ticks.includes(job.times[i])||job.kinds[i-1]==='barcode');});
+  job.kinds.forEach((k,i)=>{if(k==='break')assert.ok(!ticks.includes(job.times[i])||job.kinds[i+1]==='barcode');});
+  assert.equal(ticks[0],0,'the first burst is the footer, the first line out');
 });
 
 test('the keypad self-test ticks follow the chase and stop before the final flash',()=>{
@@ -131,8 +141,9 @@ test('each printed line inks top to bottom across its full width, never sideways
   const ink=css.match(/@keyframes rc-ink\{from\{clip-path:inset\(([^)]*)\)\}/);
   assert.ok(ink,'rc-ink keyframes exist');
   assert.deepEqual(ink[1].trim().split(/\s+/),['0','0','100%','0'],'only the bottom inset animates, so a line is never cut left to right');
-  assert.match(css,/\.rm\.is-printing \.rc-t\{animation:rc-ink clamp\(80ms,var\(--d\),140ms\) linear both;/);
-  assert.match(css,/\.rm\.is-printing \.rc-s4 \.rc-t\{animation-duration:var\(--d\)\}/,'the barcode inks over its slower feed');
+  assert.match(css,/\.rm\.is-printing \.rc-t\{animation:rc-ink var\(--i\) linear both;animation-delay:calc\(var\(--t\) \+ var\(--d\) - var\(--i\) - var\(--rc-el\)\)\}/,'ink ends with the feed, inside the paper already out');
+  assert.match(css,/\.rm\.is-printing \.rc-r\{animation:rc-feed var\(--d\) linear both;/,'each row grows from nothing at the slot');
+  assert.match(css,/\.rm-paper\.is-calm\{animation:rc-fade /,'reduced motion fades the finished receipt in');
 });
 test('the machine and paper show at 75% with CSS zoom, full size on phones, and print at full size',async()=>{
   const {readFile}=await import('node:fs/promises');
