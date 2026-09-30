@@ -452,8 +452,8 @@ function receiptFollow(){
  const step=()=>{
   const job=receiptJobs.get(receiptKey()),paper=document.querySelector('.rm.is-printing .rm-paper');
   if(!job?.follow||!paper||ui.tab!=='receipt'){receiptFollowing=0;return;}
-  // While recording, leave room below the paper for the torn slip's drop and the frame's bottom margin.
-  const over=paper.getBoundingClientRect().bottom-(window.innerHeight-(receiptRecTarget?124:72));
+  // A recording lays out its own frame (receiptRecLayout), so the page stays put.
+  const over=receiptRecTarget?0:paper.getBoundingClientRect().bottom-(window.innerHeight-72);
   if(over>0)window.scrollBy(0,Math.min(over,24));
   receiptFollowing=requestAnimationFrame(step);
  };
@@ -499,8 +499,52 @@ function receiptRecChanged(){
  clearInterval(receiptRecTick);receiptRecTick=0;
  const rec=receiptRec;
  if(rec?.active)receiptRecTick=setInterval(()=>{const el=document.querySelector('.rc-rec-time');if(el)el.textContent=receiptRecLib.recordingClock(rec.elapsed());},500);
- if(rec?.state==='idle'){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();}
+ if(rec?.state==='idle'){receiptRecUnfit();receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();}
  if(ui.page==='workspace'&&ui.tab==='receipt')render();
+}
+// While recording, the stage (machine and paper) is laid out so the whole finished receipt is in the video:
+// scaled to fit the view, or, when that would be too small to read, panned along the paper and zoomed out once
+// the slip is torn off. The frame's padding gives 40px above the machine and 60px below the paper.
+const RECEIPT_REC_MIN_SCALE=0.45,RECEIPT_REC_PAD=100,RECEIPT_REC_TEAR=40,RECEIPT_REC_ZOOM_MS=800;
+let receiptShownRows=null,receiptRecFit=null;
+function receiptFinalHeight(frame){
+ const rows=receiptShownRows,rm=frame.querySelector('.rm');
+ if(!rows||!rm||!receiptLib)return 0;
+ const job=receiptLib.printJob({rows,now:Date.now()}),probe=document.createElement('div');
+ probe.className='rm-frame';probe.inert=true;probe.setAttribute('aria-hidden','true');
+ probe.style.cssText=`position:absolute;left:-10000px;top:0;visibility:hidden;margin:0;width:${frame.getBoundingClientRect().width}px`;
+ probe.innerHTML=`<div class="rm rm-ready is-torn"><div class="rm-dock">${rm.querySelector('.rm-dock')?.innerHTML||''}</div><div class="rm-feed"><span class="rm-stub"></span><div class="rm-paper is-torn" style="animation:none"><article class="receipt">${rows.map((r,i)=>receiptRowHtml(r,i,job)).join('')}</article></div></div></div>`;
+ document.body.append(probe);
+ const h=probe.firstElementChild.getBoundingClientRect().height;probe.remove();
+ return h;
+}
+function receiptRecLayout(frame,bar){
+ const height=receiptFinalHeight(frame)+RECEIPT_REC_TEAR,view=Math.max(240,window.innerHeight-bar),room=view-RECEIPT_REC_PAD;
+ const fit=Math.min(1,room/height),pan=fit<RECEIPT_REC_MIN_SCALE,box=pan?view:Math.min(view,Math.ceil(height*fit)+RECEIPT_REC_PAD);
+ frame.style.setProperty('--rc-rec-h',`${box}px`);frame.style.setProperty('--rc-rec-s',String(pan?1:fit));frame.style.setProperty('--rc-rec-y','0px');
+ frame.classList.add('is-recording');
+ const top=frame.getBoundingClientRect().top;
+ if(top+box>window.innerHeight)window.scrollBy(0,Math.min(top+box-window.innerHeight,top-bar));
+ receiptRecFit={frame,pan,fit,room,y:0,from:0,zoom:null,raf:0};
+ if(pan)receiptRecPan(receiptRecFit);
+ return box;
+}
+function receiptRecPan(f){
+ const step=now=>{
+  if(receiptRecFit!==f)return;
+  const rm=f.frame.querySelector('.rm'),paper=rm?.querySelector('.rm-paper');let s=1;
+  if(f.zoom!=null){const k=Math.min(1,(now-f.zoom)/RECEIPT_REC_ZOOM_MS),e=1-(1-k)**3;f.y=f.from*(1-e);s=1+(f.fit-1)*e;}
+  else if(paper){const want=Math.min(0,f.room-(paper.getBoundingClientRect().bottom-rm.getBoundingClientRect().top));f.y+=(want-f.y)*0.2;}
+  f.frame.style.setProperty('--rc-rec-y',`${f.y.toFixed(2)}px`);f.frame.style.setProperty('--rc-rec-s',s.toFixed(4));
+  f.raf=requestAnimationFrame(step);
+ };
+ f.raf=requestAnimationFrame(step);
+}
+function receiptRecZoomOut(){const f=receiptRecFit;if(f?.pan&&f.zoom==null){f.zoom=performance.now();f.from=f.y;}}
+function receiptRecUnfit(){
+ const f=receiptRecFit;receiptRecFit=null;if(!f)return;
+ cancelAnimationFrame(f.raf);
+ for(const k of ['--rc-rec-h','--rc-rec-s','--rc-rec-y'])f.frame.style.removeProperty(k);
 }
 function receiptRecDone({blob,name,mime,reason,duration}){
  if(!blob?.size){toast('The recording came out empty.','error');return;}
@@ -624,7 +668,8 @@ function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
  const key=receiptKey(),entry=receipts.get(key),data=entry?.data,missing=receiptLib===false;
  const model=receiptLib?receiptModel(p,entry,ui.receiptRange):{items:[],void:missing};
- const rows=receiptLib&&(data||entry?.error&&!entry.loading)?receiptLib.receiptRows(model):null;
+  const rows=receiptLib&&(data||entry?.error&&!entry.loading)?receiptLib.receiptRows(model):null;
+  receiptShownRows=rows;
  const now=Date.now(),sound=receiptSound(),items=model.items,sum=k=>items.reduce((n,i)=>n+(i[k]||0),0),n=items.length;
  // Printing only starts from the machine's PRINT key; a press made while GitHub is still answering waits here.
  let job=receiptJobs.get(key);
@@ -638,7 +683,7 @@ function receiptWorkspace(p=null){
  receiptStopTimer();
  if(ph?.next!=null)receiptTimer=setTimeout(()=>{receiptTimer=0;if(ui.page==='workspace'&&ui.tab==='receipt')render();},ph.next+30);
  if(printing&&job.follow)receiptFollow();
- if(receiptRec?.active){if(warming||printing)receiptRec.printed();else if(torn)receiptRec.torn(RECEIPT_TEAR_ANIM_MS-(ph.tornFor||0));}
+ if(receiptRec?.active){if(warming||printing)receiptRec.printed();else if(torn){receiptRec.torn(RECEIPT_TEAR_ANIM_MS-(ph.tornFor||0));receiptRecZoomOut();}}
  const recOn=Boolean(receiptRec&&receiptRec.state!=='idle');
  const preview=`${plural(n,'ITEM','ITEMS')}  +${sum('additions').toLocaleString('en-US')} −${sum('deletions').toLocaleString('en-US')}`;
  const [phase,lcd,sub]=missing?['error','RESTART NEEDED','CHECK THE SERVER']
@@ -1813,13 +1858,13 @@ const actions={
   const bar=Math.round(Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom||0));
   // Element Capture paints the frame even where the app bar covers it; drop those rows so the video matches the view.
   const hidden=f=>{const r=el.getBoundingClientRect();return r.width?Math.max(0,bar-Math.max(0,r.top))*f.width/r.width:0;};
-  receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr),height:even(window.innerHeight*dpr),background:getComputedStyle(el).backgroundColor,hidden});
-  el.style.setProperty('--rc-rec-top',`${bar}px`);
+  const box=receiptRecLayout(el,bar);
+  receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr),height:even(box*dpr),background:getComputedStyle(el).backgroundColor,hidden});
   receiptRecTarget=el;receiptRecAsk={error:'',waiting:true};
   const started=rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey,view:{width:window.innerWidth,height:window.innerHeight,dpr}});
   refreshModal();
   started.then(mode=>{
-   if(!mode){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
+   if(!mode){receiptRecUnfit();el.classList.remove('is-recording');receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
    receiptRecAsk=null;if(modal.open)modal.close();
    if(mode==='tab')toast('Recording the whole tab: this browser cannot crop to the machine.');
   });

@@ -134,14 +134,23 @@ again on the server.
     tab. A "Your recording" preview then plays the clip with its name, length
     and size; Save downloads it as `<Project>MergeOMatic.mp4` (MP4 with H.264
     and AAC when the browser can record it, otherwise WebM with VP9 or VP8 and
-    Opus), and Cancel throws it away. Denied permission or a browser without
+    Opus), and Cancel throws it away. The preview fits the window without a
+    scrollbar (the video is sized to leave room for the heading, file line
+    and buttons); if a very short window needs one, only the dialog body
+    scrolls, and the page behind it is locked. Denied permission or a browser without
     tab capture explains itself. Nothing is uploaded, and every capture track
     stops at the end.
-  - The video frames the machine with about 40 px above it and 60 px below the
-    paper. While recording, the machine sticks 40 px below the app bar and the
-    rows hidden under the bar are left out, so the machine keeps its place as
-    the page follows the paper, and the page follows with enough room for the
-    torn slip. Frames are drawn at 1:1 on an opaque stage in the page
+  - The video shows the whole receipt, header to CUSTOMER COPY, below the
+    machine, with about 40 px above the machine and 60 px below the paper.
+    When recording starts, the finished receipt's height is measured up front
+    and the capture frame becomes a fixed box that fits the view below the app
+    bar; the page does not scroll and the machine never pins over the paper.
+    If machine and receipt are taller than the view, both are scaled down
+    together for the recording. If that scale would drop below 0.45 (long All
+    receipts), the frame instead pans along the paper as it prints and, once
+    the slip is torn off, zooms out to the whole receipt for the last seconds.
+    The page returns to normal when recording ends. Rows under the app bar are
+    never recorded. Frames are drawn at 1:1 on an opaque stage in the page
     background color (a transparent stage turned the machine's shadow into
     colored bands), with the capture's outer 2 device pixels dropped. Capture
     asks for 60 fps at full device resolution (up to 2x) with a detail hint,

@@ -966,17 +966,23 @@ body:has(.action-dock) #toast{bottom:96px}
 .rm-frame{display:grid;justify-items:center;box-sizing:border-box;width:min(100%,492px);padding:40px 16px 60px;margin:-18px 0 -38px;background:var(--bg)}
 .rm-frame.is-recording{isolation:isolate;transform-style:flat;overflow:clip;background-color:var(--bg)}
 .rm-frame.is-recording :focus-visible{outline:none}
-/* The capture starts below the app bar (--rc-rec-top, set when recording starts), so the machine sticks 40px
-   under it, matching the frame's top padding, and the band above it hides paper that scrolls past. */
-.rm-frame.is-recording .rm-dock{top:calc(var(--rc-rec-top,63px) + 40px)}
-.rm-frame.is-recording .rm-dock::before{height:48px}
+/* While recording, the frame is a fixed box that holds the whole finished receipt: the stage is scaled to fit
+   (--rc-rec-s) or panned along the paper (--rc-rec-y), and the machine never pins over the paper. */
+.rm-frame.is-recording{height:var(--rc-rec-h,auto)}
+.rm-frame.is-recording>.rm{transform:translateY(var(--rc-rec-y,0px)) scale(var(--rc-rec-s,1));transform-origin:50% 0}
+.rm-frame.is-recording .rm-dock{position:relative;top:auto}
 @media (max-width:620px){.rm-frame{padding-inline:0}}
 /* The preview never widens the dialog: grid children may shrink below the video's own width, and the video fits. */
 .rc-clip-dialog,.rc-clip-preview{min-width:0;max-width:100%}
 .rc-clip-preview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;justify-items:center}
-.rc-clip-preview video{display:block;width:100%;height:auto;max-width:100%;max-height:70vh;object-fit:contain;border-radius:12px;background:#000;box-shadow:0 10px 28px -12px #000a}
+/* One scroller at most: the dialog itself never scrolls, the body is sized to it (padding included), and the
+   video leaves room for the head, meta line and buttons (about 250px) so nothing scrolls at usual sizes. */
+.rc-clip-preview video{display:block;width:auto;height:auto;max-width:100%;max-height:calc(90dvh - 250px);min-height:160px;object-fit:contain;border-radius:12px;background:#000;box-shadow:0 10px 28px -12px #000a}
 .rc-clip-dialog .dialog-actions{flex-wrap:wrap}
-#modal:has(.rc-clip-dialog) .modal-body{overflow-x:hidden}
+#modal:has(.rc-clip-dialog){max-height:90dvh;overflow:hidden}
+#modal:has(.rc-clip-dialog) .modal-body{box-sizing:border-box;max-height:90dvh;overflow:hidden auto;overscroll-behavior:contain}
+html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
+@media (max-width:620px){.rc-clip-preview video{max-height:calc(90dvh - 330px)}}
 .rc-clip-meta{font:600 12px/1.4 var(--mono);color:var(--muted);text-align:center;word-break:break-all}
 @media (max-width:620px){.receipt-controls .rc-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .rm-rec{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:800 9px/1 var(--mono);letter-spacing:.14em;color:#fecaca;font-style:normal;vertical-align:1px}
