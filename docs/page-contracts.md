@@ -5,10 +5,15 @@ page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
 Primary navigation has four pages: Projects, Workspace, Pull requests and
-Activity. Skills, Guide, theme, font style and Settings are icon buttons in the
-top bar. Font style switches between Classic (default) and Varsity; it is saved
-on the device, applied as `data-style="varsity"` on the root before first
-paint, and every Varsity rule lives in `public/varsity.css`. On
+Activity. Skills, Guide, theme, page style and Settings are icon buttons in the
+top bar. The T button opens the page style menu (`public/style-menu.js`):
+Normal (default), Varsity or Halloween. The choice is saved on the device under
+`pulsar-style` (an old `classic` value reads as Normal) and applied by
+`public/theme.js` before first paint as `data-style` on the root, with
+`data-patches` for the two patch styles. The shared stitched rules live in
+`public/varsity.css`; Halloween's palette, jack-o'-lantern and bat live in
+`public/halloween.css` and `public/halloween.js`. Light and dark stay on their
+own button. On
 narrow screens the four pages move to a bottom bar. Do not add a fifth primary
 page without removing one.
 
@@ -19,7 +24,7 @@ page without removing one.
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
 | Skills | Inspect guidance | Project and shared skills and references. |
-| Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, font style and preferences. |
+| Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, page style and preferences. |
 | Guide | Explain workflows | Short command explanations and examples. |
 
 ## Workspace

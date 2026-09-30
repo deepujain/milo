@@ -165,6 +165,21 @@ p{margin:0}
 .theme-toggle .theme-moon{display:none}
 [data-theme="dark"] .theme-toggle .theme-sun{display:none}
 [data-theme="dark"] .theme-toggle .theme-moon{display:block}
+/* The music toggle (music.js): a note, slashed when off; equalizer bars bounce while music plays, still under reduced motion. */
+.music-eq{display:none;align-items:flex-end;gap:2px;height:15px}
+.music-eq i{display:block;width:3px;height:100%;border-radius:2px;background:currentColor;transform-origin:50% 100%;transform:scaleY(.45)}
+.music-eq i:nth-child(2){transform:scaleY(.8)}
+.music-eq i:nth-child(3){transform:scaleY(.6)}
+.music-toggle[aria-pressed="true"] .music-off,.music-toggle[aria-pressed="false"] .music-on{display:none}
+.music-toggle[aria-pressed="true"][data-playing] .music-on{display:none}
+.music-toggle[aria-pressed="true"][data-playing] .music-eq{display:flex}
+.music-toggle[aria-pressed="true"]{background:var(--amethyst-soft);color:var(--amethyst-ink)}
+@media (prefers-reduced-motion:no-preference){
+ .music-toggle[data-playing]:not([data-still]) .music-eq i{animation:music-eq .9s ease-in-out infinite alternate}
+ .music-toggle[data-playing]:not([data-still]) .music-eq i:nth-child(2){animation-duration:.7s;animation-delay:-.3s}
+ .music-toggle[data-playing]:not([data-still]) .music-eq i:nth-child(3){animation-duration:1.1s;animation-delay:-.6s}
+}
+@keyframes music-eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
 .avatar{width:34px;height:34px;margin-left:6px;border-radius:50%;border:0;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(135deg,#a78bfa,#7c3aed 60%,#10b981);box-shadow:0 0 0 2px var(--bg),0 0 0 3px transparent;transition:box-shadow .15s}
 .avatar.active,.avatar:hover{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--amethyst)}
 .avatar .icon{width:16px;height:16px}
@@ -942,6 +957,30 @@ body:has(.action-dock) #toast{bottom:96px}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+
+/* ── Page style menu ─────────────────────────────────────
+   The T button's menu sits on <body> (style-menu.js places it under the button). It unfolds down from the T with a
+   springy scale, and each choice drops in after the last. */
+.style-toggle[aria-expanded="true"]{background:var(--surface-3);color:var(--ink)}
+.style-menu{position:fixed;z-index:60;display:flex;flex-direction:column;gap:2px;width:208px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);transform-origin:var(--sm-origin,calc(100% - 18px)) 0}
+.style-menu[hidden]{display:none}
+.sm-item{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 10px 6px 6px;border:0;border-radius:10px;background:transparent;color:inherit;font-weight:600;font-size:14px;line-height:1.2;text-align:left}
+.sm-item:hover,.sm-item:focus-visible{outline:none;background:var(--amethyst-soft);box-shadow:inset 0 0 0 2px var(--amethyst)}
+.sm-item[aria-checked="true"]{font-weight:750}
+.sm-name{flex:1}
+.sm-icon{display:grid;place-items:center;flex:none;width:30px;height:30px}
+.sm-icon.is-normal{width:28px;height:28px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--ink);font:800 14px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em}
+.sm-icon.is-varsity b{display:grid;place-items:center;width:24px;height:28px;border:2px solid #1f1147;border-radius:7px;background:#7c3aed;box-shadow:inset 0 0 0 2px #ddd6fe;outline:1px dashed #ffffffb8;outline-offset:-6px;color:#fff;font:400 15px/1 Graduate,Rockwell,serif;-webkit-text-stroke:2.5px #1f1147;paint-order:stroke fill;transform:rotate(-6deg)}
+.sm-icon.is-halloween svg{width:28px;height:28px;transform:rotate(5deg)}
+.sm-check{width:18px;height:18px;color:var(--amethyst-ink);opacity:0;transform:scale(.4);transition:opacity .15s,transform .2s cubic-bezier(.3,1.6,.5,1)}
+.sm-item[aria-checked="true"] .sm-check{opacity:1;transform:none}
+[data-theme="dark"] .sm-icon.is-varsity b{box-shadow:inset 0 0 0 2px #ddd6fe,0 0 0 1px #ffffff40}
+@media (prefers-reduced-motion:no-preference){
+ .style-menu.is-in{animation:sm-in .42s cubic-bezier(.3,1.45,.5,1) both}
+ .style-menu.is-in .sm-item{animation:sm-item .36s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(60ms + var(--sm-i,0) * 55ms)}
+}
+@keyframes sm-in{0%{opacity:0;transform:translateY(-10px) scaleY(.2) scaleX(.8)}60%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes sm-item{0%{opacity:0;transform:translateY(-12px)}100%{opacity:1;transform:none}}
 
 /* ── Receipt machine ─────────────────────────────────────
    The machine and its paper live in receipt.css, next to receipt-ui.js.

@@ -8,6 +8,9 @@
 //   grouped() -> whether several stores may print in departments. getRange()/setRange(range).
 //   active() -> whether the machine is on screen. requestRender(). todayCount() -> badge count or null.
 //   island({gathered,since}) -> optional: gather the host's own controls with the toolbar's pill while a print runs.
+//   makeContext() -> optional: the AudioContext the machine's sounds use, so the host can share one with its own audio.
+//   recordAudio({context,destination}) -> optional: connect the host's own audio (music) into Record & Print's
+//     audio track, at the level it plays; returns a function that disconnects it when the recording ends.
 //   chrome: {open(html,{label,render}),refresh(),close(),isOpen(),onClose(fn),query(sel),toast(msg,tone)}: the
 //     app dialog and toast.
 import * as lib from './receipt.js';
@@ -84,7 +87,7 @@ export function createReceiptUI(host={}){
 
   // Sound only follows a click: the cue expires, and background renders never set it.
   function getSound(){
-    if(!sound)sound=lib.createReceiptSound({makeContext:()=>{const A=win.AudioContext||win.webkitAudioContext;return A?new A():null;},storage,hidden:()=>doc.hidden,onChange:soundChanged});
+    if(!sound)sound=lib.createReceiptSound({makeContext:host.makeContext||(()=>{const A=win.AudioContext||win.webkitAudioContext;return A?new A():null;}),storage,hidden:()=>doc.hidden,onChange:soundChanged});
     return sound;
   }
   function soundChanged(){
@@ -97,7 +100,8 @@ export function createReceiptUI(host={}){
 
   // Record: the page draws the machine and its paper onto a canvas (receipt-video.js) from the same print job, and
   // records it with the machine's own audio. No screen capture, so there is no share prompt.
-  let recorder=null,recStage=null,recTick=0,clip=null,recAsk=null,preview=null;
+  let recorder=null,recStage=null,recTick=0,clip=null,recAsk=null,preview=null,recMix=null;
+  const unmix=()=>{const off=recMix;recMix=null;try{off?.();}catch{}};
   const recEnv={MediaRecorder:win.MediaRecorder,MediaStream:win.MediaStream};
   const PHASES=new Set(['idle','loading','warming','printing','ready','empty','error']);
   function snapshot(){
@@ -124,8 +128,8 @@ export function createReceiptUI(host={}){
   function recDialog(){
     const a=recAsk||{},s=sound,busy=isBusy();
     return `<div class="dialog-form rcd-form"><header class="dialog-head rcd-head"><span class="dialog-icon rcd-icon">${icon('record')}</span><div><h2 id="dialog-title">Record the machine</h2><p>Films the machine printing this receipt, with the whole receipt always in view.</p></div></header>
-  <section class="dialog-section rcd-section"><p class="hint rcd-hint">Recording starts, PRINT is pressed 2 seconds later, and the video is ready 2 seconds after the receipt is cut. The video is drawn right here in the page, so there is nothing to share and no browser prompt. Only the machine and its own sound are recorded. Nothing is uploaded.</p>
-  ${switchRow('recSound',!s?.muted,'Machine sound','Off: the video is silent. This also mutes the machine.',a.waiting)}</section>
+  <section class="dialog-section rcd-section"><p class="hint rcd-hint">Recording starts, PRINT is pressed 2 seconds later, and the video is ready 2 seconds after the receipt is cut. The video is drawn right here in the page, so there is nothing to share and no browser prompt. Only the machine, its own sound and the page music, when it is on, are recorded. Nothing is uploaded.</p>
+  ${switchRow('recSound',!s?.muted,'Machine sound','Off: the machine is silent in the video. This also mutes the machine.',a.waiting)}</section>
   <p class="error-text rcd-error" role="alert">${esc(busy?'Wait for this print to finish, then record.':a.error||'')}</p>
   <footer class="dialog-actions rcd-actions"><button type="button" class="button ghost rcd-btn" data-rc="close">Cancel</button><button type="button" class="button primary rcd-btn is-primary" data-rc="recGo" ${a.waiting||busy?'disabled':''}>${icon('record')}${a.waiting?'Starting…':'Record &amp; Print'}</button></footer></div>`;
   }
@@ -143,7 +147,7 @@ export function createReceiptUI(host={}){
     clearInterval(recTick);recTick=0;
     const r=recorder;
     if(r?.active)recTick=setInterval(()=>{const el=doc.querySelector('.rc-rec-time');if(el)el.textContent=rec.recordingClock(r.elapsed());},500);
-    if(r?.state==='idle'){recStage?.stop();recStage=null;sound?.releaseCapture?.();}
+    if(r?.state==='idle'){recStage?.stop();recStage=null;unmix();sound?.releaseCapture?.();}
     if(active())render();
   }
   function recDone({blob,name,mime,reason,duration}){
@@ -339,14 +343,19 @@ export function createReceiptUI(host={}){
       recAsk={error:'',waiting:true};chrome.refresh();
       let video=null;
       try{[video]=await Promise.all([import('./receipt-video.js'),doc.fonts?.ready]);}catch{}
-      const fail=message=>{sound?.releaseCapture?.();if(recAsk&&chrome.isOpen()){recAsk={error:message,waiting:false};chrome.refresh();}else toast(message,'error');};
+      const fail=message=>{unmix();sound?.releaseCapture?.();if(recAsk&&chrome.isOpen()){recAsk={error:message,waiting:false};chrome.refresh();}else toast(message,'error');};
       if(!video?.createVideoStage){fail('Recording is not available in this browser.');return;}
       const background=rec.opaqueColor(host.background?host.background():win.getComputedStyle(doc.documentElement).getPropertyValue('--bg'));
       const stage=video.createVideoStage({doc,snapshot,background});
       if(!stage.track){stage.stop();fail('This browser cannot record video. Use a current Chrome, Edge, Firefox or Safari.');return;}
       recStage=stage;
-      const ok=r.start({video:stage.track,size:stage,title:lib.printTitle(host.title?.(),range()),audio:s?.captureStream?.()||null,onPress:pressKey});
-      if(!ok){stage.stop();recStage=null;if(recAsk){recAsk.waiting=false;chrome.refresh();}return;}
+      const audio=s?.captureStream?.()||null;
+      if(audio&&host.recordAudio&&s.captureNode?.()){
+        try{const off=host.recordAudio({context:s.context,destination:s.captureNode()});recMix=typeof off==='function'?off:null;}catch{recMix=null;}
+        if(recMix)Promise.resolve(s.context?.resume?.()).catch(()=>{});
+      }
+      const ok=r.start({video:stage.track,size:stage,title:lib.printTitle(host.title?.(),range()),audio,onPress:pressKey});
+      if(!ok){unmix();stage.stop();recStage=null;if(recAsk){recAsk.waiting=false;chrome.refresh();}return;}
       recAsk=null;if(chrome.isOpen())chrome.close();
     },
     recStop:()=>{if(isl?.gathered)isl.cancel=true;recorder?.stop('stop');},

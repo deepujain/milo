@@ -499,5 +499,5 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
   }
   // 'off' when muted, 'on' when the context runs, 'locked' when a click is still needed to start audio.
   const status=()=>muted?'off':unlocked&&running()?'on':'locked';
-  return {unlock,print,error,tear,click,stop,setMuted,debug,captureStream,releaseCapture,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
+  return {unlock,print,error,tear,click,stop,setMuted,debug,captureStream,releaseCapture,captureNode:()=>tap?.node||null,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
 }

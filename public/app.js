@@ -3,6 +3,9 @@ import {modelGroups} from './model-catalog.js';
 import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan} from './live-journey.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
+import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
+import {startHalloween,JACK_SVG} from './halloween.js';
+import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
 
@@ -68,6 +71,17 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const plural=(n,word,many=word+'s')=>`${n} ${n===1?word:many}`;
 const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pageStyle=()=>window.pulsarStyle?.get()||'normal';
+const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
+startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
+// Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
+// from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
+const audioContext=sharedContext(window);
+const music=pageMusic(window,{makeContext:audioContext,storage:(()=>{try{return localStorage;}catch{return null;}})(),
+ hidden:()=>document.hidden,theme:pageStyle(),onChange:()=>paintMusicButton(document.getElementById('music-toggle'),music,{still:reducedMotion()})});
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(!e.target.closest?.('#music-toggle'))music.gesture();},{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>music.visibility());
+window.pulsarMusic={debug:()=>music.debug()};
 
 function relative(value){
  if(!value)return 'never';
@@ -274,7 +288,7 @@ function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
  app.innerHTML=shell();
- receiptUI?.mounted();
+ receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();
@@ -288,14 +302,15 @@ function shell(){
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  return `<header class="topbar"><div class="topbar-inner">
-  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Pulsar'].map((c,i)=>`<b class="bl bl-${i}">${c}</b>`).join('')}</span></a>
+  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Pulsar'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===4?JACK_SVG:''}</b>`).join('')}</span></a>
   <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
-   <button class="icon-button style-toggle" data-do="style" aria-label="Font style: ${varsity()?'Varsity. Switch to Classic':'Classic. Switch to Varsity'}" aria-pressed="${varsity()}" title="Switch font style">${icon('type')}</button>
+   <button type="button" class="icon-button style-toggle" id="style-toggle" data-do="style" aria-haspopup="menu" aria-controls="style-menu" aria-expanded="${styleMenu.isOpen()}" aria-label="${toggleLabel(pageStyle())}" title="Page style">${icon('type')}</button>
+   ${musicButton(music,{still:reducedMotion()})}
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
   </div></div></header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
@@ -431,7 +446,7 @@ let receiptUI=null,receiptMissing=false;
 import('./receipt-ui.js').then(m=>{receiptUI=m.createReceiptUI(receiptHost());},()=>{receiptMissing=true;}).finally(()=>{if(ui.page==='workspace')render();});
 function receiptHost(){
  return {
-  icon,storage:localStorage,reducedMotion,
+  icon,storage:localStorage,reducedMotion,makeContext:audioContext,recordAudio:target=>music.attach(target),
   chrome:{open:(html,opts)=>openModal(html,opts),refresh:refreshModal,close:()=>{if(modal.open)modal.close();},isOpen:()=>modal.open,
    onClose:fn=>modal.addEventListener('close',fn),query:sel=>modal.querySelector(sel),toast},
   getRange:()=>ui.receiptRange,setRange:r=>{ui.receiptRange=r;writeRoute(true);},
@@ -1455,7 +1470,7 @@ function settingsPage(){
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
-   <div class="setting-row"><span><strong>Font style</strong><small>Varsity turns headings and buttons into stitched patches.</small></span>${segmented('styleChoice',[['classic','Classic'],['varsity','Varsity']],varsity()?'varsity':'classic')}</div>
+   <div class="setting-row"><span><strong>Page style</strong><small>Varsity turns headings and buttons into stitched patches. Halloween does the same in pumpkin colours.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
     <label class="field-label" for="settings-workspace">Local checkout${p?` for <strong>${esc(p.name)}</strong>`:' · default'}</label>
@@ -1523,15 +1538,14 @@ async function startCommand(data,success){
 }
 function setTheme(theme){
  document.documentElement.dataset.theme=theme;localStorage.setItem('pulsar-theme',theme);
- document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#0b0d14':'#f6f5fb';
+ window.pulsarStyle?.paintMeta();
  render();
 }
-function varsity(){return document.documentElement.dataset.style==='varsity';}
 function setStyle(style){
- if(style==='varsity')document.documentElement.dataset.style='varsity';else delete document.documentElement.dataset.style;
- try{localStorage.setItem('pulsar-style',style);}catch{}
- render();
- toast(`Style: ${style==='varsity'?'Varsity':'Classic'}`);
+ const next=window.pulsarStyle?.set(style)||'normal';
+ music.setTheme(next);
+ render();styleMenu.paint();
+ toast(`Style: ${STYLE_NAMES[next]}`);
 }
 
 const actions={
@@ -1584,8 +1598,9 @@ const actions={
  jlJump:t=>journeyGo(Number(t.dataset.step)),
  theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
  themeChoice:t=>setTheme(t.dataset.value),
- style:()=>{setStyle(varsity()?'classic':'varsity');document.querySelector('.style-toggle')?.focus({preventScroll:true});},
+ style:()=>styleMenu.toggle(),
  styleChoice:t=>setStyle(t.dataset.value),
+ music:()=>{if(music.waiting)music.gesture();else music.toggle();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
  agentSettings:()=>{modal.close();go('settings');},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},

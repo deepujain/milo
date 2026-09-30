@@ -70,9 +70,10 @@ from any page.
   policies, review instructions, validation steps, and lessons.
 - **Live tracking:** refresh GitHub observations, retain saved data during
   failures, and pause requests when rate-limited.
-- **Comfortable viewing:** light and dark themes, a Classic or Varsity font
-  style (stitched letterman patch headings and buttons), responsive layouts,
-  and reduced-motion support.
+- **Comfortable viewing:** light and dark themes, and a page style menu on the
+  T button: Normal, Varsity (stitched letterman patch headings and buttons) or
+  Halloween (the same patches in pumpkin colours, with a jack-o'-lantern and
+  an occasional bat). Responsive layouts and reduced-motion support.
 - **PR journeys:** interactive previews of Autopilot, Loop, and Chain. Real merge
   celebrations require a newly confirmed GitHub merge.
 
@@ -249,7 +250,7 @@ states, not interchangeable progress labels.
 Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
 commit credentials or runtime data. The web service binds to loopback; it is
 not a hosted multi-user service. Project logos load from external sources;
-fonts are bundled locally (Inter, and Graduate for the Varsity style, both
+fonts are bundled locally (Inter, and Graduate for the Varsity and Halloween styles, both
 under the SIL Open Font License in `public/fonts/`).
 
 ```sh
