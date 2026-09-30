@@ -120,3 +120,25 @@ test('the share image is drawn from the receipt rows',()=>{
   drawReceipt(canvas,long,{scale:2});
   assert.ok(canvas.height<=32767&&canvas.width*canvas.height<=2.5e8,'a very long receipt still fits a browser canvas');
 });
+test('each printed line inks top to bottom across its full width, never sideways',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  const ink=css.match(/@keyframes rc-ink\{from\{clip-path:inset\(([^)]*)\)\}/);
+  assert.ok(ink,'rc-ink keyframes exist');
+  assert.deepEqual(ink[1].trim().split(/\s+/),['0','0','100%','0'],'only the bottom inset animates, so a line is never cut left to right');
+  assert.match(css,/\.rm\.is-printing \.rc-t\{animation:rc-ink clamp\(80ms,var\(--d\),140ms\) linear both;/);
+  assert.match(css,/\.rm\.is-printing \.rc-s4 \.rc-t\{animation-duration:var\(--d\)\}/,'the barcode inks over its slower feed');
+});
+test('the machine and paper show at 75% with CSS zoom, full size on phones, and print at full size',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  const block=css.slice(css.indexOf('@supports (zoom:1){'));
+  assert.match(block,/^@supports \(zoom:1\)\{\n \.rm-frame\{--rm-zoom:\.75;zoom:var\(--rm-zoom\)\}/,'only the machine frame is zoomed, and only where zoom exists');
+  assert.match(block,/\.rm-frame \.rm-dock\{top:calc\(70px \/ var\(--rm-zoom\)\)\}/,'the sticky machine still clears the app bar');
+  assert.match(block,/@media \(max-width:600px\)\{\.rm-frame\{--rm-zoom:1\}\}/);
+  assert.match(css,/@media print\{[\s\S]*\.rm-frame\{zoom:1!important\}/);
+  const frame=css.match(/\n\.rm-frame\{([^}]*)\}/)[1];
+  assert.doesNotMatch(frame,/background|padding|height|margin/,'the machine sits on the page background, with no box around it');
+  assert.doesNotMatch(css,/\.rm-dock::before/);
+  assert.doesNotMatch(css,/\.(receipt-controls|receipt-stage|topbar)\{[^}]*zoom:/,'the toolbar and the rest of the app keep their size');
+});

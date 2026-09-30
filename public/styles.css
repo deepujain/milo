@@ -950,10 +950,8 @@ body:has(.action-dock) #toast{bottom:96px}
 @media (max-width:620px){.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 10px;gap:6px}}
 .receipt-stage{display:grid;justify-items:center;gap:22px;padding:4px 0 48px}
 .receipt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:min(100%,760px)}
-.receipt-hint{justify-content:center;text-align:center;max-width:480px}
 .rm{--rc-font:"OCR A Std","OCR A Extended","OCR-A",Menlo,"SF Mono","Courier New",monospace;--rc-size:12.5px;position:relative;display:grid;justify-items:center;width:min(100%,460px)}
 .rm-dock{position:sticky;top:70px;z-index:5;display:grid;justify-items:center;width:100%}
-.rm-dock::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:10px;background:var(--bg);pointer-events:none}
 .rm-machine{position:relative;z-index:3;width:100%;padding:16px 20px 0;border-radius:30px 30px 18px 18px;
  background:radial-gradient(120% 90% at 20% 0%,#c4b5fd 0%,transparent 55%),linear-gradient(165deg,#a78bfa 0%,#8b5cf6 35%,#6d28d9 75%,#4c1d95 100%);
  box-shadow:inset 0 2px 0 #ffffff66,inset 0 -8px 14px #2e106555,0 22px 34px -16px #2e1065aa,0 6px 14px #1b124633}
@@ -961,26 +959,29 @@ body:has(.action-dock) #toast{bottom:96px}
 .rm-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .rm-plate{font:800 11px/1 var(--mono);letter-spacing:.24em;color:#f5f3ff;padding:7px 11px;border-radius:8px;background:#2e106540;box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40;text-shadow:0 1px 0 #2e1065}
 .rm-plate b{color:#6ee7b7}
-/* The capture frame: what a recording shows. Its padding is the breathing room above the machine and below the
-   torn slip; the negative margins keep the page layout where it was. Element Capture needs its own stacking context. */
-.rm-frame{display:grid;justify-items:center;box-sizing:border-box;width:min(100%,492px);padding:40px 16px 60px;margin:-18px 0 -38px;background:var(--bg)}
-.rm-frame.is-recording{isolation:isolate;transform-style:flat;overflow:clip;background-color:var(--bg)}
-.rm-frame.is-recording :focus-visible{outline:none}
-/* While recording, the frame is a fixed box that holds the whole finished receipt: the stage is scaled to fit
-   (--rc-rec-s) or panned along the paper (--rc-rec-y), and the machine never pins over the paper. */
-.rm-frame.is-recording{height:var(--rc-rec-h,auto)}
-.rm-frame.is-recording>.rm{transform:translateY(var(--rc-rec-y,0px)) scale(var(--rc-rec-s,1));transform-origin:50% 0}
-.rm-frame.is-recording .rm-dock{position:relative;top:auto}
-@media (max-width:620px){.rm-frame{padding-inline:0}}
+/* A plain wrapper on the page background: the recorded video draws its own background. */
+.rm-frame{display:grid;justify-items:center;width:min(100%,460px)}
+/* Machine and paper show at 75%, as if the browser were zoomed out, so more of the paper is in view as it feeds.
+   CSS zoom keeps layout, hit testing and text crisp. The sticky offset is in zoomed units, so it is scaled back to
+   clear the app bar. Phones keep full size for readability. */
+@supports (zoom:1){
+ .rm-frame{--rm-zoom:.75;zoom:var(--rm-zoom)}
+ .rm-frame .rm-dock{top:calc(70px / var(--rm-zoom))}
+ @media (max-width:600px){.rm-frame{--rm-zoom:1}}
+}
 /* The preview never widens the dialog: grid children may shrink below the video's own width, and the video fits. */
 .rc-clip-dialog,.rc-clip-preview{min-width:0;max-width:100%}
-.rc-clip-preview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;justify-items:center}
-/* One scroller at most: the dialog itself never scrolls, the body is sized to it (padding included), and the
-   video leaves room for the head, meta line and buttons (about 250px) so nothing scrolls at usual sizes. */
-.rc-clip-preview video{display:block;width:auto;height:auto;max-width:100%;max-height:calc(90dvh - 250px);min-height:160px;object-fit:contain;border-radius:12px;background:#000;box-shadow:0 10px 28px -12px #000a}
+/* One scroller at most, and the buttons always show: the dialog never scrolls, and a flex column down to the
+   video lets the video give up height (letterboxed) before anything else is pushed out. The body only scrolls
+   when even the smallest video does not fit. */
+#modal[open]:has(.rc-clip-dialog){display:flex;flex-direction:column;max-height:90dvh;overflow:hidden}
+#modal:has(.rc-clip-dialog) .modal-body{box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:90dvh;overflow:hidden auto;overscroll-behavior:contain}
+.rc-clip-dialog{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.rc-clip-dialog>*{flex:none}
+.rc-clip-dialog>.rc-clip-preview{display:flex;flex-direction:column;align-items:center;gap:10px;flex:0 1 auto;min-height:0}
+.rc-clip-preview>*{flex:none}
+.rc-clip-preview video{display:block;flex:0 1 auto;width:auto;height:auto;max-width:100%;max-height:calc(90dvh - 250px);min-height:120px;object-fit:contain;border-radius:12px;background:#000;box-shadow:0 10px 28px -12px #000a}
 .rc-clip-dialog .dialog-actions{flex-wrap:wrap}
-#modal:has(.rc-clip-dialog){max-height:90dvh;overflow:hidden}
-#modal:has(.rc-clip-dialog) .modal-body{box-sizing:border-box;max-height:90dvh;overflow:hidden auto;overscroll-behavior:contain}
 html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
 @media (max-width:620px){.rc-clip-preview video{max-height:calc(90dvh - 330px)}}
 .rc-clip-meta{font:600 12px/1.4 var(--mono);color:var(--muted);text-align:center;word-break:break-all}
@@ -1097,9 +1098,12 @@ html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
 /* Each row feeds over its own --d starting at --t (ms from the start of the feed), linear so the paper moves
    continuously; --rc-el is how far the feed has run, so a re-render resumes exactly where it was. */
 .rm.is-printing .rc-r{animation:rc-feed var(--d) linear both;animation-delay:calc(var(--t) - var(--rc-el))}
-.rm.is-printing .rc-t{animation:rc-ink calc(var(--d) * .85) steps(12,end) both;animation-delay:calc(var(--t) - var(--rc-el))}
+/* Like a thermal head, a whole line prints at once across the full width, one dot row after another from the top,
+   so no glyph is ever cut sideways. The barcode takes its whole slower feed. */
+.rm.is-printing .rc-t{animation:rc-ink clamp(80ms,var(--d),140ms) linear both;animation-delay:calc(var(--t) - var(--rc-el))}
+.rm.is-printing .rc-s4 .rc-t{animation-duration:var(--d)}
 @keyframes rc-feed{from{height:0}}
-@keyframes rc-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes rc-ink{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes rc-jitter{from{transform:translateX(-.5px)}to{transform:translateX(.5px)}}
 @keyframes rm-shake{0%,100%{transform:none}25%{transform:translate(.7px,-.4px) rotate(.12deg)}50%{transform:translate(-.6px,.3px)}75%{transform:translate(.4px,.5px) rotate(-.1deg)}}
 @keyframes rm-head{from{left:4px}to{left:calc(100% - 24px)}}
@@ -1129,10 +1133,10 @@ html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
 }
 @media print{
  body:has(.receipt-stage){background:#fff!important}
- body:has(.receipt-stage) :is(.topbar,.bottom-nav,.ws-header,.tabs,.callout,.run-strip,.action-dock,.receipt-controls,.receipt-hint,.rm-machine,.rm-tearbar,.rm-stub,#toast,#confetti){display:none!important}
+ body:has(.receipt-stage) :is(.topbar,.bottom-nav,.ws-header,.tabs,.callout,.run-strip,.action-dock,.receipt-controls,.rm-machine,.rm-tearbar,.rm-stub,#toast,#confetti){display:none!important}
  body:has(.receipt-stage) .page{padding:0!important;margin:0!important}
  .rm-feed,.rm-frame{margin:0!important;padding:0!important}
- .rm-frame{background:none!important}
+ .rm-frame{zoom:1!important}
  .rm-dock{position:static!important}
  .rm-paper{animation:none!important;transform:none!important;filter:none!important}
  .rm .rc-r,.rm .rc-t{animation:none!important;clip-path:none!important}

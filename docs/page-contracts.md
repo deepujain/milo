@@ -113,49 +113,51 @@ again on the server.
   - The feed runs at a register's pace: 120 to 250 ms per line for the first
     40 lines, with small variation, a short pause at each blank section row,
     and 1 second for the barcode. Longer receipts speed up toward 40 ms a line
-    so a whole print stays under about 20 seconds. The page follows the paper
+    so a whole print stays under about 20 seconds. Like a thermal head, each
+    line inks all at once across its full width, as a quick 80 to 140 ms wipe
+    from top to bottom (the barcode over its whole second), so no character is
+    ever cut sideways. The page follows the paper
     as it prints; scrolling, touching or pressing a key stops following.
+  - The machine and paper sit directly on the page background, with no box
+    around them, and show at 75% (CSS `zoom`, as if the browser were zoomed
+    out) so more of the paper is in view as it feeds. The toolbar and the rest
+    of the app keep their size; below 600 px wide, and in browsers without
+    `zoom`, they show at full size. There is no note under the machine: the
+    range, restart and error states read on the LCD and the slip.
   - Record (before Share) films the machine and its paper as a video. It opens
-    a "Record the machine" dialog: the browser will ask once to share this tab
-    (its own picker cannot be skipped), a Machine sound switch that follows
-    mute, and Cancel or Record & Print. Record & Print asks for the capture
-    (`getDisplayMedia` with the current tab preferred and no tab or system
-    audio); a cancelled or denied share returns to the dialog with a message.
-    Record is disabled while a print is running. The capture narrows to the
-    machine with Element Capture, or Region Capture when that is missing; if
-    neither exists it records the whole tab and says so. The only sound is
-    the machine's own, tapped from its audio graph; there is no microphone.
-    A near-silent source keeps that audio running, so it spans the whole
-    video. Once the capture is live the dialog closes, the button turns into
-    a red pulsing `REC 0:03` with Stop, a red REC dot shows on the nameplate,
-    and the PRINT key presses itself 2 seconds later (pressing it sooner by
-    hand also works). Recording stops by itself 2 seconds after the tear-off
-    finishes, on Stop, at 90 seconds, when sharing ends, or when you leave the
-    tab. A "Your recording" preview then plays the clip with its name, length
-    and size; Save downloads it as `<Project>MergeOMatic.mp4` (MP4 with H.264
-    and AAC when the browser can record it, otherwise WebM with VP9 or VP8 and
-    Opus), and Cancel throws it away. The preview fits the window without a
-    scrollbar (the video is sized to leave room for the heading, file line
-    and buttons); if a very short window needs one, only the dialog body
-    scrolls, and the page behind it is locked. Denied permission or a browser without
-    tab capture explains itself. Nothing is uploaded, and every capture track
-    stops at the end.
-  - The video shows the whole receipt, header to CUSTOMER COPY, below the
-    machine, with about 40 px above the machine and 60 px below the paper.
-    When recording starts, the finished receipt's height is measured up front
-    and the capture frame becomes a fixed box that fits the view below the app
-    bar; the page does not scroll and the machine never pins over the paper.
-    If machine and receipt are taller than the view, both are scaled down
-    together for the recording. If that scale would drop below 0.45 (long All
-    receipts), the frame instead pans along the paper as it prints and, once
-    the slip is torn off, zooms out to the whole receipt for the last seconds.
-    The page returns to normal when recording ends. Rows under the app bar are
-    never recorded. Frames are drawn at 1:1 on an opaque stage in the page
-    background color (a transparent stage turned the machine's shadow into
-    colored bands), with the capture's outer 2 device pixels dropped. Capture
-    asks for 60 fps at full device resolution (up to 2x) with a detail hint,
-    and encodes at 8 to 12 Mbps video and 128 kbps audio. The page CSP allows
-    `blob:` media for the preview.
+    a "Record the machine" dialog with a Machine sound switch that follows
+    mute, and Cancel or Record & Print. There is no screen capture and no
+    browser share prompt: the video is drawn in the page on a fixed 1080x1920
+    (portrait) canvas in the page background color, with 5% margins, and
+    recorded from `canvas.captureStream(60)` with MediaRecorder. Each frame
+    draws the machine with canvas shapes that match the page (nameplate with a
+    REC dot, PRINT key and its state, speaker, PWR LED, LCD text and progress,
+    keypad lights, slot) and the paper printed so far, using the same line
+    renderer as the PNG: finished lines, plus the current line inking from the
+    top. It follows the same print job as the page: warm-up, line feed,
+    pauses, barcode, and the tear-off, where the slip tears and drops. The
+    machine and the whole printed receipt are always in view: the stage scales
+    by `min(1, available height / (machine + paper))`, eased ahead of the
+    paper so it never jumps, so long receipts get small text and the last
+    frame shows the complete receipt. Fonts load before the first frame.
+    Record is disabled while a print is running. The only sound is the
+    machine's own, tapped from its audio graph; there is no microphone. A
+    near-silent source keeps that audio running, so it spans the whole video.
+    Once recording starts the dialog closes, the button turns into a red
+    pulsing `REC 0:03` with Stop, a red REC dot shows on the nameplate, and the
+    PRINT key presses itself 2 seconds later (pressing it sooner by hand also
+    works). Recording stops by itself 2 seconds after the tear-off finishes,
+    on Stop, at 90 seconds, or when you leave the tab. A "Your recording"
+    preview then plays the clip with its name, length and size; Save
+    downloads it as `<Project>MergeOMatic.mp4` (MP4 with H.264 and AAC when
+    the browser can record it, otherwise WebM with VP9 or VP8 and Opus), and
+    Cancel throws it away. The preview fits the window without a scrollbar
+    (the video is sized to leave room for the heading, file line and
+    buttons); if a very short window needs one, only the dialog body scrolls,
+    and the page behind it is locked. A browser without MediaRecorder or
+    canvas capture explains itself. Video encodes at 8 to 12 Mbps with a
+    detail hint, audio at 128 kbps. Nothing is uploaded, and every track stops
+    at the end. The page CSP allows `blob:` media for the preview.
   - Toolbar: the range control, Record, Share and Download; on a phone they
     show icons only. Share draws the receipt to a PNG named
     `<Project>MergeOMatic.png` (`-Yesterday`, `-ThisWeek` or `-All` for other

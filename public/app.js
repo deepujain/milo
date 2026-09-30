@@ -20,8 +20,7 @@ const ICONS={
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
  type:'<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
- search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
- plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
  check:'<path d="M20 6 9 17l-5-5"/>',
  right:'<path d="m9 18 6-6-6-6"/>',
@@ -276,9 +275,8 @@ function setProject(id){
 function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
- const keep=receiptRecTarget;
  app.innerHTML=shell();
- if(keep){const fresh=app.querySelector('.rm-frame');if(!fresh){receiptRecTarget=null;queueMicrotask(()=>receiptRec?.stop('left'));}else if(fresh!==keep){keep.className=fresh.className;keep.replaceChildren(...fresh.childNodes);fresh.replaceWith(keep);}}
+ if(receiptRec?.active&&!app.querySelector('.rm-frame'))queueMicrotask(()=>receiptRec?.stop('left'));
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();
@@ -452,19 +450,28 @@ function receiptFollow(){
  const step=()=>{
   const job=receiptJobs.get(receiptKey()),paper=document.querySelector('.rm.is-printing .rm-paper');
   if(!job?.follow||!paper||ui.tab!=='receipt'){receiptFollowing=0;return;}
-  // A recording lays out its own frame (receiptRecLayout), so the page stays put.
-  const over=receiptRecTarget?0:paper.getBoundingClientRect().bottom-(window.innerHeight-72);
+  const over=paper.getBoundingClientRect().bottom-(window.innerHeight-72);
   if(over>0)window.scrollBy(0,Math.min(over,24));
   receiptFollowing=requestAnimationFrame(step);
  };
  receiptFollowing=requestAnimationFrame(step);
 }
-// Record: a tab capture narrowed to the machine (.rm) plus the machine's own audio. While it records, render()
-// keeps the same .rm node so the crop target stays attached.
-let receiptRecLib=null,receiptRec=null,receiptRecTarget=null,receiptRecTick=0,receiptClip=null;
+// Record: the page draws the machine and its paper onto a canvas (receipt-video.js) from the same print job, and
+// records it with the machine's own audio. No screen capture, so there is no share prompt.
+let receiptRecLib=null,receiptRec=null,receiptRecStage=null,receiptRecTick=0,receiptClip=null;
 import('./receipt-recorder.js').then(m=>{receiptRecLib=m;},()=>{receiptRecLib=false;});
-const receiptRecEnv={getDisplayMedia:navigator.mediaDevices?.getDisplayMedia?navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices):null,
- MediaRecorder:window.MediaRecorder,MediaStream:window.MediaStream,CropTarget:window.CropTarget,RestrictionTarget:window.RestrictionTarget,compose:null};
+const receiptRecEnv={MediaRecorder:window.MediaRecorder,MediaStream:window.MediaStream};
+const RECEIPT_PHASES=new Set(['idle','loading','warming','printing','ready','empty','error']);
+// What the machine on the page shows right now, for the video to draw.
+function receiptRecSnapshot(){
+ const rm=document.querySelector('.rm'),job=receiptJobs.get(receiptKey())||null,now=Date.now();
+ const phase=[...(rm?.classList||[])].map(c=>c.slice(3)).find(c=>RECEIPT_PHASES.has(c))||'idle';
+ const ph=job&&receiptLib?receiptLib.jobPhase(job,now):null,bar=rm?.querySelector('.rm-lcd-bar'),key=rm?.querySelector('.rm-printkey');
+ const progress=!bar||!ph?null:ph.phase==='warming'?ph.elapsed/(job.warm||1):ph.phase==='printing'?ph.paper/(job.total||1):null;
+ return {phase,lcd:rm?.querySelector('.rm-lcd-main')?.textContent||'',sub:bar?null:rm?.querySelector('.rm-lcd-sub')?.textContent||'',progress,
+  key:{disabled:Boolean(key?.disabled),pressed:Boolean(key?.classList.contains('is-pressed'))},sound:rm?.querySelector('.rm-mute')?.dataset.state||'off',
+  warm:ph?.phase==='warming'?ph.elapsed:0,warmTotal:job?.warm||0,job:job?.rows?job:null,rows:job?.rows||null,now};
+}
 const RECEIPT_TEAR_ANIM_MS=1000;
 function receiptRecorder(){
  if(!receiptRec&&receiptRecLib)receiptRec=receiptRecLib.createRecorder({env:receiptRecEnv,onChange:receiptRecChanged,onDone:receiptRecDone,onError:(kind,message)=>{
@@ -473,17 +480,16 @@ function receiptRecorder(){
  }});
  return receiptRec;
 }
-// The Record & Print dialog. Chrome's own share picker still appears once; preferCurrentTab makes it the
-// short "share this tab" prompt.
+// The Record & Print dialog: the sound choice, then one press records and prints.
 let receiptRecAsk=null;
 modal.addEventListener('close',()=>{receiptRecAsk=null;});
 function receiptRecDialog(){
  const a=receiptRecAsk||{},s=receiptSoundLib,busy=receiptBusy();
- return `<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Record the machine</h2><p>Your browser will ask once to share this tab. Pick this tab and press Share.</p></div></header>
-  <section class="dialog-section"><p class="hint">Recording starts, PRINT is pressed 2 seconds later, and the video saves 2 seconds after the receipt is cut. Only the machine and its own sound are recorded. Nothing is uploaded.</p>
+ return `<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Record the machine</h2><p>Films the machine printing this receipt, with the whole receipt always in view.</p></div></header>
+  <section class="dialog-section"><p class="hint">Recording starts, PRINT is pressed 2 seconds later, and the video is ready 2 seconds after the receipt is cut. The video is drawn right here in the page, so there is nothing to share and no browser prompt. Only the machine and its own sound are recorded. Nothing is uploaded.</p>
   ${switchRow('recSound',!s?.muted,'Machine sound','Off: the video is silent. This also mutes the machine.',a.waiting)}</section>
   <p class="error-text" role="alert">${esc(busy?'Wait for this print to finish, then record.':a.error||'')}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptRecGo" ${a.waiting||busy?'disabled':''}>${icon('record')}${a.waiting?'Waiting for your browser…':'Record &amp; Print'}</button></footer></div>`;
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptRecGo" ${a.waiting||busy?'disabled':''}>${icon('record')}${a.waiting?'Starting…':'Record &amp; Print'}</button></footer></div>`;
 }
 function receiptBusy(){
  const key=receiptKey(),job=receiptJobs.get(key),ph=job&&receiptLib?receiptLib.jobPhase(job,Date.now()).phase:'';
@@ -499,52 +505,8 @@ function receiptRecChanged(){
  clearInterval(receiptRecTick);receiptRecTick=0;
  const rec=receiptRec;
  if(rec?.active)receiptRecTick=setInterval(()=>{const el=document.querySelector('.rc-rec-time');if(el)el.textContent=receiptRecLib.recordingClock(rec.elapsed());},500);
- if(rec?.state==='idle'){receiptRecUnfit();receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();}
+ if(rec?.state==='idle'){receiptRecStage?.stop();receiptRecStage=null;receiptSoundLib?.releaseCapture?.();}
  if(ui.page==='workspace'&&ui.tab==='receipt')render();
-}
-// While recording, the stage (machine and paper) is laid out so the whole finished receipt is in the video:
-// scaled to fit the view, or, when that would be too small to read, panned along the paper and zoomed out once
-// the slip is torn off. The frame's padding gives 40px above the machine and 60px below the paper.
-const RECEIPT_REC_MIN_SCALE=0.45,RECEIPT_REC_PAD=100,RECEIPT_REC_TEAR=40,RECEIPT_REC_ZOOM_MS=800;
-let receiptShownRows=null,receiptRecFit=null;
-function receiptFinalHeight(frame){
- const rows=receiptShownRows,rm=frame.querySelector('.rm');
- if(!rows||!rm||!receiptLib)return 0;
- const job=receiptLib.printJob({rows,now:Date.now()}),probe=document.createElement('div');
- probe.className='rm-frame';probe.inert=true;probe.setAttribute('aria-hidden','true');
- probe.style.cssText=`position:absolute;left:-10000px;top:0;visibility:hidden;margin:0;width:${frame.getBoundingClientRect().width}px`;
- probe.innerHTML=`<div class="rm rm-ready is-torn"><div class="rm-dock">${rm.querySelector('.rm-dock')?.innerHTML||''}</div><div class="rm-feed"><span class="rm-stub"></span><div class="rm-paper is-torn" style="animation:none"><article class="receipt">${rows.map((r,i)=>receiptRowHtml(r,i,job)).join('')}</article></div></div></div>`;
- document.body.append(probe);
- const h=probe.firstElementChild.getBoundingClientRect().height;probe.remove();
- return h;
-}
-function receiptRecLayout(frame,bar){
- const height=receiptFinalHeight(frame)+RECEIPT_REC_TEAR,view=Math.max(240,window.innerHeight-bar),room=view-RECEIPT_REC_PAD;
- const fit=Math.min(1,room/height),pan=fit<RECEIPT_REC_MIN_SCALE,box=pan?view:Math.min(view,Math.ceil(height*fit)+RECEIPT_REC_PAD);
- frame.style.setProperty('--rc-rec-h',`${box}px`);frame.style.setProperty('--rc-rec-s',String(pan?1:fit));frame.style.setProperty('--rc-rec-y','0px');
- frame.classList.add('is-recording');
- const top=frame.getBoundingClientRect().top;
- if(top+box>window.innerHeight)window.scrollBy(0,Math.min(top+box-window.innerHeight,top-bar));
- receiptRecFit={frame,pan,fit,room,y:0,from:0,zoom:null,raf:0};
- if(pan)receiptRecPan(receiptRecFit);
- return box;
-}
-function receiptRecPan(f){
- const step=now=>{
-  if(receiptRecFit!==f)return;
-  const rm=f.frame.querySelector('.rm'),paper=rm?.querySelector('.rm-paper');let s=1;
-  if(f.zoom!=null){const k=Math.min(1,(now-f.zoom)/RECEIPT_REC_ZOOM_MS),e=1-(1-k)**3;f.y=f.from*(1-e);s=1+(f.fit-1)*e;}
-  else if(paper){const want=Math.min(0,f.room-(paper.getBoundingClientRect().bottom-rm.getBoundingClientRect().top));f.y+=(want-f.y)*0.2;}
-  f.frame.style.setProperty('--rc-rec-y',`${f.y.toFixed(2)}px`);f.frame.style.setProperty('--rc-rec-s',s.toFixed(4));
-  f.raf=requestAnimationFrame(step);
- };
- f.raf=requestAnimationFrame(step);
-}
-function receiptRecZoomOut(){const f=receiptRecFit;if(f?.pan&&f.zoom==null){f.zoom=performance.now();f.from=f.y;}}
-function receiptRecUnfit(){
- const f=receiptRecFit;receiptRecFit=null;if(!f)return;
- cancelAnimationFrame(f.raf);
- for(const k of ['--rc-rec-h','--rc-rec-s','--rc-rec-y'])f.frame.style.removeProperty(k);
 }
 function receiptRecDone({blob,name,mime,reason,duration}){
  if(!blob?.size){toast('The recording came out empty.','error');return;}
@@ -554,7 +516,7 @@ function receiptRecDone({blob,name,mime,reason,duration}){
 function receiptRecButtons(ready,busy){
  const rec=receiptRec,st=rec?.state||'idle';
  if(st!=='idle'){
-  const label=st==='asking'?'WAITING':st==='saving'?'SAVING':receiptRecLib.recordingClock(rec.elapsed());
+  const label=st==='saving'?'SAVING':receiptRecLib.recordingClock(rec.elapsed());
   return `<button class="button ghost small rc-rec is-on" data-do="receiptRecStop" ${st==='saving'?'disabled':''} aria-label="Stop recording" title="${st==='armed'?'Recording. Press PRINT on the machine.':'Stop and save the recording'}"><i class="rc-rec-dot" aria-hidden="true"></i>REC <span class="rc-rec-time">${label}</span><span class="rc-rec-stop">Stop</span></button>`;
  }
  return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&!busy&&receiptRecLib?'':'disabled'} aria-label="Record the machine" title="${busy?'Wait for this print to finish, then record':'Record the machine printing this receipt'}">${icon('record')}<span class="rc-lbl">Record</span></button>`;
@@ -575,7 +537,7 @@ let receiptPreview=null;
 function receiptPreviewOpen(duration,reason){
  receiptPreviewClose();
  const url=URL.createObjectURL(receiptClip);receiptPreview={url};
- const note=reason==='ended'?' Recording stopped when sharing ended.':reason==='cap'?' Recordings stop after 90 seconds.':'';
+ const note=reason==='cap'?' Recordings stop after 90 seconds.':reason==='left'?' Recording stopped when you left the Receipt tab.':'';
  openModal(`<div class="dialog-form rc-clip-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Your recording</h2><p>Save downloads the video. Cancel throws it away.${note}</p></div></header>
   <section class="rc-clip-preview"><video src="${url}" controls autoplay playsinline aria-label="Recording preview"></video><p class="rc-clip-meta">${esc(receiptRecLib.clipSummary({name:receiptClip.name,size:receiptClip.size,duration}))}</p></section>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptClipSave">${icon('download')}Save</button></footer></div>`,{label:'dialog-title'});
@@ -669,12 +631,11 @@ function receiptWorkspace(p=null){
  const key=receiptKey(),entry=receipts.get(key),data=entry?.data,missing=receiptLib===false;
  const model=receiptLib?receiptModel(p,entry,ui.receiptRange):{items:[],void:missing};
   const rows=receiptLib&&(data||entry?.error&&!entry.loading)?receiptLib.receiptRows(model):null;
-  receiptShownRows=rows;
  const now=Date.now(),sound=receiptSound(),items=model.items,sum=k=>items.reduce((n,i)=>n+(i[k]||0),0),n=items.length;
  // Printing only starts from the machine's PRINT key; a press made while GitHub is still answering waits here.
  let job=receiptJobs.get(key);
  if(rows&&!job&&receiptWant?.key===key){
-  job=receiptLib.printJob({rows,now,reduced:reducedMotion(),start:Math.max(receiptWant.at,now-receiptLib.WARM_MS)});job.follow=true;receiptJobs.set(key,job);receiptWant=null;
+  job=receiptLib.printJob({rows,now,reduced:reducedMotion(),start:Math.max(receiptWant.at,now-receiptLib.WARM_MS)});job.follow=true;job.rows=rows;receiptJobs.set(key,job);receiptWant=null;
   const ph0=receiptLib.jobPhase(job,now);
   if(ph0.phase==='warming'||ph0.phase==='printing')sound?.print({times:job.times,durs:job.durs,kinds:job.kinds,warm:job.warm,offset:ph0.elapsed,outcome:model.void||!n?'error':'sale',tearAfter:job.tearAfter+receiptLib.PACE.tail});
  }
@@ -683,7 +644,7 @@ function receiptWorkspace(p=null){
  receiptStopTimer();
  if(ph?.next!=null)receiptTimer=setTimeout(()=>{receiptTimer=0;if(ui.page==='workspace'&&ui.tab==='receipt')render();},ph.next+30);
  if(printing&&job.follow)receiptFollow();
- if(receiptRec?.active){if(warming||printing)receiptRec.printed();else if(torn){receiptRec.torn(RECEIPT_TEAR_ANIM_MS-(ph.tornFor||0));receiptRecZoomOut();}}
+ if(receiptRec?.active){if(warming||printing)receiptRec.printed();else if(torn)receiptRec.torn(RECEIPT_TEAR_ANIM_MS-(ph.tornFor||0));}
  const recOn=Boolean(receiptRec&&receiptRec.state!=='idle');
  const preview=`${plural(n,'ITEM','ITEMS')}  +${sum('additions').toLocaleString('en-US')} −${sum('deletions').toLocaleString('en-US')}`;
  const [phase,lcd,sub]=missing?['error','RESTART NEEDED','CHECK THE SERVER']
@@ -717,8 +678,7 @@ function receiptWorkspace(p=null){
    <button class="button ghost small" data-do="receiptShare" ${rows&&!model.void?'':'disabled'} aria-label="Share the receipt image" title="Share the receipt as an image">${icon('share')}<span class="rc-lbl">Share</span></button>
    <button class="button ghost small" data-do="receiptDownload" ${rows&&!model.void?'':'disabled'} aria-label="Download the receipt image" title="Download the receipt as a PNG">${icon('download')}<span class="rc-lbl">Download</span></button>
   </div>
-  <div class="rm-frame ${recOn?'is-recording':''}"><div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''}"><div class="rm-dock">${machine}</div>${paper}</div></div>
-  <p class="hint receipt-hint">${missing?'The local server is older than this page. Restart it to print receipts. ':''}${ui.receiptRange==='all'?`Every PR you have merged${p?' in this project':' across every project in your queue'}, up to the newest 1000 per project.`:`Your PRs merged ${ui.receiptRange==='yesterday'?'yesterday':ui.receiptRange==='week'?'since Monday':'since midnight'}, local time${p?'':', across every project in your queue'}.`}${data?.observedAt?` Checked ${relative(data.observedAt)}.`:''}</p>
+  <div class="rm-frame"><div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''}"><div class="rm-dock">${machine}</div>${paper}</div></div>
  </section>`;
 }
 function projectWorkspace(p){
@@ -1847,27 +1807,25 @@ const actions={
   receiptSound();receiptRecAsk={error:'',waiting:false};
   openModal(receiptRecDialog(),{label:'dialog-title',render:receiptRecDialog});
  },
- // The click on Record & Print is the gesture getDisplayMedia needs, so the capture is requested right here.
- receiptRecGo:()=>{
-  const rec=receiptRecorder(),el=document.querySelector('.rm-frame');
-  if(!rec||!el||!receiptLib||rec.state!=='idle'||receiptBusy())return;
+ // The click on Record & Print unlocks the machine's audio, so the sound is set up before anything waits.
+ receiptRecGo:async()=>{
+  const rec=receiptRecorder();
+  if(!rec||!receiptLib||rec.state!=='idle'||receiptBusy()||receiptRecAsk?.waiting)return;
   const s=receiptSound(),want=modal.querySelector('input[name="recSound"]')?.checked!==false;
   if(s&&s.muted===want)s.setMuted(!want);
   s?.unlock();
-  const dpr=Math.min(2,window.devicePixelRatio||1),even=n=>Math.max(2,Math.round(n/2)*2);
-  const bar=Math.round(Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom||0));
-  // Element Capture paints the frame even where the app bar covers it; drop those rows so the video matches the view.
-  const hidden=f=>{const r=el.getBoundingClientRect();return r.width?Math.max(0,bar-Math.max(0,r.top))*f.width/r.width:0;};
-  const box=receiptRecLayout(el,bar);
-  receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr),height:even(box*dpr),background:getComputedStyle(el).backgroundColor,hidden});
-  receiptRecTarget=el;receiptRecAsk={error:'',waiting:true};
-  const started=rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey,view:{width:window.innerWidth,height:window.innerHeight,dpr}});
-  refreshModal();
-  started.then(mode=>{
-   if(!mode){receiptRecUnfit();el.classList.remove('is-recording');receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
-   receiptRecAsk=null;if(modal.open)modal.close();
-   if(mode==='tab')toast('Recording the whole tab: this browser cannot crop to the machine.');
-  });
+  receiptRecAsk={error:'',waiting:true};refreshModal();
+  let lib=null;
+  try{[lib]=await Promise.all([import('./receipt-video.js'),document.fonts?.ready]);}catch{}
+  const fail=message=>{receiptSoundLib?.releaseCapture?.();if(receiptRecAsk&&modal.open){receiptRecAsk={error:message,waiting:false};refreshModal();}else toast(message,'error');};
+  if(!lib?.createVideoStage){fail('Recording is not available in this browser.');return;}
+  const background=receiptRecLib.opaqueColor(getComputedStyle(document.documentElement).getPropertyValue('--bg'));
+  const stage=lib.createVideoStage({snapshot:receiptRecSnapshot,background});
+  if(!stage.track){stage.stop();fail('This browser cannot record video. Use a current Chrome, Edge, Firefox or Safari.');return;}
+  receiptRecStage=stage;
+  const ok=rec.start({video:stage.track,size:stage,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey});
+  if(!ok){stage.stop();receiptRecStage=null;if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
+  receiptRecAsk=null;if(modal.open)modal.close();
  },
  receiptRecStop:()=>receiptRec?.stop('stop'),
  receiptTear:()=>{const job=receiptJobs.get(receiptKey());if(!job||receiptLib?.jobPhase(job,Date.now()).phase!=='ready')return;job.tearAt=Date.now();const s=receiptSound();s?.stop();s?.unlock();s?.tear();render();},

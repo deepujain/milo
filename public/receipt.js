@@ -173,39 +173,70 @@ export function rowText(r){
 // The paper as plain text, one line per text row.
 export function rowsText(rows){return rows.filter(r=>r.kind==='text').map(rowText).join('\n').replace(/\n{3,}/g,'\n\n');}
 
-// Draws the rows onto a canvas for sharing, from the same data the paper shows.
+// Draws the rows onto a canvas, from the same data the paper shows: the shared PNG and the recorded video both use
+// receiptLayout and paintRows, so they print the same lines in the same fonts.
 const INK={ink:'#16150f',add:'#0b6b45',ok:'#0b6b45',del:'#a3221b',warn:'#8a5300',fine:'#4b4a43',stamp:'#a3221b'};
-const MONO='Menlo, "SF Mono", "Courier New", monospace',NARROW='"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+export const PAPER='#fffdf8';
+export const MONO='"OCR A Std", "OCR A Extended", "OCR-A", Menlo, "SF Mono", "Courier New", monospace',NARROW='"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+// Receipt units: W wide, H tall, pad around the text; tops[i] and heights[i] place row i.
+export function receiptLayout(g,rows){
+  const size=14,lh=19,pad=26;
+  g.font=`600 ${size}px ${MONO}`;
+  const cw=g.measureText('M').width,W=Math.ceil(WIDTH*cw+pad*2),tops=[],heights=[];
+  let y=pad;
+  for(const r of rows){const h=lh*(r.size||1);tops.push(y);heights.push(h);y+=h;}
+  return {W,H:Math.ceil(y+pad),pad,size,lh,tops,heights};
+}
+// Paints rows from..to-1 in receipt units (the caller sets the transform). The last painted row inks only its top
+// `ink` fraction, the way a thermal head prints a whole line one dot row at a time from the top.
+export function paintRows(g,rows,layout,{from=0,to=rows.length,ink=1}={}){
+  const {W,pad,size,tops,heights}=layout,tokens=c=>String(c||'').split(' ').filter(Boolean);
+  g.textBaseline='middle';
+  for(let i=Math.max(0,from);i<Math.min(to,rows.length);i++){
+    const r=rows[i],y=tops[i],h=heights[i],part=i===to-1?Math.max(0,Math.min(1,ink)):1;
+    if(part<=0)continue;
+    if(part<1){g.save();g.beginPath();g.rect(0,y,W,h*part);g.clip();}
+    if(r.kind==='barcode'){
+      const b=barcode(r.seed),w=(W-pad*2)*0.86,x0=(W-w)/2,u=w/b.width;g.fillStyle=INK.ink;
+      for(const [x,bw] of b.bars)g.fillRect(x0+x*u,y+8,bw*u,h-16);
+    }else{
+      const cls=tokens(r.cls),title=cls.includes('title'),big=(r.size||1)>1;
+      const fsize=title?(cls.includes('small')?19:24):big?size*1.9:size;
+      const fontFor=s=>`${title||big||cls.some(c=>['item','strong','dept','sold','flag'].includes(c))||tokens(s.cls).includes('strong')?800:600} ${fsize}px ${title?NARROW:MONO}`;
+      const widths=r.segs.map(s=>{g.font=fontFor(s);return g.measureText(s.t).width;});
+      let x=r.align==='c'?(W-widths.reduce((a,b)=>a+b,0))/2:pad;
+      r.segs.forEach((s,k)=>{
+        const tone=[...tokens(s.cls),...cls].find(c=>INK[c]);
+        g.font=fontFor(s);g.fillStyle=INK[tone]||INK.ink;g.fillText(s.t,x,y+h/2);x+=widths[k];
+      });
+    }
+    if(part<1)g.restore();
+  }
+}
 export function drawReceipt(canvas,rows,{scale=2}={}){
-  const size=14,lh=19,pad=26,probe=canvas.getContext('2d');
-  probe.font=`600 ${size}px ${MONO}`;
-  const cw=probe.measureText('M').width,W=Math.ceil(WIDTH*cw+pad*2),H=Math.ceil(pad*2+rows.reduce((n,r)=>n+lh*(r.size||1),0));
+  const layout=receiptLayout(canvas.getContext('2d'),rows),{W,H}=layout;
   // Browsers return a blank canvas past 32767px on a side or roughly 268M pixels.
   scale=Math.min(scale,32000/H,Math.sqrt(2e8/(W*H)));
   canvas.width=Math.floor(W*scale);canvas.height=Math.floor(H*scale);
   const g=canvas.getContext('2d');
-  g.setTransform(scale,0,0,scale,0,0);g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.textBaseline='middle';
-  const tokens=c=>String(c||'').split(' ').filter(Boolean);
-  let y=pad;
-  for(const r of rows){
-    const h=lh*(r.size||1);
-    if(r.kind==='barcode'){
-      const b=barcode(r.seed),w=(W-pad*2)*0.86,x0=(W-w)/2,u=w/b.width;g.fillStyle=INK.ink;
-      for(const [x,bw] of b.bars)g.fillRect(x0+x*u,y+8,bw*u,h-16);
-      y+=h;continue;
-    }
-    const cls=tokens(r.cls),title=cls.includes('title'),big=(r.size||1)>1;
-    const fsize=title?(cls.includes('small')?19:24):big?size*1.9:size;
-    const fontFor=s=>`${title||big||cls.some(c=>['item','strong','dept','sold','flag'].includes(c))||tokens(s.cls).includes('strong')?800:600} ${fsize}px ${title?NARROW:MONO}`;
-    const widths=r.segs.map(s=>{g.font=fontFor(s);return g.measureText(s.t).width;});
-    let x=r.align==='c'?(W-widths.reduce((a,b)=>a+b,0))/2:pad;
-    r.segs.forEach((s,k)=>{
-      const tone=[...tokens(s.cls),...cls].find(c=>INK[c]);
-      g.font=fontFor(s);g.fillStyle=INK[tone]||INK.ink;g.fillText(s.t,x,y+h/2);x+=widths[k];
-    });
-    y+=h;
+  g.setTransform(scale,0,0,scale,0,0);g.fillStyle=PAPER;g.fillRect(0,0,W,H);
+  paintRows(g,rows,layout);
+  return {width:W,height:H,scale,layout};
+}
+// How far each row has fed and inked at paper time `paper` (ms from the start of the feed), matching the page:
+// a row's height grows over its own duration, and its ink wipes top to bottom over 80 to 140 ms (the barcode over
+// its whole feed).
+export const inkDuration=(job,i)=>job.kinds?.[i]==='barcode'?job.durs[i]:Math.min(140,Math.max(80,job.durs[i]));
+export function feedState(job,paper,layout){
+  const n=job.times.length,fed=new Array(n).fill(0),ink=new Array(n).fill(0);
+  let height=layout.pad*2;
+  for(let i=0;i<n;i++){
+    const t=paper-job.times[i];
+    if(t<=0)break;
+    fed[i]=Math.min(1,t/job.durs[i]);ink[i]=Math.min(1,t/inkDuration(job,i));
+    height+=layout.heights[i]*fed[i];
   }
-  return {width:W,height:H};
+  return {fed,ink,height};
 }
 
 // A print job is a fixed timeline measured from job.at: warm up, feed the paper, wait, tear off.

@@ -54,6 +54,7 @@ console.log('[]');
   assert.ok(searches.every(c=>c.find(x=>x.startsWith('query=')).includes('author:fixture')));
   const script=await get('/receipt.js');assert.equal(script.status,200);assert.match(script.type,/javascript/);assert.match(script.data,/export function receiptRows/);
   const recorder=await get('/receipt-recorder.js');assert.equal(recorder.status,200);assert.match(recorder.data,/export function createRecorder/);
+  const stage=await get('/receipt-video.js');assert.equal(stage.status,200);assert.match(stage.data,/export function createVideoStage/);
   assert.doesNotMatch(script.data,/pulsar/i,'the receipt never names the app');
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });
