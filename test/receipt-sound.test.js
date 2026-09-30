@@ -117,3 +117,14 @@ test('a recording hears every bus through one tap on the same context',async()=>
   s.click();
   assert.ok(links.some(to=>to&&to.stream===stream),'the click bus feeds the tap as well as the speakers');
 });
+
+test('the recording tap stays fed from the start by a silent source until released',async()=>{
+  const {make}=fakeAudio(),holds=[];
+  const s=createReceiptSound({makeContext:()=>{const c=make();c.createMediaStreamDestination=()=>({stream:{id:'tap'}});
+    c.createConstantSource=()=>{const h={offset:{value:0},started:false,stopped:false,connect(){},disconnect(){},start(){this.started=true;},stop(){this.stopped=true;}};holds.push(h);return h;};return c;},storage:memory()});
+  s.unlock();await settle();
+  s.captureStream();s.captureStream();
+  assert.equal(holds.length,1,'one hold per recording');assert.ok(holds[0].started);assert.ok(holds[0].offset.value>0&&holds[0].offset.value<1e-4,'far below hearing');
+  s.releaseCapture();assert.ok(holds[0].stopped);
+  s.captureStream();assert.equal(holds.length,2,'the next recording starts a fresh one');s.releaseCapture();
+});

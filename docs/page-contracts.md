@@ -101,16 +101,23 @@ again on the server.
     and 1 second for the barcode. Longer receipts speed up toward 40 ms a line
     so a whole print stays under about 20 seconds. The page follows the paper
     as it prints; scrolling, touching or pressing a key stops following.
-  - Record (before Share) films the machine and its paper as a video. It asks
-    the browser to share this tab (`getDisplayMedia` with the current tab
-    preferred and no tab or system audio), then narrows the capture to the
+  - Record (before Share) films the machine and its paper as a video. It opens
+    a "Record the machine" dialog: the browser will ask once to share this tab
+    (its own picker cannot be skipped), a Machine sound switch that follows
+    mute, and Cancel or Record & Print. Record & Print asks for the capture
+    (`getDisplayMedia` with the current tab preferred and no tab or system
+    audio); a cancelled or denied share returns to the dialog with a message.
+    Record is disabled while a print is running. The capture narrows to the
     machine with Element Capture, or Region Capture when that is missing; if
     neither exists it records the whole tab and says so. The only sound is
     the machine's own, tapped from its audio graph; there is no microphone.
-    The button turns into a red pulsing `REC 0:03` with Stop, and a red REC
-    dot shows on the nameplate. Recording starts armed: press PRINT, and it
-    stops by itself 1.5 seconds after the tear-off, on Stop, at 90 seconds,
-    when sharing ends, or when you leave the tab. The file downloads as
+    A near-silent source keeps that audio running, so it spans the whole
+    video. Once the capture is live the dialog closes, the button turns into
+    a red pulsing `REC 0:03` with Stop, a red REC dot shows on the nameplate,
+    and the PRINT key presses itself 2 seconds later (pressing it sooner by
+    hand also works). Recording stops by itself 2 seconds after the tear-off
+    finishes, on Stop, at 90 seconds, when sharing ends, or when you leave the
+    tab. The file downloads as
     `<Project>MergeOMatic.mp4` (MP4 with H.264 and AAC when the browser can
     record it, otherwise WebM with VP9 or VP8 and Opus), and Share video
     appears when the browser can share files. Denied permission or a browser

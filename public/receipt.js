@@ -334,11 +334,15 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
   // A recording listens to every bus through tap, so it hears the machine and nothing else.
   let tap=null;
   function bus(){const g=ctx.createGain();g.gain.value=volume;g.connect(ctx.destination);if(tap?.ctx===ctx)g.connect(tap.node);return g;}
+  // An idle graph sends the tap no samples, so the recorded audio would start late; a constant source far below
+  // hearing keeps it flowing for the whole recording until releaseCapture().
   function captureStream(){
     const c=context();if(!c?.createMediaStreamDestination)return null;
-    if(tap?.ctx!==c)tap={ctx:c,node:c.createMediaStreamDestination()};
+    if(tap?.ctx!==c)tap={ctx:c,node:c.createMediaStreamDestination(),hold:null};
+    if(!tap.hold&&c.createConstantSource){try{const s=c.createConstantSource();s.offset.value=1e-5;s.connect(tap.node);s.start();tap.hold=s;}catch{}}
     return tap.node.stream;
   }
+  function releaseCapture(){if(!tap?.hold)return;try{tap.hold.stop();tap.hold.disconnect();}catch{}tap.hold=null;}
   function noiseBuffer(){
     if(!noise){const len=Math.floor(ctx.sampleRate*0.6);noise=ctx.createBuffer(1,len,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<len;i++)d[i]=random()*2-1;}
     return noise;
@@ -435,5 +439,5 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
   }
   // 'off' when muted, 'on' when the context runs, 'locked' when a click is still needed to start audio.
   const status=()=>muted?'off':unlocked&&running()?'on':'locked';
-  return {unlock,print,error,tear,click,stop,setMuted,debug,captureStream,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
+  return {unlock,print,error,tear,click,stop,setMuted,debug,captureStream,releaseCapture,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
 }

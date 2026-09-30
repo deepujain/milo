@@ -51,9 +51,9 @@ from any page.
   20 seconds even for long receipts), chatters, rings up the sale, and tears the
   slip off 3 seconds later (mute it with the speaker button). **Share** saves or
   shares the receipt as `<Project>MergeOMatic.png` for standup. **Record** films
-  just the machine with its sound: press it, allow sharing this tab, press
-  PRINT, and `<Project>MergeOMatic.mp4` (or `.webm`) downloads after the
-  tear-off. Recording works in Chrome and Edge and never leaves your browser.
+  just the machine with its sound: choose Record & Print, share this tab when
+  the browser asks, and the machine prints by itself; `<Project>MergeOMatic.mp4`
+  (or `.webm`) downloads 2 seconds after the receipt is cut. Recording works in Chrome and Edge and never leaves your browser.
 - **Pull requests:** Open, Merged, and Closed views across projects with search,
   a "Needs you" filter, and a details drawer with checks, reviews, and local
   review or repair.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRecorder,pickMime,recordingName,recordingClock,REC_CAP_MS,REC_TAIL_MS,REC_TYPES,DISPLAY_OPTIONS} from '../public/receipt-recorder.js';
+import {createRecorder,pickMime,recordingName,recordingClock,REC_CAP_MS,REC_TAIL_MS,REC_PRESS_MS,REC_TYPES,DISPLAY_OPTIONS} from '../public/receipt-recorder.js';
 
 function clock(){
   let t=0,id=0;const due=new Map();
@@ -40,7 +40,35 @@ test('mime selection prefers MP4, then VP9, then VP8, and names the file to matc
   assert.equal(recordingClock(3400),'0:03');assert.equal(recordingClock(75000),'1:15');
 });
 
-test('arm, print, tear, then stop on its own 1.5 s after the tear-off and hand over the file',async()=>{
+test('Record & Print: record, press PRINT 2 s later, tear, stop 2 s after the cut, hand over the file',async()=>{
+  const c=clock(),f=fakeEnv(),seen=[],done=[],presses=[];
+  const audio={getAudioTracks:()=>[tapTrack]},tapTrack=fakeTrack('audio');
+  const rec=createRecorder({env:f.env,now:c.now,timers:c.timers,onChange:s=>seen.push(s),onDone:d=>done.push(d)});
+  const el={id:'machine'};
+  const mode=await rec.start({element:el,title:'NemoclawMergeOMatic',audio,onPress:()=>{presses.push(c.now());rec.printed();}});
+  assert.equal(REC_PRESS_MS,2000);assert.equal(REC_TAIL_MS,2000);
+  c.advance(REC_PRESS_MS-1);assert.deepEqual(presses,[],'PRINT waits 2 s so the video opens on the ready machine');
+  c.advance(1);assert.deepEqual(presses,[2000]);assert.equal(rec.state,'rolling');
+  c.advance(12000);
+  rec.torn(1000);assert.equal(rec.state,'ending');
+  c.advance(1000+REC_TAIL_MS-1);assert.equal(done.length,0,'still rolling until 2 s after the cut animation');
+  c.advance(1);
+  assert.equal(done[0].name,'NemoclawMergeOMatic.mp4');assert.equal(done[0].reason,'torn');
+  assert.deepEqual(seen,['asking','armed','rolling','ending','saving','idle']);assert.equal(c.pending(),0);
+  assert.equal(mode,'element');
+});
+
+test('pressing PRINT by hand first cancels the automatic press; Stop cancels it too',async()=>{
+  const c=clock(),f=fakeEnv(),presses=[];
+  const rec=createRecorder({env:f.env,now:c.now,timers:c.timers});
+  await rec.start({element:{},onPress:()=>presses.push('auto')});
+  c.advance(500);rec.printed();c.advance(5000);assert.deepEqual(presses,[]);rec.stop();
+  const again=createRecorder({env:fakeEnv().env,now:c.now,timers:c.timers});
+  await again.start({element:{},onPress:()=>presses.push('auto')});
+  again.stop();c.advance(5000);assert.deepEqual(presses,[]);assert.equal(c.pending(),0);
+});
+
+test('arm, print, tear, then stop on its own after the tear-off and hand over the file',async()=>{
   const c=clock(),f=fakeEnv(),seen=[],done=[];
   const audio={getAudioTracks:()=>[tapTrack]},tapTrack=fakeTrack('audio');
   const rec=createRecorder({env:f.env,now:c.now,timers:c.timers,onChange:s=>seen.push(s),onDone:d=>done.push(d)});
@@ -88,7 +116,7 @@ test('denied permission and unsupported browsers explain themselves and leave no
   const errors=[],f=fakeEnv({deny:true});
   const rec=createRecorder({env:f.env,onError:(k,m)=>errors.push([k,m])});
   assert.equal(await rec.start({element:{}}),false);assert.equal(rec.state,'idle');
-  assert.equal(errors[0][0],'denied');assert.match(errors[0][1],/permission/);
+  assert.equal(errors[0][0],'denied');assert.match(errors[0][1],/cancelled.*Record & Print/,'a cancelled share says how to try again');
   const none=createRecorder({env:{},onError:(k,m)=>errors.push([k,m])});
   assert.equal(await none.start({element:{}}),false);assert.equal(errors[1][0],'unsupported');assert.match(errors[1][1],/Chrome/);
 });

@@ -1,7 +1,7 @@
 // Records the receipt machine as a video: a capture of this tab narrowed to one element, plus the machine's own
 // synthesized audio (never the microphone or system sound). Nothing leaves the browser; onDone gets the file.
 // Browser APIs come in through `env` so the state machine runs under test with fakes.
-export const REC_CAP_MS=90000,REC_TAIL_MS=1500;
+export const REC_CAP_MS=90000,REC_TAIL_MS=2000,REC_PRESS_MS=2000;
 // Chrome only accepts the MP4 pair with an explicit AAC profile (mp4a.40.2).
 export const REC_TYPES=['video/mp4;codecs=avc1,mp4a','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 
@@ -19,11 +19,11 @@ export const DISPLAY_OPTIONS={video:{displaySurface:'browser',frameRate:30},audi
 // ending (torn off; stops REC_TAIL_MS later) and saving. mode: element, region or tab (what the video shows).
 export function createRecorder({env,now=()=>Date.now(),timers=globalThis,onChange=()=>{},onDone=()=>{},onError=()=>{}}){
   let state='idle',mode='',mime='',title='',startedAt=0,cancelled=false;
-  let display=null,composer=null,tracks=[],recorder=null,chunks=[],cap=0,tail=0,reason='';
+  let display=null,composer=null,tracks=[],recorder=null,chunks=[],cap=0,tail=0,press=0,reason='';
   const changed=()=>{try{onChange(state);}catch{}};
   const set=next=>{state=next;changed();};
   const release=()=>{
-    timers.clearTimeout(cap);timers.clearTimeout(tail);cap=tail=0;
+    timers.clearTimeout(cap);timers.clearTimeout(tail);timers.clearTimeout(press);cap=tail=press=0;
     try{composer?.stop();}catch{}
     for(const t of [...(display?.getTracks?.()||[]),...tracks]){try{t.stop();}catch{}}
     display=composer=recorder=null;tracks=[];
@@ -40,13 +40,14 @@ export function createRecorder({env,now=()=>Date.now(),timers=globalThis,onChang
     chunks=[];release();set('idle');
     try{onDone({blob,name:recordingName(title,mime||'video/webm'),mime:type,reason:why,mode,duration:took});}catch{}
   }
-  // audio: a MediaStream with the machine's sound, or null. Resolves to the mode, or false when it could not start.
-  async function start({element=null,title:name='MergeOMatic',audio=null}={}){
+  // audio: a MediaStream with the machine's sound, or null. onPress: called REC_PRESS_MS after recording starts
+  // unless printing already began. Resolves to the mode, or false when it could not start.
+  async function start({element=null,title:name='MergeOMatic',audio=null,onPress=null}={}){
     if(state!=='idle')return false;
     if(!env.getDisplayMedia||!env.MediaRecorder||!env.MediaStream)return fail('unsupported','This browser cannot record a tab. Use Chrome or Edge.');
     title=name;cancelled=false;reason='';set('asking');
     try{display=await env.getDisplayMedia(DISPLAY_OPTIONS);}
-    catch(e){return fail(e?.name==='NotAllowedError'?'denied':'failed',e?.name==='NotAllowedError'?'Recording needs permission to capture this tab.':`Could not start recording: ${e?.message||e}`);}
+    catch(e){return fail(e?.name==='NotAllowedError'?'denied':'failed',e?.name==='NotAllowedError'?'Sharing was cancelled, so nothing was recorded. Press Record & Print and choose this tab to try again.':`Could not start recording: ${e?.message||e}`);}
     if(cancelled)return fail('cancelled','');
     const video=display.getVideoTracks?.()[0];
     if(!video)return fail('failed','The capture has no video.');
@@ -67,17 +68,18 @@ export function createRecorder({env,now=()=>Date.now(),timers=globalThis,onChang
     }catch(e){return fail('failed',`Could not start recording: ${e?.message||e}`);}
     video.addEventListener?.('ended',()=>stop('ended'),{once:true});
     startedAt=now();cap=timers.setTimeout(()=>stop('cap'),REC_CAP_MS);
+    if(onPress)press=timers.setTimeout(()=>{press=0;if(state==='armed')try{onPress();}catch{}},REC_PRESS_MS);
     set('armed');
     return mode;
   }
-  function printed(){if(state==='armed')set('rolling');}
+  function printed(){timers.clearTimeout(press);press=0;if(state==='armed')set('rolling');}
   // after: ms until the tear-off animation finishes; the recording ends REC_TAIL_MS after that.
   function torn(after=0){if(state!=='armed'&&state!=='rolling')return;tail=timers.setTimeout(()=>stop('torn'),Math.max(0,after)+REC_TAIL_MS);set('ending');}
   function stop(why='stop'){
     if(state==='asking'){cancelled=true;return;}
     if(state!=='armed'&&state!=='rolling'&&state!=='ending')return;
     reason=why;set('saving');
-    timers.clearTimeout(cap);timers.clearTimeout(tail);
+    timers.clearTimeout(cap);timers.clearTimeout(tail);timers.clearTimeout(press);
     try{if(recorder&&recorder.state!=='inactive')recorder.stop();else finish();}catch{finish();}
   }
   return {start,printed,torn,stop,

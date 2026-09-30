@@ -464,14 +464,39 @@ const receiptRecEnv={getDisplayMedia:navigator.mediaDevices?.getDisplayMedia?nav
  MediaRecorder:window.MediaRecorder,MediaStream:window.MediaStream,CropTarget:window.CropTarget,RestrictionTarget:window.RestrictionTarget,compose:null};
 const RECEIPT_TEAR_ANIM_MS=1000;
 function receiptRecorder(){
- if(!receiptRec&&receiptRecLib)receiptRec=receiptRecLib.createRecorder({env:receiptRecEnv,onChange:receiptRecChanged,onDone:receiptRecDone,onError:(kind,message)=>{if(message)toast(message,'error');}});
+ if(!receiptRec&&receiptRecLib)receiptRec=receiptRecLib.createRecorder({env:receiptRecEnv,onChange:receiptRecChanged,onDone:receiptRecDone,onError:(kind,message)=>{
+  if(!message)return;
+  if(receiptRecAsk&&modal.open){receiptRecAsk.error=message;receiptRecAsk.waiting=false;refreshModal();}else toast(message,'error');
+ }});
  return receiptRec;
+}
+// The Record & Print dialog. Chrome's own share picker still appears once; preferCurrentTab makes it the
+// short "share this tab" prompt.
+let receiptRecAsk=null;
+modal.addEventListener('close',()=>{receiptRecAsk=null;});
+function receiptRecDialog(){
+ const a=receiptRecAsk||{},s=receiptSoundLib,busy=receiptBusy();
+ return `<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Record the machine</h2><p>Your browser will ask once to share this tab. Pick this tab and press Share.</p></div></header>
+  <section class="dialog-section"><p class="hint">Recording starts, PRINT is pressed 2 seconds later, and the video saves 2 seconds after the receipt is cut. Only the machine and its own sound are recorded. Nothing is uploaded.</p>
+  ${switchRow('recSound',!s?.muted,'Machine sound','Off: the video is silent. This also mutes the machine.',a.waiting)}</section>
+  <p class="error-text" role="alert">${esc(busy?'Wait for this print to finish, then record.':a.error||'')}</p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptRecGo" ${a.waiting||busy?'disabled':''}>${icon('record')}${a.waiting?'Waiting for your browser…':'Record &amp; Print'}</button></footer></div>`;
+}
+function receiptBusy(){
+ const key=receiptKey(),job=receiptJobs.get(key),ph=job&&receiptLib?receiptLib.jobPhase(job,Date.now()).phase:'';
+ return ph==='warming'||ph==='printing'||receiptWant?.key===key;
+}
+function receiptPressKey(){
+ const key=document.querySelector('.rm-printkey');
+ if(!key||key.disabled)return;
+ key.classList.add('is-pressed');setTimeout(()=>document.querySelector('.rm-printkey')?.classList.remove('is-pressed'),160);
+ actions.receiptPrintKey();
 }
 function receiptRecChanged(){
  clearInterval(receiptRecTick);receiptRecTick=0;
  const rec=receiptRec;
  if(rec?.active)receiptRecTick=setInterval(()=>{const el=document.querySelector('.rc-rec-time');if(el)el.textContent=receiptRecLib.recordingClock(rec.elapsed());},500);
- if(rec?.state==='idle')receiptRecTarget=null;
+ if(rec?.state==='idle'){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();}
  if(ui.page==='workspace'&&ui.tab==='receipt')render();
 }
 function receiptRecDone({blob,name,mime,reason}){
@@ -481,14 +506,14 @@ function receiptRecDone({blob,name,mime,reason}){
  toast(`Saved ${name}.${reason==='ended'?' Recording stopped when sharing ended.':reason==='cap'?' Recordings stop after 90 seconds.':''}`);
  render();
 }
-function receiptRecButtons(ready){
+function receiptRecButtons(ready,busy){
  const rec=receiptRec,st=rec?.state||'idle';
  if(st!=='idle'){
   const label=st==='asking'?'WAITING':st==='saving'?'SAVING':receiptRecLib.recordingClock(rec.elapsed());
   return `<button class="button ghost small rc-rec is-on" data-do="receiptRecStop" ${st==='saving'?'disabled':''} aria-label="Stop recording" title="${st==='armed'?'Recording. Press PRINT on the machine.':'Stop and save the recording'}"><i class="rc-rec-dot" aria-hidden="true"></i>REC <span class="rc-rec-time">${label}</span><span class="rc-rec-stop">Stop</span></button>`;
  }
  const canShare=receiptClip&&navigator.canShare?.({files:[receiptClip]});
- return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&receiptRecLib?'':'disabled'} title="Record the machine as a video, then press PRINT">${icon('record')}Record</button>${canShare?`<button class="button ghost small" data-do="receiptClipShare" title="Share ${esc(receiptClip.name)}">${icon('share')}Share video</button>`:''}`;
+ return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&!busy&&receiptRecLib?'':'disabled'} title="${busy?'Wait for this print to finish, then record':'Record the machine printing this receipt'}">${icon('record')}Record</button>${canShare?`<button class="button ghost small" data-do="receiptClipShare" title="Share ${esc(receiptClip.name)}">${icon('share')}Share video</button>`:''}`;
 }
 function receiptReset(){receiptStopTimer();receiptSoundLib?.stop();receiptWant=null;receiptJobs.delete(receiptKey());}
 // Any press on the Receipt tab wakes audio, so a suspended or interrupted context is ready for the next print.
@@ -615,7 +640,7 @@ function receiptWorkspace(p=null){
   <div class="receipt-controls">
    ${segmented('receiptRange',Object.entries(RECEIPT_RANGES).map(([k,label])=>[k,label,k==='today'?mergedTodayCount(p)||'':k==='all'?allCount:'']),ui.receiptRange)}
    <span class="toolbar-spacer"></span>
-   ${receiptRecButtons(Boolean(rows&&!missing))}
+   ${receiptRecButtons(Boolean(rows&&!missing),busy)}
    <button class="button ghost small" data-do="receiptShare" ${rows&&!model.void?'':'disabled'} title="Share the receipt as an image">${icon('share')}Share</button>
   </div>
   <div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''} ${recOn?'is-recording':''}"><div class="rm-dock">${machine}</div>${paper}</div>
@@ -1729,15 +1754,27 @@ const actions={
   toast(`Saved ${file.name}.`);
  },
  receiptRecord:()=>{
+  if(!receiptRecorder()||!receiptLib){toast('Recording is not available in this browser.','error');return;}
+  if(receiptBusy()){toast('Wait for this print to finish, then record.');return;}
+  receiptSound();receiptRecAsk={error:'',waiting:false};
+  openModal(receiptRecDialog(),{label:'dialog-title',render:receiptRecDialog});
+ },
+ // The click on Record & Print is the gesture getDisplayMedia needs, so the capture is requested right here.
+ receiptRecGo:()=>{
   const rec=receiptRecorder(),el=document.querySelector('.rm');
-  if(!rec||!el||!receiptLib){toast('Recording is not available in this browser.','error');return;}
-  const s=receiptSound();s?.unlock();
+  if(!rec||!el||!receiptLib||rec.state!=='idle'||receiptBusy())return;
+  const s=receiptSound(),want=modal.querySelector('input[name="recSound"]')?.checked!==false;
+  if(s&&s.muted===want)s.setMuted(!want);
+  s?.unlock();
   const dpr=Math.min(2,window.devicePixelRatio||1),even=n=>Math.max(2,Math.round(n/2)*2);
   receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr+16),height:even(window.innerHeight*dpr),background:getComputedStyle(document.body).backgroundColor});
-  receiptRecTarget=el;receiptClip=null;
-  rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null}).then(mode=>{
-   if(!mode){receiptRecTarget=null;return;}
-   toast(mode==='tab'?'Recording the whole tab: this browser cannot crop to the machine. Press PRINT.':'Recording the machine. Press PRINT.');
+  receiptRecTarget=el;receiptClip=null;receiptRecAsk={error:'',waiting:true};
+  const started=rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey});
+  refreshModal();
+  started.then(mode=>{
+   if(!mode){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
+   receiptRecAsk=null;if(modal.open)modal.close();
+   if(mode==='tab')toast('Recording the whole tab: this browser cannot crop to the machine.');
   });
  },
  receiptRecStop:()=>receiptRec?.stop('stop'),
