@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {REPO_BATCH,mergedWindow,mergedSearch,mergedQuery,parseMerged,createMergedReceipts,isTestPath,isDocPath} from '../lib/merged.js';
+import {WIDTH,receiptRows,rowsText,rowText,itemType,itemStats,storeIdentity,barcode,share} from '../public/receipt.js';
+
+const since='2026-09-29T07:00:00.000Z',now=Date.parse('2026-09-29T20:00:00Z');
+const rollup={state:'SUCCESS',contexts:{checkRunCount:84,checkRunCountsByState:[{state:'SUCCESS',count:63},{state:'SKIPPED',count:21},{state:'FAILURE',count:0}]}};
+const node=(n,extra={})=>({number:n,title:`fix(tunnel): validate cloudflared PID identity ${n}`,url:`https://github.com/NVIDIA/NemoClaw/pull/${n}`,mergedAt:'2026-09-29T18:00:00Z',
+  additions:120,deletions:34,changedFiles:2,baseRefName:'main',headRefOid:'abcdef1234567890',mergeCommit:{oid:'77e166aa99'},author:{login:'deepujain'},
+  files:{nodes:[{path:'src/tunnel.ts',additions:100,deletions:30},{path:'test/tunnel.test.ts',additions:20,deletions:4}]},
+  commits:{totalCount:4},lastCommit:{nodes:[{commit:{statusCheckRollup:rollup}}]},
+  reviews:{totalCount:3,nodes:[{state:'COMMENTED',author:{login:'coderabbitai'}},{state:'CHANGES_REQUESTED',author:{login:'bob'}},{state:'APPROVED',author:{login:'alice'}}]},
+  closingIssuesReferences:{nodes:[{number:12405,url:'https://github.com/NVIDIA/NemoClaw/issues/12405'}]},...extra});
+
+test('merged search is scoped to author, repo and the local-midnight window',()=>{
+  const w=mergedWindow(since,null,now);
+  assert.equal(mergedSearch('NVIDIA/NemoClaw','deepujain',w),'is:pr is:merged author:deepujain repo:NVIDIA/NemoClaw merged:>=2026-09-29T07:00:00+00:00');
+  const y=mergedWindow('2026-09-28T07:00:00Z','2026-09-29T07:00:00Z',now);
+  assert.match(mergedSearch('a/b','me',y),/merged:2026-09-28T07:00:00\+00:00\.\.2026-09-29T06:59:59\+00:00$/);
+  assert.throws(()=>mergedWindow('nope',null,now));
+  assert.throws(()=>mergedWindow('2020-01-01T00:00:00Z',null,now),/five weeks/);
+  const q=mergedQuery(['NVIDIA/NemoClaw','apache/airflow'],'deepujain',w);
+  assert.match(q,/rateLimit\{remaining resetAt cost\}/);
+  assert.match(q,/r0:search\(type:ISSUE,first:100,query:"is:pr is:merged author:deepujain repo:NVIDIA\/NemoClaw/);
+  assert.match(q,/pageInfo\{hasNextPage endCursor\}/);
+  assert.match(q,/r1:search/);assert.match(q,/closingIssuesReferences/);
+  assert.match(q,/statusCheckRollup\{state contexts\(first:1\)\{checkRunCount checkRunCountsByState\{state count\}\}\}/);
+  assert.throws(()=>mergedQuery(['bad repo'],'me',w));assert.throws(()=>mergedQuery(['a/b'],'me"}',w));
+});
+
+test('parsing keeps real numbers, drops bots and PRs outside the window, and only counts complete file lists',()=>{
+  const w=mergedWindow(since,null,now);
+  const {items,incomplete}=parseMerged(['NVIDIA/NemoClaw'],{r0:{issueCount:3,nodes:[node(12491),node(12490,{mergedAt:'2026-09-28T10:00:00Z'}),node(12488,{changedFiles:250})]}},w);
+  assert.equal(incomplete,false);
+  assert.deepEqual(items.map(i=>i.number),[12488,12491]);
+  const [b,a]=items;
+  assert.deepEqual(a.reviewers,['alice','bob']);assert.equal(a.approvals,1);assert.equal(a.changesRequested,1);
+  assert.equal(a.commits,4);assert.equal(a.changedFiles,2);assert.equal(a.ci,'SUCCESS');assert.equal(a.fixes[0].number,12405);
+  assert.deepEqual(a.checks,{total:84,passed:84,waiting:0,failed:0},'counted like the PR Checks tab: every check run, skipped ones pass');
+  const failing={state:'FAILURE',contexts:{checkRunCount:84,checkRunCountsByState:[{state:'SUCCESS',count:80},{state:'FAILURE',count:2},{state:'IN_PROGRESS',count:2}]}};
+  assert.deepEqual(parseMerged(['a/b'],{r0:{issueCount:1,nodes:[node(1,{lastCommit:{nodes:[{commit:{statusCheckRollup:failing}}]}})]}},w).items[0].checks,{total:84,passed:80,waiting:2,failed:2});
+  assert.equal(parseMerged(['a/b'],{r0:{issueCount:1,nodes:[node(1,{lastCommit:{nodes:[{commit:{statusCheckRollup:{state:'SUCCESS'}}}]}})]}},w).items[0].checks,null,'an older query without counts reports nothing');
+  assert.equal(a.testLines,24);assert.equal(a.docLines,0);
+  assert.equal(b.testLines,null,'250 changed files but only 100 listed: no share is claimed');
+  assert.ok(isTestPath('pkg/foo_test.go')&&isTestPath('src/a.spec.ts')&&isTestPath('tests/x.py')&&!isTestPath('src/latest.ts'));
+  assert.ok(isDocPath('docs/guide.md')&&isDocPath('README.md')&&!isDocPath('test/README.md'));
+  assert.equal(parseMerged(['a/b'],{r0:{issueCount:60,nodes:[node(1)]}},w).incomplete,true);
+});
+
+function fakeGh(remaining=4000){
+  const calls=[];
+  return {calls,gh:async args=>{
+    const q=args.find(a=>a.startsWith('query='));const n=(q.match(/ r\d+:search/g)||[]).length;calls.push(n);
+    const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:1}};
+    for(let i=0;i<n;i++)data[`r${i}`]={issueCount:1,nodes:[node(100+i)]};
+    return JSON.stringify({data});
+  }};
+}
+
+test('receipts are batched, cached two minutes and shared across tabs',async()=>{
+  let t=now;const {gh,calls}=fakeGh();
+  const r=createMergedReceipts({gh,now:()=>t});
+  const repos=Array.from({length:REPO_BATCH+2},(_,i)=>`org/repo${i}`);
+  const [a,b]=await Promise.all([r.get({login:'me',repos,since}),r.get({login:'me',repos,since})]);
+  assert.deepEqual(calls,[REPO_BATCH,2],'12 repositories take two queries; concurrent callers share them');
+  assert.equal(a.items.length,12);assert.equal(b.items.length,12);
+  t+=60000;await r.get({login:'me',repos,since});assert.equal(calls.length,2,'cached inside the TTL');
+  t+=61000;await r.get({login:'me',repos,since});assert.equal(calls.length,4,'refreshes after two minutes');
+});
+
+test('low quota backs off and a failed refresh serves the saved receipt',async()=>{
+  let t=now,fail=false;const {gh,calls}=fakeGh(100);
+  const r=createMergedReceipts({gh:async a=>{if(fail)throw new Error('GitHub rate limit reached.');return gh(a);},now:()=>t,lowWater:500,backoffMs:300000});
+  const first=await r.get({login:'me',repos:['a/b'],since});
+  assert.ok(first.backoff);assert.equal(first.remaining,100);
+  t+=200000;await r.get({login:'me',repos:['a/b'],since});assert.equal(calls.length,1,'no request during backoff');
+  await assert.rejects(r.get({login:'me',repos:['c/d'],since}),/quota is low/);
+  t+=400000;fail=true;
+  const stale=await r.get({login:'me',repos:['a/b'],since});
+  assert.equal(stale.stale,true);assert.match(stale.error,/rate limit/);assert.equal(stale.items.length,1);
+});
+
+test('the All range searches every merge, newest first, and continues with cursors',()=>{
+  const w=mergedWindow('all',null,now);
+  assert.deepEqual(w,{since:null,until:null,all:true});
+  const s=mergedSearch('NVIDIA/NemoClaw','deepujain',w);
+  assert.equal(s,'is:pr is:merged author:deepujain repo:NVIDIA/NemoClaw sort:created-desc');assert.doesNotMatch(s,/merged:/);
+  const q=mergedQuery(['a/b','c/d'],'me',w,[null,'Y3Vyc29yOjEwMA==']);
+  assert.match(q,/r0:search\(type:ISSUE,first:100,query:/);assert.match(q,/r1:search\(type:ISSUE,first:100,after:"Y3Vyc29yOjEwMA==",query:/);
+  const old=node(1,{mergedAt:'2019-01-01T00:00:00Z'});
+  assert.equal(parseMerged(['a/b'],{r0:{issueCount:1,nodes:[old]}},w).items.length,1,'no date floor');
+});
+
+// total merged PRs per repo, served 100 per page with cursors.
+function pagedGh(total,{remaining=4000}={}){
+  const calls=[];
+  return {calls,gh:async args=>{
+    const q=args.find(a=>a.startsWith('query='));calls.push(q);
+    const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:1}};
+    for(const m of q.matchAll(/ r(\d+):search\(type:ISSUE,first:100(?:,after:"(\d+)")?,query:"[^"]*repo:([\w./-]+)/g)){
+      const from=Number(m[2]||0),count=Math.max(0,Math.min(100,total-from));
+      const nodes=Array.from({length:count},(_,k)=>node(from+k+1,{mergedAt:new Date(Date.parse('2025-03-01T00:00:00Z')+(from+k)*3600e3).toISOString()}));
+      data[`r${m[1]}`]={issueCount:total,pageInfo:{hasNextPage:from+count<total,endCursor:String(from+count)},nodes};
+    }
+    return JSON.stringify({data});
+  }};
+}
+
+test('All pages through every merge, caps at 1000, caches ten minutes and shares in-flight work',async()=>{
+  let t=now;const {gh,calls}=pagedGh(250);
+  const r=createMergedReceipts({gh,now:()=>t});
+  const [a,b]=await Promise.all([r.get({login:'me',repos:['a/b'],since:'all'}),r.get({login:'me',repos:['a/b'],since:'all'})]);
+  assert.equal(calls.length,3,'250 items take three pages; concurrent callers share them');
+  assert.equal(a.items.length,250);assert.equal(b.items.length,250);assert.equal(a.truncated,false);assert.equal(a.incomplete,false);
+  assert.match(calls[1],/after:"100"/);assert.match(calls[2],/after:"200"/);
+  t+=9*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,3,'cached for ten minutes');
+  t+=2*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,6,'refreshed after ten minutes');
+  const big=pagedGh(1500),rb=createMergedReceipts({gh:big.gh,now:()=>now});
+  const capped=await rb.get({login:'me',repos:['a/b'],since:'all'});
+  assert.equal(capped.items.length,1000);assert.equal(capped.truncated,true);assert.equal(capped.incomplete,false);assert.equal(big.calls.length,10,'stops at the search cap');
+  const low=pagedGh(500,{remaining:100}),rl=createMergedReceipts({gh:low.gh,now:()=>now,lowWater:500});
+  const part=await rl.get({login:'me',repos:['a/b'],since:'all'});
+  assert.equal(low.calls.length,1,'a low quota stops paging');assert.equal(part.incomplete,true);assert.equal(part.truncated,false);
+});
+
+const model=(items,extra={})=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'}),contributor:'DEEPUJAIN',date:'09/29/2026',time:'19:26',shift:'TODAY',
+  grouped:false,empty:['Nothing merged yet today.'],notes:[],items,...extra});
+const parsed=()=>parseMerged(['NVIDIA/NemoClaw'],{r0:{issueCount:1,nodes:[node(12491)]}},mergedWindow(since,null,now)).items.map(i=>({...i,repoLabel:'NemoClaw',time:'TUE 11:00 AM'}));
+const FABRICATED=/ACCOUNT #|TERMINAL #|TC#|ST# |OP# |TE# |TR# |MAINTAINER|MERGE-IT|\(\d{3}\)|\*{4} \*{4}/;
+
+test('receipt rows print real values in a fixed-width supermarket layout',()=>{
+  const items=parsed(),rows=receiptRows(model(items)),text=rowsText(rows);
+  for(const r of rows.filter(r=>r.kind==='text'&&r.size===1))assert.ok([...rowText(r)].length<=WIDTH,`row fits: ${rowText(r)}`);
+  assert.match(text,/NEMOCLAW MERGE MART/);assert.match(text,/^ +CONTRIBUTOR DEEPUJAIN$/m);assert.match(text,/github\.com\/NVIDIA\/NemoClaw/);
+  assert.match(text,/^FIX ISSUE#12405 PR#12491 {10}\+120\/-34$/m);
+  assert.match(text,/^2 FILES  84 CHECKS OK  4 COMMITS\nBAGGED BY @ALICE {14}TUE 11:00 AM$/m,'the time moves to the BAGGED BY row when the numbers fill theirs; only approvers are bagged');
+  const noApprover=rowsText(receiptRows(model(items.map(i=>({...i,approvals:0})))));
+  assert.match(noApprover,/^2 FILES  84 CHECKS OK  4 COMMITS\n {30}TUE 11:00 AM$/m,'without approvers the time gets its own row');
+  assert.match(text,/^ +SUBTOTAL +\+120$/m);assert.match(text,/^ {4}TAX 1 +TESTS 15\.58% +24$/m);assert.match(text,/^ {4}TAX 2 +DOCS 0\.00% +0$/m);
+  assert.match(text,/ TOTAL +154$/m);assert.match(text,/CI TEND +1\/1$/m);assert.match(text,/CHANGE DUE +1$/m);
+  assert.match(text,/^ +YOU SAVED 34 LINES$/m);assert.doesNotMatch(text,/RETURNS/);
+  assert.match(text,/^APPROVAL # 77E166A +MERGE OF PR#12491$/m,'the real merge commit');
+  assert.match(text,/^REF # ABCDEF1 +HEAD OF PR#12491$/m,'the real head commit');
+  assert.match(text,/# ITEMS SOLD 1/);assert.match(text,/^ +#12491$/m,'the barcode is labelled with the PR numbers it encodes');
+  assert.doesNotMatch(text,/https:/,'URLs live in the links, not in printed text');
+  assert.doesNotMatch(text,/pulsar/i);assert.doesNotMatch(text,/\u2014/);
+  const item=rows.find(r=>rowText(r).startsWith('FIX ISSUE'));
+  assert.deepEqual(item.segs.filter(s=>s.href).map(s=>s.href),['https://github.com/NVIDIA/NemoClaw/issues/12405','https://github.com/NVIDIA/NemoClaw/pull/12491']);
+  assert.deepEqual(item.segs.filter(s=>/add|del/.test(s.cls)).map(s=>s.t),['+120','-34']);
+  const code=rows.find(r=>r.kind==='barcode');assert.equal(code.seed,'#12491');assert.ok(barcode(code.seed).bars.length>10);
+  assert.equal(itemType('feat(ui)!: add receipt'),'FEAT');assert.equal(itemType('Revert "x"'),'RETURN');assert.equal(itemType('Bump deps'),'PR');
+});
+
+test('store terms carry real values and fabricated fields never print',()=>{
+  const items=parsed();
+  const two=[...items,{...items[0],number:12492,title:'Revert "fix(tunnel): x"',additions:300,deletions:700,testLines:0,docLines:250,mergedAt:'2026-09-29T19:00:00Z',mergeSha:'f8dbc3fe17',headSha:'1f19393a96'}];
+  const text=rowsText(receiptRows(model(two)));
+  const changed=two.reduce((n,i)=>n+i.additions+i.deletions,0),tests=two.reduce((n,i)=>n+i.testLines,0),docs=two.reduce((n,i)=>n+i.docLines,0);
+  assert.equal(changed,1154);
+  assert.equal(text.match(/TAX 1 +TESTS ([\d.]+%) +([\d,]+)$/m).slice(1).join(' '),`${share(tests,changed)} ${tests}`,'TAX 1 is the real test share');
+  assert.equal(text.match(/TAX 2 +DOCS ([\d.]+%) +([\d,]+)$/m).slice(1).join(' '),`${share(docs,changed)} ${docs}`,'TAX 2 is the real docs share');
+  assert.match(text,/ TOTAL +1,154$/m);assert.match(text,/SUBTOTAL +\+420$/m);assert.match(text,/YOU SAVED 734 LINES/);
+  assert.match(text,/RETURNS +1$/m);assert.match(text,/^RETURN ISSUE#12405 PR#12492 +\+300\/-700$/m);
+  assert.match(text,/^APPROVAL # F8DBC3F +MERGE OF PR#12492$/m,'the latest merge');
+  for(const m of [model(items),model([]),model([],{void:{title:'** VOID **',lines:['THIS REGISTER NEEDS A RESTART.']}}),{...model(items),grouped:true}]){
+    const rows=receiptRows(m),text=rowsText(rows);
+    assert.doesNotMatch(text,FABRICATED);
+    for(const r of rows.filter(r=>r.kind==='text'))assert.doesNotMatch(r.segs.map(s=>s.t).join(''),FABRICATED,'paper rows too');
+  }
+  const bare=rowsText(receiptRows(model(items.map(i=>({...i,title:'Bump deps',fixes:[{number:1,url:'u1'},{number:2,url:'u2'}],checks:null,ci:null,approvals:0,changedFiles:0,commits:0,testLines:null})),{contributor:''})));
+  assert.match(bare,/^PR ISSUE#1 \+1 PR#12491 +\+120\/-34$/m);assert.match(bare,/^ {30}TUE 11:00 AM$/m);
+  assert.doesNotMatch(bare,/CHECKS|BAGGED BY|CONTRIBUTOR|FILES|COMMITS|TEST LINES/,'missing data is omitted, not invented');
+  const failing={...items[0],checks:{total:84,passed:82,waiting:0,failed:2}};
+  assert.equal(itemStats(failing).segs.map(s=>s.t).join(''),'2 FILES  82/84 CHECKS  4 COMMITS');
+  assert.match(rowsText(receiptRows(model([failing]))),/CI TEND +0\/1$/m);
+  assert.equal(itemStats({changedFiles:18,commits:5,checks:{total:84,passed:84,waiting:0,failed:0}},8).segs.map(s=>s.t).join(''),'18 FILES  84 CHECKS OK  5 CMTS','shortens to share a row with a short time');
+});
+
+test('empty and void receipts',()=>{
+  const empty=rowsText(receiptRows(model([])));
+  assert.match(empty,/\*\*\* NO SALE \*\*\*/);assert.match(empty,/# ITEMS SOLD 0/);assert.match(empty,/Nothing merged yet today/);assert.match(empty,/ TOTAL +0$/m);
+  assert.equal(receiptRows(model([])).some(r=>r.kind==='barcode'),false,'no barcode without PRs');
+  const all=storeIdentity(null,3);assert.equal(all.name,'MAIN STREET MERGES');assert.deepEqual(all.address,['3 STORES ON GITHUB.COM']);
+  const voided=rowsText(receiptRows(model([],{void:{title:'** VOID **',lines:['THIS REGISTER NEEDS A RESTART.']}})));
+  assert.match(voided,/VOID/);assert.doesNotMatch(voided,/NO SALE|pulsar/i);
+});

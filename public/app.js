@@ -2,6 +2,9 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
+// Loaded lazily so an older local server that cannot serve it still renders every other page.
+let receiptLib=null;
+import('./receipt.js').then(m=>{receiptLib=m;if(ui.page==='workspace'&&ui.tab==='receipt')render();},()=>{receiptLib=false;if(ui.page==='workspace'&&ui.tab==='receipt')render();});
 /* ───────────────────────── Primitives ───────────────────────── */
 
 const ICONS={
@@ -15,6 +18,7 @@ const ICONS={
  settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ type:'<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -51,7 +55,12 @@ const ICONS={
  layers:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
- file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/><path d="M16 13h-2"/>'
+ file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/><path d="M16 13h-2"/>',
+ receipt:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+ printer:'<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+ volume:'<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/>',
+ volumeOff:'<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
+ scissors:'<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>'
 };
 const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.sparkles}</svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,7 +148,7 @@ document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.
 let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrations:[],capabilities:{}};
 let loaded=false,connections={};
 const ui={
- page:'projects',projectId:'all',tab:'prs',
+ page:'projects',projectId:'all',tab:'prs',receiptRange:'today',
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',selectedPRs:[],expandedPR:'',historyLoading:false,historyError:'',
@@ -230,7 +239,8 @@ function readRoute(){
  ui.projectId=repo?repo.toLowerCase().replaceAll('/','--'):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['issues','live'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['issues','live','receipt'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.receiptRange=Object.hasOwn(RECEIPT_RANGES,q.get('day'))?q.get('day'):'today';
  ui.skillDocId=q.get('doc')||'';
 }
 function writeRoute(replace=false){
@@ -239,6 +249,7 @@ function writeRoute(replace=false){
  const p=project();
  if(p&&['workspace','prs','activity','skills','settings'].includes(ui.page))url.searchParams.set('project',p.repo);
  if(ui.page==='workspace'&&ui.tab!=='prs')url.searchParams.set('tab',ui.tab);
+ if(ui.page==='workspace'&&ui.tab==='receipt'&&ui.receiptRange!=='today')url.searchParams.set('day',ui.receiptRange);
  if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
  if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
 }
@@ -264,7 +275,7 @@ function render(){
  app.innerHTML=shell();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
- journeyMount();
+ journeyMount();receiptMount();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);},true);
@@ -275,13 +286,14 @@ function shell(){
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  return `<header class="topbar"><div class="topbar-inner">
-  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span>Pulsar</span></a>
+  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Pulsar'].map((c,i)=>`<b class="bl bl-${i}">${c}</b>`).join('')}</span></a>
   <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
+   <button class="icon-button style-toggle" data-do="style" aria-label="Font style: ${varsity()?'Varsity. Switch to Classic':'Classic. Switch to Varsity'}" aria-pressed="${varsity()}" title="Switch font style">${icon('type')}</button>
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
   </div></div></header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
@@ -403,10 +415,146 @@ function workspaceTabs(prCount,p=null){
  const live=liveEntries(p).length;
  const tabs=[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']];
  if(live||ui.tab==='live')tabs.push(['live','activity','Live',live||'']);
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='live'&&live?'<span class="sr-only"> PRs in motion</span>':''}</button>`).join('')}</div>`;
+ const merged=mergedTodayCount(p);
+ tabs.push(['receipt','receipt','Receipt',merged||'']);
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='live'&&live?'<span class="sr-only"> PRs in motion</span>':''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','Nothing in motion right now',`Live shows PRs with a running or recent Pulsar run, or a local worktree with recent commits or edits${p?` in ${esc(p.name)}`:''}. It appears again when work starts.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
+}
+/* Receipt: your merged PRs, fed out of a receipt machine */
+const RECEIPT_RANGES={today:'Today',yesterday:'Yesterday',week:'This week',all:'All'};
+const RECEIPT_EMPTY={today:['Nothing merged yet today.','The drawer is open. Land a PR and it prints here.'],yesterday:['Nothing merged yesterday.','A quiet shift. It happens to the best stores.'],week:['Nothing merged this week yet.','Fresh week, empty cart.'],all:['Nothing merged here yet.','Every store starts with one sale.']};
+const receipts=new Map(),receiptJobs=new Map();let receiptSoundLib=null,receiptCueAt=0,receiptTimer=0;
+function receiptStopTimer(){clearTimeout(receiptTimer);receiptTimer=0;}
+// Sound only follows a click: the cue expires, and background renders never set it.
+function receiptSound(){
+ if(!receiptSoundLib&&receiptLib)receiptSoundLib=receiptLib.createReceiptSound({makeContext:()=>{const A=window.AudioContext||window.webkitAudioContext;return A?new A():null;},storage:localStorage,hidden:()=>document.hidden,onChange:receiptSoundChanged});
+ return receiptSoundLib;
+}
+function receiptSoundChanged(){
+ const b=document.querySelector('.rm-mute'),s=receiptSoundLib;if(!b||!s)return;
+ const st=s.status;b.dataset.state=st;b.setAttribute('aria-pressed',String(st!=='off'));b.title=RECEIPT_SOUND_TITLES[st];b.innerHTML=icon(st==='off'?'volumeOff':'volume');
+}
+const RECEIPT_SOUND_TITLES={on:'Sound on. Select to mute.',off:'Sound off. Select to unmute.',locked:'Click to enable sound.'};
+function receiptCue(){receiptSound()?.unlock();receiptCueAt=Date.now();}
+// Any press on the Receipt tab wakes audio, so a suspended or interrupted context is ready for the next print.
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{if(ui.page==='workspace'&&ui.tab==='receipt'&&receiptLib&&!receiptSoundLib?.muted)receiptSound()?.unlock();},{capture:true,passive:true});
+function receiptWindow(range=ui.receiptRange){
+ const now=new Date(),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ if(range==='all')return {since:'all',until:null,start:null};
+ if(range==='yesterday'){const start=new Date(midnight);start.setDate(start.getDate()-1);return {since:start.toISOString(),until:midnight.toISOString(),start};}
+ if(range==='week'){const start=new Date(midnight);start.setDate(start.getDate()-(start.getDay()+6)%7);return {since:start.toISOString(),until:null,start};}
+ return {since:midnight.toISOString(),until:null,start:midnight};
+}
+const receiptScope=(p=project())=>p?.id||'all';
+const receiptKey=(range=ui.receiptRange,scope=receiptScope())=>{const w=receiptWindow(range);return `${scope}|${w.since}|${w.until||''}`;};
+function mergedTodayCount(p){
+ const hit=receipts.get(receiptKey('today',receiptScope(p)));
+ if(hit?.data)return hit.data.items.length;
+ const since=Date.parse(receiptWindow('today').since),login=connections.github?.login;
+ const repos=new Set((p?[p]:state.projects.filter(x=>x.queueTracked!==false)).map(x=>x.repo.toLowerCase()));
+ return state.prs.filter(pr=>Date.parse(pr.mergedAt)>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
+}
+async function loadReceipt(range=ui.receiptRange,force=false){
+ const p=project(),scope=receiptScope(p);
+ if(p&&p.provider!=='github')return;
+ const key=receiptKey(range,scope),w=receiptWindow(range),hit=receipts.get(key);
+ if(hit?.loading||(!force&&hit&&Date.now()-hit.at<(range==='all'?600000:120000)))return;
+ const before=mergedTodayCount(p);
+ receipts.set(key,{...hit,at:hit?.at||0,loading:true});
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),range==='all'?90000:20000);
+ try{
+  const q=new URLSearchParams({project:scope,since:w.since});if(w.until)q.set('until',w.until);
+  const r=await fetch('/api/merged?'+q,{signal:ctrl.signal});
+  let json={};try{json=await r.json();}catch{}
+  if(r.status===404&&json.error==='Endpoint not found.')throw Object.assign(new Error('This page is newer than the local server. Restart the server to load receipts.'),{restart:true});
+  if(!r.ok||!Array.isArray(json.items))throw new Error(json.error||'GitHub could not be reached.');
+  receipts.set(key,{at:Date.now(),data:json,error:json.stale?json.error:''});
+ }catch(e){receipts.set(key,{at:Date.now(),data:hit?.data,error:e.name==='AbortError'?'GitHub took too long to answer. Press Reprint in a moment.':e.message,restart:Boolean(e.restart)});}
+ finally{clearTimeout(timer);}
+ if(ui.page==='workspace'&&receiptScope()===scope&&(ui.tab==='receipt'||mergedTodayCount(project())!==before))render();
+}
+function receiptMount(){
+ if(ui.page!=='workspace'||!loaded)return;
+ const tab=document.querySelector('.tabs .receipt-ws-tab[aria-selected="true"]'),row=tab?.parentElement;
+ if(row&&tab.offsetLeft+tab.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=tab.offsetLeft+tab.offsetWidth-row.clientWidth;
+ if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')loadReceipt('today');
+ if(ui.tab==='receipt'&&ui.receiptRange!=='today')loadReceipt(ui.receiptRange);
+}
+function receiptModel(p,entry,range){
+ const w=receiptWindow(range),data=entry?.data,now=new Date(),pad=n=>String(n).padStart(2,'0');
+ const clock=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toUpperCase(),day=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase();
+ const stores=data?.repos?.length??(p?1:state.projects.filter(x=>x.provider==='github'&&x.queueTracked!==false).length);
+ const stamp=d=>range==='all'?d.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'2-digit'}):d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase();
+ const raw=(data?.items||[]).map(i=>({...i,repoLabel:projectNameByRepo(i.repo),time:stamp(new Date(i.mergedAt))+' '+clock(new Date(i.mergedAt))}));
+ const first=raw.reduce((m,i)=>Math.min(m,Date.parse(i.mergedAt)||Infinity),Infinity);
+ const grouped=!p&&new Set(raw.map(i=>i.repo)).size>1;
+ const items=grouped?raw.sort((a,b)=>a.repoLabel.localeCompare(b.repoLabel)||Date.parse(a.mergedAt)-Date.parse(b.mergedAt)):raw;
+ const store=receiptLib.storeIdentity(p,stores),login=data?.login||connections.github?.login||'';
+ return {store,contributor:login.toUpperCase(),
+  date:now.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}),time:`${pad(now.getHours())}:${pad(now.getMinutes())}`,
+  shift:range==='week'?`${day(w.start)} TO ${day(now)}`:range==='all'?(Number.isFinite(first)?`ALL TIME (SINCE ${new Date(first).toLocaleDateString('en-US',{month:'short',year:'numeric'}).toUpperCase()})`:'ALL TIME'):RECEIPT_RANGES[range].toUpperCase(),
+  grouped,items,empty:RECEIPT_EMPTY[range],
+  notes:[data&&entry?.error&&'PRINTED FROM SAVED DATA.',data?.backoff&&'GITHUB QUOTA IS LOW. REPRINTS SLOW DOWN.',data?.truncated&&'SHOWING THE NEWEST 1000 ITEMS PER STORE.',data?.incomplete&&'SOME ITEMS ARE MISSING. GITHUB QUOTA RAN LOW.'].filter(Boolean),
+  void:!data&&entry?.error?{title:'** VOID **',lines:entry.restart?['THIS REGISTER NEEDS A RESTART.','Restart the local server, then press Reprint.']:['COULD NOT REACH GITHUB.',entry.error]}:null};
+}
+function receiptRowHtml(r,i){
+ if(r.kind==='barcode'){
+  const b=receiptLib.barcode(r.seed),pct=v=>(v/b.width*100).toFixed(3)+'%';
+  const stops=b.bars.map(([x,w])=>`transparent ${pct(x)},var(--rc-ink) ${pct(x)} ${pct(x+w)},transparent ${pct(x+w)}`).join(',');
+  return `<div class="rc-r rc-s4 rc-c" style="--i:${i}"><span class="rc-t"><i class="rc-code" role="img" aria-label="Barcode ${esc(r.seed)}" style="background-image:linear-gradient(90deg,${stops})"></i></span></div>`;
+ }
+ const cls=c=>c.split(' ').filter(Boolean).map(x=>'rc-'+x).join(' ');
+ const inner=r.segs.map(s=>s.href?`<a class="${cls(s.cls)}" href="${esc(s.href)}" target="_blank" rel="noopener noreferrer"${r.title?` title="${esc(r.title)}"`:''}>${esc(s.t)}</a>`:s.cls?`<span class="${cls(s.cls)}">${esc(s.t)}</span>`:esc(s.t)).join('');
+ return `<div class="rc-r rc-s${r.size} ${r.align==='c'?'rc-c':''} ${cls(r.cls)}" style="--i:${i}"><span class="rc-t">${inner}</span></div>`;
+}
+function receiptWorkspace(p=null){
+ if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
+ const key=receiptKey(),entry=receipts.get(key),data=entry?.data,missing=receiptLib===false;
+ const model=receiptLib?receiptModel(p,entry,ui.receiptRange):{items:[],void:missing};
+ const rows=receiptLib&&(data||entry?.error&&!entry.loading)?receiptLib.receiptRows(model):null;
+ const now=Date.now(),cued=receiptCueAt&&now-receiptCueAt<30000;
+ let job=receiptJobs.get(key);
+ if(rows&&!job){job=receiptLib.printJob({rows:rows.length,now,reduced:reducedMotion(),start:Math.max(receiptCueAt,now-receiptLib.WARM_MS)});receiptJobs.set(key,job);}
+ const ph=rows&&job?receiptLib.jobPhase(job,now):null,warming=ph?.phase==='warming',printing=ph?.phase==='printing',torn=ph?.phase==='torn',fed=Boolean(ph&&!warming);
+ receiptStopTimer();
+ if(ph?.next!=null)receiptTimer=setTimeout(()=>{receiptTimer=0;if(ui.page==='workspace'&&ui.tab==='receipt')render();},ph.next+30);
+ const items=model.items,sum=k=>items.reduce((n,i)=>n+(i[k]||0),0),n=items.length;
+ const [phase,lcd,sub]=missing?['error','RESTART NEEDED','CHECK THE SERVER']:!rows?['loading','WARMING UP','ASKING GITHUB…']
+  :warming?['warming','WARMING UP','']
+  :printing?['printing',model.void?'PRINTING':`PRINTING ${plural(n,'ITEM','ITEMS')}`,'']
+  :model.void?['error',entry?.restart?'RESTART NEEDED':'NO SIGNAL',entry?.restart?'CHECK THE SERVER':'TRY AGAIN SOON']
+  :!n?['empty','PAPER OUT','NO SALE']
+  :['ready',torn?'THANK YOU':'READY',`${plural(n,'ITEM','ITEMS')}  +${sum('additions').toLocaleString('en-US')} −${sum('deletions').toLocaleString('en-US')}`];
+ const lcdSub=warming?`<i class="rm-lcd-bar" style="--rc-total:${job.warm}ms;--rc-el:${ph.elapsed}ms"><b></b></i>`
+  :printing?`<i class="rm-lcd-bar" style="--rc-total:${job.total}ms;--rc-el:${ph.paper}ms"><b></b></i>`
+  :ph?.phase==='ready'?`TEAR IN ${ph.countdown}`:esc(sub);
+ const sound=receiptSound();
+ if(cued&&sound&&job&&!job.sounded&&(warming||printing)){job.sounded=true;receiptCueAt=0;sound.print({lines:rows.length,step:job.step,warm:job.warm,offset:ph.elapsed,outcome:model.void||!n?'error':'sale',tearAfter:job.tearAfter+3*job.step});}
+ else if(cued&&sound&&phase==='error'&&!rows){receiptCueAt=0;sound.error();}
+ const soundState=sound?.status||'off';
+ const machine=`<div class="rm-machine">
+   <div class="rm-top"><span class="rm-plate">MERGE-O-MATIC <b>40</b></span><span class="rm-led-wrap">${sound?`<button type="button" class="rm-mute" data-do="receiptMute" data-state="${soundState}" aria-pressed="${soundState!=='off'}" aria-label="Machine sound" title="${RECEIPT_SOUND_TITLES[soundState]}">${icon(soundState==='off'?'volumeOff':'volume')}</button>`:''}<small>PWR</small><i class="rm-led" aria-hidden="true"></i></span></div>
+   <div class="rm-face">
+    <div class="rm-lcd" role="status" aria-live="polite"><span class="rm-lcd-main">${esc(lcd)}</span><span class="rm-lcd-sub">${lcdSub}</span></div>
+    <div class="rm-keys" aria-hidden="true" style="--rc-el:${warming?ph.elapsed:0}ms;--rc-warm:${job?.warm||0}ms">${['k1','k2','k3','k4','k6','k7','k8','k5'].map((k,i)=>`<i class="${k}" style="--d:${receiptLib?.KEY_CHASE_MS?.[i]??0}ms"></i>`).join('')}</div>
+   </div>
+   <div class="rm-mouth" aria-hidden="true"><span class="rm-slot"><i class="rm-head"></i></span></div>
+  </div>
+  <button type="button" class="rm-tearbar" data-do="receiptTear" aria-label="Tear off the receipt now" title="${torn?'Torn off':'Tears off by itself. Select to tear now.'}" ${ph?.phase==='ready'?'':'disabled'}><span class="rm-teeth"></span></button>`;
+ const paper=fed?`<div class="rm-feed"><span class="rm-stub" aria-hidden="true"></span><div class="rm-paper ${torn?'is-torn':''}" style="--rc-step:${job.step}ms;--rc-el:${ph.paper}ms;--rc-tel:${ph.tornFor||0}ms;--rc-total:${job.total}ms;--rc-tilt:${Math.min(1,60/rows.length).toFixed(3)}"><article class="receipt" aria-label="Receipt of merged pull requests">${rows.map(receiptRowHtml).join('')}</article></div></div>`:'<div class="rm-feed"></div>';
+ const allHit=receipts.get(receiptKey('all'))?.data,allCount=allHit?allHit.items.length.toLocaleString('en-US')+(allHit.truncated?'+':''):'';
+ return `<section class="receipt-stage">
+  <div class="receipt-controls">
+   ${segmented('receiptRange',Object.entries(RECEIPT_RANGES).map(([k,label])=>[k,label,k==='today'?mergedTodayCount(p)||'':k==='all'?allCount:'']),ui.receiptRange)}
+   <span class="toolbar-spacer"></span>
+   <button class="button ghost small" data-do="receiptRefresh" ${entry?.loading?'disabled':''}>${icon('refresh',entry?.loading?'spin':'')}${torn?'Print again':'Reprint'}</button>
+   <button class="button ghost small" data-do="receiptPrint" ${rows?'':'disabled'}>${icon('printer')}Print</button>
+  </div>
+  <div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''}"><div class="rm-dock">${machine}</div>${paper}</div>
+  <p class="hint receipt-hint">${missing?'The local server is older than this page. Restart it to print receipts. ':''}${ui.receiptRange==='all'?`Every PR you have merged${p?' in this project':' across every project in your queue'}, up to the newest 1000 per project.`:`Your PRs merged ${ui.receiptRange==='yesterday'?'yesterday':ui.receiptRange==='week'?'since Monday':'since midnight'}, local time${p?'':', across every project in your queue'}.`}${data?.observedAt?` Checked ${relative(data.observedAt)}.`:''}</p>
+ </section>`;
 }
 function projectWorkspace(p){
  const open=openPRs(p);
@@ -422,7 +570,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='issues'?issueWorkspace(p):ui.tab==='live'?liveWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='issues'?issueWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
@@ -657,6 +805,7 @@ function allProjectsWorkspace(){
  const head=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Run one action across your contribution queue, or pick a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
  ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}`;
  if(ui.tab==='live')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-live">${liveWorkspace()}</div>`;
+ if(ui.tab==='receipt')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-receipt">${receiptWorkspace()}</div>`;
  const actions=BATCH_ACTIONS[ui.tab];
  const d=ui.batch;if(!actions.includes(d.command))d.command=actions[ui.tab==='prs'?1:0];
  const batch=(state.batches||[]).find(b=>actions.includes(b.command));
@@ -1086,7 +1235,7 @@ async function loadLiveActivity(force=false){
  }catch{liveLocal.at=Date.now();}
  finally{liveLocal.loading=false;}
 }
-setInterval(()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity();},30000);
+setInterval(()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity();if(!document.hidden)receiptMount();},30000);
 
 function journeyResolve(){
  const live=liveEntries();
@@ -1371,6 +1520,7 @@ function settingsPage(){
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
+   <div class="setting-row"><span><strong>Font style</strong><small>Varsity turns headings and buttons into stitched patches.</small></span>${segmented('styleChoice',[['classic','Classic'],['varsity','Varsity']],varsity()?'varsity':'classic')}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
     <label class="field-label" for="settings-workspace">Local checkout${p?` for <strong>${esc(p.name)}</strong>`:' · default'}</label>
@@ -1441,12 +1591,19 @@ function setTheme(theme){
  document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#0b0d14':'#f6f5fb';
  render();
 }
+function varsity(){return document.documentElement.dataset.style==='varsity';}
+function setStyle(style){
+ if(style==='varsity')document.documentElement.dataset.style='varsity';else delete document.documentElement.dataset.style;
+ try{localStorage.setItem('pulsar-style',style);}catch{}
+ render();
+ toast(`Style: ${style==='varsity'?'Varsity':'Classic'}`);
+}
 
 const actions={
  nav:t=>go(t.dataset.page),
  heroGem:t=>{if(t.dataset.page==='prs'){ui.projectId='all';ui.prState=t.dataset.filter==='merged'?'merged':'open';ui.prNeedsYou=t.dataset.filter==='needs';if(ui.prState==='merged')loadHistory();}go(t.dataset.page);},
  openProject:t=>{setProject(t.dataset.id);ui.tab='prs';go('workspace');},
- tab:t=>{ui.tab=t.dataset.value;writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
+ tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt'){receiptJobs.clear();receiptCue();}else{receiptStopTimer();receiptSoundLib?.stop();}writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
  onboardingClose:()=>{ui.onboardingOpen=false;render();},
@@ -1484,6 +1641,11 @@ const actions={
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
+ receiptRange:t=>{ui.receiptRange=t.dataset.value;receiptStopTimer();receiptSoundLib?.stop();receiptJobs.delete(receiptKey());receiptCue();writeRoute(true);render();},
+ receiptRefresh:()=>{receiptStopTimer();receiptSoundLib?.stop();receiptJobs.delete(receiptKey());receiptCue();loadReceipt(ui.receiptRange,true);render();},
+ receiptTear:()=>{const job=receiptJobs.get(receiptKey());if(!job||receiptLib?.jobPhase(job,Date.now()).phase!=='ready')return;job.tearAt=Date.now();const s=receiptSound();s?.stop();s?.unlock();s?.tear();render();},
+ receiptMute:()=>{const s=receiptSound();if(!s)return;if(s.status==='locked')s.unlock();else s.setMuted(!s.muted);receiptSoundChanged();},
+ receiptPrint:()=>window.print(),
  jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
  jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
@@ -1492,6 +1654,8 @@ const actions={
  jlJump:t=>journeyGo(Number(t.dataset.step)),
  theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
  themeChoice:t=>setTheme(t.dataset.value),
+ style:()=>{setStyle(varsity()?'classic':'varsity');document.querySelector('.style-toggle')?.focus({preventScroll:true});},
+ styleChoice:t=>setStyle(t.dataset.value),
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
  agentSettings:()=>{modal.close();go('settings');},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},

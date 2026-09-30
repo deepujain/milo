@@ -1,0 +1,332 @@
+// Receipt layout as a fixed-width character grid, laid out like a supermarket thermal receipt.
+// Every row is a list of segments; the paper view styles them and rowsText joins them.
+export const WIDTH=42;
+const seg=(t,cls='',href='')=>({t:String(t),cls,href});
+const len=segs=>segs.reduce((n,s)=>n+[...s.t].length,0);
+const row=(segs,opts={})=>({segs:typeof segs==='string'?[seg(segs)]:segs,align:'l',size:1,kind:'text',cls:'',...opts});
+const center=(text,opts={})=>row([seg(text,opts.segCls||'')],{align:'c',...opts});
+const blank=()=>row('');
+const num=n=>Number(n||0).toLocaleString('en-US');
+const fit=(t,w)=>{const c=[...String(t)];return c.length>w?c.slice(0,w).join(''):c.join('');};
+const lpad=(t,w)=>{t=fit(t,w);return ' '.repeat(w-[...t].length)+t;};
+const rpad=(t,w)=>{t=fit(t,w);return t+' '.repeat(w-[...t].length);};
+
+export function wrap(text,width=WIDTH,first='',rest=first){
+  const out=[];let line=first,fresh=true;
+  for(let word of String(text).split(/\s+/).filter(Boolean)){
+    const room=()=>width-[...line].length;
+    if(!fresh&&[...word].length+1>room()){out.push(line);line=rest;fresh=true;}
+    while([...word].length>room()){const cut=Math.max(1,room());out.push(line+[...word].slice(0,cut).join(''));word=[...word].slice(cut).join('');line=rest;}
+    line+=(fresh?'':' ')+word;fresh=false;
+  }
+  if(!fresh||!out.length)out.push(line);
+  return out;
+}
+
+// Left and right columns separated by spaces. Falls back to two rows when they do not fit.
+export function pair(left,right,{width=WIDTH,cls='',size=1}={}){
+  const l=typeof left==='string'?[seg(left)]:left,r=typeof right==='string'?[seg(right)]:right;
+  const gap=width-len(l)-len(r);
+  if(gap>=1)return [row([...l,seg(' '.repeat(gap)),...r],{cls,size})];
+  return [row(l,{cls,size}),row([seg(' '.repeat(Math.max(0,width-len(r)))),...r],{cls,size})];
+}
+
+// Totals block: a short tag, a right-aligned label and a right-aligned amount, like SUBTOTAL / TAX 1 / TOTAL.
+function total(tag,label,amount){
+  const a=typeof amount==='string'||typeof amount==='number'?[seg(String(amount))]:amount;
+  return row([seg(' '.repeat(4)+rpad(tag,8)+lpad(label,18)),seg(' '.repeat(Math.max(1,WIDTH-30-len(a)))),...a]);
+}
+
+// Conventional commit type from a PR title: "fix(tunnel): ..." prints FIX, a revert prints RETURN,
+// anything else prints PR.
+export function itemType(title){
+  if(isRevert(title))return 'RETURN';
+  const m=/^\s*([A-Za-z]{2,10})(\([^)]*\))?!?:/.exec(String(title||''));
+  return m?m[1].toUpperCase():'PR';
+}
+export const isRevert=title=>/^\s*(revert\b|revert(\([^)]*\))?!?:)/i.test(String(title||''));
+
+// Share of changed lines, rounded like a tax rate.
+export const share=(part,whole)=>(part/whole*100).toFixed(2)+'%';
+
+export function storeIdentity(project,storeCount=0){
+  if(!project)return {name:'MAIN STREET MERGES',address:[`${storeCount} ${storeCount===1?'STORE':'STORES'} ON GITHUB.COM`],scope:'all'};
+  return {name:`${String(project.name||project.repo.split('/').pop()).toUpperCase()} MERGE MART`,address:[`github.com/${project.repo}`],scope:project.repo};
+}
+
+export function barcode(seed){
+  const digits=String(seed).replace(/\D/g,'').slice(0,32)||'0',bars=[];let x=0;
+  const put=(w,ink)=>{if(ink)bars.push([x,w]);x+=w;};
+  put(2,1);put(1,0);put(1,1);put(1,0);put(2,1);put(2,0);
+  for(const d of digits){const n=Number(d);put(n%3+1,1);put((n*7)%3+1,0);put(n>5?3:1,1);put(1+n%2,0);put(n%4===0?2:1,1);put(1,0);}
+  put(2,1);put(1,0);put(1,1);put(1,0);put(2,1);
+  return {bars,width:x};
+}
+
+const count=(n,one,many)=>`${n} ${n===1?one:many}`;
+// "18 FILES  84 CHECKS OK  5 COMMITS", shortened until it shares a row with a time of `room` characters.
+// Checks stay off when the server did not report them.
+export function itemStats(i,room=0){
+  const c=i.checks,ok=c&&!c.failed&&!c.waiting;
+  const checks=c?.total?[seg(ok?`${count(c.total,'CHECK OK','CHECKS OK')}`:`${c.passed}/${c.total} CHECKS`,ok?'ok':'warn')]:[];
+  const build=(sep,cmt)=>{
+    const parts=[i.changedFiles?[seg(count(i.changedFiles,'FILE','FILES'))]:[],checks,i.commits?[seg(cmt?count(i.commits,'CMT','CMTS'):count(i.commits,'COMMIT','COMMITS'))]:[]].filter(p=>p.length);
+    return parts.flatMap((p,k)=>k?[seg(sep),...p]:p);
+  };
+  const tries=[build('  ',false),build('  ',true)];
+  const inline=tries.find(s=>len(s)+(room?room+2:0)<=WIDTH);
+  return {segs:inline||tries[0],inline:!!inline||!room};
+}
+
+// Every printed number comes from GitHub or the local clock. Store names and slogans are decoration.
+// model: {store,contributor,shift,date,time,items,grouped,empty,void,notes}
+// items: {repoLabel,number,title,url,time,additions,deletions,changedFiles,commits,checks,reviewers,approvals,fixes,ci,changesRequested,testLines,docLines}
+export function receiptRows(m){
+  const rows=[];const add=(...r)=>rows.push(...r.flat());
+  const items=m.items||[];
+  add(center(m.store.name,{cls:m.store.name.length>22?'title small':'title',size:2}),
+    m.contributor?center(fit(`CONTRIBUTOR ${m.contributor}`,WIDTH)):[],
+    ...m.store.address.map(a=>center(a.length>WIDTH?a.slice(0,WIDTH-1)+'…':a)),
+    center(`SHIFT: ${m.shift}`),
+    blank());
+  if(m.void){
+    add(blank(),center(m.void.title,{size:2,cls:'stamp'}),...m.void.lines.flatMap(t=>wrap(t,WIDTH).map(l=>center(l))),blank());
+  }else if(!items.length){
+    add(blank(),center('*** NO SALE ***',{size:2,cls:'stamp'}),...m.empty.flatMap(t=>wrap(t,WIDTH).map(l=>center(l))),blank(),
+      total('','SUBTOTAL','0'),total('','TOTAL','0'),blank());
+  }else{
+    let dept='';
+    for(const i of items){
+      if(m.grouped&&i.repoLabel!==dept){dept=i.repoLabel;add(center(`** ${dept.toUpperCase()} **`,{cls:'dept'}));}
+      const price=[seg(`+${i.additions}`,'add'),seg('/'),seg(`-${i.deletions}`,'del')];
+      const name=[seg(itemType(i.title)+' ','item')];
+      if(i.fixes?.length){name.push(seg('ISSUE#'),seg(String(i.fixes[0].number),'link',i.fixes[0].url));if(i.fixes.length>1)name.push(seg(` +${i.fixes.length-1}`));name.push(seg(' '));}
+      name.push(seg('PR#'),seg(String(i.number),'link',i.url));
+      add(pair(name,price).map(r=>({...r,title:i.title})));
+      const stats=itemStats(i,[...(i.time||'')].length);
+      const approvers=(i.reviewers||[]).slice(0,i.approvals||0);
+      let who='';
+      if(approvers.length){
+        who=`BAGGED BY @${approvers[0].toUpperCase()}`;
+        for(const [k,a] of approvers.slice(1).entries()){const more=approvers.length-2-k,next=`${who} @${a.toUpperCase()}`;if([...next].length+(more?` +${more}`.length:0)>WIDTH){who+=` +${approvers.length-1-k}`;break;}who=next;}
+        who=fit(who,WIDTH);
+      }
+      // The merge time sits right of the numbers; when they fill the row it moves to the BAGGED BY row.
+      const late=!stats.inline&&i.time,withWho=late&&who&&[...who].length+2+[...i.time].length<=WIDTH;
+      add(stats.inline?pair(stats.segs,i.time||'',{cls:'fine'}):row(stats.segs,{cls:'fine'}));
+      if(late&&!withWho)add(pair('',i.time,{cls:'fine'}));
+      if(who)add(withWho?pair(who,i.time,{cls:'fine'}):row(who,{cls:'fine'}));
+    }
+    const sum=k=>items.reduce((n,i)=>n+(i[k]||0),0);
+    const plus=sum('additions'),minus=sum('deletions'),changed=plus+minus;
+    const shares=items.every(i=>i.testLines!=null&&i.docLines!=null)&&changed>0;
+    // Walmart-style totals over real counts: SUBTOTAL lines added, TAX shares of changed lines in tests and docs,
+    // TOTAL lines changed, CI TEND PRs whose checks passed, CHANGE DUE change requests, RETURNS reverts.
+    const known=items.filter(i=>i.checks?.total||i.ci);
+    const green=known.filter(i=>i.checks?.total?!i.checks.failed&&!i.checks.waiting:i.ci==='SUCCESS').length;
+    const returns=items.filter(i=>isRevert(i.title)).length;
+    add(blank(),
+      total('','SUBTOTAL',[seg('+'+num(plus),'add')]),
+      shares?total('TAX 1',`TESTS ${share(sum('testLines'),changed)}`,num(sum('testLines'))):[],
+      shares?total('TAX 2',`DOCS ${share(sum('docLines'),changed)}`,num(sum('docLines'))):[],
+      total('','TOTAL',[seg(num(changed),'strong')]),
+      known.length?total('','CI TEND',[seg(`${green}/${known.length}`,green===known.length?'ok':'warn')]):[],
+      total('','CHANGE DUE',String(sum('changesRequested'))),
+      returns?total('','RETURNS',String(returns)):[],
+      blank(),
+      minus?center(`YOU SAVED ${num(minus)} ${minus===1?'LINE':'LINES'}`,{segCls:'strong'}):[],
+      minus?blank():[]);
+    const last=items.reduce((a,b)=>Date.parse(b.mergedAt||0)>=Date.parse(a.mergedAt||0)?b:a,items[0]);
+    add(last.mergeSha?pair(`APPROVAL # ${last.mergeSha.slice(0,7).toUpperCase()}`,`MERGE OF PR#${last.number}`):[],
+      last.headSha?pair(`REF # ${last.headSha.slice(0,7).toUpperCase()}`,`HEAD OF PR#${last.number}`):[],
+      last.mergeSha||last.headSha?blank():[]);
+  }
+  for(const n of m.notes||[])add(wrap(n,WIDTH).map(l=>center(l,{cls:'fine'})));
+  add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),blank());
+  if(!m.void&&items.length){
+    const numbers=items.map(i=>'#'+i.number).join(' ');
+    add(row('',{kind:'barcode',size:4,seed:numbers}),...wrap(numbers,WIDTH).map(l=>center(l,{cls:'fine'})),blank());
+  }
+  add(center(m.void?'Please See a Maintainer.':'Merge Early, Merge Often!'),
+    center('Thank You for Shipping With Us!'),
+    center(`${m.date}     ${m.time}`),
+    center('*** CUSTOMER COPY ***'));
+  return rows;
+}
+
+export function rowText(r){
+  const text=r.segs.map(x=>x.t).join('');
+  if(r.align!=='c')return text.replace(/\s+$/,'');
+  const pad=Math.max(0,Math.floor((WIDTH-[...text].length)/2));
+  return ' '.repeat(pad)+text;
+}
+// The paper as plain text, one line per text row.
+export function rowsText(rows){return rows.filter(r=>r.kind==='text').map(rowText).join('\n').replace(/\n{3,}/g,'\n\n');}
+
+// A print job is a fixed timeline measured from job.at: warm up, feed the paper, wait, tear off.
+// Phases come from the clock alone, so re-renders never restart or double it.
+export const WARM_MS=3000,TEAR_MS=3000,PRINT_CAP_MS=7000;
+// Keypad self-test during warm-up: each of the 8 keys lights at its own offset in a 900 ms cycle, uneven on
+// purpose, then every key flashes KEY_FLASH_MS before the feed. CSS and the key-click ticks share these numbers.
+export const KEY_CYCLE_MS=900,KEY_CHASE_MS=[0,120,230,290,430,560,610,760],KEY_FLASH_MS=260;
+export function keyTicks(warm=WARM_MS){
+  const out=[];
+  for(let c=0;c*KEY_CYCLE_MS<warm;c++)for(const d of KEY_CHASE_MS){const at=c*KEY_CYCLE_MS+d;if(at<warm-KEY_FLASH_MS)out.push(at);}
+  return out;
+}
+export function printJob({rows,now,reduced=false,start=now}){
+  let step=Math.round(Math.max(22,Math.min(60,3200/Math.max(1,rows))));
+  if(rows*step>PRINT_CAP_MS)step=Math.max(1,PRINT_CAP_MS/rows);
+  const total=Math.round((rows+3)*step);
+  return reduced?{at:now-total,warm:0,step,total,tearAfter:TEAR_MS,tearAt:null}:{at:Math.min(start,now),warm:WARM_MS,step,total,tearAfter:TEAR_MS,tearAt:null};
+}
+// phase: warming | printing | ready | torn. paper: ms of paper fed. next: ms until the display changes, or null.
+export function jobPhase(job,now){
+  const t=Math.max(0,now-job.at),printed=job.warm+job.total,auto=printed+job.tearAfter;
+  const tore=job.tearAt!=null?Math.max(printed,Math.min(auto,job.tearAt-job.at)):auto;
+  if(t<job.warm)return {phase:'warming',elapsed:t,paper:0,next:job.warm-t};
+  if(t<printed)return {phase:'printing',elapsed:t,paper:t-job.warm,next:printed-t};
+  if(t<tore){const left=tore-t;return {phase:'ready',elapsed:t,paper:job.total,countdown:Math.ceil(left/1000),next:left%1000||1000};}
+  return {phase:'torn',elapsed:t,paper:job.total,tornFor:t-tore,next:null};
+}
+
+// Machine sounds, synthesized with Web Audio. Nothing plays until unlock() runs inside a user gesture,
+// and nothing plays while muted or while the page is hidden. Browsers suspend or interrupt a context
+// after idle, device changes or background tabs, so every gesture resumes it, a closed context is
+// replaced, and sounds asked for while it is not running are scheduled once it resumes.
+export const SOUND_KEY='receipt-sound';
+export function createReceiptSound({makeContext,storage=null,hidden=()=>false,volume=0.16,random=Math.random,now=()=>Date.now(),onChange=()=>{}}={}){
+  let ctx=null,unlocked=false,noise=null,current=null,gen=0,waking=null;
+  let muted=(()=>{try{return storage?.getItem(SOUND_KEY)==='off';}catch{return false;}})();
+  const changed=()=>{try{onChange();}catch{}};
+  function context(){
+    if(ctx?.state==='closed'){ctx=null;noise=null;current=null;waking=null;}
+    if(!ctx&&makeContext){try{ctx=makeContext()||null;}catch{ctx=null;}if(ctx)ctx.onstatechange=changed;}
+    return ctx;
+  }
+  const running=()=>ctx?.state==='running';
+  const ready=()=>unlocked&&!muted&&!hidden()&&Boolean(context());
+  // Resolves true once the context runs. A context that refuses to resume is replaced once.
+  function wake(){
+    const c=context();
+    if(!c)return Promise.resolve(false);
+    if(c.state==='running')return Promise.resolve(true);
+    if(waking?.ctx===c)return waking.promise;
+    const attempt=target=>{let p;try{p=Promise.resolve(target.resume?.());}catch(e){p=Promise.reject(e);}return p.then(()=>target.state==='running',()=>false);};
+    const promise=attempt(c).then(ok=>{
+      if(ok||ctx!==c)return ok;
+      try{c.close?.();}catch{}
+      ctx=null;noise=null;current=null;
+      const fresh=context();
+      return fresh?attempt(fresh):false;
+    }).finally(()=>{if(waking?.promise===promise)waking=null;changed();});
+    waking={ctx:c,promise};
+    return promise;
+  }
+  function unlock(){
+    unlocked=true;
+    if(muted)return Promise.resolve(false);
+    return wake();
+  }
+  // Runs fn(delayMs) now when the context runs, or after it resumes unless a newer sound or stop() came first.
+  function play(fn){
+    if(!ready())return false;
+    const g=gen;
+    if(running()){fn(0);return true;}
+    const asked=now();
+    wake().then(ok=>{if(ok&&g===gen&&!muted&&!hidden())fn(now()-asked);});
+    return true;
+  }
+  function bus(){const g=ctx.createGain();g.gain.value=volume;g.connect(ctx.destination);return g;}
+  function noiseBuffer(){
+    if(!noise){const len=Math.floor(ctx.sampleRate*0.6);noise=ctx.createBuffer(1,len,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<len;i++)d[i]=random()*2-1;}
+    return noise;
+  }
+  function envelope(g,t,peak,dur,attack=0.004){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+attack);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);}
+  function burst(out,t,dur,freq,{q=1,gain=0.5,type='bandpass',to=0}={}){
+    const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+    s.buffer=noiseBuffer();f.type=type;f.Q.value=q;f.frequency.setValueAtTime(freq,t);
+    if(to)f.frequency.exponentialRampToValueAtTime(to,t+dur);
+    envelope(g,t,gain,dur);s.connect(f);f.connect(g);g.connect(out);
+    s.start(t,random()*0.5);s.stop(t+dur+0.02);
+  }
+  function tone(out,t,freq,dur,{type='sine',gain=0.3,attack=0.005,to=0}={}){
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=type;o.frequency.setValueAtTime(freq,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+    envelope(g,t,gain,dur,attack);o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+0.02);
+  }
+  function hum(out,t,end){
+    const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(94,t);f.type='lowpass';f.frequency.value=300;
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.1,t+0.08);g.gain.setValueAtTime(0.1,end);g.gain.exponentialRampToValueAtTime(0.0001,end+0.12);
+    o.connect(f);f.connect(g);g.connect(out);o.start(t);o.stop(end+0.15);
+  }
+  function chaChing(out,t){
+    burst(out,t,0.12,380,{type:'lowpass',gain:0.7});
+    tone(out,t,170,0.1,{type:'triangle',gain:0.35,to:80});
+    for(const [at,f] of [[0.1,1319],[0.1,2637],[0.24,1760],[0.24,3520]])tone(out,t+at,f,0.9,{gain:f>2000?0.1:0.26,attack:0.002});
+  }
+  function blip(out,t){tone(out,t,660,0.09,{type:'square',gain:0.12});tone(out,t+0.16,440,0.12,{type:'square',gain:0.12});}
+  function stop(){
+    gen++;
+    if(!current)return;
+    const g=current,c=ctx;current=null;
+    try{g.gain.cancelScheduledValues(c.currentTime);g.gain.setTargetAtTime(0.0001,c.currentTime,0.03);}catch{}
+    setTimeout(()=>{try{g.disconnect();}catch{}},400);
+  }
+  // Chatter at most every 30 ms, so a very long, fast receipt stays a buzz instead of thousands of clicks.
+  const stride=step=>Math.max(1,Math.ceil(30/step));
+  // lines: rows on the paper; step: ms per row; warm: warm-up ms before the feed; offset: ms since the job
+  // started; outcome: 'sale', 'error' or ''; tearAfter: ms after the feed ends to rip the paper, or null.
+  // Returns the number of print-head bursts that will play.
+  function print({lines,step,warm=0,offset=0,outcome='',tearAfter=null}){
+    if(!(lines>0)||!ready())return 0;
+    stop();
+    const skipLines=Math.ceil(Math.max(0,offset-warm)/step),every=stride(step);
+    let due=0;for(let i=skipLines;i<lines;i++)if(i%every===0)due++;
+    play(delay=>schedule({lines,step,warm,offset:offset+delay,outcome,tearAfter}));
+    return due;
+  }
+  function warmUp(out,t0,warm,skip){
+    const left=warm-skip;if(left<=0)return;
+    const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain(),end=t0+left;
+    o.type='sawtooth';o.frequency.setValueAtTime(40+54*skip/warm,t0);o.frequency.exponentialRampToValueAtTime(94,end);
+    f.type='lowpass';f.frequency.value=260;
+    g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(0.07,end);
+    o.connect(f);f.connect(g);g.connect(out);o.start(t0);o.stop(end+0.05);
+    [0,1,2].forEach((k,n)=>{const at=k-skip;if(at>=0&&at<left)tone(out,t0+at,784+n*196,0.07,{type:'square',gain:0.06});});
+    for(const ms of keyTicks(warm*1000)){const at=ms/1000-skip;if(at>=0)burst(out,t0+at,0.012,5200+random()*800,{q:8,gain:0.08});}
+    const flash=warm-KEY_FLASH_MS/1000-skip;if(flash>=0)tone(out,t0+flash,1568,0.05,{type:'square',gain:0.05});
+  }
+  function rip(out,t){
+    burst(out,t,0.42,450,{q:0.9,gain:0.6,to:5200});
+    for(let k=0;k<6;k++)burst(out,t+0.04+k*0.055+random()*0.02,0.03,1800+random()*2500,{q:3,gain:0.3});
+  }
+  function schedule({lines,step,warm,offset,outcome,tearAfter}){
+    const out=bus();current=out;
+    const now0=ctx.currentTime+0.02,w=warm/1000,o=Math.max(0,offset)/1000;
+    warmUp(out,now0,w,Math.min(o,w));
+    const t0=now0+Math.max(0,w-o),st=step/1000,skip=Math.max(0,o-w),left=Math.max(0,lines*st-skip),every=stride(step);
+    if(skip<0.2)burst(out,t0,0.32,700,{q:0.8,gain:0.4,to:2600});
+    if(left>0)hum(out,t0,t0+left);
+    for(let i=0;i<lines;i+=1){
+      const at=i*st-skip;if(at<0||i%every)continue;
+      burst(out,t0+at,Math.min(0.045,st*every*0.8),2400+random()*1600,{q:4,gain:0.45});
+      if(st*every>0.03)burst(out,t0+at+st*every*0.5,0.02,3600+random()*900,{q:6,gain:0.2});
+    }
+    if(outcome==='sale')chaChing(out,t0+left+0.06);
+    else if(outcome==='error')blip(out,t0+left+0.06);
+    if(tearAfter!=null)rip(out,t0+left+tearAfter/1000);
+  }
+  function error(){return play(()=>blip(bus(),ctx.currentTime+0.02));}
+  function tear(){return play(()=>rip(bus(),ctx.currentTime+0.02));}
+  function setMuted(value){
+    muted=Boolean(value);
+    try{storage?.setItem(SOUND_KEY,muted?'off':'on');}catch{}
+    if(muted)stop();else unlock();
+    changed();
+  }
+  // 'off' when muted, 'on' when the context runs, 'locked' when a click is still needed to start audio.
+  const status=()=>muted?'off':unlocked&&running()?'on':'locked';
+  return {unlock,print,error,tear,stop,setMuted,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
+}

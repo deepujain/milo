@@ -5,6 +5,7 @@ import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentComma
 import {resolveCheckout} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
+import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -26,6 +27,7 @@ const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
 const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args) });
+const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 });
 // PRs the Live tab can show: a running or recently finished Pulsar run, or recent local worktree activity.
 function livePRs(){
@@ -399,6 +401,16 @@ const server = http.createServer(async(req,res)=>{
       applyLiveStatus(status.items);
       return json(res,200,{items:liveCache.items,observedAt:new Date(liveCache.at).toISOString(),github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
     }
+    if(url.pathname==='/api/merged' && req.method==='GET'){
+      const scope=url.searchParams.get('project')||'all';
+      const projects=scope==='all'?store.state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false):store.state.projects.filter(p=>p.id===scope);
+      if(scope!=='all'&&!projects.length)return json(res,404,{error:'Project not found.'});
+      if(projects.some(p=>p.provider!=='github'))return json(res,400,{error:'Receipts need a GitHub project. GitLab tracking is not connected.'});
+      const login=await githubIdentity();
+      const repos=projects.map(p=>p.repo);
+      const receipt=await mergedReceipts.get({login,repos,since:url.searchParams.get('since'),until:url.searchParams.get('until')||null});
+      return json(res,200,{...receipt,login,repos});
+    }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
     if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','loop','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
@@ -406,7 +418,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/styles.css':'styles.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/receipt.js':'receipt.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; script-src 'self'; frame-ancestors 'none'"});res.end(content);

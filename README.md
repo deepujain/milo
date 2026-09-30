@@ -42,6 +42,13 @@ from any page.
   whose move it is next. The New issues tab finds, picks, and launches issue work.
   Choose **All projects** to run Fetch status, Repair, or Learn (or Launch and
   Train from New issues) across eligible projects.
+- **Receipt:** a receipt printer on the Workspace prints the PRs you merged today,
+  yesterday, this week, or all time as a supermarket receipt: lines changed as
+  prices, files, checks and commits per item, test and docs shares as tax,
+  passing PRs as CI tender, and a barcode of the PR numbers. Every value is real
+  GitHub data. The machine warms up with a keypad self-test, chatters, rings up
+  the sale, and tears the slip off 3 seconds later (mute it with the speaker
+  button). Print it for standup.
 - **Pull requests:** Open, Merged, and Closed views across projects with search,
   a "Needs you" filter, and a details drawer with checks, reviews, and local
   review or repair.
@@ -96,7 +103,7 @@ This sets up project skills; it does not launch a contribution.
 
 ### Run commands from the web
 
-Open a project from **Projects**. Its Workspace is organized around two tasks:
+Open a project from **Projects**. Its Workspace is organized around three tabs:
 
 - **Pull requests:** tick PRs in the list and choose an action from the action
   bar: Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. A dialog
@@ -106,6 +113,10 @@ Open a project from **Projects**. Its Workspace is organized around two tasks:
   recently closed PRs.
 - **New issues:** choose **Find issues** to screen open issues read-only, tick
   the available ones, and **Launch** them.
+- **Receipt:** read-only. Pick Today, Yesterday, This week, or All to print your
+  merged PRs for the project, or for every tracked project from **All
+  projects**. All covers the newest 1000 per project. Receipts are cached for
+  two minutes (All for ten) and pause while GitHub quota is low.
 
 No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
 Reports and run history remain below the work area. The project, page, and action
