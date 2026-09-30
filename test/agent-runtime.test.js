@@ -24,6 +24,53 @@ test('forwards verified GitHub login in environment without token in arguments',
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');}),/GitHub connection failed/);
 });
+test('agent selection defaults to Codex and Codex command construction is unchanged',async()=>{
+ const {selectedAgent,agentCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
+ assert.equal(selectedAgent({}),'codex');assert.equal(selectedAgent({agent:'unknown'}),'codex');assert.equal(selectedAgent({agent:'cursor'}),'cursor');
+ const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'ignored',prompt:'task'});
+ assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
+ assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
+});
+test('Cursor runs in print mode: read-only uses ask mode without force; writes stay sandboxed',async()=>{
+ const {agentCommand}=await import('../lib/agent-runtime.js');
+ const read=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',model:'claude-opus-5.5',prompt:'task'});
+ assert.deepEqual(read.args,['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model','claude-opus-5.5','--workspace','/w','task']);assert.equal(read.input,'');
+ const write=agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'task'});
+ assert.ok(write.args.includes('--force'));assert.ok(!write.args.includes('--mode'));assert.ok(!write.args.includes('--model'));assert.equal(write.args[write.args.indexOf('--sandbox')+1],'enabled');
+});
+test('Cursor environment keeps only the allowlist plus the GitHub credential',async()=>{
+ const {cursorEnv}=await import('../lib/agent-runtime.js');
+ assert.deepEqual(cursorEnv({PATH:'/bin',HOME:'/h',GH_TOKEN:'t',AWS_SECRET_ACCESS_KEY:'x',OPENAI_API_KEY:'y'}),{PATH:'/bin',HOME:'/h',GH_TOKEN:'t'});
+});
+test('stream events normalize for Codex and Cursor',async()=>{
+ const {agentEvent}=await import('../lib/agent-runtime.js');
+ assert.deepEqual(agentEvent('cursor',{type:'system',subtype:'init',session_id:'s',model:'Claude Opus 5.5'}),{kind:'start',threadId:'s',model:'Claude Opus 5.5'});
+ assert.deepEqual(agentEvent('cursor',{type:'assistant',message:{content:[{type:'text',text:'Hi'}]}}),{kind:'message',text:'Hi'});
+ assert.match(agentEvent('cursor',{type:'tool_call',subtype:'completed',tool_call:{shellToolCall:{args:{command:'npm test'},result:{success:{stdout:'ok',exitCode:0}}}}}).text,/npm test\nok\nExit: 0/);
+ assert.equal(agentEvent('cursor',{type:'tool_call',subtype:'completed',tool_call:{readToolCall:{args:{path:'a'}}}}),null);
+ assert.equal(agentEvent('cursor',{type:'result',subtype:'success',is_error:false}),null);
+ assert.deepEqual(agentEvent('cursor',{type:'result',subtype:'success',is_error:false,result:'Final'}),{kind:'final',text:'Final'});
+ assert.equal(agentEvent('cursor',{type:'result',is_error:true,result:'Invalid model'}).kind,'error');
+ assert.deepEqual(agentEvent('codex',{type:'item.completed',item:{type:'agent_message',text:'Done'}}),{kind:'message',text:'Done'});
+ assert.equal(agentEvent('codex',{type:'thread.started',thread_id:'t'}).threadId,'t');
+});
+test('Cursor connection reports missing, signed out, and signed in with CLI models',async()=>{
+ const {cursorConnection,parseCursorModels}=await import('../lib/agent-runtime.js');
+ const missing=await cursorConnection(()=>{},async()=>{throw Error();});assert.equal(missing.state,'missing');assert.equal(missing.installed,false);assert.match(missing.installCommand,/cursor\.com\/install/);assert.equal(missing.modelSource,'fallback');
+ const out=await cursorConnection(async()=>{throw {stdout:'Not logged in'};},async()=>({binary:'/bin/cursor-agent',env:{}}));assert.equal(out.state,'signed-out');assert.match(out.loginCommand,/cursor-agent' login$/);
+ const seen=[];
+ const ok=await cursorConnection(async(bin,args)=>{seen.push(args.join(' '));if(args[0]==='status')return {stdout:'\x1b[32m✓\x1b[0m Logged in as dev@example.com'};return {stdout:'Available models\n\nauto - Auto\nclaude-opus-5.5 - Claude Opus 5.5 (current)\ngpt-5.6 - GPT-5.6\n'};},async()=>({binary:'/bin/cursor-agent',env:{}}));
+ assert.equal(ok.connected,true);assert.equal(ok.account,'dev@example.com');assert.equal(ok.modelSource,'cli');assert.deepEqual(seen,['status','models']);
+ assert.deepEqual(ok.models.map(m=>m.id),['auto','claude-opus-5.5','gpt-5.6']);assert.equal(ok.models[1].label,'Claude Opus 5.5');assert.equal(ok.models[1].default,true);
+ assert.deepEqual(parseCursorModels('No models'),[]);
+ const fallback=await cursorConnection(async(bin,args)=>{if(args[0]==='status')return {stdout:'Logged in as a@b.co'};throw Error('unsupported');},async()=>({binary:'/c',env:{}}));assert.equal(fallback.modelSource,'fallback');assert.ok(fallback.models.length>1);
+});
+test('Cursor executable is found by name, preferring cursor-agent over agent',async()=>{
+ const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'pulsar-cursor-'));
+ try{for(const n of ['agent','cursor-agent']){await writeFile(join(dir,n),'#!/bin/sh\n');await chmod(join(dir,n),0o755);}assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'cursor-agent'));
+  await rm(join(dir,'cursor-agent'));assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'agent'));}
+ finally{await rm(dir,{recursive:true,force:true});}
+});
 test('timeout preserves the review blocker and distinguishes saved work from completion',async()=>{
  const {commandTimeoutMessage}=await import('../lib/agent-runtime.js');const message=commandTimeoutMessage({diagnostics:'collab spawn failed: no thread with id x; Rejected(command)',progress:[{stage:'checks',at:'2026-09-29T07:19:44Z'}]});assert.match(message,/reviewer could not start/);assert.match(message,/command was rejected/);assert.match(message,/publication are not verified/);
 });

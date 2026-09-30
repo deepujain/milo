@@ -10,4 +10,8 @@ test('approval-gated exact-head workflows override passing summary checks',()=>{
  assert.equal(nextAction(pr).owner,'Maintainer');assert.equal(nextAction(pr).label,'Approve CI workflows');
  pr.evidence.head='old';assert.notEqual(nextAction(pr).label,'Approve CI workflows');
 });
+test('clean draft asks the user to mark it ready instead of rerunning an agent',()=>{
+ const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'check-approval',conclusion:'SKIPPED'},{name:'DCO',conclusion:'SUCCESS'}]});
+ assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
+});
 test('requested reviewers are recognized even when reviewDecision is empty',()=>{assert.equal(nextAction({state:'OPEN',reviewDecision:'',reviewRequests:[{login:'owner'}]}).owner,'Reviewer / maintainer');});

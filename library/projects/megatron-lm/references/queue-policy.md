@@ -5,6 +5,13 @@ Repository or contributor maximum: unknown
 Configured by: user decision, pending live-policy confirmation
 Refresh trigger: before every replenishment run and whenever repository policy changes
 
+## 2026-09-29 draft exit correction
+
+- #6813, #6811, #6807 and #6788 were repaired, pushed and left as drafts while
+  the run waited for `copy-pr-bot` vetting. Megatron-LM runs that automation
+  only after draft exit, so the wait could never end. The user marked all four
+  ready for review. See the draft exit rules in `../SKILL.md`.
+
 ## 2026-09-02 sweep state (manual)
 
 - **Time:** ~7:00 PM PT.

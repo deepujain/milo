@@ -44,7 +44,7 @@ export function nextAction(pr){
  if(review==='unknown')return {owner:'Unknown',label:'Fetch Status',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
  if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
- if(pr.isDraft)return {owner:'You',label:'Finish draft',detail:'Complete and validate the PR before requesting review.',action:'loop'};
+ if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Pulsar leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:'Checks are still running.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
  if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Check landing readiness',detail:'Approval is recorded; required checks and repository gates still apply.',action:'status'};

@@ -36,8 +36,13 @@ again on the server.
 - Each PR row states whose move it is next, in plain language.
 - Show action names and progress in the relevant rows. Expand details inline.
 - Keep results from issue work out of PR work. Historical batch selection belongs
-  in Activity; Workspace shows the latest run for its active tab.
+  in Activity. On the Pull requests tab, finished runs appear only in their
+  PR rows (multi-PR runs show each PR its own part of the report); a separate
+  strip appears only while a run is live or when no listed row owns the run.
 - Display the publish permission explicitly. Do not grant merge authority.
+- The push option states that drafts stay drafts. Repair offers "Mark clean
+  drafts ready for review" only when the project adapter allows draft exit
+  automation; it is off by default and needs push permission.
 
 ## State and detail rules
 

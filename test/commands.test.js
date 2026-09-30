@@ -13,6 +13,17 @@ test('status cannot grant writes; landing requires explicit publication and mode
  assert.equal(commandSpec({command:'autopilot',target:'a',publish:true,merge:true},projects).merge,true);
  assert.match(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/no pushes/);
 });
+test('draft exit is opt-in, needs push, and only for projects whose guidance allows it',()=>{
+ const list=[{id:'m',name:'M',repo:'owner/m',draftExitOptIn:true},{id:'n',name:'N',repo:'owner/n'}];
+ const pr=repo=>({id:repo,repo,url:`https://github.com/${repo}/pull/7`,state:'OPEN'}),known=[pr('owner/m'),pr('owner/n')];
+ const spec=(target,data)=>commandSpec({command:'repair',target,prIds:[`owner/${target}`],...data},list,'',known);
+ const ready=spec('m',{publish:true,markReady:true});
+ assert.equal(ready.markReady,true);assert.match(commandPrompt(ready,'/root'),/gh pr ready <number>/);
+ assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
+ const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
+ assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Pulsar to mark drafts ready/);
+ assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known).markReady,false);
+});
 test('chain and bootstrap validate explicit repository inputs; all modes route',()=>{
  assert.throws(()=>commandSpec({command:'chain',prUrls:'https://github.com/owner/a/pull/1'},projects),/two ordered/);
  assert.throws(()=>commandSpec({command:'bootstrap',repository:'file:///tmp'},projects),/GitHub/);
@@ -43,4 +54,16 @@ test('Explain PR is scoped and read-only even when write flags are supplied',()=
  const spec=commandSpec({command:'status',intent:'explain',target:'p',prIds:['one'],publish:true,merge:true},projects,'',prs);
  assert.equal(spec.explain,true);assert.equal(spec.publish,false);assert.equal(spec.merge,false);assert.equal(spec.readOnly,true);
  assert.throws(()=>commandSpec({command:'status',intent:'explain',target:'p'},projects),/Select PRs/);
+});
+test('Explain PR always loads the explain-product-impact skill from the Pulsar library',async()=>{
+ const {commandPrompt,explainSkillPath}=await import('../lib/commands.js');
+ const {readFile}=await import('node:fs/promises');
+ const skill=await readFile(new URL('../'+explainSkillPath,import.meta.url),'utf8');
+ assert.match(skill,/name: explain-product-impact/);
+ const projects=[{id:'p',name:'P',repo:'owner/repo'}],prs=[{id:'one',repo:'owner/repo',url:'https://github.com/owner/repo/pull/1',state:'OPEN'}];
+ const spec=commandSpec({command:'status',intent:'explain',target:'p',prIds:['one']},projects,'',prs);
+ const prompt=commandPrompt(spec,'/pulsar',{explainSkill:skill});
+ assert.match(prompt,/\/pulsar\/library\/skills\/explain-product-impact\/SKILL\.md/);
+ assert.ok(prompt.includes('# Explain product impact'));
+ assert.match(commandPrompt(spec,'/pulsar'),/Read that file before writing/);
 });

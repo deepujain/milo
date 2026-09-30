@@ -41,7 +41,9 @@ the shared [sweep output contract](../../references/sweep-output-contract.md).
 ## Delivery and maintenance
 
 - Use the connected GitHub app for live PR and issue inspection when local `gh` authentication is invalid; it is independently authenticated as the contributor. Do not treat a failing `gh auth status` as proof that read-only GitHub access is unavailable.
-- Use the [PR template](https://github.com/NVIDIA/Megatron-LM/blob/main/.github/pull_request_template.md): author line review, state purpose and linked issue, test/typing/docs checks, then leave the draft only after conflicts are resolved and CI passes.
+- Use the [PR template](https://github.com/NVIDIA/Megatron-LM/blob/main/.github/pull_request_template.md): author line review, state purpose and linked issue, and test/typing/docs checks.
+- Draft exit is the contributor's step and it comes before hosted CI, not after. `copy-pr-bot` does not sync drafts (`auto_sync_draft: false`), `check-approval` in `auto-swap-labels.yml` skips drafts, and [`submit.md`](https://github.com/NVIDIA/Megatron-LM/blob/main/docs/developer/submit.md) starts review with **Ready for Review**. Once conflicts are resolved, local checks and exact-head review are clean, and no contributor-owned finding remains, the `Next Action Item` is **Mark ready for review**. Do not report a draft as waiting on maintainer CI vetting; a skipped `check-approval` on a draft is expected, not a blocker. After promotion, report `non-draft / automation pending` until the mirrored CI and review assignment appear.
+- Draft exit: eligible for opt-in automation after a clean repair. Run `gh pr ready` only when the user enabled that option for the run, and only after the repair is pushed and remotely verified.
 - Reconcile every authored PR before replenishing. Read review and CI state, handle concrete action items, and do not treat stale or pending-workflow PRs as healthy. The project marks untouched PRs stale after 60 days.
 - Before merge, check for PRs based on `pull-request/<PR number>` and retarget them to `main`.
 
@@ -56,4 +58,4 @@ Use these project checks before the shared status tail:
 1. **Hosted validation**: required lint, unit and integration outcomes from the live [CI workflow](https://github.com/NVIDIA/Megatron-LM/blob/main/.github/workflows/cicd-main.yml), including its final `Nemo_CICD_Test` gate.
 2. **Local validation**: proportional tests and formatting, with GPU or numerical proof limitations explicit.
 3. **Contribution policy**: signed and signed-off commits, base integration, required template, draft exit and current reviewer findings.
-4. **Runner authorization**: maintainer vetting and mirrored upstream CI execution; skipped approval checks or missing mirrored runs are external gates, not passed validation.
+4. **Runner authorization**: maintainer vetting and mirrored upstream CI execution; skipped approval checks or missing mirrored runs are not passed validation. On a draft they are expected and wait on draft exit; after draft exit they are external gates.

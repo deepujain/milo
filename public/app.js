@@ -1,8 +1,6 @@
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,prRunActivity} from './run-progress.js';
+import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
-import {createJourney} from './journey.js';
-
 /* ───────────────────────── Primitives ───────────────────────── */
 
 const ICONS={
@@ -231,7 +229,7 @@ function readRoute(){
  ui.projectId=repo?repo.toLowerCase().replaceAll('/','--'):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=q.get('tab')==='issues'||['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['issues','live'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.skillDocId=q.get('doc')||'';
 }
 function writeRoute(replace=false){
@@ -239,7 +237,7 @@ function writeRoute(replace=false){
  if(ui.page!=='projects')url.searchParams.set('page',ui.page);
  const p=project();
  if(p&&['workspace','prs','activity','skills','settings'].includes(ui.page))url.searchParams.set('project',p.repo);
- if(ui.page==='workspace'&&ui.tab==='issues')url.searchParams.set('tab','issues');
+ if(ui.page==='workspace'&&ui.tab!=='prs')url.searchParams.set('tab',ui.tab);
  if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
  if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
 }
@@ -265,6 +263,7 @@ function render(){
  app.innerHTML=shell();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
+ journeyMount();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);},true);
@@ -282,7 +281,7 @@ function shell(){
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
-   <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${login?esc(login.slice(0,2).toUpperCase()):icon('user')}</button>
+   <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
   </div></div></header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
  <nav class="bottom-nav" aria-label="Main">${navItems('bottom-item')}</nav>`;
@@ -311,6 +310,12 @@ function segmented(name,options,value){
 
 /* ───────────────────────── Projects ───────────────────────── */
 
+function userInitials(){
+ const gh=connections.github||{};
+ const words=String(gh.name||'').replace(/\([^)]*\)/g,' ').split(/\s+/).map(w=>w.replace(/[^\p{L}]/gu,'')).filter(Boolean);
+ if(words.length)return (words[0][0]+(words.length>1?words[words.length-1][0]:'')).toUpperCase();
+ return gh.login?gh.login.slice(0,2).toUpperCase():'';
+}
 function greeting(){const h=new Date().getHours();return h<5?'Burning the midnight oil':h<12?'Good morning':h<18?'Good afternoon':'Good evening';}
 function projectsPage(){
  if(!loaded)return loadingBlock('Loading your projects…');
@@ -319,12 +324,12 @@ function projectsPage(){
  const needs=open.filter(needsYou).length;
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  const running=state.runs.filter(r=>r.status==='running').length+(activeBatch()?1:0);
- const login=connections.github?.login;
+ const initials=userInitials();
  const list=[...state.projects];
  const needsCount=p=>openPRs(p).filter(needsYou).length;
  list.sort(ui.projectSort==='name'?(a,b)=>a.name.localeCompare(b.name):ui.projectSort==='attention'?(a,b)=>needsCount(b)-needsCount(a)||(b.openCount||0)-(a.openCount||0)||a.name.localeCompare(b.name):(a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
-  <div class="hero-copy"><h1>${esc(greeting())}${login?`, <span>${esc(login)}</span>`:''}.</h1><p>${needs?`${plural(needs,'pull request')} ${needs===1?'is':'are'} waiting on you.`:'Nothing is waiting on you right now.'} Pick a project to get moving.</p></div>
+  <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1><p>${needs?`${plural(needs,'pull request')} ${needs===1?'is':'are'} waiting on you.`:'Nothing is waiting on you right now.'} Pick a project to get moving.</p></div>
   <div class="hero-gems">
    ${heroGem('emerald','merge',merged,'merged','prs','merged')}
    ${heroGem('sapphire','pr',open.length,'open PRs','prs','open')}
@@ -372,7 +377,7 @@ function onboardingPanel(){
    <form id="onboarding-form">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
     <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${isBusy()?'Agent is busy':'Add project'}</button></div>
-    <p class="hint">${icon('shield')}Uses your local Codex sign-in. Existing project skills are refreshed, not replaced blindly.</p>
+    <p class="hint">${icon('shield')}Uses your local ${AGENT_NAMES[selectedAgent()]} sign-in. Existing project skills are refreshed, not replaced blindly.</p>
     ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
    </form>
   </div>
@@ -393,8 +398,14 @@ function workspacePage(){
  const p=project();
  return p?projectWorkspace(p):allProjectsWorkspace();
 }
-function workspaceTabs(prCount){
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']].map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
+function workspaceTabs(prCount,p=null){
+ const live=liveEntries(p).length;
+ const tabs=[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']];
+ if(live||ui.tab==='live')tabs.push(['live','activity','Live',live||'']);
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='live'&&live?'<span class="sr-only"> PRs in motion</span>':''}</button>`).join('')}</div>`;
+}
+function liveWorkspace(p=null){
+ return journeyLive({compact:true,project:p})||emptyState('activity','Nothing in motion right now',`Live shows PRs with a running or recent Pulsar run, or a local worktree with recent commits or edits${p?` in ${esc(p.name)}`:''}. It appears again when work starts.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
 }
 function projectWorkspace(p){
  const open=openPRs(p);
@@ -409,8 +420,8 @@ function projectWorkspace(p){
   <div class="ws-header-actions">${projectSelect('scope-select')}<button class="button ghost" data-do="syncProject" ${p.syncing||p.provider!=='github'?'disabled':''}>${icon('refresh',p.syncing?'spin':'')}Refresh</button><button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
- ${workspaceTabs(open.length)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='issues'?issueWorkspace(p):prWorkspace(p)}</div>`;
+ ${workspaceTabs(open.length,p)}
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='issues'?issueWorkspace(p):ui.tab==='live'?liveWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
@@ -421,8 +432,10 @@ function prWorkspace(p){
  const rows=ui.prFilter==='you'?open.filter(needsYou):ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:open;
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const runs=workspacePRRuns(p),latest=runs[0];
+ const owners=latest?all.map(pr=>prRunActivity(latest,pr)&&pr).filter(Boolean):[];
+ const rowPR=owners.length===1&&rows.includes(owners[0])?owners[0]:null;
  const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
- return `${latest?.status==='running'?runCard(latest,{heading:'Running now'}):''}
+ return `${latest&&(latest.status==='running'||!owners.some(pr=>rows.includes(pr)))?runStrip(latest,rowPR):''}
  <section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
@@ -435,8 +448,13 @@ function prWorkspace(p){
   ${ui.prFilter==='closed'?'<p class="hint pad">Closed PRs can be used for Learn, Explain and Fetch status. Up to 30 most recent.</p>':''}
   <div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>
  </section>
- ${actionDock(p,selected)}
- ${latest&&latest.status!=='running'?runCard(latest,{heading:'Latest run'}):''}`;
+ ${actionDock(p,selected)}`;
+}
+function runStrip(run,pr){
+ const running=run.status==='running',[label,tone]=runStatus(run.status),title=ACTIONS[runAction(run)]?.label||runTitle(run);
+ const link=pr?`<button class="link-button" data-do="prActivity" data-id="${esc(pr.id)}" aria-expanded="${ui.expandedPR===pr.id}">${ui.expandedPR===pr.id?'Hide details':`Open #${pr.number}`}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
+ const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span></p>`;
+ return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
 }
 function prListEmpty(p){
  if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':'No closed PRs loaded',p.historyObservedAt?'GitHub returned no closed PRs authored by you.':'Load your recent closed PRs to learn from them.');
@@ -476,7 +494,7 @@ function prRowProgress(pr){
 }
 function prActivityPanel(pr){
  const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean);
- return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${activity.length?activity.slice(0,5).map(({run,logs,single})=>`<article><div class="row-between"><strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}<time>${esc(exactTime(run.startedAt))}</time></div>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${logs.length?logs.slice(-6).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity attributed to this PR yet.</p>'}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</article>`).join(''):'<p class="hint">No runs recorded for this PR.</p>'}</section>`;
+ return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${activity.length?activity.slice(0,5).map(({run,logs,single,report})=>`<article><div class="row-between"><strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}<time>${esc(exactTime(run.startedAt))}</time></div>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${runResult(run,report,!single)}${agentLog(run,logs,`plog-${pr.id}-${run.id}`)}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</article>`).join(''):'<p class="hint">No runs recorded for this PR.</p>'}</section>`;
 }
 function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
@@ -506,14 +524,17 @@ function actionDialog(action,prefs={}){
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
   </section>
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
-   ${switchRow('publish',prefs.publish,'Push verified repairs','Off: changes are prepared locally. Nothing is pushed.')}
+   ${switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
+   ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
   </section>
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+  ${agentLine()}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Another agent is running':`Run ${meta.label}`}</button></footer>
  </form>`,{label:'dialog-title'});
 }
+function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
 function switchRow(name,checked,title,detail,disabled=false){
  return `<label class="switch-row ${disabled?'is-disabled':''}"><input type="checkbox" name="${name}" role="switch" ${checked?'checked':''} ${disabled?'disabled':''}><span class="switch" aria-hidden="true"></span><span><strong>${title}</strong><small>${detail}</small></span></label>`;
 }
@@ -521,8 +542,8 @@ function switchRow(name,checked,title,detail,disabled=false){
 /* Run card: shared by Workspace and Activity */
 function runExplanation(run){
  if(run.status==='running')return run.phase||'Preparing project guidance and checkout…';
- if(run.status==='failed')return run.agentStartedAt||run.prId?'The agent stopped with an error. Read the details before retrying.':'Codex did not start. No work was done by this run.';
- if(run.status==='completed')return runAction(run)==='explain'?'Explanation ready below.':'Codex finished. The report covers changes, tests and anything still blocked. It does not mean anything merged.';
+ if(run.status==='failed')return run.agentStartedAt||run.prId?'The agent stopped with an error. Read the details before retrying.':`${AGENT_NAMES[run.agent]||'The agent'} did not start. No work was done by this run.`;
+ if(run.status==='completed')return runAction(run)==='explain'?'Explanation ready below.':`${AGENT_NAMES[run.agent]||'Codex'} finished. The report covers changes, tests and anything still blocked. It does not mean anything merged.`;
  if(run.status==='interrupted')return 'The local service stopped while this run was active.';
  return 'Stopped before completion.';
 }
@@ -531,6 +552,31 @@ function runSummary(run){
  if(run.error)return run.error;
  if(run.issueShortlist)return issueRunResult(run);
  return runExplanation(run);
+}
+const STAGE_STATUS={prepare:'Getting ready',review:'Reviewing the change',repair:'Repairing',checks:'Checking CI and reviews',delivery:'Checking delivery gates'};
+function runLogEntries(run){return run.progress?.length?run.progress:run.output?[{text:run.output,at:run.lastActivityAt||run.startedAt}]:[];}
+function runLiveLine(run){
+ const entries=run.progress||[],stage=entries.at(-1)?.stage;
+ const note=[...entries].reverse().find(e=>e.stage!=='result'&&!isCommandEntry(run,e));
+ const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
+ return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span></p>`;
+}
+function runResult(run,report=runReport(run),scoped=false){
+ if(run.status==='running')return runLiveLine(run);
+ const explain=runAction(run)==='explain';
+ if(report)return `<section class="run-result"><h4>${explain?'What this PR does':'Agent report'}</h4><div class="markdown">${markdown(report.replace(/^\s*https:\/\/github\.com\/\S+\/pull\/\d+[ \t]*\n/,''))}</div></section>`;
+ const missing=scoped&&runReport(run)?'The report does not mention this PR.':run.status==='completed'?`The agent finished without writing ${explain?'an explanation':'a report'}.`:`The agent stopped before writing ${explain?'an explanation':'a report'}.`;
+ return `<p class="run-result-missing">${icon('alert')}${missing}</p>`;
+}
+function agentLogEntry(run,log,key){
+ const text=String(log.text||''),lines=text.split('\n'),time=`<time>${esc(exactTime(log.at))}</time>`;
+ if(!isCommandEntry(run,log)||lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
+ const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
+ return `<div class="log-entry is-command">${time}<pre>${esc(head)}</pre><details class="log-more" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>Show full output (${lines.length} ${lines.length===1?'line':'lines'})</summary><pre>${esc(text)}</pre></details></div>`;
+}
+function agentLog(run,entries,key){
+ const shown=entries.filter(e=>e.text).slice(-40);
+ return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
 }
 function journeyStrip(run){
  if(!run||run.issueTask||!['autopilot','loop','repair','chain'].includes(run.action))return '';
@@ -546,10 +592,10 @@ function journeyStrip(run){
 function runBody(run){
  const running=run.status==='running';
  return `${journeyStrip(run)}
- <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}</span>`:''}</div>
- ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?'<p>The server could not find Codex. The agent never started.</p>':''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
+ <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
+ ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?`<p>The server could not find ${AGENT_NAMES[run.agent]||'the agent'}. The agent never started.</p>`:''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
  ${run.projectResult?`<div class="callout ${run.projectResult.outcome==='completed'?'emerald':'topaz'}">${icon(run.projectResult.outcome==='completed'?'check':'alert')}<div><strong>${run.projectResult.outcome==='completed'?'Reported complete':'Reported blocked'}</strong><p>${esc(run.projectResult.summary)}</p></div></div>`:''}
- <details class="report" data-key="report-${esc(run.id)}" ${isOpen('report-'+run.id,running||runAction(run)==='explain')?'open':''}><summary>${running?'Live output':'Agent report'}</summary><pre class="log">${esc(run.output||(running?'Preparing your run…':'No agent report was produced.'))}</pre>${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}</details>
+ <div class="report">${runResult(run)}${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}${agentLog(run,runLogEntries(run),'log-'+run.id)}</div>
  ${run.diagnostics?`<details class="report" data-key="diag-${esc(run.id)}" ${isOpen('diag-'+run.id,run.status==='failed')?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 function runCard(run,{heading='Latest run'}={}){
@@ -606,16 +652,18 @@ function issueRunDetails(run,p){
 const BATCH_ACTIONS={prs:['status','repair','learn'],issues:['launch','train']};
 function batchSkip(p,command){return p.contributionPaused&&command!=='status'?'Paused':['launch','train'].includes(command)&&p.repairOnly?'Repair only':'';}
 function allProjectsWorkspace(){
+ const eligible=state.projects.filter(p=>p.queueTracked!==false);
+ const head=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Run one action across your contribution queue, or pick a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
+ ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}`;
+ if(ui.tab==='live')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-live">${liveWorkspace()}</div>`;
  const actions=BATCH_ACTIONS[ui.tab];
  const d=ui.batch;if(!actions.includes(d.command))d.command=actions[ui.tab==='prs'?1:0];
- const eligible=state.projects.filter(p=>p.queueTracked!==false);
  const batch=(state.batches||[]).find(b=>actions.includes(b.command));
  const chosen=d.mode==='all'?eligible:eligible.filter(p=>d.ids.has(p.id));
  const runnable=chosen.filter(p=>!batchSkip(p,d.command));
  const running=batch?.status==='running',busy=isBusy();
  const openCount=p=>state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN').length;
- return `<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Run one action across your contribution queue, or pick a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
- ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}
+ return `${head}
  <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">
  <form id="batch-form" class="panel batch-form">
   <div class="batch-step"><span class="step-num">1</span><div class="batch-step-body"><h3>What should the agent do?</h3>
@@ -715,7 +763,7 @@ function prDetail(id){
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
   </section>
   ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy()?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy()?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy()?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
-   ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(runStatus(r.status)[0],runStatus(r.status)[1])}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}<details class="report" data-key="local-${esc(r.id)}" ${isOpen('local-'+r.id,r.status==='running')?'open':''}><summary>Report</summary><pre class="log">${esc(r.output||'Reading repository guidance and inspecting the change…')}</pre>${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}</details></article>`).join('')}
+   ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(runStatus(r.status)[0],runStatus(r.status)[1])}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
   </section>`:''}
   <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
  };
@@ -843,6 +891,7 @@ function guidePage(){
  const card=(key,pushes)=>`<article class="guide-card"><span class="guide-icon">${icon(ACTIONS[key].icon)}</span><div><h3>${ACTIONS[key].label}</h3><p>${esc(ACTIONS[key].desc)}</p><small>${pushes}</small></div></article>`;
  const commands=[['pulsar status gateway-api','Read live PR, CI and review state'],['pulsar repair airflow','Repair your open PRs in one project'],['pulsar repair all','Repair across every eligible project'],['pulsar loop https://github.com/owner/repo/pull/123','Review ↔ repair one PR until clear'],['pulsar auto pilot airflow','Own delivery for a project’s PRs'],['pulsar chain <parent PR> <child PR>','Dependent PRs, in order'],['pulsar launch airflow next','Repair first, then one new contribution'],['pulsar learn airflow','Improve project guidance'],['pulsar train airflow','Repair → Learn → Launch, once'],['pulsar bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api','Add a project']];
  return `${pageHeader('Guide','How Pulsar moves your work from pull request to main.')}
+ ${journeyLive()}
  <section class="guide-flow">
   <div class="flow-step"><span class="flow-num">1</span>${icon('grid')}<h3>Pick a project</h3><p><strong>Projects</strong> shows every repository you contribute to, how full its PR queue is, and what needs you.</p></div>
   <div class="flow-step"><span class="flow-num">2</span>${icon('workspace')}<h3>Do the work</h3><p>In <strong>Workspace</strong>, tick the PRs you care about and choose an action, or find a new issue to launch.</p></div>
@@ -853,33 +902,479 @@ function guidePage(){
  <div class="guide-grid">${card('status','Read-only')}${card('explain','Read-only')}${card('repair','Pushes only if you allow')}${card('loop','One PR · pushes only if you allow')}${card('autopilot','One PR · may land only with explicit permission')}${card('chain','Two or more PRs · may land only with explicit permission')}${card('learn','Updates Pulsar’s project guidance only')}</div>
  <h2 class="section-title">Start new work</h2>
  <div class="guide-grid">${card('discover','Read-only')}${card('launch','Publishes only if you allow')}${card('train','Publishes only if you allow')}${card('bootstrap','Updates the local skill library')}</div>
- <section class="panel journey-promo"><div><h2>Watch a PR journey</h2><p>A short animated preview of how Autopilot, Loop and Chain move a change toward main. It’s only a simulation, so no repository changes.</p></div><div class="row-actions">${Object.keys(journeyScenes).map(m=>`<button class="button ${m==='autopilot'?'primary':'ghost'}" data-do="playJourney" data-mode="${m}">${icon(m==='autopilot'?'zap':m==='loop'?'loop':'link')}${ACTIONS[m].label}</button>`).join('')}</div></section>
  <h2 class="section-title">Prefer chat? Use the same commands with your coding agent</h2>
  <p class="hint">Load <code>SKILL.md</code> from your Pulsar checkout into Cursor, Codex or ChatGPT with coding tools, then type a command. Your agent uses its own model and account.</p>
  <div class="panel command-list">${commands.map(([c,d])=>`<div class="command-row"><code>${esc(c)}</code><span>${esc(d)}</span><button class="icon-button small" data-do="copy" data-text="${esc(c)}" aria-label="Copy ${esc(c)}" title="Copy">${icon('copy')}</button></div>`).join('')}</div>`;
 }
-let journeyPlayer=null,journeyFrames=journeyScenes.autopilot,journeyStep=0;
-function playJourney(mode){
- journeyPlayer?.destroy();journeyFrames=journeyScenes[mode];
- openModal(`<div class="journey-studio"><header class="dialog-head"><span class="dialog-icon">${icon(mode==='autopilot'?'zap':mode==='loop'?'loop':'link')}</span><div><h2 id="dialog-title">${ACTIONS[mode].label} journey</h2><p>Simulation · no PRs change</p></div></header><div class="segmented" role="tablist">${Object.keys(journeyScenes).map(k=>`<button role="tab" data-do="playJourney" data-mode="${k}" aria-pressed="${k===mode}" aria-selected="${k===mode}">${ACTIONS[k].label}</button>`).join('')}</div><canvas class="journey-canvas" role="img" aria-label="Animated ${ACTIONS[mode].label} PR journey"></canvas><div class="studio-caption" aria-live="polite"><h3></h3><p></p></div><div class="row-actions"><button class="button ghost small" data-do="journeyToggle"></button><button class="button ghost small" data-do="journeyNext">Next step ${icon('arrow')}</button><span class="journey-count muted"></span></div></div>`,{kind:'wide',label:'dialog-title'});
- journeyPlayer=createJourney(modal.querySelector('canvas'),journeyFrames,mode,{reduced:reducedMotion(),onStep:(step,frame,end)=>{journeyStep=step;modal.querySelector('.studio-caption h3').textContent=frame[2];modal.querySelector('.studio-caption p').textContent=frame[3];modal.querySelector('.journey-count').textContent=`${step+1} / ${journeyFrames.length}`;modal.querySelector('[data-do="journeyNext"]').disabled=end;journeyPlayer&&paintJourney(step);}});
- paintJourney(0);
+/* Journey: demo frames are [station, status, caption, detail, findings, commits, landed layers]. */
+const JOURNEY_MODES={
+ autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Pulsar reviews and repairs','Lands on main when gates pass'],arcs:[[1,2]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
+ loop:{kicker:'Tight orbit',label:'Loop',facts:['Your agent repairs, Pulsar reviews','You decide when it lands'],arcs:[[0,1]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
+ chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,2],[2,3]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
+};
+const JOURNEY_STATIONS=[['terminal','Your agent','opens the PR'],['eye','Review','Pulsar review'],['wrench','Repair','focused patch'],['check','Checks','CI'],['layers','Queue','merge gates'],['merge','main','']];
+const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
+/* Constellation geometry: stations sit on one horizontal line at JL_Y. Orbit arcs are laid out in pixels (jlLayout) so they
+   leave from the upper-left facet of the source gem and arrive, with an arrowhead, at the top tip of the destination gem. */
+const JL_H=210,JL_Y=148,JL_ARROW=7;
+/* Each journey root keeps its own orb position, animation frame and timers. */
+const jlRoots=new Map();
+function jlRoot(root){const key=root.dataset.key||'guide';if(!jlRoots.has(key))jlRoots.set(key,{orbAt:null,raf:0,markTimer:0,diffs:new Map()});return jlRoots.get(key);}
+function jlGeom(root){
+ const inner=root.querySelector('.jl-inner'),gem=root.querySelector('.jl-gem');
+ return {W:inner?.clientWidth||1000,r:gem?gem.offsetWidth*Math.SQRT1_2+1:27,Y:JL_Y,H:JL_H,k:1};
 }
-function paintJourney(step){const b=modal.querySelector('[data-do="journeyToggle"]');if(!b)return;const end=step===journeyFrames.length-1;b.innerHTML=icon(end?'refresh':journeyPlayer?.paused?'play':'stop')+(end?'Replay':journeyPlayer?.paused?'Play':'Pause');}
+function jlArcControl(a,b,idx,{W,r,Y=JL_Y,k=1}){
+ const tip=Y-r,d=r*.62,xa=a/5*W,xb=b/5*W;
+ return {x0:xb-d,y0:tip+d,x3:xa,y3:tip-JL_ARROW,peak:tip-(18+Math.abs(b-a)*5+idx*12)*k};
+}
+function jlArcPath(a,b,idx,g){const c=jlArcControl(a,b,idx,g);return `M${c.x0} ${c.y0} C${c.x0} ${c.peak} ${c.x3} ${c.peak} ${c.x3} ${c.y3}`;}
+function jlLayout(root){
+ const g=jlGeom(root),svg=root.querySelector('.jl-orbits');if(!svg)return g;
+ svg.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);
+ svg.querySelectorAll('[data-arc]').forEach(p=>{const [a,b]=p.dataset.arc.split('-').map(Number);p.setAttribute('d',jlArcPath(a,b,Number(p.dataset.idx),g));});
+ root.querySelectorAll('.jl-arrow').forEach(el=>{el.style.top=`${g.Y-g.r}px`;}); const pin=root.querySelector('.jl-pin'),box=root.querySelector('.jl-rider');
+ if(pin&&box){const top=box.offsetTop+box.offsetHeight;pin.style.top=`${top}px`;pin.style.height=`${Math.max(0,g.Y-g.r-top-3)}px`;}
+ return g;
+}
+addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
+function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');}
+function jlSetLit(root,u){root.querySelector('.jl-lit-clip rect')?.setAttribute('width',Math.max(0,u*1000));root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
+function jlFly(root,from,to,viaOrbit){
+ const lane=jlRoot(root);cancelAnimationFrame(lane.raf);
+ const rider=root.querySelector('.jl-rider'),pin=root.querySelector('.jl-pin'),orb=root.querySelector('.jl-orb');
+ const trailBox=root.querySelector('.jl-trail'),trail=[...root.querySelectorAll('.jl-trail i')];
+ const g=jlGeom(root),Y=g.Y;
+ const place=p=>{rider?.style.setProperty('--x',p.x);if(pin)pin.style.left=p.x+'%';if(orb){orb.style.left=p.x+'%';orb.style.top=p.y+'px';orb.style.opacity=p.o??'';}};
+ const end=()=>{place({x:to*20,y:Y});jlSetLit(root,to/5);orb?.classList.remove('flying');trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(root,to);};
+ if(from===to||reducedMotion()||!rider){end();return 0;}
+ const dur=viaOrbit?1350:Math.min(1600,560+Math.abs(to-from)*300);
+ /* The orb emerges from the gem centre, leaves along the rail (or from the gem's left point onto the orbit arc) and merges back into the destination gem. */
+ const pct=px=>px/g.W*100,idx=Number(root.querySelector(`.jl-orbit[data-arc="${to}-${from}"]`)?.dataset.idx||0),c=jlArcControl(to,from,idx,g);
+ const P=[[from/5*g.W-g.r,Y],[from/5*g.W-g.r,c.peak],[c.x3,c.peak],[c.x3,c.y3]];
+ const bez=k=>{const m=1-k,w=[m*m*m,3*m*m*k,3*m*k*k,k*k*k];return {x:pct(w.reduce((s,v,i)=>s+v*P[i][0],0)),y:w.reduce((s,v,i)=>s+v*P[i][1],0)};};
+ const lerp=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});
+ const point=t=>{
+  const u=(from+(to-from)*t)/5;
+  if(!viaOrbit)return {x:u*100,y:Y,u,o:t>.94?(1-t)/.06:1};
+  if(t<.1)return {...lerp({x:from*20,y:Y},bez(0),t/.1),u};
+  if(t<.88)return {...bez((t-.1)/.78),u};
+  return {...lerp(bez(1),{x:to*20,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
+ };
+ orb?.classList.add('flying');trailBox?.classList.add('flying');
+ const hist=[];let start=0,passed=from;
+ const frame=now=>{
+  if(!rider.isConnected)return;
+  start||=now;const raw=Math.min(1,(now-start)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
+  place(p);jlSetLit(root,p.u);
+  if(!viaOrbit&&to>from){const k=Math.floor(p.u*5+1e-6);while(passed<Math.min(k,to-1)){passed++;jlPing(root,passed);const st=root.querySelectorAll('.jl-station')[passed];if(!st.classList.contains('off'))st.classList.add('done');}}
+  hist.unshift(p);hist.length=Math.min(hist.length,trail.length*2);
+  trail.forEach((el,i)=>{const h=hist[Math.min(hist.length-1,i*2)];el.style.left=h.x+'%';el.style.top=h.y+'px';});
+  if(raw<1)lane.raf=requestAnimationFrame(frame);else end();
+ };
+ lane.raf=requestAnimationFrame(frame);
+ return dur;
+}
+const LIVE_QUIET=2*3600e3,LIVE_UNPUSHED=24*3600e3,LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
+const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',livePicked:false,rotateTimer:0,liveSeen:new Map()};
+const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
+
+/* Live PRs: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. */
+function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&prRunActivity(r,pr)&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
+function liveEntries(p){
+ const out=[];
+ for(const pr of state.prs){
+  if(p?pr.repo!==p.repo:!projectByRepo(pr.repo))continue;
+  const run=prRun(pr);
+  const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
+  const idle=local?Date.now()-Date.parse(local.lastActivityAt):Infinity;
+  const localLive=local&&pr.state==='OPEN'&&(idle<LIVE_QUIET||((local.ahead>0||local.dirty>0)&&idle<LIVE_UNPUSHED));
+  if(!run&&!localLive)continue;
+  const frame=liveFrame(pr,run,localLive?local:null,local);
+  out.push({pr,run,local:localLive?local:null,frame});
+ }
+ return out.sort((a,b)=>(b.run?.status==='running')-(a.run?.status==='running')||Date.parse(b.frame.at||0)-Date.parse(a.frame.at||0));
+}
+/* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
+   raw output) falls back to the stage sentence. The full log stays in Live output. */
+const STAGE_SENTENCE={prepare:'Preparing the checkout and project guidance',review:'Reviewing the change',repair:'Repairing the change',checks:'Checking CI results',delivery:'Preparing the handoff',result:'Wrapping up the report'};
+const COMMAND_PHRASES=[
+ [/gh auth status|gh pr list|gh search/,'Looking up related PRs and issues'],
+ [/gh issue list/,'Looking up open issues'],
+ [/gh run list/,'Checking recent CI runs'],
+ [/\/compare\//,'Comparing against the base branch'],
+ [/\/pulls\/\d+\/files|gh pr diff[^|]*--name-only/,'Reading the changed files'],
+ [/gh pr diff|git diff/,'Reviewing the diff'],
+ [/--log-failed|\/actions\/jobs\/\d+\/logs|\/annotations|gh run view/,'Reading the failing CI logs'],
+ [/gh pr checks|check-runs|check-suites|statusCheckRollup|\/commits\/\S+\/status|\/actions\/(runs|jobs)/,'checks'],
+ [/\/(reviews|comments)\b|reviewThreads|gh pr view[^|]*comments/,'Reading review comments'],
+ [/gh issue view|\/issues\/\d+/,'Reading the linked issue'],
+ [/gh pr view|\/pulls\/\d+/,'Reading the PR description'],
+ [/\b(npm|pnpm|yarn)( run)? test\b|vitest|jest\b|pytest|go test|cargo test|node --test/,'Running tests'],
+ [/\b(npm|pnpm|yarn) run (lint|build|typecheck|check)|\btsc\b|eslint|prettier/,'Running lint and build checks'],
+ [/git push|gh pr (create|edit|comment|ready)/,'Publishing to GitHub'],
+ [/git (commit|add)\b/,'Committing the change'],
+ [/git (fetch|pull|checkout|switch|worktree|rebase|merge)\b/,'Syncing the branch'],
+ [/git (log|show|blame)\b/,'Reading the history'],
+ [/SKILL\.md|AGENTS\.md|CONTRIBUTING|\.cursor\/rules/,'Reading the project guidance'],
+ [/\/contents\/|\b(rg|grep|sed|cat|head|tail|nl|awk|find|ls|wc)\b/,'Reading the code'],
+ [/apply_patch|\bpatch\b|tee |cat\s*>/,'Editing files'],
+];
+const COMMAND_START=/^(\$\s*)?(\/bin\/\w*sh\b|(sudo\s+)?(gh|git|rg|grep|sed|cat|npm|npx|pnpm|yarn|node|python3?|pytest|jq|ls|find|head|tail|curl|make|cargo|go|awk|nl|wc|cd|bash|zsh|sh|apply_patch)\s)/;
+function humanCommand(line,pr){
+ const cmd=line.replace(/^\$\s*/,'').replace(/^\/bin\/\w*sh\s+-l?c\s+/,'').replace(/^["']/,'').replace(/\bgit\s+(-[Cc]\s+\S+\s+)+/g,'git ');
+ const hit=COMMAND_PHRASES.find(([re])=>re.test(cmd))?.[1];
+ if(hit!=='checks')return hit||'';
+ const c=pr?.summary?.checks||{};
+ return c.total?`Checking CI results (${c.passed} of ${c.total} passed)`:'Checking CI results';
+}
+function humanStep(text,pr){
+ const lines=String(text||'').replace(/\[PULSAR_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
+ if(!lines.length)return '';
+ return COMMAND_START.test(lines[0])?humanCommand(lines[0],pr):'';
+}
+/* Diffstat for the moving box: the worktree's changes not yet on the pushed head, or the PR's own total when no worktree is
+   visible (labelled so it is never mistaken for the agent's in-progress edit). */
+function liveDiff(pr,worktree,{repairing,repaired}){
+ const d=worktree?.diff,unpushed=d&&(d.additions||d.deletions);
+ if(unpushed&&(repairing||repaired))return {additions:d.additions,deletions:d.deletions,label:d.files?plural(d.files,'file'):''};
+ if(repairing&&(pr.additions||pr.deletions))return {additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'};
+ return null;
+}
+function liveFrame(pr,run,local,worktree=local){
+ const s=pr.summary||{},checks=s.checks||{},folder=local?.path?.split('/').pop();
+ const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,loopish:!run||run.action==='loop',at:local?.lastActivityAt||pr.updatedAt,diff:null};
+ const checkNote=checks.total?`${checks.passed}/${checks.total} checks passed`:'no checks yet';
+ if(pr.state==='MERGED'||s.merged)return {...base,station:5,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
+ if(run?.status==='running'){
+  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare');
+  const map={prepare:0,review:1,repair:base.loopish?0:2,checks:3,delivery:4};
+  const verbs={prepare:'preparing',review:'reviewing',repair:'repairing',checks:'checking',delivery:'delivering'};
+  let caption='';for(const l of [...(prRunActivity(run,pr)?.logs||[])].reverse().slice(0,40)){if(l.stage&&l.stage!==stage)break;if((caption=humanStep(l.text,pr)))break;}
+  const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
+  return {...base,diff,station:map[stage]??1,status:verbs[stage]||stage,tone:'amethyst',caption:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+ }
+ const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
+ const finished=run?` Last Pulsar ${ACTIONS[runAction(run)]?.label||''} run ${runStatus(run.status)[0].toLowerCase()} ${relative(run.finishedAt||run.lastActivityAt)}.`:'';
+ const fresh=Boolean(local&&Date.now()-Date.parse(local.lastActivityAt)<LIVE_FRESH);
+ if(local&&(local.ahead>0||local.dirty>0)){
+  const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
+  return {...base,diff:liveDiff(pr,local,{repairing:true}),station:0,status:'repairing locally',tone:'amethyst',caption:`Your agent is repairing locally: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
+ }
+ if(pr.mergeable==='CONFLICTING')return {...base,station:0,status:'merge conflict',tone:'ruby',caption:'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
+ if(checks.pending)return {...base,station:3,status:'checks running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
+ if(checks.failed)return {...base,station:3,status:`${checks.failed} failing`,tone:'ruby',caption:`${plural(checks.failed,'check')} failing on the pushed head.`,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+ if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:1,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
+ if(pr.reviewDecision==='APPROVED')return {...base,station:4,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],note:checkNote,fresh};
+ return {...base,station:1,status:pr.isDraft?'draft · review pending':'awaiting review',tone:'amethyst',caption:pr.isDraft?'Draft PR. Checks are green and review is pending.':'Checks are green. Waiting for review.',detail:since+finished,marks:['good'],note:checkNote,fresh};
+}
+function demoFrame(f){
+ const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]);
+ return {station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===5?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
+  num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length],loopish:jl.mode==='loop'};
+}
+async function loadLiveActivity(force=false){
+ if(liveLocal.loading||(!force&&Date.now()-liveLocal.at<20000))return;
+ liveLocal.loading=true;
+ try{
+  const before=liveEntries().map(e=>e.pr.id).join();
+  const r=await api('/api/live-activity');
+  liveLocal.items=r.items||[];liveLocal.observedAt=r.observedAt;liveLocal.github=r.github||null;liveLocal.at=Date.now();
+  if(liveEntries().map(e=>e.pr.id).join()!==before&&['guide','workspace'].includes(ui.page))render();
+  else if(document.getElementById('journey-live')?.classList.contains('compact')||jl.mode==='live')journeyRerender();
+ }catch{liveLocal.at=Date.now();}
+ finally{liveLocal.loading=false;}
+}
+setInterval(()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity();},30000);
+
+function journeyResolve(){
+ const live=liveEntries();
+ if(jl.mode==='live'&&!live.length)jl.mode='autopilot';
+ if(live.length&&!jl.userMode&&jl.mode!=='live'){jl.mode='live';jl.step=0;jl.prev=0;}
+ return live;
+}
+function jlTrack({key,arcs,loopish,isLive,at,chain=false}){
+ const Y=JL_Y,H=JL_H,k=1;
+ const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
+ return `<div class="jl-track"><div class="jl-inner">
+   <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${at*200}"/></clipPath>
+    <path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${clip})"/>
+   </svg>
+   <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
+   ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*20}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
+   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>{const off=loopish&&i===2;return `<li class="jl-station ${off?'off':''} ${i===5?'crown':''}" style="left:${i*20}%;top:${Y}px"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small>${off?'bypassed':i===0&&loopish?'repairs too':i===1&&isLive?'review':sub}</small></span>${i===5?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`;}).join('')}</ol>
+   <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
+   <span class="jl-orb" style="left:${at*20}%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i></span>
+   <i class="jl-pin" style="left:${at*20}%" aria-hidden="true"></i>
+   <div class="jl-rider" style="--x:${at*20}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
+  </div></div>`;
+}
+const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
+function journeyLive({compact=false,project=null}={}){
+ const live=compact?liveEntries(project):journeyResolve(),isLive=compact||jl.mode==='live';
+ if(compact&&!live.length)return '';
+ if(isLive&&!live.some(e=>e.pr.id===jl.livePr))jl.livePr=live[0]?.pr.id||'';
+ const entry=live.find(e=>e.pr.id===jl.livePr);
+ const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
+ const loopish=isLive?entry?.frame.loopish:jl.mode==='loop';
+ const arcs=isLive?(loopish?[[0,1],[0,3]]:[[1,2],[2,3]]):m.arcs;
+ const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Your agent, local worktree':'GitHub status';
+ const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
+ const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
+ const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
+ const at=jlRoots.get('guide')?.orbAt??0;
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(e.frame.status)}</span></button>`).join('')}</div>
+   <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
+`
+  :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
+   <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
+   <span class="jl-count"></span>`;
+ return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'PR')} in motion${project?` in ${esc(project.name)}`:' across your projects'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>Your agent opens the PR. Pulsar takes it to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel through review, repair, checks and the merge queue. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${tabs}
+ <div class="jl-stage mode-${isLive?'live':jl.mode}" style="--pos:${at*20}">
+  <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
+  ${jlTrack({key:'guide',arcs,loopish,isLive,at,chain:jl.mode==='chain'&&!isLive})}
+  <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
+  <div class="jl-controls ${isLive?'live':''}">${controls}</div>
+ </div>
+</section>`;
+}
+function journeyApply(animate){
+ const root=document.getElementById('journey-live');if(!root)return;
+ const isLive=root.querySelector('.jl-stage').classList.contains('mode-live');
+ let f,prevStation,frames=[],samePr=true;
+ if(isLive){
+  const scoped=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null),entry=scoped.find(e=>e.pr.id===jl.livePr);
+  if(!entry)return;
+  f=entry.frame;prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
+  const moved=prevStation!==f.station||!samePr;
+  if(animate===undefined)animate=moved;
+  jl.liveSeen.set(entry.pr.id,f.station);jl.liveSeen.set('shown',entry.pr.id);
+  root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e)el.querySelector('span').textContent=e.frame.status;});
+ }else{
+  frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
+  if(animate===undefined)animate=false;
+ }
+ const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==5:f.layers>((frames[jl.prev]||[])[0]===5?frames[jl.prev][6]:0);
+ const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew});
+ root.querySelector('.jl-station:last-child small').textContent=isLive?(node===5?'landed':''):`${jl.landed} landed`;
+ const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/6*100}%`:`${(jl.step+1)/frames.length*100}%`;
+ if(!isLive){
+  root.querySelectorAll('.jl-dots button').forEach((el,i)=>{el.classList.toggle('on',i===jl.step);el.classList.toggle('seen',i<jl.step);});
+  root.querySelector('.jl-count').textContent=`Step ${jl.step+1} of ${frames.length}`;
+  const play=root.querySelector('.jl-play');play.innerHTML=`${icon(jl.playing?'stop':'play')}<span>${jl.playing?'Pause':'Play'}</span>`;play.setAttribute('aria-pressed',String(!jl.playing));
+  root.querySelector('[data-do="jlBack"]').disabled=jl.step===0;
+ }
+ return flight;
+}
+/* Fly the orb and box, then mark stations and fill the ticket. */
+function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew}){
+ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===5;
+ jlLayout(root);
+ const from=animate?(isLive?lane.orbAt??prevStation:prevStation):node;
+ stage.dataset.tone=f.tone;
+ const flight=jlFly(root,from,node,back);
+ const mark=()=>root.querySelectorAll('.jl-station').forEach((el,i)=>{
+  el.classList.toggle('done',i<node&&!el.classList.contains('off'));el.classList.toggle('active',i===node);
+  const broken=i===node&&failed;
+  if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':JOURNEY_STATIONS[i][0]);}
+ });
+ clearTimeout(lane.markTimer);
+ if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(mark,flight*.92);}else mark();
+ root.querySelectorAll('[data-arc]').forEach(el=>{
+  const [a,b]=el.dataset.arc.split('-').map(Number),hit=(q,r)=>Math.min(q,r)===a&&Math.max(q,r)===b;
+  el.classList.toggle('live',back&&hit(prevStation,node));
+  el.classList.toggle('used',!isLive&&jl.step>0&&frames.slice(1,jl.step+1).some((q,i)=>q[0]<frames[i][0]&&hit(q[0],frames[i][0])));
+ });
+ root.querySelector('.jl-num').textContent=f.num;
+ root.querySelector('.jl-status').textContent=f.status;
+ root.querySelector('.jl-title').textContent=f.title;
+ root.querySelector('.jl-findings').innerHTML=f.marks.map(k=>`<i class="${k}"></i>`).join('');
+ root.querySelector('.jl-commits').textContent=f.note;
+ root.querySelectorAll('.jl-layers i').forEach((el,i)=>{el.className=f.failed&&i===2?'bad':i<f.layers?'good':'';});
+ root.querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${f.tone}`;
+ jlDiff(root,f.diff,f.num);
+ const cap=root.querySelector('.jl-caption');for(const [el,text] of [[cap.querySelector('h3'),f.caption],[cap.querySelector('p'),f.detail]]){el.textContent=text;el.title=text;}
+ if(animate){
+  restartAnimation(root.querySelector('.jl-ticket'),back?'hop-back':'hop');
+  restartAnimation(cap,'swap');
+  if(landing&&landingNew){const burst=root.querySelector('.jl-burst');setTimeout(()=>journeyBurst(burst),flight);}
+ }
+ return flight;
+}
+/* GitHub-style diffstat: +N and -M counters plus five gem blocks split between additions and deletions. */
+function jlDiffBlocks(d){
+ if(!d)return ['','','','',''];
+ const total=d.additions+d.deletions,filled=Math.min(5,total),add=total?Math.round(filled*d.additions/total):0;
+ return Array.from({length:5},(_,i)=>i<add?'add':i<filled?'del':'');
+}
+function jlDiff(root,d,key){
+ const el=root.querySelector('.jl-diff');if(!el)return;
+ const diffs=jlRoot(root).diffs,prev=diffs.get(key);diffs.set(key,d);
+ el.hidden=!d;root.querySelector('.jl-ticket')?.classList.toggle('has-diff',Boolean(d));
+ if(!d)return;
+ const motion=!reducedMotion();
+ const [addEl,delEl]=el.querySelectorAll('b'),label=el.querySelector('small');
+ const count=(node,sign,from,to)=>{
+  node.textContent=sign+to;
+  if(!motion||from===to)return;
+  node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');
+  const t0=performance.now(),tick=now=>{if(!node.isConnected)return;const k=Math.min(1,(now-t0)/700);node.textContent=sign+Math.round(from+(to-from)*(1-(1-k)**3));if(k<1)requestAnimationFrame(tick);};
+  requestAnimationFrame(tick);
+ };
+ count(addEl,'+',prev?.additions??0,d.additions);
+ count(delEl,'\u2212',prev?.deletions??0,d.deletions);
+ const before=jlDiffBlocks(prev),after=jlDiffBlocks(d);
+ el.querySelectorAll('.jl-diffbar i').forEach((b,i)=>{b.className=after[i];if(motion&&after[i]&&after[i]!==before[i]){b.style.animationDelay=`${i*60}ms`;b.classList.add('pop');}});
+ label.textContent=d.label;
+ el.title=`${plural(d.additions,'addition')} and ${plural(d.deletions,'deletion')}${d.label==='PR total'?' across the whole PR':d.label?` in ${d.label}, not yet pushed`:''}`;
+}
+function journeyRerender(){
+ const root=document.getElementById('journey-live');if(!root)return;
+ const compact=root.classList.contains('compact'),project=state.projects.find(p=>p.id===root.dataset.project)||null;
+ const html=journeyLive({compact,project});
+ if(!html){root.remove();return;}
+ root.outerHTML=html;journeyApply();jlRotateSchedule();
+}
+/* With several live PRs and no chip picked, the live journey rotates through them. */
+const JL_ROTATE=8000;
+const jlRotating=live=>!jl.livePicked&&live.length>1&&!reducedMotion();
+function jlLiveNow(){
+ const root=document.getElementById('journey-live');if(!root)return null;
+ const compact=root.classList.contains('compact');if(!compact&&jl.mode!=='live')return null;
+ return compact?liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null):liveEntries();
+}
+function jlRotateSchedule(){
+ clearTimeout(jl.rotateTimer);jl.rotateTimer=0;
+ if(!jlRotating(jlLiveNow()||[]))return;
+ jl.rotateTimer=setTimeout(()=>{
+  jl.rotateTimer=0;const live=jlLiveNow()||[],r=document.getElementById('journey-live')?.getBoundingClientRect();
+  if(!jlRotating(live))return;
+  if(document.hidden||!r||r.bottom<0||r.top>innerHeight){jlRotateSchedule();return;}
+  const i=live.findIndex(e=>e.pr.id===jl.livePr);jl.livePr=live[(i+1)%live.length].pr.id;journeyRerender();
+ },JL_ROTATE);
+}
+function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
+function journeyBurst(el){
+ if(!el||reducedMotion())return;
+ const colors=['#34d399','#a78bfa','#fbbf24','#60a5fa','#f472b6'];
+ el.innerHTML=Array.from({length:22},(_,i)=>`<i style="--a:${i*16.4+Math.random()*10}deg;--d:${36+Math.random()*46}px;--c:${colors[i%colors.length]};--t:${.7+Math.random()*.5}s"></i>`).join('');
+ setTimeout(()=>{if(el.isConnected)el.innerHTML='';},1400);
+}
+function journeyGo(step){
+ const frames=journeyScenes[jl.mode];
+ step=Math.max(0,Math.min(frames.length-1,step));
+ if(step>jl.step){for(let s=jl.step+1;s<=step;s++){const f=frames[s],p=frames[s-1];if(f[0]===5)jl.landed+=f[6]-(p[0]===5?p[6]:0);}}
+ jl.prev=jl.step;jl.step=step;journeyApply(true);journeySchedule();
+}
+function journeyMode(mode,{advanceCycle=false,user=false}={}){
+ if(user)jl.userMode=true;
+ jl.mode=mode;jl.step=0;jl.prev=0;if(advanceCycle)jl.cycle++;
+ const root=document.getElementById('journey-live');if(!root||root.classList.contains('compact'))return;
+ root.outerHTML=journeyLive();
+ document.querySelector('#journey-live .jl-stage')?.classList.add('enter');
+ journeyApply(mode==='live'?true:false);journeySchedule();jlRotateSchedule();
+}
+function journeySchedule(){
+ clearTimeout(jl.timer);jl.timer=0;
+ if(!jl.playing||jl.mode==='live'||document.getElementById('journey-live')?.classList.contains('compact'))return;
+ const last=jl.step===journeyScenes[jl.mode].length-1;
+ jl.timer=setTimeout(journeyTick,last?JOURNEY_HOLD:JOURNEY_BEAT);
+}
+function journeyTick(){
+ jl.timer=0;
+ const root=document.getElementById('journey-live');if(!root||!jl.playing||jl.mode==='live')return;
+ const r=root.getBoundingClientRect();
+ if(document.hidden||r.bottom<0||r.top>innerHeight){journeySchedule();return;}
+ const keys=Object.keys(JOURNEY_MODES);
+ if(jl.step===journeyScenes[jl.mode].length-1)journeyMode(keys[(keys.indexOf(jl.mode)+1)%keys.length],{advanceCycle:jl.mode===keys[keys.length-1]});
+ else journeyGo(jl.step+1);
+}
+function journeyMount(){
+ if(['guide','workspace'].includes(ui.page))loadLiveActivity();
+ if(!document.getElementById('journey-live')){clearTimeout(jl.timer);jl.timer=0;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;return;}
+ if(jl.playing===null)jl.playing=!reducedMotion();
+ journeyApply();if(!jl.timer)journeySchedule();if(!jl.rotateTimer)jlRotateSchedule();
+}
 
 /* ───────────────────────── Settings ───────────────────────── */
 
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
+const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
+const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
+const MODEL_FAMILIES=[['Claude Opus',/^claude opus/i],['Claude Sonnet',/^claude sonnet/i],['Other Claude',/^claude/i],['GPT and Codex',/^(gpt|codex)/i],['Gemini',/^gemini/i],['Grok',/^grok/i],['Composer and Cursor',/^(composer|cursor)/i],['Other',/./]];
+const RECOMMENDED_MODELS=['claude-opus-5-5-high','claude-opus-5-5-max','claude-opus-5-thinking-high'];
+const modelVersion=label=>(String(label).match(/\d+(?:\.\d+)*/)?.[0]||'0').split('.').map(Number);
+const newerFirst=(a,b)=>{const x=modelVersion(a.label),y=modelVersion(b.label);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(y[i]||0)-(x[i]||0);if(d)return d;}return 0;};
+function cursorModels(){
+ const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
+ if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
+ return list;
+}
+const modelLabel=id=>id?cursorModels().find(m=>m.id===id)?.label||id:'';
+function agentSummary(){
+ const model=state.settings?.model||'';
+ return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:'Codex · Codex default model';
+}
+function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
+function modelOptions(){
+ const model=state.settings?.model||'',q=(ui.modelFilter||'').trim().toLowerCase(),all=cursorModels(),def=all.find(m=>m.default);
+ const auto=!model||(model==='auto'&&def?.id==='auto');
+ const rest=all.filter(m=>!(m.default&&m.id==='auto')&&(m.id===model||!q||`${m.label} ${m.id}`.toLowerCase().includes(q)));
+ let picked=auto;
+ const opt=m=>{const sel=!picked&&m.id===model;if(sel)picked=true;return `<option value="${esc(m.id)}" ${sel?'selected':''}>${esc(m.label)}</option>`;};
+ const groups=[['Recommended',RECOMMENDED_MODELS.map(id=>rest.find(m=>m.id===id)).filter(Boolean)],...MODEL_FAMILIES.map(([name])=>[name,[]])];
+ for(const m of rest)groups[MODEL_FAMILIES.findIndex(([,re])=>re.test(m.label))+1][1].push(m);
+ const top=`<option value="" ${auto?'selected':''}>${esc(def&&def.id!=='auto'?`Cursor default (${def.label})`:'Auto (Cursor default)')}</option>`;
+ const body=groups.filter(([,l])=>l.length).map(([name,l])=>`<optgroup label="${name}">${(name==='Recommended'?l:[...l].sort(newerFirst)).map(opt).join('')}</optgroup>`).join('');
+ return top+(body||'<option disabled>No models match the filter</option>');
+}
+function agentSetupSteps(id,c){
+ if(!c||c.connected)return '';
+ const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
+ if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Pulsar can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
+ const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
+ return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Cursor CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Cursor in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
+}
+function agentModelRow(id,c){
+ if(id==='codex')return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">Codex default</span><small>Codex uses the default model from your Codex sign-in.</small></div>`;
+ const note=!c?'Checking models…':c.modelSource==='cli'?`${plural(cursorModels().length,'model')} available to your Cursor account.`:'Cursor could not list models, so a default list is shown.';
+ return `<div class="agent-model"><label class="agent-model-label" for="agent-model">Model</label>
+  ${cursorModels().length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
+  <label class="select-pill agent-model-select"><select id="agent-model" data-change="agentModel" aria-label="Cursor model">${modelOptions()}</select>${icon('down','select-caret')}</label>
+  <small>${esc(note)}</small></div>`;
+}
+function agentCard(id,c){
+ const on=selectedAgent()===id,name=AGENT_NAMES[id],locked=!on&&!c?.connected;
+ const [status,tone]=!c?['Checking…','muted']:c.connected?['Connected','green']:[c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed','amber'];
+ const detail=!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected';
+ return `<div class="agent-card ${on?'is-selected':''} ${locked?'is-locked':''}">
+  <button type="button" class="agent-pick" role="radio" aria-checked="${on}" data-do="agentChoice" data-value="${id}" ${locked?'disabled':''} title="${esc(on?`Pulsar runs with ${name}`:locked?`Connect ${name} to use it`:`Use ${name} for new runs`)}">
+   <span class="agent-radio" aria-hidden="true"></span><span class="connection-icon">${icon(id==='codex'?'sparkles':'terminal')}</span>
+   <span class="agent-name"><strong>${name}</strong><small>${esc(detail)}</small></span>
+   <span class="agent-badges">${on?`<span class="in-use">${gemDot('amethyst')}In use</span>`:''}${badge(status,tone)}</span>
+  </button>
+  ${on?agentModelRow(id,c):''}
+  ${on&&c&&!c.connected?`<p class="error-text agent-warning">${name} is not ready. Runs will fail until it is connected.</p>`:''}
+  ${agentSetupSteps(id,c)}
+ </div>`;
+}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Pulsar now runs with ${AGENT_NAMES[data.agent]}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 function settingsPage(){
- const gh=connections.github,cx=connections.codex,p=project(),theme=document.documentElement.dataset.theme;
+ const gh=connections.github,cx=connections.codex,cu=connections.cursor,p=project(),theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
- return `${pageHeader('Settings','Connections, appearance and where your code lives.')}
+ return `${pageHeader('Settings','Tools, AI agents, appearance and where your code lives.')}
  <div class="settings-grid">
-  <section class="panel"><header class="panel-head"><h3>Connections</h3></header>
+  <section class="panel"><header class="panel-head"><h3>Tools</h3></header>
    ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
-   ${cx?conn('sparkles','Codex',cx.connected,cx.connected?cx.method:cx.message||'Checking sign-in…',cx.connected?'Connected':cx.state==='missing'?'Not installed':cx.state==='signed-out'?'Sign-in needed':'Check needed'):''}
-   <div class="connection-foot"><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button>${cx?.verifiedAt?`<small>Checked ${relative(cx.verifiedAt)}. No agent is started and no tokens are used.</small>`:''}</div>
-   ${cx&&!cx.connected?`<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${cx.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:<div class="command-row"><code>${esc(cx.loginCommand)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cx.loginCommand)}" aria-label="Copy command">${icon('copy')}</button></div></li>`:'<li>Install or reopen the Codex app so Pulsar can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`:''}
+   <div class="connection-foot"><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button><small>${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Rechecks GitHub and both agents. No agent is started and no tokens are used.</small></div>
+  </section>
+  <section class="panel"><header class="panel-head"><h3>AI agents</h3></header>
+   <p class="hint pad agent-intro">Pick the agent Pulsar starts for reviews, fixes and commands. The choice applies to new runs.</p>
+   <div class="agent-list" role="radiogroup" aria-label="Agent Pulsar runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
+   <p class="hint pad">Both agents get the same permissions. Nothing is pushed unless you allow Push for that run.</p>
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
@@ -899,7 +1394,6 @@ function settingsPage(){
 /* ───────────────────────── Modal, toast, celebration ───────────────────────── */
 
 function openModal(content,{kind='dialog',label='',render:renderer=null}={}){
- journeyPlayer?.destroy();journeyPlayer=null;
  modalRender=renderer;
  modal.className=kind;
  if(label)modal.setAttribute('aria-labelledby',label);else modal.removeAttribute('aria-labelledby');
@@ -911,7 +1405,7 @@ function refreshModal(){
  const body=modal.querySelector('.modal-body'),top=body?.scrollTop||0;
  if(body){body.innerHTML=modalRender();body.scrollTop=top;}
 }
-modal.addEventListener('close',()=>{modalRender=null;journeyPlayer?.destroy();journeyPlayer=null;});
+modal.addEventListener('close',()=>{modalRender=null;});
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
 
 let toastTimer;
@@ -979,7 +1473,7 @@ const actions={
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
  findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Searching for issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
- launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+ launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleIssueRun:t=>{const id=t.dataset.id;expandedIssueRuns.has(id)?expandedIssueRuns.delete(id):expandedIssueRuns.add(id);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
  batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
@@ -997,11 +1491,16 @@ const actions={
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
- playJourney:t=>playJourney(t.dataset.mode),
- journeyToggle:()=>{journeyPlayer?.toggle();paintJourney(journeyStep);},
- journeyNext:()=>journeyPlayer?.next(),
+ jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
+ jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
+ jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
+ jlNext:()=>{const last=jl.step===journeyScenes[jl.mode].length-1;if(last)journeyMode(jl.mode);else journeyGo(jl.step+1);},
+ jlBack:()=>journeyGo(jl.step-1),
+ jlJump:t=>journeyGo(Number(t.dataset.step)),
  theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
  themeChoice:t=>setTheme(t.dataset.value),
+ agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
+ agentSettings:()=>{modal.close();go('settings');},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close()
 };
@@ -1020,12 +1519,13 @@ const changes={
  selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;if(b.mode==='all'){b.mode='selected';b.ids=new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id));}t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
- batchPublish:t=>{ui.batch.publish=t.checked;}
+ batchPublish:t=>{ui.batch.publish=t.checked;},
+ agentModel:t=>saveAgent({model:t.value})
 };
 document.addEventListener('change',e=>{
  const fn=changes[e.target.dataset?.change];if(fn){fn(e.target);return;}
  const form=e.target.closest('#action-form');
- if(form&&e.target.name==='publish'){const merge=form.elements.merge;if(merge){merge.disabled=!e.target.checked;if(!e.target.checked)merge.checked=false;merge.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
+ if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
 document.addEventListener('input',e=>{
  const key=e.target.dataset?.input;if(!key)return;
@@ -1036,7 +1536,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{
  if(e.key==='/'&&!e.target.closest('input,textarea,select')&&!modal.open){const s=app.querySelector('.search input');if(s){e.preventDefault();s.focus();}}
  const tab=e.target.closest?.('[role="tab"][data-do="tab"]');
- if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();ui.tab=e.key==='Home'?'prs':e.key==='End'?'issues':ui.tab==='prs'?'issues':'prs';writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();}
+ if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const keys=[...tab.parentElement.querySelectorAll('[data-do="tab"]')].map(b=>b.dataset.value),i=keys.indexOf(ui.tab);ui.tab=e.key==='Home'?keys[0]:e.key==='End'?keys.at(-1):keys[(i+(e.key==='ArrowRight'?1:keys.length-1))%keys.length];writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();}
 });
 
 async function submitForm(form,work){
@@ -1047,7 +1547,7 @@ async function submitForm(form,work){
 const submits={
  'action-form':form=>submitForm(form,async()=>{
   const action=form.dataset.action,p=project(),data=new FormData(form);
-  const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),workspace:data.get('workspace')||'',next:true};
+  const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),workspace:data.get('workspace')||'',next:true};
   await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),

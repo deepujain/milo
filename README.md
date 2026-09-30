@@ -61,8 +61,17 @@ from any page.
 
 ### Start the web interface
 
-Requires Node.js 22+, Git, the GitHub CLI (`gh`), and the Codex CLI for local
-agent workers. Authenticate `gh` and `codex` with the accounts you want to use.
+Requires Node.js 22+, Git, the GitHub CLI (`gh`), and a local agent CLI: Codex
+(default) or the Cursor CLI (`cursor-agent`, installed with
+`curl https://cursor.com/install -fsS | bash`). Authenticate `gh` and your agent
+(`codex login` or `cursor-agent login`) with the accounts you want to use.
+
+Choose the agent in **Settings > Agent**. With Cursor selected, pick a model
+from the list your Cursor account reports (for example a Claude Opus model), or
+keep **Cursor default**. Runs show the agent and model they used. Both agents
+get the same permissions: read-only work runs Cursor in ask mode, writes run in
+Cursor's sandbox, and nothing is pushed unless you allow it for that run. Set
+`PULSAR_CURSOR_BIN` if the CLI is not on your `PATH`.
 
 ```sh
 git clone https://github.com/deepujain/pulsar.git
@@ -102,8 +111,8 @@ No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
 Reports and run history remain below the work area. The project, page, and action
 are included in the URL so reloads restore the same view.
 
-The web runner launches your local Codex agent with the same Pulsar skill
-instructions used in chat. It does not run inside a ChatGPT or Cursor session.
+The web runner launches your selected local agent (Codex or Cursor) with the
+same Pulsar skill instructions used in chat. It does not run inside a ChatGPT or Cursor session.
 Pulsar checks an explicit checkout override first, then project skill paths and
 existing repositories under `~/nvidia/oss`, `~/workspace`, and
 `~/Documents/ChatGPT`. It verifies the upstream or origin remote before reuse.
@@ -111,7 +120,11 @@ Only when no matching checkout is found does it prepare a managed clone.
 Repairs use isolated worktrees to preserve existing local changes.
 
 Fetch status and Explain are read-only. Other commands default to local
-preparation. Switch on **Push verified repairs** for delivery work; Autopilot and
+preparation. Switch on **Push verified repairs to your PR branches** for delivery
+work; drafts stay drafts. For projects whose adapter declares
+`Draft exit: eligible for opt-in automation after a clean repair`, Repair also
+offers **Mark clean drafts ready for review**, which runs `gh pr ready` only
+after a pushed, verified, clean repair. Autopilot and
 Chain additionally offer explicit landing authorization. These options do not
 bypass repository policies, branch protection, or required human review.
 A blocked sandbox or missing human action is reported rather than bypassed.

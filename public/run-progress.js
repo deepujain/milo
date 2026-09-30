@@ -6,10 +6,44 @@ export function journeySteps(run){
  const current=run.status==='running'?(events.at(-1)?.stage||(run.agentStartedAt?'review':'prepare')):'result';
  return steps.map(([id,label])=>({id,label,state:id===current?(run.status==='running'?'active':run.status==='completed'?'finished':run.status==='failed'?'failed':'stopped'):events.some(e=>e.stage===id)?'visited':'waiting',logs:events.filter(e=>e.stage===id)}));
 }
-export function addProgress(run,stage,text){
+export function addProgress(run,stage,text,kind){
  run.progress||=[];
- run.progress.push({stage,text:String(text).slice(-12000),at:new Date().toISOString()});
+ run.progress.push({stage,text:String(text).slice(-12000),at:new Date().toISOString(),...(kind?{kind}:{})});
  if(run.progress.length>250)run.progress.splice(0,run.progress.length-250);
+}
+export function stripStage(text){return String(text||'').replace(/\[PULSAR_STAGE:\w+\]\s*/g,'').trim();}
+// The final answer is the agent messages after the last tool call; command output never joins it.
+export function reportTracker(){
+ let text='',fresh=true;
+ return event=>{
+  if(event?.kind==='command'){fresh=true;return null;}
+  if(event?.kind!=='message')return null;
+  const part=stripStage(event.text);if(!part)return null;
+  text=fresh?part:text+'\n\n'+part;fresh=false;return text;
+ };
+}
+function isMessage(run,entry){
+ if(entry.kind)return entry.kind==='message';
+ if(['prepare','result'].includes(entry.stage))return false;
+ const text=String(entry.text||'').trim();
+ return Boolean(text)&&String(run.output||'').includes(text);
+}
+// Older runs lack run.report: take the trailing agent messages from the output, located via progress entries.
+export function runReport(run){
+ if(run.status!=='completed')return '';
+ if(run.report)return run.report;
+ const output=String(run.output||'');
+ if(!run.progress?.length)return stripStage(output);
+ const entries=run.progress.filter(e=>e.stage!=='result');
+ let first=null;
+ for(let i=entries.length-1;i>=0&&isMessage(run,entries[i]);i--)first=entries[i];
+ if(!first)return '';
+ const at=output.lastIndexOf(String(first.text).trim());
+ return stripStage(at<0?first.text:output.slice(at));
+}
+export function isCommandEntry(run,entry){
+ if(entry.kind)return entry.kind==='command';
+ return !['prepare','result'].includes(entry.stage)&&!isMessage(run,entry)&&!/^(Codex|Cursor) started\./.test(entry.text||'');
 }
 export function agentProgress(run,text){
  let stage=run.progress?.at(-1)?.stage||'review';
@@ -17,9 +51,20 @@ export function agentProgress(run,text){
  // Explicit agent stage announcements, not keyword guesses from arbitrary tool output.
  const valid=new Set(['review','repair','checks',...(['autopilot','chain'].includes(run.action)?['delivery']:[])]);
  const parts=String(text).split(/(\[PULSAR_STAGE:(?:review|repair|checks|delivery)\])/g);
- for(const part of parts){const marker=/^\[PULSAR_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim());}
+ for(const part of parts){const marker=/^\[PULSAR_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
 }
 
+const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[PULSAR_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
+// Batch readiness matrices put one PR per column; keep the label columns and this PR's column.
+function prTableColumn(paragraph,number){
+ const rows=paragraph.trim().split('\n');
+ if(rows.length<3||!rows.every(r=>/^\s*\|.*\|\s*$/.test(r)))return '';
+ const cells=r=>r.trim().slice(1,-1).split('|').map(c=>c.trim()),head=cells(rows[0]).map(prRefs);
+ const mine=head.filter(refs=>refs.includes(number)).length,others=head.some(refs=>refs.length&&!refs.includes(number));
+ if(mine!==1||!others)return '';
+ const keep=head.map(refs=>!refs.length||refs.includes(number));
+ return rows.map(r=>`| ${cells(r).filter((_,i)=>keep[i]).join(' | ')} |`).join('\n');
+}
 // Shared batch narration is deliberately excluded from individual PR activity.
 export function prRunActivity(run,pr){
  const ids=run.prIds||[];
@@ -28,13 +73,13 @@ export function prRunActivity(run,pr){
  if(!belongs)return null;
  const single=run.prId===pr.id||(ids.length===1&&urls.length<=1)||(!ids.length&&urls.length===1);
  const entries=run.progress?.length?run.progress:[{text:run.output||'',at:run.lastActivityAt||run.startedAt}];
+ const aboutPR=paragraph=>{const refs=prRefs(paragraph);return refs.length&&refs.every(n=>n===pr.number);};
  const logs=[];
  for(const entry of entries){
   if(single){if(entry.text)logs.push(entry);continue;}
-  for(const paragraph of String(entry.text||'').split(/\n\s*\n/)){
-   const refs=[...paragraph.matchAll(/(?:#|\/pull\/|\[PULSAR_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
-   if(refs.length&&refs.every(n=>n===pr.number))logs.push({...entry,text:paragraph});
-  }
+  for(const paragraph of String(entry.text||'').split(/\n\s*\n/))if(aboutPR(paragraph))logs.push({...entry,text:paragraph});
  }
- return {run,logs,single};
+ const full=runReport(run);
+ const report=single?full:full.split(/\n\s*\n/).map(p=>aboutPR(p)?p:prTableColumn(p,pr.number)).filter(Boolean).join('\n\n');
+ return {run,logs,single,report};
 }

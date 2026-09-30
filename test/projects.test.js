@@ -18,9 +18,21 @@ test('project discovery joins registry and nested adapters, deduplicates, and pr
  assert.equal(result.find(p=>p.repo==='team/internal').provider,'gitlab');
  assert.ok(result.find(p=>p.repo==='apache/spark').adapter);
  assert.ok(result.find(p=>p.repo==='owner/new-project'));
+ assert.equal(result.find(p=>p.repo==='apache/spark').draftExitOptIn,false);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
+test('draft exit opt-in comes from the adapter, and the Megatron adapter declares it',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-draft-exit-'));
+ try{
+ for(const [slug,content] of [['open','Repo: https://github.com/owner/open\n- Draft exit: eligible for opt-in automation after a clean repair.'],['gated','Repo: https://github.com/owner/gated\nDraft exit requires extra gates.']]){const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);}
+ const result=await discoverProjects(root);
+ assert.equal(result.find(p=>p.repo==='owner/open').draftExitOptIn,true);assert.equal(result.find(p=>p.repo==='owner/gated').draftExitOptIn,false);
+ }finally{await rm(root,{recursive:true,force:true});}
+ const library=await discoverProjects(new URL('../library',import.meta.url).pathname);
+ assert.equal(library.find(p=>p.repo==='NVIDIA/Megatron-LM')?.draftExitOptIn,true);
+ assert.ok(library.filter(p=>p.draftExitOptIn).every(p=>p.repo!=='NVIDIA/NemoClaw'));
+});
 test('a paused contribution project can remain visible on the dashboard',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pulsar-visible-'));
  try{await mkdir(join(root,'references'),{recursive:true});await mkdir(join(root,'projects'));

@@ -11,10 +11,16 @@ test('local API: exact-head worker, sandbox selection, stale protection, persist
  const temp=await mkdtemp(join(tmpdir(),'pulsar-server-'));
  const bin=join(temp,'bin'),workspace=join(temp,'repo');await mkdir(bin);await mkdir(workspace);
  const tool=`#!/usr/bin/env node
-import {basename} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import {mkdirSync,appendFileSync} from 'node:fs';
 const name=basename(process.argv[1]),a=process.argv.slice(2);
-appendFileSync(process.env.CALL_LOG,JSON.stringify({name,args:a})+'\\n');
+appendFileSync(process.env.CALL_LOG||join(dirname(process.argv[1]),'..','calls.jsonl'),JSON.stringify({name,args:a,envKeys:Object.keys(process.env)})+'\\n');
+if(name==='cursor-agent'){
+ console.log(JSON.stringify({type:'system',subtype:'init',session_id:'s1',model:'Fixture Opus'}));
+ console.log(JSON.stringify({type:'assistant',message:{role:'assistant',content:[{type:'text',text:'Fixture report from Cursor.'}]}}));
+ console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'done'}));
+ process.exit(0);
+}
 if(name==='gh') {
  if(a[1]==='graphql'){console.log(JSON.stringify({data:{rateLimit:{remaining:0,resetAt:'2099-01-01T00:00:00Z'}}}));process.exit(0);}
  if(a[0]==='pr'&&a[2]==='9'){console.error('GraphQL: API rate limit already exceeded');process.exit(1);}
@@ -34,7 +40,7 @@ if(name==='gh') {
 `;
  // Node treats extensionless fixture executables as ES modules because of this nearby package.
  await writeFile(join(bin,'package.json'),'{"type":"module"}');
- for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
+ for(const name of ['gh','git','codex','cursor-agent'])await writeFile(join(bin,name),tool,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
  const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),PULSAR_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
@@ -54,9 +60,20 @@ if(name==='gh') {
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
  let run;
  for(let i=0;i<150;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
- assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.ok(run.workspace.startsWith(temp));
+ assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
  if(action==='fix')assert.match(run.patch,/example.js/);
  }
+ assert.equal((await request('/api/settings',{agent:'other'})).status,400);
+ assert.equal((await request('/api/settings',{model:'bad model; rm'})).status,400);
+ const saved=(await request('/api/settings',{agent:'cursor',model:'claude-opus-5.5'})).data;assert.equal(saved.agent,'cursor');assert.equal(saved.model,'claude-opus-5.5');
+ for(const action of ['review','fix']){
+ const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
+ let run;
+ for(let i=0;i<150;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
+ assert.equal(run.status,'completed',run.error);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
+ assert.equal(run.agent,'cursor');assert.equal(run.model,'claude-opus-5.5');assert.equal(run.agentModel,'Fixture Opus');
+ }
+ await request('/api/settings',{agent:'codex'});
  const stale=(await request('/api/prs',{url:'https://github.com/example/repo/pull/8'})).data;
  const started=await request(`/api/prs/${stale.id}/run`,{action:'review'});
  let staleRun;
@@ -86,6 +103,12 @@ if(name==='gh') {
 
  assert.ok(workers[0].args.includes('default_permissions="pulsar-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
+ const cursors=calls.filter(c=>c.name==='cursor-agent');assert.equal(cursors.length,2);
+ assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
+ assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
+ assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
+ assert.match(cursors[0].args.at(-1),/Pulsar review worker/);
+ assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
  assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });
