@@ -1,3 +1,4 @@
+import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
@@ -1304,10 +1305,6 @@ function journeyMount(){
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
 const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
 const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
-const MODEL_FAMILIES=[['Claude Opus',/^claude opus/i],['Claude Sonnet',/^claude sonnet/i],['Other Claude',/^claude/i],['GPT and Codex',/^(gpt|codex)/i],['Gemini',/^gemini/i],['Grok',/^grok/i],['Composer and Cursor',/^(composer|cursor)/i],['Other',/./]];
-const RECOMMENDED_MODELS=['claude-opus-5-5-high','claude-opus-5-5-max','claude-opus-5-thinking-high'];
-const modelVersion=label=>(String(label).match(/\d+(?:\.\d+)*/)?.[0]||'0').split('.').map(Number);
-const newerFirst=(a,b)=>{const x=modelVersion(a.label),y=modelVersion(b.label);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(y[i]||0)-(x[i]||0);if(d)return d;}return 0;};
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
@@ -1320,16 +1317,12 @@ function agentSummary(){
 }
 function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
 function modelOptions(){
- const model=state.settings?.model||'',q=(ui.modelFilter||'').trim().toLowerCase(),all=cursorModels(),def=all.find(m=>m.default);
- const auto=!model||(model==='auto'&&def?.id==='auto');
- const rest=all.filter(m=>!(m.default&&m.id==='auto')&&(m.id===model||!q||`${m.label} ${m.id}`.toLowerCase().includes(q)));
- let picked=auto;
- const opt=m=>{const sel=!picked&&m.id===model;if(sel)picked=true;return `<option value="${esc(m.id)}" ${sel?'selected':''}>${esc(m.label)}</option>`;};
- const groups=[['Recommended',RECOMMENDED_MODELS.map(id=>rest.find(m=>m.id===id)).filter(Boolean)],...MODEL_FAMILIES.map(([name])=>[name,[]])];
- for(const m of rest)groups[MODEL_FAMILIES.findIndex(([,re])=>re.test(m.label))+1][1].push(m);
- const top=`<option value="" ${auto?'selected':''}>${esc(def&&def.id!=='auto'?`Cursor default (${def.label})`:'Auto (Cursor default)')}</option>`;
- const body=groups.filter(([,l])=>l.length).map(([name,l])=>`<optgroup label="${name}">${(name==='Recommended'?l:[...l].sort(newerFirst)).map(opt).join('')}</optgroup>`).join('');
- return top+(body||'<option disabled>No models match the filter</option>');
+ const model=state.settings?.model||'',all=cursorModels(),groups=modelGroups(all,{query:ui.modelFilter||''});
+ const auto=!model||model==='auto',shown=groups.flatMap(([,list])=>list).some(m=>m.id===model);
+ const opt=m=>`<option value="${esc(m.id)}" ${m.id===model?'selected':''}>${esc(String(m.label).replace(/\s+/g,' '))}</option>`;
+ const current=!auto&&!shown?`<option value="${esc(model)}" selected disabled>Current: ${esc(modelLabel(model))} (outside this list)</option>`:'';
+ const body=groups.filter(([,list])=>list.length).map(([name,list])=>`<optgroup label="${name}">${list.map(opt).join('')}</optgroup>`).join('');
+ return `<option value="" ${auto?'selected':''}>Auto (Cursor default)</option>`+current+body;
 }
 function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
@@ -1340,9 +1333,9 @@ function agentSetupSteps(id,c){
 }
 function agentModelRow(id,c){
  if(id==='codex')return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">Codex default</span><small>Codex uses the default model from your Codex sign-in.</small></div>`;
- const note=!c?'Checking models…':c.modelSource==='cli'?`${plural(cursorModels().length,'model')} available to your Cursor account.`:'Cursor could not list models, so a default list is shown.';
+ const note=!c?'Checking models…':c.modelSource==='cli'?'High or medium recommendations, plus other releases from the last six months. Unverified release dates are hidden.':'Cursor could not list models, so a default list is shown.';
  return `<div class="agent-model"><label class="agent-model-label" for="agent-model">Model</label>
-  ${cursorModels().length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
+  ${modelGroups(cursorModels()).flatMap(([,list])=>list).length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
   <label class="select-pill agent-model-select"><select id="agent-model" data-change="agentModel" aria-label="Cursor model">${modelOptions()}</select>${icon('down','select-caret')}</label>
   <small>${esc(note)}</small></div>`;
 }
