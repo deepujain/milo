@@ -57,6 +57,12 @@ test('one line renderer: the PNG draws every line, the video draws the first lin
   const none=[];paintRows(fakeContext(none),ROWS,layout,{from:1,to:2,ink:0});assert.equal(none.filter(e=>e[0]==='text').length,0);
   const canvas={width:0,height:0,getContext:()=>fakeContext()},out=drawReceipt(canvas,ROWS,{scale:2});
   assert.equal(out.width,layout.W);assert.equal(canvas.width,Math.floor(layout.W*2));
+  const bagged=[{kind:'text',segs:[{t:'BAGGED '},{t:'\u2713',cls:'check'},{t:' BY @RSLITER'}],align:'l',size:1,cls:'fine'}],inked=[],pen=fakeContext(inked);
+  const strokes=[];pen.stroke=()=>strokes.push(inked.length);
+  paintRows(pen,bagged,receiptLayout(pen,bagged),{ink:0.5});
+  assert.deepEqual(inked.filter(e=>e[0]==='text').map(e=>e[1]),['BAGGED ',' BY @RSLITER'],'the check is drawn, not typed');
+  const clipAt=inked.findIndex(e=>e[0]==='clip'),outer=inked.findLastIndex(e=>e[0]==='restore');
+  assert.equal(strokes.length,1);assert.ok(strokes[0]>clipAt&&strokes[0]<outer,'the check inks inside the line clip like the text beside it');
 });
 
 test('feed state matches the page: rows grow over their duration, ink wipes over 80 to 140 ms, the barcode over its feed',()=>{

@@ -70,6 +70,8 @@ export function barcode(seed){
 }
 
 const count=(n,one,many)=>`${n} ${n===1?one:many}`;
+// Printed after BAGGED only for approving reviews; the paper and canvas draw it as a green check.
+export const CHECK='\u2713';
 // "18 FILES  84 CHECKS OK  5 COMMITS", shortened until it shares a row with a time of `room` characters.
 // Checks stay off when the server did not report them.
 export function itemStats(i,room=0){
@@ -113,7 +115,7 @@ export function receiptRows(m){
       const approvers=(i.reviewers||[]).slice(0,i.approvals||0);
       let who='';
       if(approvers.length){
-        who=`BAGGED BY @${approvers[0].toUpperCase()}`;
+        who=`BAGGED ${CHECK} BY @${approvers[0].toUpperCase()}`;
         for(const [k,a] of approvers.slice(1).entries()){const more=approvers.length-2-k,next=`${who} @${a.toUpperCase()}`;if([...next].length+(more?` +${more}`.length:0)>WIDTH){who+=` +${approvers.length-1-k}`;break;}who=next;}
         who=fit(who,WIDTH);
       }
@@ -121,7 +123,12 @@ export function receiptRows(m){
       const late=!stats.inline&&i.time,withWho=late&&who&&[...who].length+2+[...i.time].length<=WIDTH;
       add(stats.inline?pair(stats.segs,i.time||'',{cls:'fine'}):row(stats.segs,{cls:'fine'}));
       if(late&&!withWho)add(pair('',i.time,{cls:'fine'}));
-      if(who)add(withWho?pair(who,i.time,{cls:'fine'}):row(who,{cls:'fine'}));
+      if(who){
+        // The check fills one grid cell, so the row keeps its width and the time stays right-aligned.
+        const by=[...who].slice(8).join(''),segs=[seg('BAGGED '),seg(CHECK,'check'),seg(by)];
+        const sr=`Bagged, approved,${by.toLowerCase().replace(/ \+(\d+)$/,' and $1 more')}${withWho?`, ${i.time}`:''}`;
+        add((withWho?pair(segs,i.time,{cls:'fine'}):[row(segs,{cls:'fine'})]).map(r=>({...r,sr})));
+      }
     }
     const sum=k=>items.reduce((n,i)=>n+(i[k]||0),0);
     const plus=sum('additions'),minus=sum('deletions'),changed=plus+minus;
@@ -187,6 +194,13 @@ export function receiptLayout(g,rows){
   for(const r of rows){const h=lh*(r.size||1);tops.push(y);heights.push(h);y+=h;}
   return {W,H:Math.ceil(y+pad),pad,size,lh,tops,heights};
 }
+// The approval check over its character cell and the blank cells beside it, the same stroke as the paper's SVG
+// (viewBox 0 0 10 10).
+function paintCheck(g,x,mid,w){
+  const s=w*1.5,x0=x+(w-s)/2,y0=mid-s/2,p=(a,b)=>[x0+a*s/10,y0+b*s/10];
+  g.save();g.strokeStyle=INK.ok;g.lineWidth=Math.max(1.6,s*0.19);g.lineCap='square';g.lineJoin='miter';
+  g.beginPath();g.moveTo(...p(1.4,5.4));g.lineTo(...p(4,8));g.lineTo(...p(8.8,2.2));g.stroke();g.restore();
+}
 // Paints rows from..to-1 in receipt units (the caller sets the transform). The last painted row inks only its top
 // `ink` fraction, the way a thermal head prints a whole line one dot row at a time from the top.
 export function paintRows(g,rows,layout,{from=0,to=rows.length,ink=1}={}){
@@ -203,11 +217,14 @@ export function paintRows(g,rows,layout,{from=0,to=rows.length,ink=1}={}){
       const cls=tokens(r.cls),title=cls.includes('title'),big=(r.size||1)>1;
       const fsize=title?(cls.includes('small')?19:24):big?size*1.9:size;
       const fontFor=s=>`${title||big||cls.some(c=>['item','strong','dept','sold','flag'].includes(c))||tokens(s.cls).includes('strong')?800:600} ${fsize}px ${title?NARROW:MONO}`;
-      const widths=r.segs.map(s=>{g.font=fontFor(s);return g.measureText(s.t).width;});
+      const mark=s=>tokens(s.cls).includes('check');
+      const widths=r.segs.map(s=>{g.font=fontFor(s);return g.measureText(mark(s)?'M':s.t).width;});
       let x=r.align==='c'?(W-widths.reduce((a,b)=>a+b,0))/2:pad;
       r.segs.forEach((s,k)=>{
         const tone=[...tokens(s.cls),...cls].find(c=>INK[c]);
-        g.font=fontFor(s);g.fillStyle=INK[tone]||INK.ink;g.fillText(s.t,x,y+h/2);x+=widths[k];
+        g.font=fontFor(s);g.fillStyle=INK[tone]||INK.ink;
+        if(mark(s))paintCheck(g,x,y+h/2,widths[k]);else g.fillText(s.t,x,y+h/2);
+        x+=widths[k];
       });
     }
     if(part<1)g.restore();

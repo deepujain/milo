@@ -173,9 +173,10 @@ test('receipt rows print real values in a fixed-width supermarket layout',()=>{
   for(const r of rows.filter(r=>r.kind==='text'&&r.size===1))assert.ok([...rowText(r)].length<=WIDTH,`row fits: ${rowText(r)}`);
   assert.match(text,/NEMOCLAW MERGE MART/);assert.match(text,/^ +CONTRIBUTOR DEEPUJAIN$/m);assert.match(text,/github\.com\/NVIDIA\/NemoClaw/);
   assert.match(text,/^FIX ISSUE#12405 PR#12491 {10}\+120\/-34$/m);
-  assert.match(text,/^2 FILES  84 CHECKS OK  4 COMMITS\nBAGGED BY @ALICE {14}TUE 11:00 AM$/m,'the time moves to the BAGGED BY row when the numbers fill theirs; only approvers are bagged');
+  assert.match(text,/^2 FILES  84 CHECKS OK  4 COMMITS\nBAGGED \u2713 BY @ALICE {12}TUE 11:00 AM$/m,'the time moves to the BAGGED BY row when the numbers fill theirs; only approvers are bagged');
   const noApprover=rowsText(receiptRows(model(items.map(i=>({...i,approvals:0})))));
   assert.match(noApprover,/^2 FILES  84 CHECKS OK  4 COMMITS\n {30}TUE 11:00 AM$/m,'without approvers the time gets its own row');
+  assert.doesNotMatch(noApprover,/BAGGED|\u2713/,'no approving review, no check');
   assert.match(text,/^ +SUBTOTAL +\+120$/m);assert.match(text,/^ {4}TAX 1 +TESTS 15\.58% +24$/m);assert.match(text,/^ {4}TAX 2 +DOCS 0\.00% +0$/m);
   assert.match(text,/ TOTAL +154$/m);assert.match(text,/CI TEND +1\/1$/m);assert.match(text,/CHANGE DUE +1$/m);
   assert.match(text,/^ +YOU SAVED 34 LINES$/m);assert.doesNotMatch(text,/RETURNS/);
@@ -189,6 +190,26 @@ test('receipt rows print real values in a fixed-width supermarket layout',()=>{
   assert.deepEqual(item.segs.filter(s=>/add|del/.test(s.cls)).map(s=>s.t),['+120','-34']);
   const code=rows.find(r=>r.kind==='barcode');assert.equal(code.seed,'#12491');assert.ok(barcode(code.seed).bars.length>10);
   assert.equal(itemType('feat(ui)!: add receipt'),'FEAT');assert.equal(itemType('Revert "x"'),'RETURN');assert.equal(itemType('Bump deps'),'PR');
+});
+
+test('an approving review prints a green check between BAGGED and BY that reads as approved',()=>{
+  const items=parsed(),bagged=rows=>rows.filter(r=>rowText(r).startsWith('BAGGED'));
+  const [one]=bagged(receiptRows(model(items.map(i=>({...i,reviewers:['rsliter'],approvals:1,changedFiles:18,commits:15,time:'MON 2:33 PM'})))));
+  assert.equal(rowText(one),'BAGGED \u2713 BY @RSLITER           MON 2:33 PM');
+  assert.equal([...rowText(one)].length,WIDTH,'the check takes one cell and the time stays right-aligned');
+  assert.deepEqual(one.segs.slice(0,3).map(s=>[s.t,s.cls]),[['BAGGED ',''],['\u2713','check'],[' BY @RSLITER','']]);
+  assert.equal(one.cls,'fine');assert.equal(one.sr,'Bagged, approved, by @rsliter, MON 2:33 PM');
+  const longRows=receiptRows(model(items.map(i=>({...i,reviewers:['a-really-long-reviewer-login'],approvals:1}))));
+  for(const r of longRows.filter(r=>r.kind==='text'&&r.size===1))assert.ok([...rowText(r)].length<=WIDTH,`row fits: ${rowText(r)}`);
+  assert.match(rowsText(longRows),/^ {30}TUE 11:00 AM\nBAGGED \u2713 BY @A-REALLY-LONG-REVIEWER-LOGIN$/m,'a long name keeps the time right-aligned on its own row');
+  assert.equal(bagged(longRows)[0].sr,'Bagged, approved, by @a-really-long-reviewer-login');
+  const many=['reviewer-one','reviewer-two','reviewer-three','reviewer-four'];
+  const [crowd]=bagged(receiptRows(model(items.map(i=>({...i,reviewers:many,approvals:4})))));
+  assert.equal(rowText(crowd),'BAGGED \u2713 BY @REVIEWER-ONE @REVIEWER-TWO +2');
+  assert.equal(crowd.sr,'Bagged, approved, by @reviewer-one @reviewer-two and 2 more');
+  const unapproved=receiptRows(model(items.map(i=>({...i,reviewers:['bob'],approvals:0}))));
+  assert.equal(bagged(unapproved).length,0,'a change request or comment is never bagged');
+  assert.ok(unapproved.every(r=>!r.sr&&!(r.segs||[]).some(s=>s.cls==='check')),'the check is never invented');
 });
 
 test('store terms carry real values and fabricated fields never print',()=>{

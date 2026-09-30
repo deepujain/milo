@@ -4,8 +4,6 @@ import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './
 import {localInMotion,orderLive,idleSince,idleSpan} from './live-journey.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
-let receiptLib=null;
-import('./receipt.js').then(m=>{receiptLib=m;if(ui.page==='workspace'&&ui.tab==='receipt')render();},()=>{receiptLib=false;if(ui.page==='workspace'&&ui.tab==='receipt')render();});
 /* ───────────────────────── Primitives ───────────────────────── */
 
 const ICONS={
@@ -276,7 +274,7 @@ function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
  app.innerHTML=shell();
- if(receiptRec?.active&&!app.querySelector('.rm-frame'))queueMicrotask(()=>receiptRec?.stop('left'));
+ receiptUI?.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();
@@ -426,260 +424,62 @@ function workspaceTabs(prCount,p=null){
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
 }
-/* Receipt: your merged PRs, fed out of a receipt machine */
+/* Receipt: your merged PRs, printed by the MERGE-O-MATIC 40 (receipt-ui.js). This page supplies the data, the
+   dialog and the toast. */
 const RECEIPT_RANGES={today:'Today',yesterday:'Yesterday',week:'This week',all:'All'};
-const RECEIPT_EMPTY={today:['Nothing merged yet today.','The drawer is open. Land a PR and it prints here.'],yesterday:['Nothing merged yesterday.','A quiet shift. It happens to the best stores.'],week:['Nothing merged this week yet.','Fresh week, empty cart.'],all:['Nothing merged here yet.','Every store starts with one sale.']};
-const receipts=new Map(),receiptJobs=new Map();let receiptSoundLib=null,receiptWant=null,receiptTimer=0,receiptFollowing=0;
-function receiptStopTimer(){clearTimeout(receiptTimer);receiptTimer=0;}
-// Sound only follows a click: the cue expires, and background renders never set it.
-function receiptSound(){
- if(!receiptSoundLib&&receiptLib)receiptSoundLib=receiptLib.createReceiptSound({makeContext:()=>{const A=window.AudioContext||window.webkitAudioContext;return A?new A():null;},storage:localStorage,hidden:()=>document.hidden,onChange:receiptSoundChanged});
- return receiptSoundLib;
-}
-function receiptSoundChanged(){
- const b=document.querySelector('.rm-mute'),s=receiptSoundLib;if(!b||!s)return;
- const st=s.status;b.dataset.state=st;b.setAttribute('aria-pressed',String(st!=='off'));b.title=RECEIPT_SOUND_TITLES[st];b.innerHTML=icon(st==='off'?'volumeOff':'volume');
-}
-const RECEIPT_SOUND_TITLES={on:'Sound on. Select to mute.',off:'Sound off. Select to unmute.',locked:'Click to enable sound.'};
-window.__receiptAudio=()=>receiptSoundLib?.debug()||{status:'not created',lib:receiptLib?'loaded':String(receiptLib)};
-// Keeps the newest printed line in view while the paper feeds; any scroll input from the user hands control back.
-function receiptFollow(){
- if(receiptFollowing)return;
- const give=()=>{for(const j of receiptJobs.values())j.follow=false;};
- for(const type of ['wheel','touchstart','keydown'])window.addEventListener(type,give,{once:true,passive:true});
- const step=()=>{
-  const job=receiptJobs.get(receiptKey()),paper=document.querySelector('.rm.is-printing .rm-paper');
-  if(!job?.follow||!paper||ui.tab!=='receipt'){receiptFollowing=0;return;}
-  const over=paper.getBoundingClientRect().bottom-(window.innerHeight-72);
-  if(over>0)window.scrollBy(0,Math.min(over,24));
-  receiptFollowing=requestAnimationFrame(step);
+let receiptUI=null,receiptMissing=false;
+import('./receipt-ui.js').then(m=>{receiptUI=m.createReceiptUI(receiptHost());},()=>{receiptMissing=true;}).finally(()=>{if(ui.page==='workspace')render();});
+function receiptHost(){
+ return {
+  icon,storage:localStorage,reducedMotion,
+  chrome:{open:(html,opts)=>openModal(html,opts),refresh:refreshModal,close:()=>{if(modal.open)modal.close();},isOpen:()=>modal.open,
+   onClose:fn=>modal.addEventListener('close',fn),query:sel=>modal.querySelector(sel),toast},
+  getRange:()=>ui.receiptRange,setRange:r=>{ui.receiptRange=r;writeRoute(true);},
+  scope:()=>{const p=project();return p&&p.provider!=='github'?null:receiptScope(p);},
+  active:()=>ui.page==='workspace'&&ui.tab==='receipt',
+  requestRender:()=>{if(ui.page==='workspace')render();},
+  todayCount:()=>mergedTodayCount(project()),
+  async fetchMerged({range,since,until,scope,signal}){
+   const q=new URLSearchParams({project:scope,since});if(until)q.set('until',until);
+   const r=await fetch('/api/merged?'+q,{signal});
+   let json={};try{json=await r.json();}catch{}
+   if(r.status===404&&json.error==='Endpoint not found.')throw Object.assign(new Error('This page is newer than the local server. Restart the server to load receipts.'),{restart:true});
+   // A server from before the All range rejects since=all as a bad start time.
+   if(range==='all'&&!json.input&&/valid start time/i.test(json.error||''))throw Object.assign(new Error('This register predates the All range. Restart the local server.'),{restart:true});
+   if(json.input)throw Object.assign(new Error(json.error),{input:true});
+   if(!r.ok||!Array.isArray(json.items))throw new Error(json.error||'GitHub could not be reached.');
+   return json;
+  },
+  store:(data,lib)=>{const p=project();return lib.storeIdentity(p,data?.repos?.length??(p?1:state.projects.filter(x=>x.provider==='github'&&x.queueTracked!==false).length));},
+  title:()=>project()?.name,
+  contributor:data=>data?.login||connections.github?.login||'',
+  repoLabel:projectNameByRepo,
+  grouped:()=>!project(),
+  background:()=>getComputedStyle(document.documentElement).getPropertyValue('--bg')
  };
- receiptFollowing=requestAnimationFrame(step);
-}
-// Record: the page draws the machine and its paper onto a canvas (receipt-video.js) from the same print job, and
-// records it with the machine's own audio. No screen capture, so there is no share prompt.
-let receiptRecLib=null,receiptRec=null,receiptRecStage=null,receiptRecTick=0,receiptClip=null;
-import('./receipt-recorder.js').then(m=>{receiptRecLib=m;},()=>{receiptRecLib=false;});
-const receiptRecEnv={MediaRecorder:window.MediaRecorder,MediaStream:window.MediaStream};
-const RECEIPT_PHASES=new Set(['idle','loading','warming','printing','ready','empty','error']);
-// What the machine on the page shows right now, for the video to draw.
-function receiptRecSnapshot(){
- const rm=document.querySelector('.rm'),job=receiptJobs.get(receiptKey())||null,now=Date.now();
- const phase=[...(rm?.classList||[])].map(c=>c.slice(3)).find(c=>RECEIPT_PHASES.has(c))||'idle';
- const ph=job&&receiptLib?receiptLib.jobPhase(job,now):null,bar=rm?.querySelector('.rm-lcd-bar'),key=rm?.querySelector('.rm-printkey');
- const progress=!bar||!ph?null:ph.phase==='warming'?ph.elapsed/(job.warm||1):ph.phase==='printing'?ph.paper/(job.total||1):null;
- return {phase,lcd:rm?.querySelector('.rm-lcd-main')?.textContent||'',sub:bar?null:rm?.querySelector('.rm-lcd-sub')?.textContent||'',progress,
-  key:{disabled:Boolean(key?.disabled),pressed:Boolean(key?.classList.contains('is-pressed'))},sound:rm?.querySelector('.rm-mute')?.dataset.state||'off',
-  warm:ph?.phase==='warming'?ph.elapsed:0,warmTotal:job?.warm||0,job:job?.rows?job:null,rows:job?.rows||null,now};
-}
-const RECEIPT_TEAR_ANIM_MS=1000;
-function receiptRecorder(){
- if(!receiptRec&&receiptRecLib)receiptRec=receiptRecLib.createRecorder({env:receiptRecEnv,onChange:receiptRecChanged,onDone:receiptRecDone,onError:(kind,message)=>{
-  if(!message)return;
-  if(receiptRecAsk&&modal.open){receiptRecAsk.error=message;receiptRecAsk.waiting=false;refreshModal();}else toast(message,'error');
- }});
- return receiptRec;
-}
-// The Record & Print dialog: the sound choice, then one press records and prints.
-let receiptRecAsk=null;
-modal.addEventListener('close',()=>{receiptRecAsk=null;});
-function receiptRecDialog(){
- const a=receiptRecAsk||{},s=receiptSoundLib,busy=receiptBusy();
- return `<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Record the machine</h2><p>Films the machine printing this receipt, with the whole receipt always in view.</p></div></header>
-  <section class="dialog-section"><p class="hint">Recording starts, PRINT is pressed 2 seconds later, and the video is ready 2 seconds after the receipt is cut. The video is drawn right here in the page, so there is nothing to share and no browser prompt. Only the machine and its own sound are recorded. Nothing is uploaded.</p>
-  ${switchRow('recSound',!s?.muted,'Machine sound','Off: the video is silent. This also mutes the machine.',a.waiting)}</section>
-  <p class="error-text" role="alert">${esc(busy?'Wait for this print to finish, then record.':a.error||'')}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptRecGo" ${a.waiting||busy?'disabled':''}>${icon('record')}${a.waiting?'Starting…':'Record &amp; Print'}</button></footer></div>`;
-}
-function receiptBusy(){
- const key=receiptKey(),job=receiptJobs.get(key),ph=job&&receiptLib?receiptLib.jobPhase(job,Date.now()).phase:'';
- return ph==='warming'||ph==='printing'||receiptWant?.key===key;
-}
-function receiptPressKey(){
- const key=document.querySelector('.rm-printkey');
- if(!key||key.disabled)return;
- key.classList.add('is-pressed');setTimeout(()=>document.querySelector('.rm-printkey')?.classList.remove('is-pressed'),160);
- actions.receiptPrintKey();
-}
-function receiptRecChanged(){
- clearInterval(receiptRecTick);receiptRecTick=0;
- const rec=receiptRec;
- if(rec?.active)receiptRecTick=setInterval(()=>{const el=document.querySelector('.rc-rec-time');if(el)el.textContent=receiptRecLib.recordingClock(rec.elapsed());},500);
- if(rec?.state==='idle'){receiptRecStage?.stop();receiptRecStage=null;receiptSoundLib?.releaseCapture?.();}
- if(ui.page==='workspace'&&ui.tab==='receipt')render();
-}
-function receiptRecDone({blob,name,mime,reason,duration}){
- if(!blob?.size){toast('The recording came out empty.','error');return;}
- receiptClip=new File([blob],name,{type:mime});
- receiptPreviewOpen(duration,reason);
-}
-function receiptRecButtons(ready,busy){
- const rec=receiptRec,st=rec?.state||'idle';
- if(st!=='idle'){
-  const label=st==='saving'?'SAVING':receiptRecLib.recordingClock(rec.elapsed());
-  return `<button class="button ghost small rc-rec is-on" data-do="receiptRecStop" ${st==='saving'?'disabled':''} aria-label="Stop recording" title="${st==='armed'?'Recording. Press PRINT on the machine.':'Stop and save the recording'}"><i class="rc-rec-dot" aria-hidden="true"></i>REC <span class="rc-rec-time">${label}</span><span class="rc-rec-stop">Stop</span></button>`;
- }
- return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&!busy&&receiptRecLib?'':'disabled'} aria-label="Record the machine" title="${busy?'Wait for this print to finish, then record':'Record the machine printing this receipt'}">${icon('record')}<span class="rc-lbl">Record</span></button>`;
-}
-const receiptCanShare=file=>Boolean(file&&navigator.canShare?.({files:[file]}));
-async function receiptPng(){
- const p=project(),entry=receipts.get(receiptKey());if(!entry?.data||!receiptLib)return null;
- const rows=receiptLib.receiptRows(receiptModel(p,entry,ui.receiptRange)),name=receiptLib.printTitle(p?.name,ui.receiptRange);
- const canvas=document.createElement('canvas');receiptLib.drawReceipt(canvas,rows,{scale:2});
- const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob){toast('Could not draw the receipt.');return null;}
- return new File([blob],name+'.png',{type:'image/png'});
-}
-function receiptSaveFile(blob,name){
- const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-}
-// After a recording: preview it, then Save downloads it or Cancel drops it. Any other way of closing drops it too.
-let receiptPreview=null;
-function receiptPreviewOpen(duration,reason){
- receiptPreviewClose();
- const url=URL.createObjectURL(receiptClip);receiptPreview={url};
- const note=reason==='cap'?' Recordings stop after 90 seconds.':reason==='left'?' Recording stopped when you left the Receipt tab.':'';
- openModal(`<div class="dialog-form rc-clip-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Your recording</h2><p>Save downloads the video. Cancel throws it away.${note}</p></div></header>
-  <section class="rc-clip-preview"><video src="${url}" controls autoplay playsinline aria-label="Recording preview"></video><p class="rc-clip-meta">${esc(receiptRecLib.clipSummary({name:receiptClip.name,size:receiptClip.size,duration}))}</p></section>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptClipSave">${icon('download')}Save</button></footer></div>`,{label:'dialog-title'});
-}
-function receiptPreviewClose(){
- if(!receiptPreview)return;
- const {url}=receiptPreview;receiptPreview=null;receiptClip=null;
- const v=modal.querySelector('.rc-clip-preview video');if(v){v.pause();v.removeAttribute('src');v.load();}
- URL.revokeObjectURL(url);
-}
-modal.addEventListener('close',receiptPreviewClose);
-function receiptReset(){receiptStopTimer();receiptSoundLib?.stop();receiptWant=null;receiptJobs.delete(receiptKey());}
-// Any press on the Receipt tab wakes audio, so a suspended or interrupted context is ready for the next print.
-for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{if(ui.page==='workspace'&&ui.tab==='receipt'&&receiptLib&&!receiptSoundLib?.muted)receiptSound()?.unlock();},{capture:true,passive:true});
-function receiptWindow(range=ui.receiptRange){
- const now=new Date(),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate());
- if(range==='all')return {since:'all',until:null,start:null};
- if(range==='yesterday'){const start=new Date(midnight);start.setDate(start.getDate()-1);return {since:start.toISOString(),until:midnight.toISOString(),start};}
- if(range==='week'){const start=new Date(midnight);start.setDate(start.getDate()-(start.getDay()+6)%7);return {since:start.toISOString(),until:null,start};}
- return {since:midnight.toISOString(),until:null,start:midnight};
 }
 const receiptScope=(p=project())=>p?.id||'all';
-const receiptKey=(range=ui.receiptRange,scope=receiptScope())=>{const w=receiptWindow(range);return `${scope}|${w.since}|${w.until||''}`;};
 function mergedTodayCount(p){
- const hit=receipts.get(receiptKey('today',receiptScope(p)));
- if(hit?.data)return hit.data.items.length;
- const since=Date.parse(receiptWindow('today').since),login=connections.github?.login;
+ const hit=receiptUI?.count('today',receiptScope(p));
+ if(hit!=null)return hit;
+ const now=new Date(),since=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),login=connections.github?.login;
  const repos=new Set((p?[p]:state.projects.filter(x=>x.queueTracked!==false)).map(x=>x.repo.toLowerCase()));
  return state.prs.filter(pr=>Date.parse(pr.mergedAt)>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
-}
-async function loadReceipt(range=ui.receiptRange,force=false){
- const p=project(),scope=receiptScope(p);
- if(p&&p.provider!=='github')return;
- const key=receiptKey(range,scope),w=receiptWindow(range),hit=receipts.get(key);
- if(hit?.loading||(!force&&hit&&Date.now()-hit.at<(range==='all'?600000:120000)))return;
- const before=mergedTodayCount(p);
- receipts.set(key,{...hit,at:hit?.at||0,loading:true});
- const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),range==='all'?90000:20000);
- try{
-  const q=new URLSearchParams({project:scope,since:w.since});if(w.until)q.set('until',w.until);
-  const r=await fetch('/api/merged?'+q,{signal:ctrl.signal});
-  let json={};try{json=await r.json();}catch{}
-  if(r.status===404&&json.error==='Endpoint not found.')throw Object.assign(new Error('This page is newer than the local server. Restart the server to load receipts.'),{restart:true});
-  // A server from before the All range rejects since=all as a bad start time.
-  if(range==='all'&&!json.input&&/valid start time/i.test(json.error||''))throw Object.assign(new Error('This register predates the All range. Restart the local server.'),{restart:true});
-  if(json.input)throw Object.assign(new Error(json.error),{input:true});
-  if(!r.ok||!Array.isArray(json.items))throw new Error(json.error||'GitHub could not be reached.');
-  receipts.set(key,{at:Date.now(),data:json,error:json.stale?json.error:''});
- }catch(e){receipts.set(key,{at:Date.now(),data:hit?.data,error:e.name==='AbortError'?'GitHub took too long to answer. Press PRINT again in a moment.':e.message,restart:Boolean(e.restart),input:Boolean(e.input)});}
- finally{clearTimeout(timer);}
- if(ui.page==='workspace'&&receiptScope()===scope&&(ui.tab==='receipt'||mergedTodayCount(project())!==before))render();
 }
 function receiptMount(){
  if(ui.page!=='workspace'||!loaded)return;
  const tab=document.querySelector('.tabs .receipt-ws-tab[aria-selected="true"]'),row=tab?.parentElement;
  if(row&&tab.offsetLeft+tab.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=tab.offsetLeft+tab.offsetWidth-row.clientWidth;
- if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')loadReceipt('today');
- if(ui.tab==='receipt'&&ui.receiptRange!=='today')loadReceipt(ui.receiptRange);
-}
-function receiptModel(p,entry,range){
- const w=receiptWindow(range),data=entry?.data,now=new Date(),pad=n=>String(n).padStart(2,'0');
- const clock=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toUpperCase(),day=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase();
- const stores=data?.repos?.length??(p?1:state.projects.filter(x=>x.provider==='github'&&x.queueTracked!==false).length);
- const stamp=d=>range==='all'?d.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'2-digit'}):d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase();
- const raw=(data?.items||[]).map(i=>({...i,repoLabel:projectNameByRepo(i.repo),time:stamp(new Date(i.mergedAt))+' '+clock(new Date(i.mergedAt))}));
- const first=raw.reduce((m,i)=>Math.min(m,Date.parse(i.mergedAt)||Infinity),Infinity);
- const grouped=!p&&new Set(raw.map(i=>i.repo)).size>1;
- const items=grouped?raw.sort((a,b)=>a.repoLabel.localeCompare(b.repoLabel)||Date.parse(a.mergedAt)-Date.parse(b.mergedAt)):raw;
- const store=receiptLib.storeIdentity(p,stores),login=data?.login||connections.github?.login||'';
- return {store,contributor:login.toUpperCase(),
-  date:now.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}),time:`${pad(now.getHours())}:${pad(now.getMinutes())}`,
-  shift:range==='week'?`${day(w.start)} TO ${day(now)}`:range==='all'?(Number.isFinite(first)?`ALL TIME (SINCE ${new Date(first).toLocaleDateString('en-US',{month:'short',year:'numeric'}).toUpperCase()})`:'ALL TIME'):RECEIPT_RANGES[range].toUpperCase(),
-  grouped,items,empty:RECEIPT_EMPTY[range],
-  notes:[data&&entry?.error&&'PRINTED FROM SAVED DATA.',data?.backoff&&'GITHUB QUOTA IS LOW. REPRINTS SLOW DOWN.',data?.truncated&&'SHOWING THE NEWEST 1000 ITEMS PER STORE.',data?.incomplete&&(data.failures?.length?'SOME ITEMS ARE MISSING. GITHUB DID NOT ANSWER EVERY PAGE.':'SOME ITEMS ARE MISSING. GITHUB QUOTA RAN LOW.'),
-   data?.detailed&&(data.items||[]).length>data.detailed&&`CHECKS AND FILE SHARES COVER THE NEWEST ${data.detailed} PER STORE.`].filter(Boolean),
-  void:!data&&entry?.error?{title:'** VOID **',lines:entry.restart?['THIS REGISTER NEEDS A RESTART.','Restart the local server, then press PRINT.']:entry.input?['THIS REGISTER CANNOT PRINT THAT RANGE.',entry.error]:['COULD NOT REACH GITHUB.',entry.error]}:null};
-}
-function receiptRowHtml(r,i,job){
- const at=receiptLib.rowTiming(job,i);
- if(r.kind==='barcode'){
-  const b=receiptLib.barcode(r.seed),pct=v=>(v/b.width*100).toFixed(3)+'%';
-  const stops=b.bars.map(([x,w])=>`transparent ${pct(x)},var(--rc-ink) ${pct(x)} ${pct(x+w)},transparent ${pct(x+w)}`).join(',');
-  return `<div class="rc-r rc-s4 rc-c" style="${at}"><span class="rc-t"><i class="rc-code" role="img" aria-label="Barcode ${esc(r.seed)}" style="background-image:linear-gradient(90deg,${stops})"></i></span></div>`;
- }
- const cls=c=>c.split(' ').filter(Boolean).map(x=>'rc-'+x).join(' ');
- const inner=r.segs.map(s=>s.href?`<a class="${cls(s.cls)}" href="${esc(s.href)}" target="_blank" rel="noopener noreferrer"${r.title?` title="${esc(r.title)}"`:''}>${esc(s.t)}</a>`:s.cls?`<span class="${cls(s.cls)}">${esc(s.t)}</span>`:esc(s.t)).join('');
- return `<div class="rc-r rc-s${r.size} ${r.align==='c'?'rc-c':''} ${cls(r.cls)}" style="${at}"><span class="rc-t">${inner}</span></div>`;
+ if(!receiptUI)return;
+ const p=project();if(p&&p.provider!=='github')return;
+ if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')receiptUI.load('today');
+ if(ui.tab==='receipt'&&ui.receiptRange!=='today')receiptUI.load(ui.receiptRange);
 }
 function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
- const key=receiptKey(),entry=receipts.get(key),data=entry?.data,missing=receiptLib===false;
- const model=receiptLib?receiptModel(p,entry,ui.receiptRange):{items:[],void:missing};
-  const rows=receiptLib&&(data||entry?.error&&!entry.loading)?receiptLib.receiptRows(model):null;
- const now=Date.now(),sound=receiptSound(),items=model.items,sum=k=>items.reduce((n,i)=>n+(i[k]||0),0),n=items.length;
- // Printing only starts from the machine's PRINT key; a press made while GitHub is still answering waits here.
- let job=receiptJobs.get(key);
- if(rows&&!job&&receiptWant?.key===key){
-  job=receiptLib.printJob({rows,now,reduced:reducedMotion(),start:Math.max(receiptWant.at,now-receiptLib.WARM_MS)});job.follow=true;job.rows=rows;receiptJobs.set(key,job);receiptWant=null;
-  const ph0=receiptLib.jobPhase(job,now);
-  if(ph0.phase==='warming'||ph0.phase==='printing')sound?.print({times:job.times,durs:job.durs,kinds:job.kinds,warm:job.warm,offset:ph0.elapsed,outcome:model.void||!n?'error':'sale',tearAfter:job.tearAfter+receiptLib.PACE.tail});
- }
- const ph=rows&&job?receiptLib.jobPhase(job,now):null,warming=ph?.phase==='warming',printing=ph?.phase==='printing',torn=ph?.phase==='torn',fed=Boolean(ph&&!warming);
- const busy=warming||printing||receiptWant?.key===key;
- receiptStopTimer();
- if(ph?.next!=null)receiptTimer=setTimeout(()=>{receiptTimer=0;if(ui.page==='workspace'&&ui.tab==='receipt')render();},ph.next+30);
- if(printing&&job.follow)receiptFollow();
- if(receiptRec?.active){if(warming||printing)receiptRec.printed();else if(torn)receiptRec.torn(RECEIPT_TEAR_ANIM_MS-(ph.tornFor||0));}
- const recOn=Boolean(receiptRec&&receiptRec.state!=='idle');
- const preview=`${plural(n,'ITEM','ITEMS')}  +${sum('additions').toLocaleString('en-US')} −${sum('deletions').toLocaleString('en-US')}`;
- const [phase,lcd,sub]=missing?['error','RESTART NEEDED','CHECK THE SERVER']
-  :!rows?[receiptWant?.key===key?'warming':'loading',receiptWant?.key===key?'WARMING UP':'STAND BY','ASKING GITHUB…']
-  :!job?['idle','READY',model.void?'PRESS PRINT':`PRESS PRINT  ${n?preview:'NO SALE'}`]
-  :warming?['warming','WARMING UP','']
-  :printing?['printing',model.void?'PRINTING':`PRINTING ${plural(n,'ITEM','ITEMS')}`,'']
-  :model.void?['error',entry?.restart?'RESTART NEEDED':'NO SIGNAL',entry?.restart?'CHECK THE SERVER':'TRY AGAIN SOON']
-  :!n?['empty','PAPER OUT','NO SALE']
-  :['ready',torn?'THANK YOU':'READY',preview];
- const lcdSub=warming?`<i class="rm-lcd-bar" style="--rc-total:${job.warm}ms;--rc-el:${ph.elapsed}ms"><b></b></i>`
-  :printing?`<i class="rm-lcd-bar" style="--rc-total:${job.total}ms;--rc-el:${ph.paper}ms"><b></b></i>`
-  :ph?.phase==='ready'?`TEAR IN ${ph.countdown}`:esc(sub);
- const soundState=sound?.status||'off';
- const machine=`<div class="rm-machine">
-   <div class="rm-top"><span class="rm-plate">MERGE-O-MATIC <b>40</b>${recOn?'<i class="rm-rec" aria-label="Recording"><b></b>REC</i>':''}</span><span class="rm-led-wrap"><button type="button" class="rm-printkey" data-do="receiptPrintKey" aria-label="Print receipt" title="${busy?'Printing':'Print receipt'}" ${busy||missing?'disabled':''}>${icon('printer')}<span>PRINT</span></button>${sound?`<button type="button" class="rm-mute" data-do="receiptMute" data-state="${soundState}" aria-pressed="${soundState!=='off'}" aria-label="Machine sound" title="${RECEIPT_SOUND_TITLES[soundState]}">${icon(soundState==='off'?'volumeOff':'volume')}</button>`:''}<small>PWR</small><i class="rm-led" aria-hidden="true"></i></span></div>
-   <div class="rm-face">
-    <div class="rm-lcd" role="status" aria-live="polite"><span class="rm-lcd-main">${esc(lcd)}</span><span class="rm-lcd-sub">${lcdSub}</span></div>
-    <div class="rm-keys" aria-hidden="true" style="--rc-el:${warming?ph.elapsed:0}ms;--rc-warm:${job?.warm||0}ms">${['k1','k2','k3','k4','k6','k7','k8','k5'].map((k,i)=>`<i class="${k}" style="--d:${receiptLib?.KEY_CHASE_MS?.[i]??0}ms"></i>`).join('')}</div>
-   </div>
-   <div class="rm-mouth" aria-hidden="true"><span class="rm-slot"><i class="rm-head"></i></span></div>
-  </div>
-  <button type="button" class="rm-tearbar" data-do="receiptTear" aria-label="Tear off the receipt now" title="${torn?'Torn off':'Tears off by itself. Select to tear now.'}" ${ph?.phase==='ready'?'':'disabled'}><span class="rm-teeth"></span></button>`;
- const paper=fed?`<div class="rm-feed"><span class="rm-stub" aria-hidden="true"></span><div class="rm-paper ${torn?'is-torn':''}" style="--rc-el:${ph.paper}ms;--rc-tel:${ph.tornFor||0}ms;--rc-total:${job.total}ms;--rc-tilt:${Math.min(1,60/rows.length).toFixed(3)}"><article class="receipt" aria-label="Receipt of merged pull requests">${rows.map((r,i)=>receiptRowHtml(r,i,job)).join('')}</article></div></div>`:'<div class="rm-feed"></div>';
- const allHit=receipts.get(receiptKey('all'))?.data,allCount=allHit?allHit.items.length.toLocaleString('en-US')+(allHit.truncated?'+':''):'';
- return `<section class="receipt-stage">
-  <div class="receipt-controls">
-   ${segmented('receiptRange',Object.entries(RECEIPT_RANGES).map(([k,label])=>[k,label,k==='today'?mergedTodayCount(p)||'':k==='all'?allCount:'']),ui.receiptRange)}
-   <span class="toolbar-spacer"></span>
-   ${receiptRecButtons(Boolean(rows&&!missing),busy)}
-   <button class="button ghost small" data-do="receiptShare" ${rows&&!model.void?'':'disabled'} aria-label="Share the receipt image" title="Share the receipt as an image">${icon('share')}<span class="rc-lbl">Share</span></button>
-   <button class="button ghost small" data-do="receiptDownload" ${rows&&!model.void?'':'disabled'} aria-label="Download the receipt image" title="Download the receipt as a PNG">${icon('download')}<span class="rc-lbl">Download</span></button>
-  </div>
-  <div class="rm-frame"><div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''}"><div class="rm-dock">${machine}</div>${paper}</div></div>
- </section>`;
+ if(receiptMissing)return emptyState('receipt','The receipt machine could not load','Restart the local server, then reload this page.');
+ if(!receiptUI)return loadingBlock('Loading the receipt machine…');
+ return receiptUI.html();
 }
 function projectWorkspace(p){
  const open=openPRs(p);
@@ -1738,7 +1538,7 @@ const actions={
  nav:t=>go(t.dataset.page),
  heroGem:t=>{if(t.dataset.page==='prs'){ui.projectId='all';ui.prState=t.dataset.filter==='merged'?'merged':'open';ui.prNeedsYou=t.dataset.filter==='needs';if(ui.prState==='merged')loadHistory();}go(t.dataset.page);},
  openProject:t=>{setProject(t.dataset.id);ui.tab='prs';go('workspace');},
- tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptJobs.clear();else{receiptStopTimer();receiptSoundLib?.stop();receiptWant=null;}writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
+ tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
  onboardingClose:()=>{ui.onboardingOpen=false;render();},
@@ -1776,60 +1576,6 @@ const actions={
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
- receiptRange:t=>{receiptReset();ui.receiptRange=t.dataset.value;receiptReset();writeRoute(true);render();},
- receiptPrintKey:()=>{
-  if(!receiptLib)return;
-  receiptReset();
-  const s=receiptSound();s?.unlock();s?.click();
-  receiptWant={key:receiptKey(),at:Date.now()};
-  loadReceipt(ui.receiptRange);render();
- },
- receiptShare:async()=>{
-  if(!receiptLib)return;
-  const file=await receiptPng();if(!file)return;
-  try{
-   if(receiptCanShare(file)){await navigator.share({files:[file],title:file.name.replace(/\.png$/,''),text:'My merged PRs, printed by the MERGE-O-MATIC 40.'});return;}
-  }catch(e){if(e?.name==='AbortError')return;}
-  receiptSaveFile(file,file.name);toast(`Saved ${file.name}.`);
- },
- receiptDownload:async()=>{
-  const file=await receiptPng();if(!file)return;
-  receiptSaveFile(file,file.name);toast(`Saved ${file.name}.`);
- },
- receiptClipSave:()=>{
-  if(!receiptClip)return;
-  const {name}=receiptClip;receiptSaveFile(receiptClip,name);
-  modal.close();toast(`Saved ${name}.`);
- },
- receiptRecord:()=>{
-  if(!receiptRecorder()||!receiptLib){toast('Recording is not available in this browser.','error');return;}
-  if(receiptBusy()){toast('Wait for this print to finish, then record.');return;}
-  receiptSound();receiptRecAsk={error:'',waiting:false};
-  openModal(receiptRecDialog(),{label:'dialog-title',render:receiptRecDialog});
- },
- // The click on Record & Print unlocks the machine's audio, so the sound is set up before anything waits.
- receiptRecGo:async()=>{
-  const rec=receiptRecorder();
-  if(!rec||!receiptLib||rec.state!=='idle'||receiptBusy()||receiptRecAsk?.waiting)return;
-  const s=receiptSound(),want=modal.querySelector('input[name="recSound"]')?.checked!==false;
-  if(s&&s.muted===want)s.setMuted(!want);
-  s?.unlock();
-  receiptRecAsk={error:'',waiting:true};refreshModal();
-  let lib=null;
-  try{[lib]=await Promise.all([import('./receipt-video.js'),document.fonts?.ready]);}catch{}
-  const fail=message=>{receiptSoundLib?.releaseCapture?.();if(receiptRecAsk&&modal.open){receiptRecAsk={error:message,waiting:false};refreshModal();}else toast(message,'error');};
-  if(!lib?.createVideoStage){fail('Recording is not available in this browser.');return;}
-  const background=receiptRecLib.opaqueColor(getComputedStyle(document.documentElement).getPropertyValue('--bg'));
-  const stage=lib.createVideoStage({snapshot:receiptRecSnapshot,background});
-  if(!stage.track){stage.stop();fail('This browser cannot record video. Use a current Chrome, Edge, Firefox or Safari.');return;}
-  receiptRecStage=stage;
-  const ok=rec.start({video:stage.track,size:stage,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey});
-  if(!ok){stage.stop();receiptRecStage=null;if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
-  receiptRecAsk=null;if(modal.open)modal.close();
- },
- receiptRecStop:()=>receiptRec?.stop('stop'),
- receiptTear:()=>{const job=receiptJobs.get(receiptKey());if(!job||receiptLib?.jobPhase(job,Date.now()).phase!=='ready')return;job.tearAt=Date.now();const s=receiptSound();s?.stop();s?.unlock();s?.tear();render();},
- receiptMute:()=>{const s=receiptSound();if(!s)return;if(s.status==='locked')s.unlock();else s.setMuted(!s.muted);receiptSoundChanged();},
  jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
  jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},

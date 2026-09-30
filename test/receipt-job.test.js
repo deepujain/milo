@@ -109,12 +109,17 @@ test('share and PDF names, and the barcode label shows the first five PRs',()=>{
 
 test('the share image is drawn from the receipt rows',()=>{
   const calls=[];
-  const g={font:'',fillStyle:'',textBaseline:'',setTransform(){},fillRect:(...a)=>calls.push(['rect',...a]),measureText:t=>({width:[...String(t)].length*8}),fillText:(t,x,y)=>calls.push(['text',t,x,y])};
+  const g={font:'',fillStyle:'',strokeStyle:'',textBaseline:'',setTransform(){},fillRect:(...a)=>calls.push(['rect',...a]),measureText:t=>({width:[...String(t)].length*8}),fillText:(t,x,y)=>calls.push(['text',t,x,y]),
+    save(){},restore(){},rect(){},clip(){},beginPath(){},moveTo:(x,y)=>calls.push(['move',x,y]),lineTo:(x,y)=>calls.push(['line',x,y]),stroke:()=>calls.push(['stroke',g.strokeStyle])};
   const canvas={width:0,height:0,getContext:()=>g};
   const rows=receiptRows(model([item(12377)])),size=drawReceipt(canvas,rows,{scale:2});
   assert.equal(canvas.width,size.width*2);assert.ok(size.height>rows.length*15);
   const texts=calls.filter(c=>c[0]==='text').map(c=>c[1]).join('\n');
   assert.match(texts,/NEMOCLAW MERGE MART/);assert.match(texts,/#12377/);assert.doesNotMatch(texts,/pulsar/i);
+  assert.match(texts,/^BAGGED \n BY @A$/m,'the approval check is drawn, not typed as a font glyph');
+  assert.deepEqual(calls.filter(c=>c[0]==='stroke'),[['stroke','#0b6b45']],'one check, in the CHECKS OK green');
+  const by=calls.find(c=>c[0]==='text'&&c[1]===' BY @A'),bag=calls.find(c=>c[0]==='text'&&c[1]==='BAGGED ');
+  assert.equal(by[2]-bag[2],8*8,'the check fills one character cell');
   assert.ok(calls.filter(c=>c[0]==='rect').length>20,'the barcode bars are drawn');
   const long=receiptRows(model(Array.from({length:1500},(_,i)=>item(20000+i))));
   drawReceipt(canvas,long,{scale:2});
@@ -122,7 +127,7 @@ test('the share image is drawn from the receipt rows',()=>{
 });
 test('each printed line inks top to bottom across its full width, never sideways',async()=>{
   const {readFile}=await import('node:fs/promises');
-  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  const css=await readFile(new URL('../public/receipt.css',import.meta.url),'utf8');
   const ink=css.match(/@keyframes rc-ink\{from\{clip-path:inset\(([^)]*)\)\}/);
   assert.ok(ink,'rc-ink keyframes exist');
   assert.deepEqual(ink[1].trim().split(/\s+/),['0','0','100%','0'],'only the bottom inset animates, so a line is never cut left to right');
@@ -131,7 +136,7 @@ test('each printed line inks top to bottom across its full width, never sideways
 });
 test('the machine and paper show at 75% with CSS zoom, full size on phones, and print at full size',async()=>{
   const {readFile}=await import('node:fs/promises');
-  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  const css=await readFile(new URL('../public/receipt.css',import.meta.url),'utf8');
   const block=css.slice(css.indexOf('@supports (zoom:1){'));
   assert.match(block,/^@supports \(zoom:1\)\{\n \.rm-frame\{--rm-zoom:\.75;zoom:var\(--rm-zoom\)\}/,'only the machine frame is zoomed, and only where zoom exists');
   assert.match(block,/\.rm-frame \.rm-dock\{top:calc\(70px \/ var\(--rm-zoom\)\)\}/,'the sticky machine still clears the app bar');

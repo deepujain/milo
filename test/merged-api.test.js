@@ -55,6 +55,8 @@ console.log('[]');
   const script=await get('/receipt.js');assert.equal(script.status,200);assert.match(script.type,/javascript/);assert.match(script.data,/export function receiptRows/);
   const recorder=await get('/receipt-recorder.js');assert.equal(recorder.status,200);assert.match(recorder.data,/export function createRecorder/);
   const stage=await get('/receipt-video.js');assert.equal(stage.status,200);assert.match(stage.data,/export function createVideoStage/);
-  assert.doesNotMatch(script.data,/pulsar/i,'the receipt never names the app');
+  const machine=await get('/receipt-ui.js');assert.equal(machine.status,200);assert.match(machine.type,/javascript/);assert.match(machine.data,/export function createReceiptUI/);
+  const css=await get('/receipt.css');assert.equal(css.status,200);assert.match(css.type,/text\/css/);assert.match(css.data,/\.rm-machine\{/);
+  for(const asset of [script,machine])assert.doesNotMatch(asset.data,/pulsar/i,'the receipt never names the app');
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });

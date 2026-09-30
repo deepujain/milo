@@ -86,7 +86,8 @@ again on the server.
     RETURN), the first fixed issue, the PR number and `+adds/-dels`. Below that
     come files changed, check runs on the head commit (counted like the PR's
     Checks tab, with skipped runs passing: `84 CHECKS OK` or `82/84 CHECKS`),
-    commits, the merge time, and `BAGGED BY` the approvers.
+    commits, the merge time, and `BAGGED ✓ BY` the approvers, with a green check
+    printed only for approving reviews.
   - Totals: SUBTOTAL is lines added, TAX 1 and TAX 2 are the shares of changed
     lines in tests and docs, TOTAL is lines changed, CI TEND counts PRs whose
     checks passed, CHANGE DUE counts change requests, RETURNS counts reverts and
