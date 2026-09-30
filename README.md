@@ -49,11 +49,13 @@ from any page.
   GitHub data. Nothing prints until you press the machine's PRINT key: it warms
   up with a keypad self-test, feeds the paper at a register's pace (under about
   20 seconds even for long receipts), chatters, rings up the sale, and tears the
-  slip off 3 seconds later (mute it with the speaker button). **Share** saves or
-  shares the receipt as `<Project>MergeOMatic.png` for standup. **Record** films
-  just the machine with its sound: choose Record & Print, share this tab when
-  the browser asks, and the machine prints by itself; `<Project>MergeOMatic.mp4`
-  (or `.webm`) downloads 2 seconds after the receipt is cut. Recording works in Chrome and Edge and never leaves your browser.
+  slip off 3 seconds later (mute it with the speaker button). **Share** shares
+  the receipt as `<Project>MergeOMatic.png` for standup, and **Download** saves
+  it. **Record** films just the machine with its sound: choose Record & Print,
+  share this tab when the browser asks, and the machine prints by itself. Two
+  seconds after the receipt is cut, a preview plays the clip; Save downloads
+  `<Project>MergeOMatic.mp4` (or `.webm`) at 60 fps and full screen resolution,
+  and Cancel discards it. Recording works in Chrome and Edge and never leaves your browser.
 - **Pull requests:** Open, Merged, and Closed views across projects with search,
   a "Needs you" filter, and a details drawer with checks, reviews, and local
   review or repair.

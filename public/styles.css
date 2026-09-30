@@ -704,7 +704,16 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-pick.on{border-color:var(--tone);background:var(--tone-soft);color:var(--ink)}
 .jl-pick.on span{color:var(--tone-ink)}
 .jl-pick{position:relative;overflow:hidden}
-.jl-pick.auto::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;border-radius:2px;background:var(--tone);transform-origin:left;animation:jl-fill 8s linear forwards}
+.jl-pick.auto::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;border-radius:2px;background:var(--tone);transform-origin:left;animation:jl-fill var(--dwell,8s) linear forwards}
+/* Idle PRs: open, no run and no recent local work. Calmer chip and a resting active gem. */
+.jl-pick.idle{border-style:dashed;color:var(--muted)}
+.jl-pick.idle .gem-dot{opacity:.55}
+.jl-pick.idle:not(.on) b{font-weight:560}
+.jl-pick.idle.on{border-style:solid;background:color-mix(in srgb,var(--tone-soft) 55%,var(--surface))}
+.jl-idle{font-size:11px;color:var(--muted);opacity:.8;white-space:nowrap}
+.jl-stage.idle .jl-station.active .jl-gem{animation:none;box-shadow:0 0 0 4px var(--tone-soft)}
+.jl-stage.idle .jl-station.active::before{animation-duration:4.8s;animation-delay:1.2s;border-color:color-mix(in srgb,var(--tone) 45%,transparent)}
+.jl-live-dot.quiet{background:var(--muted);animation:none}
 @keyframes jl-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .jl-diff{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;white-space:nowrap}
 .jl-diff[hidden],.jl-ticket.has-diff .jl-findings,.jl-ticket.has-diff .jl-commits{display:none}
@@ -952,8 +961,24 @@ body:has(.action-dock) #toast{bottom:96px}
 .rm-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .rm-plate{font:800 11px/1 var(--mono);letter-spacing:.24em;color:#f5f3ff;padding:7px 11px;border-radius:8px;background:#2e106540;box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40;text-shadow:0 1px 0 #2e1065}
 .rm-plate b{color:#6ee7b7}
-/* Element Capture only records an element that is its own stacking context. */
-.rm.is-recording{isolation:isolate;transform-style:flat}
+/* The capture frame: what a recording shows. Its padding is the breathing room above the machine and below the
+   torn slip; the negative margins keep the page layout where it was. Element Capture needs its own stacking context. */
+.rm-frame{display:grid;justify-items:center;box-sizing:border-box;width:min(100%,492px);padding:40px 16px 60px;margin:-18px 0 -38px;background:var(--bg)}
+.rm-frame.is-recording{isolation:isolate;transform-style:flat;overflow:clip;background-color:var(--bg)}
+.rm-frame.is-recording :focus-visible{outline:none}
+/* The capture starts below the app bar (--rc-rec-top, set when recording starts), so the machine sticks 40px
+   under it, matching the frame's top padding, and the band above it hides paper that scrolls past. */
+.rm-frame.is-recording .rm-dock{top:calc(var(--rc-rec-top,63px) + 40px)}
+.rm-frame.is-recording .rm-dock::before{height:48px}
+@media (max-width:620px){.rm-frame{padding-inline:0}}
+/* The preview never widens the dialog: grid children may shrink below the video's own width, and the video fits. */
+.rc-clip-dialog,.rc-clip-preview{min-width:0;max-width:100%}
+.rc-clip-preview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;justify-items:center}
+.rc-clip-preview video{display:block;width:100%;height:auto;max-width:100%;max-height:70vh;object-fit:contain;border-radius:12px;background:#000;box-shadow:0 10px 28px -12px #000a}
+.rc-clip-dialog .dialog-actions{flex-wrap:wrap}
+#modal:has(.rc-clip-dialog) .modal-body{overflow-x:hidden}
+.rc-clip-meta{font:600 12px/1.4 var(--mono);color:var(--muted);text-align:center;word-break:break-all}
+@media (max-width:620px){.receipt-controls .rc-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .rm-rec{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:800 9px/1 var(--mono);letter-spacing:.14em;color:#fecaca;font-style:normal;vertical-align:1px}
 .rm-rec b,.rc-rec-dot{width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;animation:rc-rec 1.1s ease-in-out infinite}
 .rc-rec.is-on{gap:6px;border-color:#ef444466;background:#ef44441a;color:#ef4444;font-family:var(--mono);font-weight:800;letter-spacing:.06em}
@@ -1100,7 +1125,8 @@ body:has(.action-dock) #toast{bottom:96px}
  body:has(.receipt-stage){background:#fff!important}
  body:has(.receipt-stage) :is(.topbar,.bottom-nav,.ws-header,.tabs,.callout,.run-strip,.action-dock,.receipt-controls,.receipt-hint,.rm-machine,.rm-tearbar,.rm-stub,#toast,#confetti){display:none!important}
  body:has(.receipt-stage) .page{padding:0!important;margin:0!important}
- .rm-feed{margin:0!important;padding:0!important}
+ .rm-feed,.rm-frame{margin:0!important;padding:0!important}
+ .rm-frame{background:none!important}
  .rm-dock{position:static!important}
  .rm-paper{animation:none!important;transform:none!important;filter:none!important}
  .rm .rc-r,.rm .rc-t{animation:none!important;clip-path:none!important}

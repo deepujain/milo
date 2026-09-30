@@ -5,6 +5,7 @@ import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentComma
 import {resolveCheckout} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
+import {localInMotion,orderLive,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
@@ -30,19 +31,17 @@ const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 });
-// PRs the Live tab can show: a running or recently finished Pulsar run, or recent local worktree activity.
+// PRs the Live tab shows: every open PR in a project, in-motion ones first so they are fetched first when quota runs low.
 function livePRs(){
-  const now=Date.now(),recent=r=>r.status==='running'||now-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<15*60000;
+  const now=Date.now(),recent=r=>r.status==='running'||now-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT;
   const runs=store.state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&recent(r));
-  const local=new Map();
+  const local=new Map(),repos=new Set(store.state.projects.map(p=>p.repo.toLowerCase()));
   for(const i of liveCache.items)if(!local.has(i.prId)||Date.parse(i.lastActivityAt)>Date.parse(local.get(i.prId).lastActivityAt))local.set(i.prId,i);
-  return store.state.prs.filter(pr=>{
-    if(pr.state!=='OPEN')return false;
-    if(runs.some(r=>r.prId===pr.id||(r.prIds||[]).includes(pr.id)||String(r.command||'').includes(pr.url)))return true;
-    const l=local.get(pr.id);if(!l)return false;
-    const idle=now-Date.parse(l.lastActivityAt);
-    return idle<2*3600000||((l.ahead>0||l.dirty>0)&&idle<24*3600000);
-  });
+  const entries=store.state.prs.filter(pr=>pr.state==='OPEN').map(pr=>{
+    const running=runs.filter(r=>r.prId===pr.id||(r.prIds||[]).includes(pr.id)||String(r.command||'').includes(pr.url));
+    return {pr,motion:running.length>0||localInMotion(local.get(pr.id),now),running:running.some(r=>r.status==='running'),at:local.get(pr.id)?.lastActivityAt};
+  }).filter(e=>e.motion||repos.has(String(e.pr.repo).toLowerCase()));
+  return orderLive(entries).map(e=>e.pr);
 }
 function applyLiveStatus(items){
   let changed=false;
@@ -423,10 +422,10 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/receipt.js':'receipt.js','/receipt-recorder.js':'receipt-recorder.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-recorder.js':'receipt-recorder.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
-    res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; script-src 'self'; frame-ancestors 'none'"});res.end(content);
+    res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
   } catch(e) { json(res,400,{error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.message}); }
 });
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR) discover(); });

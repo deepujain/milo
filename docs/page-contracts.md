@@ -42,6 +42,20 @@ again on the server.
   in Activity. On the Pull requests tab, finished runs appear only in their
   PR rows (multi-PR runs show each PR its own part of the report); a separate
   strip appears only while a run is live or when no listed row owns the run.
+- Live (`tab=live`): read-only. One journey for every open PR in the project's
+  Open filter (All projects: every tracked project's open PRs). A PR is in
+  motion when it has a running or recent Pulsar run, or a local worktree with
+  activity within 2 hours (24 hours while it holds unpushed or uncommitted
+  work). In-motion PRs come first, then idle PRs by most recent update. Every
+  PR sits at its real stage from existing data; idle chips are dimmed with an
+  `idle 7h` hint, idle captions read like `Idle for 7h. 1 check failing on the
+  pushed head.`, and the orb never travels to an idle PR. The header reads
+  `2 open PRs in NemoClaw, 1 in motion.`; the tab badge counts PRs in motion
+  (the Pull requests badge already counts open PRs). Chips rotate every 8 s for
+  in-motion PRs and 5 s for idle ones until the user picks one. Status comes
+  from `GET /api/live-activity`: one batched GraphQL query (20 PRs per request,
+  in-motion PRs first) cached for a minute and paused while quota is low, never
+  per-PR polling. The empty state appears only when there are no open PRs.
 - Receipt (`tab=receipt`, optional `day=yesterday|week|all`): read-only. A
   receipt printer prints the connected GitHub user's PRs merged in scope since
   local midnight (Today), during yesterday, since Monday, or at any time (All).
@@ -117,16 +131,28 @@ again on the server.
     and the PRINT key presses itself 2 seconds later (pressing it sooner by
     hand also works). Recording stops by itself 2 seconds after the tear-off
     finishes, on Stop, at 90 seconds, when sharing ends, or when you leave the
-    tab. The file downloads as
-    `<Project>MergeOMatic.mp4` (MP4 with H.264 and AAC when the browser can
-    record it, otherwise WebM with VP9 or VP8 and Opus), and Share video
-    appears when the browser can share files. Denied permission or a browser
-    without tab capture explains itself in a toast. Nothing is uploaded, and
-    every capture track stops at the end.
-  - Toolbar: the range control, Record and Share. Share draws the receipt to a PNG
-    named `<Project>MergeOMatic.png` (`-Yesterday`, `-ThisWeek` or `-All` for
-    other ranges; `AllProjects` for the All projects scope) and opens the
-    system share sheet when the browser can share files, or downloads it.
+    tab. A "Your recording" preview then plays the clip with its name, length
+    and size; Save downloads it as `<Project>MergeOMatic.mp4` (MP4 with H.264
+    and AAC when the browser can record it, otherwise WebM with VP9 or VP8 and
+    Opus), and Cancel throws it away. Denied permission or a browser without
+    tab capture explains itself. Nothing is uploaded, and every capture track
+    stops at the end.
+  - The video frames the machine with about 40 px above it and 60 px below the
+    paper. While recording, the machine sticks 40 px below the app bar and the
+    rows hidden under the bar are left out, so the machine keeps its place as
+    the page follows the paper, and the page follows with enough room for the
+    torn slip. Frames are drawn at 1:1 on an opaque stage in the page
+    background color (a transparent stage turned the machine's shadow into
+    colored bands), with the capture's outer 2 device pixels dropped. Capture
+    asks for 60 fps at full device resolution (up to 2x) with a detail hint,
+    and encodes at 8 to 12 Mbps video and 128 kbps audio. The page CSP allows
+    `blob:` media for the preview.
+  - Toolbar: the range control, Record, Share and Download; on a phone they
+    show icons only. Share draws the receipt to a PNG named
+    `<Project>MergeOMatic.png` (`-Yesterday`, `-ThisWeek` or `-All` for other
+    ranges; `AllProjects` for the All projects scope) and opens the system
+    share sheet when the browser can share files, or downloads it. Download
+    always saves the PNG.
     Very long receipts are drawn at a smaller scale so the image stays valid.
   - Sound is synthesized in the page (no audio files): a rising warm-up hum with
     beeps and soft key clicks, print-head chatter over a motor hum (at most one

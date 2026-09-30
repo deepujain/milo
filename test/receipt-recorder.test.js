@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRecorder,pickMime,recordingName,recordingClock,REC_CAP_MS,REC_TAIL_MS,REC_PRESS_MS,REC_TYPES,DISPLAY_OPTIONS} from '../public/receipt-recorder.js';
+import {createRecorder,pickMime,displayOptions,recordingBitrate,opaqueColor,stagePlacement,canvasCompositor,REC_MIN_BPS,REC_MAX_BPS,recordingName,recordingClock,recordingSize,clipSummary,REC_CAP_MS,REC_TAIL_MS,REC_PRESS_MS,REC_TYPES,DISPLAY_OPTIONS} from '../public/receipt-recorder.js';
 
 function clock(){
   let t=0,id=0;const due=new Map();
@@ -38,6 +38,11 @@ test('mime selection prefers MP4, then VP9, then VP8, and names the file to matc
   assert.equal(recordingName('NemoclawMergeOMatic','video/mp4;codecs=avc1,mp4a'),'NemoclawMergeOMatic.mp4');
   assert.equal(recordingName('NemoclawMergeOMatic-All','video/webm;codecs=vp9,opus'),'NemoclawMergeOMatic-All.webm');
   assert.equal(recordingClock(3400),'0:03');assert.equal(recordingClock(75000),'1:15');
+});
+
+test('the preview names the file, its length and its size',()=>{
+  assert.equal(recordingSize(11570244),'11.6 MB');assert.equal(recordingSize(420),'1 KB');assert.equal(recordingSize(0),'0 KB');
+  assert.equal(clipSummary({name:'NemoclawMergeOMatic.mp4',size:4.4e6,duration:19700}),'NemoclawMergeOMatic.mp4 · 0:19 · 4.4 MB');
 });
 
 test('Record & Print: record, press PRINT 2 s later, tear, stop 2 s after the cut, hand over the file',async()=>{
@@ -128,4 +133,48 @@ test('Stop while the share prompt is open cancels the recording and releases the
   const started=rec.start({element:{}});assert.equal(rec.state,'asking');
   rec.stop();release();
   assert.equal(await started,false);assert.equal(rec.state,'idle');assert.ok(f.video.stopped);assert.equal(done.length,0);assert.equal(f.recorders.length,0);
+});
+
+test('capture asks for full device resolution at 60 fps, and the bitrate stays between 8 and 12 Mbps',async()=>{
+  const o=displayOptions({width:1280,height:900,dpr:2});
+  assert.deepEqual(o.video,{displaySurface:'browser',frameRate:{ideal:60,max:60},width:{ideal:2560},height:{ideal:1800}});
+  assert.equal(o.audio,false);assert.equal(o.preferCurrentTab,true);
+  assert.deepEqual(displayOptions().video,{displaySurface:'browser',frameRate:{ideal:60,max:60}},'no size hint without a view');
+  assert.equal(recordingBitrate({width:936,height:1800}),10108800);
+  assert.equal(recordingBitrate({width:320,height:240}),REC_MIN_BPS);assert.equal(recordingBitrate({width:3840,height:2160}),REC_MAX_BPS);
+  assert.equal(recordingBitrate(),REC_MIN_BPS);
+  const f=fakeEnv();f.video.getSettings=()=>({width:984,height:1800});
+  const rec=createRecorder({env:f.env});
+  await rec.start({element:{},view:{width:1280,height:900,dpr:2}});
+  assert.deepEqual(f.asked[0].video.width,{ideal:2560});
+  assert.equal(f.video.contentHint,'detail','text stays crisp');
+  const r=f.recorders[0];assert.equal(r.opts.videoBitsPerSecond,recordingBitrate({width:984,height:1800}));assert.equal(r.opts.audioBitsPerSecond,128e3);
+  rec.stop();
+});
+
+test('the stage is always opaque and frames land on whole pixels',()=>{
+  assert.equal(opaqueColor('rgb(11, 13, 20)'),'rgb(11, 13, 20)');
+  assert.equal(opaqueColor('rgba(0, 0, 0, 0)'),'#0b0d12','a transparent body background would leak alpha into the video');
+  assert.equal(opaqueColor('rgba(11, 13, 20, 0.5)','#123'),'#123');assert.equal(opaqueColor(''),'#0b0d12');assert.equal(opaqueColor('transparent'),'#0b0d12');
+  assert.equal(opaqueColor('#0b0d1480'),'#0b0d12');assert.equal(opaqueColor('#0b0d14'),'#0b0d14');
+  const full=(w,h,x=0)=>({sx:0,sy:0,sw:w,sh:h,x,y:0,width:w,height:h});
+  assert.deepEqual(stagePlacement({width:984,height:1800},{width:984,height:1300}),full(984,1300),'1:1 when it fits');
+  assert.deepEqual(stagePlacement({width:984,height:1800},{width:983,height:1300}),full(983,1300),'odd sizes are not nudged half a pixel');
+  assert.deepEqual(stagePlacement({width:984,height:1800},{width:1968,height:1800}),{sx:0,sy:0,sw:1968,sh:1800,x:0,y:0,width:984,height:900});
+  assert.equal(stagePlacement({width:10,height:10},{width:0,height:0}),null);
+  assert.deepEqual(stagePlacement({width:984,height:1800},{width:984,height:1672},{top:126,inset:2}),{sx:2,sy:128,sw:980,sh:1542,x:2,y:2,width:980,height:1542},
+    'rows under the app bar are skipped and blended edge pixels are dropped, so the machine keeps its place');
+  assert.equal(stagePlacement({width:984,height:1800},{width:984,height:100},{top:100}),null,'nothing visible below the bar');
+});
+test('compositor trims hidden rows only when the capture follows the element',()=>{
+  const calls=[];let cb=null;
+  const g={fillRect(){},drawImage:(...a)=>calls.push(a.slice(1))};
+  const doc={createElement:t=>t==='canvas'
+    ?{getContext:()=>g,captureStream:()=>({getVideoTracks:()=>[{stop(){}}]})}
+    :{videoWidth:984,videoHeight:1672,play:()=>Promise.resolve(),requestVideoFrameCallback:f=>{cb=f;return 1;},cancelVideoFrameCallback(){}}};
+  globalThis.MediaStream??=class{constructor(t){this.t=t;}};
+  const make=canvasCompositor(doc,{width:984,height:1800,background:'rgb(11, 13, 20)',hidden:()=>126});
+  make({},'element');assert.deepEqual(calls.at(-1),[2,128,980,1542,2,2,980,1542]);
+  make({},'tab');assert.deepEqual(calls.at(-1),[0,0,984,1672,0,0,984,1672],'a whole-tab capture is drawn untouched');
+  assert.ok(cb);
 });

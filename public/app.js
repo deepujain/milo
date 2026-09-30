@@ -1,6 +1,7 @@
 import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
+import {localInMotion,orderLive,idleSince,idleSpan} from './live-journey.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 let receiptLib=null;
@@ -58,6 +59,7 @@ const ICONS={
  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/><path d="M16 13h-2"/>',
  receipt:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
  record:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
+ download:'<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
  share:'<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
  printer:'<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
  volume:'<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/>',
@@ -276,7 +278,7 @@ function render(){
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
  const keep=receiptRecTarget;
  app.innerHTML=shell();
- if(keep){const fresh=app.querySelector('.rm');if(!fresh){receiptRecTarget=null;queueMicrotask(()=>receiptRec?.stop('left'));}else if(fresh!==keep){keep.className=fresh.className;keep.replaceChildren(...fresh.childNodes);fresh.replaceWith(keep);}}
+ if(keep){const fresh=app.querySelector('.rm-frame');if(!fresh){receiptRecTarget=null;queueMicrotask(()=>receiptRec?.stop('left'));}else if(fresh!==keep){keep.className=fresh.className;keep.replaceChildren(...fresh.childNodes);fresh.replaceWith(keep);}}
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();
@@ -416,15 +418,15 @@ function workspacePage(){
  return p?projectWorkspace(p):allProjectsWorkspace();
 }
 function workspaceTabs(prCount,p=null){
- const live=liveEntries(p).length;
+ const shown=liveEntries(p,{all:true}),live=shown.filter(e=>e.motion).length;
  const tabs=[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']];
- if(live||ui.tab==='live')tabs.push(['live','activity','Live',live||'']);
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',live||'']);
  const merged=mergedTodayCount(p);
  tabs.push(['receipt','receipt','Receipt',merged||'']);
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='live'&&live?'<span class="sr-only"> PRs in motion</span>':''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
- return journeyLive({compact:true,project:p})||emptyState('activity','Nothing in motion right now',`Live shows PRs with a running or recent Pulsar run, or a local worktree with recent commits or edits${p?` in ${esc(p.name)}`:''}. It appears again when work starts.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
+ return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
 }
 /* Receipt: your merged PRs, fed out of a receipt machine */
 const RECEIPT_RANGES={today:'Today',yesterday:'Yesterday',week:'This week',all:'All'};
@@ -450,7 +452,8 @@ function receiptFollow(){
  const step=()=>{
   const job=receiptJobs.get(receiptKey()),paper=document.querySelector('.rm.is-printing .rm-paper');
   if(!job?.follow||!paper||ui.tab!=='receipt'){receiptFollowing=0;return;}
-  const over=paper.getBoundingClientRect().bottom-(window.innerHeight-72);
+  // While recording, leave room below the paper for the torn slip's drop and the frame's bottom margin.
+  const over=paper.getBoundingClientRect().bottom-(window.innerHeight-(receiptRecTarget?124:72));
   if(over>0)window.scrollBy(0,Math.min(over,24));
   receiptFollowing=requestAnimationFrame(step);
  };
@@ -499,12 +502,10 @@ function receiptRecChanged(){
  if(rec?.state==='idle'){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();}
  if(ui.page==='workspace'&&ui.tab==='receipt')render();
 }
-function receiptRecDone({blob,name,mime,reason}){
+function receiptRecDone({blob,name,mime,reason,duration}){
  if(!blob?.size){toast('The recording came out empty.','error');return;}
- const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  receiptClip=new File([blob],name,{type:mime});
- toast(`Saved ${name}.${reason==='ended'?' Recording stopped when sharing ended.':reason==='cap'?' Recordings stop after 90 seconds.':''}`);
- render();
+ receiptPreviewOpen(duration,reason);
 }
 function receiptRecButtons(ready,busy){
  const rec=receiptRec,st=rec?.state||'idle';
@@ -512,9 +513,36 @@ function receiptRecButtons(ready,busy){
   const label=st==='asking'?'WAITING':st==='saving'?'SAVING':receiptRecLib.recordingClock(rec.elapsed());
   return `<button class="button ghost small rc-rec is-on" data-do="receiptRecStop" ${st==='saving'?'disabled':''} aria-label="Stop recording" title="${st==='armed'?'Recording. Press PRINT on the machine.':'Stop and save the recording'}"><i class="rc-rec-dot" aria-hidden="true"></i>REC <span class="rc-rec-time">${label}</span><span class="rc-rec-stop">Stop</span></button>`;
  }
- const canShare=receiptClip&&navigator.canShare?.({files:[receiptClip]});
- return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&!busy&&receiptRecLib?'':'disabled'} title="${busy?'Wait for this print to finish, then record':'Record the machine printing this receipt'}">${icon('record')}Record</button>${canShare?`<button class="button ghost small" data-do="receiptClipShare" title="Share ${esc(receiptClip.name)}">${icon('share')}Share video</button>`:''}`;
+ return `<button class="button ghost small rc-rec" data-do="receiptRecord" ${ready&&!busy&&receiptRecLib?'':'disabled'} aria-label="Record the machine" title="${busy?'Wait for this print to finish, then record':'Record the machine printing this receipt'}">${icon('record')}<span class="rc-lbl">Record</span></button>`;
 }
+const receiptCanShare=file=>Boolean(file&&navigator.canShare?.({files:[file]}));
+async function receiptPng(){
+ const p=project(),entry=receipts.get(receiptKey());if(!entry?.data||!receiptLib)return null;
+ const rows=receiptLib.receiptRows(receiptModel(p,entry,ui.receiptRange)),name=receiptLib.printTitle(p?.name,ui.receiptRange);
+ const canvas=document.createElement('canvas');receiptLib.drawReceipt(canvas,rows,{scale:2});
+ const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob){toast('Could not draw the receipt.');return null;}
+ return new File([blob],name+'.png',{type:'image/png'});
+}
+function receiptSaveFile(blob,name){
+ const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+// After a recording: preview it, then Save downloads it or Cancel drops it. Any other way of closing drops it too.
+let receiptPreview=null;
+function receiptPreviewOpen(duration,reason){
+ receiptPreviewClose();
+ const url=URL.createObjectURL(receiptClip);receiptPreview={url};
+ const note=reason==='ended'?' Recording stopped when sharing ended.':reason==='cap'?' Recordings stop after 90 seconds.':'';
+ openModal(`<div class="dialog-form rc-clip-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('record')}</span><div><h2 id="dialog-title">Your recording</h2><p>Save downloads the video. Cancel throws it away.${note}</p></div></header>
+  <section class="rc-clip-preview"><video src="${url}" controls autoplay playsinline aria-label="Recording preview"></video><p class="rc-clip-meta">${esc(receiptRecLib.clipSummary({name:receiptClip.name,size:receiptClip.size,duration}))}</p></section>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="receiptClipSave">${icon('download')}Save</button></footer></div>`,{label:'dialog-title'});
+}
+function receiptPreviewClose(){
+ if(!receiptPreview)return;
+ const {url}=receiptPreview;receiptPreview=null;receiptClip=null;
+ const v=modal.querySelector('.rc-clip-preview video');if(v){v.pause();v.removeAttribute('src');v.load();}
+ URL.revokeObjectURL(url);
+}
+modal.addEventListener('close',receiptPreviewClose);
 function receiptReset(){receiptStopTimer();receiptSoundLib?.stop();receiptWant=null;receiptJobs.delete(receiptKey());}
 // Any press on the Receipt tab wakes audio, so a suspended or interrupted context is ready for the next print.
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{if(ui.page==='workspace'&&ui.tab==='receipt'&&receiptLib&&!receiptSoundLib?.muted)receiptSound()?.unlock();},{capture:true,passive:true});
@@ -641,9 +669,10 @@ function receiptWorkspace(p=null){
    ${segmented('receiptRange',Object.entries(RECEIPT_RANGES).map(([k,label])=>[k,label,k==='today'?mergedTodayCount(p)||'':k==='all'?allCount:'']),ui.receiptRange)}
    <span class="toolbar-spacer"></span>
    ${receiptRecButtons(Boolean(rows&&!missing),busy)}
-   <button class="button ghost small" data-do="receiptShare" ${rows&&!model.void?'':'disabled'} title="Share the receipt as an image">${icon('share')}Share</button>
+   <button class="button ghost small" data-do="receiptShare" ${rows&&!model.void?'':'disabled'} aria-label="Share the receipt image" title="Share the receipt as an image">${icon('share')}<span class="rc-lbl">Share</span></button>
+   <button class="button ghost small" data-do="receiptDownload" ${rows&&!model.void?'':'disabled'} aria-label="Download the receipt image" title="Download the receipt as a PNG">${icon('download')}<span class="rc-lbl">Download</span></button>
   </div>
-  <div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''} ${recOn?'is-recording':''}"><div class="rm-dock">${machine}</div>${paper}</div>
+  <div class="rm-frame ${recOn?'is-recording':''}"><div class="rm rm-${phase} ${printing?'is-printing':''} ${torn?'is-torn':''}"><div class="rm-dock">${machine}</div>${paper}</div></div>
   <p class="hint receipt-hint">${missing?'The local server is older than this page. Restart it to print receipts. ':''}${ui.receiptRange==='all'?`Every PR you have merged${p?' in this project':' across every project in your queue'}, up to the newest 1000 per project.`:`Your PRs merged ${ui.receiptRange==='yesterday'?'yesterday':ui.receiptRange==='week'?'since Monday':'since midnight'}, local time${p?'':', across every project in your queue'}.`}${data?.observedAt?` Checked ${relative(data.observedAt)}.`:''}</p>
  </section>`;
 }
@@ -1216,25 +1245,32 @@ function jlFly(root,from,to,viaOrbit){
  lane.raf=requestAnimationFrame(frame);
  return dur;
 }
-const LIVE_QUIET=2*3600e3,LIVE_UNPUSHED=24*3600e3,LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
+const LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
 const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',livePicked:false,rotateTimer:0,liveSeen:new Map()};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
-/* Live PRs: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. */
+/* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
+   other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
 function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&prRunActivity(r,pr)&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
-function liveEntries(p){
+function liveEntries(p,{all=false}={}){
  const out=[];
  for(const pr of state.prs){
-  if(p?pr.repo!==p.repo:!projectByRepo(pr.repo))continue;
+  const owner=projectByRepo(pr.repo);
+  if(p?pr.repo.toLowerCase()!==p.repo.toLowerCase():!owner)continue;
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
-  const idle=local?Date.now()-Date.parse(local.lastActivityAt):Infinity;
-  const localLive=local&&pr.state==='OPEN'&&(idle<LIVE_QUIET||((local.ahead>0||local.dirty>0)&&idle<LIVE_UNPUSHED));
-  if(!run&&!localLive)continue;
-  const frame=liveFrame(pr,run,localLive?local:null,local);
-  out.push({pr,run,local:localLive?local:null,frame});
+  const localLive=pr.state==='OPEN'&&localInMotion(local);
+  if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
+  if(!all||pr.state!=='OPEN'||(!p&&owner.queueTracked===false))continue;
+  const frame=idleFrame(pr,local);
+  out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
- return out.sort((a,b)=>(b.run?.status==='running')-(a.run?.status==='running')||Date.parse(b.frame.at||0)-Date.parse(a.frame.at||0));
+ return orderLive(out);
+}
+/* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
+function idleFrame(pr,local){
+ const f=liveFrame(pr,null,null),since=idleSince(pr,local),span=idleSpan(since);
+ return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,detail:`Last updated on GitHub ${relative(pr.updatedAt||pr.observedAt)}. ${liveLocal.at?'No Pulsar run or recent local activity.':'Checking local activity…'}`};
 }
 /* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
    raw output) falls back to the stage sentence. The full log stays in Live output. */
@@ -1318,10 +1354,11 @@ async function loadLiveActivity(force=false){
  if(liveLocal.loading||(!force&&Date.now()-liveLocal.at<20000))return;
  liveLocal.loading=true;
  try{
-  const before=liveEntries().map(e=>e.pr.id).join();
+  const shape=()=>liveEntries(null,{all:true}).map(e=>`${e.pr.id}${e.motion?'*':''}`).join();
+  const before=shape();
   const r=await api('/api/live-activity');
   liveLocal.items=r.items||[];liveLocal.observedAt=r.observedAt;liveLocal.github=r.github||null;liveLocal.at=Date.now();
-  if(liveEntries().map(e=>e.pr.id).join()!==before&&['guide','workspace'].includes(ui.page))render();
+  if(shape()!==before&&['guide','workspace'].includes(ui.page))render();
   else if(document.getElementById('journey-live')?.classList.contains('compact')||jl.mode==='live')journeyRerender();
  }catch{liveLocal.at=Date.now();}
  finally{liveLocal.loading=false;}
@@ -1353,7 +1390,7 @@ function jlTrack({key,arcs,loopish,isLive,at,chain=false}){
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
 function journeyLive({compact=false,project=null}={}){
- const live=compact?liveEntries(project):journeyResolve(),isLive=compact||jl.mode==='live';
+ const live=compact?liveEntries(project,{all:true}):journeyResolve(),isLive=compact||jl.mode==='live',moving=live.filter(e=>e.motion).length;
  if(compact&&!live.length)return '';
  if(isLive&&!live.some(e=>e.pr.id===jl.livePr))jl.livePr=live[0]?.pr.id||'';
  const entry=live.find(e=>e.pr.id===jl.livePr);
@@ -1361,20 +1398,20 @@ function journeyLive({compact=false,project=null}={}){
  const loopish=isLive?entry?.frame.loopish:jl.mode==='loop';
  const arcs=isLive?(loopish?[[0,1],[0,3]]:[[1,2],[2,3]]):m.arcs;
  const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Your agent, local worktree':'GitHub status';
- const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
+ const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(e.frame.status)}</span></button>`).join('')}</div>
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${jlDwell(e)}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'PR')} in motion${project?` in ${esc(project.name)}`:' across your projects'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>Your agent opens the PR. Pulsar takes it to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel through review, repair, checks and the merge queue. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>Your agent opens the PR. Pulsar takes it to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel through review, repair, checks and the merge queue. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode}" style="--pos:${at*20}">
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''}" style="--pos:${at*20}">
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
   ${jlTrack({key:'guide',arcs,loopish,isLive,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -1387,11 +1424,11 @@ function journeyApply(animate){
  const isLive=root.querySelector('.jl-stage').classList.contains('mode-live');
  let f,prevStation,frames=[],samePr=true;
  if(isLive){
-  const scoped=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null),entry=scoped.find(e=>e.pr.id===jl.livePr);
+  const scoped=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}),entry=scoped.find(e=>e.pr.id===jl.livePr);
   if(!entry)return;
   f=entry.frame;prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
   const moved=prevStation!==f.station||!samePr;
-  if(animate===undefined)animate=moved;
+  if(animate===undefined||f.idle)animate=moved&&!f.idle;
   jl.liveSeen.set(entry.pr.id,f.station);jl.liveSeen.set('shown',entry.pr.id);
   root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e)el.querySelector('span').textContent=e.frame.status;});
  }else{
@@ -1479,23 +1516,25 @@ function journeyRerender(){
  if(!html){root.remove();return;}
  root.outerHTML=html;journeyApply();jlRotateSchedule();
 }
-/* With several live PRs and no chip picked, the live journey rotates through them. */
-const JL_ROTATE=8000;
+/* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
+const JL_ROTATE=8000,JL_ROTATE_IDLE=5000;
 const jlRotating=live=>!jl.livePicked&&live.length>1&&!reducedMotion();
+const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
  const root=document.getElementById('journey-live');if(!root)return null;
  const compact=root.classList.contains('compact');if(!compact&&jl.mode!=='live')return null;
- return compact?liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null):liveEntries();
+ return compact?liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:true}):liveEntries();
 }
 function jlRotateSchedule(){
  clearTimeout(jl.rotateTimer);jl.rotateTimer=0;
- if(!jlRotating(jlLiveNow()||[]))return;
+ const now=jlLiveNow()||[];
+ if(!jlRotating(now))return;
  jl.rotateTimer=setTimeout(()=>{
   jl.rotateTimer=0;const live=jlLiveNow()||[],r=document.getElementById('journey-live')?.getBoundingClientRect();
   if(!jlRotating(live))return;
   if(document.hidden||!r||r.bottom<0||r.top>innerHeight){jlRotateSchedule();return;}
   const i=live.findIndex(e=>e.pr.id===jl.livePr);jl.livePr=live[(i+1)%live.length].pr.id;journeyRerender();
- },JL_ROTATE);
+ },jlDwell(now.find(e=>e.pr.id===jl.livePr)));
 }
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
 function journeyBurst(el){
@@ -1742,16 +1781,20 @@ const actions={
  },
  receiptShare:async()=>{
   if(!receiptLib)return;
-  const p=project(),entry=receipts.get(receiptKey());if(!entry?.data)return;
-  const rows=receiptLib.receiptRows(receiptModel(p,entry,ui.receiptRange)),name=receiptLib.printTitle(p?.name,ui.receiptRange);
-  const canvas=document.createElement('canvas');receiptLib.drawReceipt(canvas,rows,{scale:2});
-  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob){toast('Could not draw the receipt.');return;}
-  const file=new File([blob],name+'.png',{type:'image/png'});
+  const file=await receiptPng();if(!file)return;
   try{
-   if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name,text:'My merged PRs, printed by the MERGE-O-MATIC 40.'});return;}
+   if(receiptCanShare(file)){await navigator.share({files:[file],title:file.name.replace(/\.png$/,''),text:'My merged PRs, printed by the MERGE-O-MATIC 40.'});return;}
   }catch(e){if(e?.name==='AbortError')return;}
-  const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-  toast(`Saved ${file.name}.`);
+  receiptSaveFile(file,file.name);toast(`Saved ${file.name}.`);
+ },
+ receiptDownload:async()=>{
+  const file=await receiptPng();if(!file)return;
+  receiptSaveFile(file,file.name);toast(`Saved ${file.name}.`);
+ },
+ receiptClipSave:()=>{
+  if(!receiptClip)return;
+  const {name}=receiptClip;receiptSaveFile(receiptClip,name);
+  modal.close();toast(`Saved ${name}.`);
  },
  receiptRecord:()=>{
   if(!receiptRecorder()||!receiptLib){toast('Recording is not available in this browser.','error');return;}
@@ -1761,15 +1804,19 @@ const actions={
  },
  // The click on Record & Print is the gesture getDisplayMedia needs, so the capture is requested right here.
  receiptRecGo:()=>{
-  const rec=receiptRecorder(),el=document.querySelector('.rm');
+  const rec=receiptRecorder(),el=document.querySelector('.rm-frame');
   if(!rec||!el||!receiptLib||rec.state!=='idle'||receiptBusy())return;
   const s=receiptSound(),want=modal.querySelector('input[name="recSound"]')?.checked!==false;
   if(s&&s.muted===want)s.setMuted(!want);
   s?.unlock();
   const dpr=Math.min(2,window.devicePixelRatio||1),even=n=>Math.max(2,Math.round(n/2)*2);
-  receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr+16),height:even(window.innerHeight*dpr),background:getComputedStyle(document.body).backgroundColor});
-  receiptRecTarget=el;receiptClip=null;receiptRecAsk={error:'',waiting:true};
-  const started=rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey});
+  const bar=Math.round(Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom||0));
+  // Element Capture paints the frame even where the app bar covers it; drop those rows so the video matches the view.
+  const hidden=f=>{const r=el.getBoundingClientRect();return r.width?Math.max(0,bar-Math.max(0,r.top))*f.width/r.width:0;};
+  receiptRecEnv.compose=receiptRecLib.canvasCompositor(document,{width:even(el.getBoundingClientRect().width*dpr),height:even(window.innerHeight*dpr),background:getComputedStyle(el).backgroundColor,hidden});
+  el.style.setProperty('--rc-rec-top',`${bar}px`);
+  receiptRecTarget=el;receiptRecAsk={error:'',waiting:true};
+  const started=rec.start({element:el,title:receiptLib.printTitle(project()?.name,ui.receiptRange),audio:s?.captureStream?.()||null,onPress:receiptPressKey,view:{width:window.innerWidth,height:window.innerHeight,dpr}});
   refreshModal();
   started.then(mode=>{
    if(!mode){receiptRecTarget=null;receiptSoundLib?.releaseCapture?.();if(receiptRecAsk){receiptRecAsk.waiting=false;refreshModal();}return;}
@@ -1778,11 +1825,6 @@ const actions={
   });
  },
  receiptRecStop:()=>receiptRec?.stop('stop'),
- receiptClipShare:async()=>{
-  if(!receiptClip)return;
-  try{await navigator.share({files:[receiptClip],title:receiptClip.name.replace(/\.\w+$/,''),text:'My merged PRs, printed by the MERGE-O-MATIC 40.'});}
-  catch(e){if(e?.name!=='AbortError')toast('Could not share the video. It is saved in your downloads.','error');}
- },
  receiptTear:()=>{const job=receiptJobs.get(receiptKey());if(!job||receiptLib?.jobPhase(job,Date.now()).phase!=='ready')return;job.tearAt=Date.now();const s=receiptSound();s?.stop();s?.unlock();s?.tear();render();},
  receiptMute:()=>{const s=receiptSound();if(!s)return;if(s.status==='locked')s.unlock();else s.setMuted(!s.muted);receiptSoundChanged();},
  jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
