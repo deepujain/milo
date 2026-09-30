@@ -46,12 +46,14 @@ console.log('[]');
   const one=await get(`/api/merged?project=${tracked[0].id}&since=${encodeURIComponent(since)}`);
   assert.equal(one.status,200);assert.deepEqual(one.data.repos,[tracked[0].repo]);
   assert.equal((await get('/api/merged?project=missing&since='+encodeURIComponent(since))).status,404);
-  assert.equal((await get('/api/merged?project=all&since=yesterday')).status,400);
+  const bad=await get('/api/merged?project=all&since=yesterday');
+  assert.equal(bad.status,422);assert.equal(bad.data.input,true);assert.match(bad.data.error,/valid start time/,'bad input is named as bad input');
   const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
   const searches=calls.filter(c=>c[1]==='graphql'&&c.some(x=>x.includes(':search(')));
   assert.equal(searches.length,Math.ceil(tracked.length/10)+1,'one batched query per ten stores, plus the single-project receipt');
   assert.ok(searches.every(c=>c.find(x=>x.startsWith('query=')).includes('author:fixture')));
   const script=await get('/receipt.js');assert.equal(script.status,200);assert.match(script.type,/javascript/);assert.match(script.data,/export function receiptRows/);
+  const recorder=await get('/receipt-recorder.js');assert.equal(recorder.status,200);assert.match(recorder.data,/export function createRecorder/);
   assert.doesNotMatch(script.data,/pulsar/i,'the receipt never names the app');
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });

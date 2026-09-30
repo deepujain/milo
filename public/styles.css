@@ -952,9 +952,33 @@ body:has(.action-dock) #toast{bottom:96px}
 .rm-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .rm-plate{font:800 11px/1 var(--mono);letter-spacing:.24em;color:#f5f3ff;padding:7px 11px;border-radius:8px;background:#2e106540;box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40;text-shadow:0 1px 0 #2e1065}
 .rm-plate b{color:#6ee7b7}
+/* Element Capture only records an element that is its own stacking context. */
+.rm.is-recording{isolation:isolate;transform-style:flat}
+.rm-rec{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:800 9px/1 var(--mono);letter-spacing:.14em;color:#fecaca;font-style:normal;vertical-align:1px}
+.rm-rec b,.rc-rec-dot{width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;animation:rc-rec 1.1s ease-in-out infinite}
+.rc-rec.is-on{gap:6px;border-color:#ef444466;background:#ef44441a;color:#ef4444;font-family:var(--mono);font-weight:800;letter-spacing:.06em}
+.rc-rec.is-on:hover{background:#ef44442e}
+.rc-rec-stop{margin-left:4px;padding:1px 6px;border-radius:5px;background:#ef4444;color:#fff;font:700 11px/1.4 var(--sans,inherit);letter-spacing:0}
+@keyframes rc-rec{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.rm-rec b,.rc-rec-dot{animation:none}}
 .rm-led-wrap{display:flex;align-items:center;gap:8px;font:800 9.5px var(--mono);letter-spacing:.16em;color:#ede9fe}
 .rm-mute{display:grid;place-items:center;width:26px;height:22px;margin-right:4px;padding:0;border:0;border-radius:6px;color:#f5f3ff;background:#2e106540;box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40;cursor:pointer}
 .rm-mute .icon{width:14px;height:14px}
+/* PRINT: same material as the speaker key (translucent purple, inner highlight), lit with an emerald rim when ready. */
+.rm-printkey{display:inline-flex;flex-direction:row;align-items:center;gap:6px;height:22px;margin:0 6px 0 0;padding:0 10px 0 8px;border:0;border-radius:6px;cursor:pointer;
+ font:800 9.5px/1 var(--mono);letter-spacing:.16em;color:#f5f3ff;background:#2e106540;appearance:none;-webkit-appearance:none;
+ box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40;transition:transform .06s,box-shadow .12s,background .12s}
+.rm-printkey .icon{width:13px;height:13px;flex:none}
+.rm-printkey span{display:inline-block;line-height:1}
+.rm-printkey:hover:not(:disabled){background:#2e106580}
+.rm-printkey:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 4px #000a,0 0 0 #ffffff00}
+.rm-printkey:focus-visible{outline:2px solid #f5f3ff;outline-offset:2px}
+.rm-printkey:disabled{cursor:default;color:#c4b5fd;opacity:.55}
+.rm-idle .rm-printkey:not(:disabled),.rm-ready .rm-printkey:not(:disabled),.rm-empty .rm-printkey:not(:disabled){box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40,0 0 0 1.5px #6ee7b7,0 0 10px 1px #34d39988}
+.rm-idle .rm-led{background:#34d399;box-shadow:0 0 0 2px #2e1065,0 0 12px 3px #34d399bb}
+.rm-idle .rm-printkey:not(:disabled){animation:rm-invite 1.6s ease-in-out infinite}
+@keyframes rm-invite{50%{box-shadow:inset 0 1px 2px #0005,0 1px 0 #ffffff40,0 0 0 1.5px #a7f3d0,0 0 16px 3px #34d399bb}}
+@media (prefers-reduced-motion:reduce){.rm-idle .rm-printkey{animation:none!important}}
 .rm-mute[data-state="off"]{color:#c4b5fd;opacity:.75}
 .rm-mute[data-state="locked"]{color:#fde68a;opacity:.85}
 .rm-mute:hover{background:#2e106580}
@@ -1039,8 +1063,10 @@ body:has(.action-dock) #toast{bottom:96px}
 .rc-add,.rc-ok{color:var(--rc-add)}.rc-del{color:var(--rc-del)}.rc-warn{color:#8a5300}
 .rc-strong{font-weight:800}
 .rc-flag{font-weight:800}
-.rm.is-printing .rc-r{animation:rc-feed var(--rc-step) ease-out both;animation-delay:calc(var(--i) * var(--rc-step) - var(--rc-el))}
-.rm.is-printing .rc-t{animation:rc-ink calc(var(--rc-step) * 2.4) steps(10,end) both;animation-delay:calc(var(--i) * var(--rc-step) - var(--rc-el))}
+/* Each row feeds over its own --d starting at --t (ms from the start of the feed), linear so the paper moves
+   continuously; --rc-el is how far the feed has run, so a re-render resumes exactly where it was. */
+.rm.is-printing .rc-r{animation:rc-feed var(--d) linear both;animation-delay:calc(var(--t) - var(--rc-el))}
+.rm.is-printing .rc-t{animation:rc-ink calc(var(--d) * .85) steps(12,end) both;animation-delay:calc(var(--t) - var(--rc-el))}
 @keyframes rc-feed{from{height:0}}
 @keyframes rc-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes rc-jitter{from{transform:translateX(-.5px)}to{transform:translateX(.5px)}}

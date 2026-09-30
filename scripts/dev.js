@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+import {spawn} from 'node:child_process';
+import {watch,readFileSync} from 'node:fs';
+import {dirname,join,relative} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {ignoredPath,busyCount} from '../lib/dev.js';
+
+const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+
+// Server code that the running process has loaded: server.js, lib/**, and public modules server.js imports.
+export function serverFile(file,serverPublic=[]){
+  const rel=String(file||'').split('\\').join('/');
+  if(ignoredPath(rel)||!/\.(m?js|json)$/.test(rel))return false;
+  return rel==='server.js'||rel.startsWith('lib/')||serverPublic.includes(rel);
+}
+
+// Restarts the server after code changes, but only when it reports no active agent runs.
+// The server re-checks on SIGUSR2 and refuses to exit if a run started after the busy check.
+export function createSupervisor({spawnServer,checkBusy,log=console.log,debounceMs=300,pollMs=3000,exitWaitMs=5000}){
+  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null;
+  const alive=()=>Boolean(child&&!child.exited);
+  function start(){
+    const proc=spawnServer();child=proc;
+    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; Pulsar restarts on the next change.`);});
+    return proc;
+  }
+  function waitExit(proc,ms){
+    if(proc.exited)return Promise.resolve(true);
+    return new Promise(ok=>{const t=setTimeout(()=>ok(false),ms);proc.once('exit',()=>{clearTimeout(t);ok(true);});});
+  }
+  function schedule(ms){clearTimeout(timer);timer=setTimeout(()=>{timer=null;attempt();},ms);}
+  async function attempt(){
+    if(stopping||attempting||!pending.length)return;
+    attempting=true;
+    try{
+      if(alive()){
+        let status;
+        try{status=await checkBusy();}catch{status=null;}
+        if(stopping)return;
+        if(!status){
+          if(lastWaiting!=='unknown')log('[dev] Restart pending: server did not answer the busy check. Retrying.');
+          lastWaiting='unknown';return schedule(pollMs);
+        }
+        const n=busyCount(status);
+        if(status.busy||n){
+          if(lastWaiting!==n)log(`[dev] Restart pending: waiting for ${plural(n||1,'run')} to finish`);
+          lastWaiting=n;return schedule(pollMs);
+        }
+        const old=child;old.restarting=true;old.kill('SIGUSR2');
+        if(!await waitExit(old,exitWaitMs)){
+          old.restarting=false;
+          if(lastWaiting!=='refused')log('[dev] Restart pending: server declined to stop because a run is active');
+          lastWaiting='refused';return schedule(pollMs);
+        }
+      }
+      if(stopping)return;
+      const files=[...new Set(pending)];pending=[];lastWaiting=null;
+      start();
+      log(`[dev] Restarted server (${files.slice(0,3).join(', ')}${files.length>3?` and ${files.length-3} more`:''})`);
+    }finally{attempting=false;if(pending.length&&!stopping&&!timer)schedule(debounceMs);}
+  }
+  return {
+    start,
+    get child(){return child;},
+    get pending(){return [...pending];},
+    change(file){if(stopping)return;pending.push(file);schedule(debounceMs);},
+    async stop(signal='SIGTERM'){
+      stopping=true;clearTimeout(timer);
+      if(alive()){child.kill(signal);await waitExit(child,exitWaitMs+1000);}
+    },
+  };
+}
+
+function main(){
+  const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+  const port=Number(process.env.PORT||4317);
+  const serverPublic=[...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);
+  const supervisor=createSupervisor({
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PULSAR_DEV:'1'},stdio:'inherit'}),
+    checkBusy:async()=>{const r=await fetch(`http://127.0.0.1:${port}/api/dev/busy`,{signal:AbortSignal.timeout(2000)});if(!r.ok)throw new Error(String(r.status));return r.json();},
+  });
+  const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,serverPublic))supervisor.change(rel);};
+  const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib')))];
+  if(serverPublic.length)watchers.push(watch(join(root,'public'),onFile(join(root,'public'))));
+  for(const w of watchers)w.on('error',e=>console.error('[dev] Watcher error:',e.message));
+  console.log(`[dev] Watching server.js, lib/${serverPublic.length?', '+serverPublic.join(', '):''}. Frontend changes reload the browser.`);
+  supervisor.start();
+  let exiting=false;
+  const quit=signal=>{if(exiting)return;exiting=true;for(const w of watchers)w.close();supervisor.stop(signal).then(()=>process.exit(0));};
+  process.on('SIGINT',()=>quit('SIGINT'));process.on('SIGTERM',()=>quit('SIGTERM'));
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main();

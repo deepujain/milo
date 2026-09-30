@@ -31,7 +31,7 @@ implicitly connect a browser session to a ChatGPT or Cursor conversation.
 
 A local workspace for your real projects and PRs. The top bar has four pages:
 **Projects**, **Workspace**, **Pull requests**, and **Activity**, plus icons for
-Skills, Guide, theme, and Settings. A pill in the top bar shows the running agent
+Skills, Guide, theme, font style, and Settings. A pill in the top bar shows the running agent
 from any page.
 
 - **Projects:** a card per project with its logo, open PRs against the slot
@@ -46,9 +46,14 @@ from any page.
   yesterday, this week, or all time as a supermarket receipt: lines changed as
   prices, files, checks and commits per item, test and docs shares as tax,
   passing PRs as CI tender, and a barcode of the PR numbers. Every value is real
-  GitHub data. The machine warms up with a keypad self-test, chatters, rings up
-  the sale, and tears the slip off 3 seconds later (mute it with the speaker
-  button). Print it for standup.
+  GitHub data. Nothing prints until you press the machine's PRINT key: it warms
+  up with a keypad self-test, feeds the paper at a register's pace (under about
+  20 seconds even for long receipts), chatters, rings up the sale, and tears the
+  slip off 3 seconds later (mute it with the speaker button). **Share** saves or
+  shares the receipt as `<Project>MergeOMatic.png` for standup. **Record** films
+  just the machine with its sound: press it, allow sharing this tab, press
+  PRINT, and `<Project>MergeOMatic.mp4` (or `.webm`) downloads after the
+  tear-off. Recording works in Chrome and Edge and never leaves your browser.
 - **Pull requests:** Open, Merged, and Closed views across projects with search,
   a "Needs you" filter, and a details drawer with checks, reviews, and local
   review or repair.
@@ -61,8 +66,9 @@ from any page.
   policies, review instructions, validation steps, and lessons.
 - **Live tracking:** refresh GitHub observations, retain saved data during
   failures, and pause requests when rate-limited.
-- **Comfortable viewing:** light and dark themes, responsive layouts, and
-  reduced-motion support.
+- **Comfortable viewing:** light and dark themes, a Classic or Varsity font
+  style (stitched letterman patch headings and buttons), responsive layouts,
+  and reduced-motion support.
 - **PR journeys:** interactive previews of Autopilot, Loop, and Chain. Real merge
   celebrations require a newly confirmed GitHub merge.
 
@@ -115,8 +121,10 @@ Open a project from **Projects**. Its Workspace is organized around three tabs:
   the available ones, and **Launch** them.
 - **Receipt:** read-only. Pick Today, Yesterday, This week, or All to print your
   merged PRs for the project, or for every tracked project from **All
-  projects**. All covers the newest 1000 per project. Receipts are cached for
-  two minutes (All for ten) and pause while GitHub quota is low.
+  projects**. All covers the newest 1000 per project, with checks and file
+  shares for the newest 30 per project, and retries GitHub timeouts with
+  backoff. Receipts are cached for two minutes (All for ten) and pause while
+  GitHub quota is low.
 
 No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
 Reports and run history remain below the work area. The project, page, and action
@@ -237,12 +245,32 @@ states, not interchangeable progress labels.
 Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
 commit credentials or runtime data. The web service binds to loopback; it is
 not a hosted multi-user service. Project logos load from external sources;
-fonts are bundled locally.
+fonts are bundled locally (Inter, and Graduate for the Varsity style, both
+under the SIL Open Font License in `public/fonts/`).
 
 ```sh
 npm run check
 python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```
+
+### Development
+
+`npm run dev` starts the web interface with hot reload. `npm start` is unchanged.
+
+- Saving `server.js`, a file in `lib/`, or a `public/` module that `server.js`
+  imports restarts the server after a short debounce. The browser reconnects
+  and reloads so frontend and server code stay in sync.
+- Saving a file in `public/` reloads the browser and keeps the URL and scroll
+  position. A CSS-only change swaps the stylesheet without a reload.
+- A restart never interrupts agent work. If a run or project run is active,
+  the supervisor logs `Restart pending: waiting for N runs to finish` and
+  restarts once the server reports it is idle. The server also refuses a
+  restart request that arrives after a run starts.
+- `.pulsar/`, `test/`, `node_modules/`, and editor temp files are ignored.
+  Ctrl+C stops the server the same way `npm start` does.
+
+Dev mode is enabled by `PULSAR_DEV=1`, which `npm run dev` sets. Without it
+there are no file watchers, no `/api/dev/busy` endpoint, and no reload events.
 
 Pulsar is in active development. A standalone CLI and MCP integration remain
 future work. Web commands and chat skills execute through an agent with the

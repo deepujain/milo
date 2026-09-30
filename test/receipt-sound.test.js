@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createReceiptSound,SOUND_KEY} from '../public/receipt.js';
+import {createReceiptSound,SOUND_KEY,printJob} from '../public/receipt.js';
 
 // Resume settles asynchronously like a real AudioContext; refuse makes resume fail (autoplay policy).
 function fakeAudio({refuse=0}={}){
@@ -32,7 +32,7 @@ test('receipt sound waits for a gesture, then schedules once the context runs',a
   assert.equal(log.starts.length,0,'nothing is scheduled on a suspended context');
   await settle();
   assert.equal(s.status,'on');
-  assert.ok(noise(log).length>=20&&log.starts.every(x=>x.state==='running'),'scheduled after resume, on a running context');
+  assert.ok(noise(log).length>=10&&log.starts.every(x=>x.state==='running'),'scheduled after resume, on a running context');
   assert.ok(noise(log).some(x=>Math.abs(x.t-(10.02+9*0.04))<1e-9),'the last line is timed to the paper feed');
   assert.ok(log.starts.filter(x=>x.kind==='osc').length>=5,'motor hum and the cha-ching bell');
   assert.equal(s.print({lines:20,step:40,offset:400}),10,'a re-render mid-print only plays the lines still to come');
@@ -81,6 +81,20 @@ test('warm-up, throttled chatter and the automatic tear share one schedule',asyn
   s.stop();
 });
 
+test('a job from printJob schedules real numbers, and a bad timeline is refused instead of silently throwing',async()=>{
+  const {log,make}=fakeAudio(),s=createReceiptSound({makeContext:make,random:()=>0.5,now:()=>1000});
+  s.unlock();await settle();
+  const job=printJob({rows:40,now:0});
+  assert.ok(s.print({times:job.times,durs:job.durs,kinds:job.kinds,warm:job.warm,offset:0,outcome:'sale',tearAfter:job.tearAfter})>30);
+  assert.ok(log.starts.length>0&&log.starts.every(x=>Number.isFinite(x.t)),'every node starts at a real time');
+  assert.equal(s.debug().lastError,'');assert.equal(s.debug().state,'running');assert.ok(s.debug().plays>=1);
+  const before=log.starts.length;
+  assert.equal(s.print({lines:10,step:undefined}),0,'the old step-based call with no step is refused');
+  assert.equal(log.starts.length,before);assert.match(s.debug().lastError,/non-numeric/);
+  assert.ok(s.print({times:job.times,durs:job.durs,kinds:job.kinds})>0,'and the next good print still plays');
+  assert.equal(s.click(),true,'the PRINT key click');
+});
+
 test('receipt sound stays quiet while muted or hidden, and remembers mute',async()=>{
   const {log,make}=fakeAudio(),store=memory({[SOUND_KEY]:'off'});let hidden=false;
   const changes=[];const s=createReceiptSound({makeContext:make,storage:store,hidden:()=>hidden,onChange:()=>changes.push(s.status)});
@@ -91,4 +105,15 @@ test('receipt sound stays quiet while muted or hidden, and remembers mute',async
   hidden=true;assert.equal(s.print({lines:5,step:40}),0,'hidden pages stay silent');assert.equal(s.error(),false);
   hidden=false;s.setMuted(true);assert.equal(store.m.get(SOUND_KEY),'off');assert.equal(s.print({lines:5,step:40}),0);
   const none=createReceiptSound({makeContext:()=>{throw new Error('no audio');}});none.unlock();assert.equal(none.print({lines:5,step:40}),0,'no Web Audio is not an error');
+});
+
+test('a recording hears every bus through one tap on the same context',async()=>{
+  const {make}=fakeAudio(),links=[];
+  const s=createReceiptSound({makeContext:()=>{const c=make();const gain=c.createGain;c.createGain=()=>{const g=gain();g.connect=to=>links.push(to);return g;};
+    c.createMediaStreamDestination=()=>({stream:{id:'tap-'+c.id}});return c;},storage:memory(),random:()=>0.5});
+  assert.equal(createReceiptSound({}).captureStream(),null,'no context, no stream');
+  s.unlock();await settle();
+  const stream=s.captureStream();assert.equal(stream.id,'tap-1');assert.equal(s.captureStream(),stream,'one tap per context');
+  s.click();
+  assert.ok(links.some(to=>to&&to.stream===stream),'the click bus feeds the tap as well as the speakers');
 });

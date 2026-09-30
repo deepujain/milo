@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REPO_BATCH,mergedWindow,mergedSearch,mergedQuery,parseMerged,createMergedReceipts,isTestPath,isDocPath} from '../lib/merged.js';
+import {REPO_BATCH,DETAIL_PAGE,LIGHT_PAGE,mergedWindow,mergedSearch,mergedQuery,parseMerged,createMergedReceipts,githubFailure,isTestPath,isDocPath} from '../lib/merged.js';
 import {WIDTH,receiptRows,rowsText,rowText,itemType,itemStats,storeIdentity,barcode,share} from '../public/receipt.js';
 
 const since='2026-09-29T07:00:00.000Z',now=Date.parse('2026-09-29T20:00:00Z');
@@ -85,21 +85,27 @@ test('the All range searches every merge, newest first, and continues with curso
   assert.deepEqual(w,{since:null,until:null,all:true});
   const s=mergedSearch('NVIDIA/NemoClaw','deepujain',w);
   assert.equal(s,'is:pr is:merged author:deepujain repo:NVIDIA/NemoClaw sort:created-desc');assert.doesNotMatch(s,/merged:/);
-  const q=mergedQuery(['a/b','c/d'],'me',w,[null,'Y3Vyc29yOjEwMA==']);
-  assert.match(q,/r0:search\(type:ISSUE,first:100,query:/);assert.match(q,/r1:search\(type:ISSUE,first:100,after:"Y3Vyc29yOjEwMA==",query:/);
+  const q=mergedQuery(['a/b','c/d'],'me',w,[null,'Y3Vyc29yOjEwMA=='],{sizes:[DETAIL_PAGE,LIGHT_PAGE]});
+  assert.match(q,/r0:search\(type:ISSUE,first:30,query:/);assert.match(q,/r1:search\(type:ISSUE,first:50,after:"Y3Vyc29yOjEwMA==",query:/);
+  assert.match(q,/statusCheckRollup/);assert.match(q,/files\(first:100\)/);
+  const light=mergedQuery(['a/b'],'me',w,[],{detail:false});
+  assert.doesNotMatch(light,/statusCheckRollup|files\(/,'older pages leave out the heavy fields');
+  const lightItem=parseMerged(['a/b'],{r0:{issueCount:1,nodes:[node(1,{files:undefined,lastCommit:undefined})]}},w).items[0];
+  assert.equal(lightItem.checks,null);assert.equal(lightItem.testLines,null,'and nothing is invented for them');
   const old=node(1,{mergedAt:'2019-01-01T00:00:00Z'});
   assert.equal(parseMerged(['a/b'],{r0:{issueCount:1,nodes:[old]}},w).items.length,1,'no date floor');
 });
 
-// total merged PRs per repo, served 100 per page with cursors.
-function pagedGh(total,{remaining=4000}={}){
+// total merged PRs per repo, served with cursors at the requested page size. fail(n,q) may throw on call n.
+function pagedGh(total,{remaining=4000,fail=()=>{}}={}){
   const calls=[];
   return {calls,gh:async args=>{
-    const q=args.find(a=>a.startsWith('query='));calls.push(q);
-    const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:1}};
-    for(const m of q.matchAll(/ r(\d+):search\(type:ISSUE,first:100(?:,after:"(\d+)")?,query:"[^"]*repo:([\w./-]+)/g)){
-      const from=Number(m[2]||0),count=Math.max(0,Math.min(100,total-from));
-      const nodes=Array.from({length:count},(_,k)=>node(from+k+1,{mergedAt:new Date(Date.parse('2025-03-01T00:00:00Z')+(from+k)*3600e3).toISOString()}));
+    const q=args.find(a=>a.startsWith('query='));calls.push(q);fail(calls.length,q);
+    const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:2}};
+    for(const m of q.matchAll(/ r(\d+):search\(type:ISSUE,first:(\d+)(?:,after:"(\d+)")?,query:"[^"]*repo:([\w./-]+)/g)){
+      const from=Number(m[3]||0),count=Math.max(0,Math.min(Number(m[2]),total-from));
+      const heavy=/statusCheckRollup/.test(q)?{}:{files:undefined,lastCommit:undefined};
+      const nodes=Array.from({length:count},(_,k)=>node(from+k+1,{mergedAt:new Date(Date.parse('2025-03-01T00:00:00Z')+(from+k)*3600e3).toISOString(),...heavy}));
       data[`r${m[1]}`]={issueCount:total,pageInfo:{hasNextPage:from+count<total,endCursor:String(from+count)},nodes};
     }
     return JSON.stringify({data});
@@ -110,17 +116,51 @@ test('All pages through every merge, caps at 1000, caches ten minutes and shares
   let t=now;const {gh,calls}=pagedGh(250);
   const r=createMergedReceipts({gh,now:()=>t});
   const [a,b]=await Promise.all([r.get({login:'me',repos:['a/b'],since:'all'}),r.get({login:'me',repos:['a/b'],since:'all'})]);
-  assert.equal(calls.length,3,'250 items take three pages; concurrent callers share them');
+  assert.equal(calls.length,6,'30 detailed, then 50 per light page; concurrent callers share them');
+  assert.match(calls[0],/first:30,query/);assert.match(calls[1],/first:50,after:"30"/);assert.doesNotMatch(calls[1],/statusCheckRollup/);
   assert.equal(a.items.length,250);assert.equal(b.items.length,250);assert.equal(a.truncated,false);assert.equal(a.incomplete,false);
-  assert.match(calls[1],/after:"100"/);assert.match(calls[2],/after:"200"/);
-  t+=9*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,3,'cached for ten minutes');
-  t+=2*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,6,'refreshed after ten minutes');
+  assert.equal(a.items.filter(i=>i.checks).length,DETAIL_PAGE,'check runs only for the newest 30');
+  assert.equal(a.detailed,DETAIL_PAGE);assert.equal(a.requests,6);assert.equal(a.cost,12);
+  t+=9*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,6,'cached for ten minutes');
+  t+=2*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,12,'refreshed after ten minutes');
   const big=pagedGh(1500),rb=createMergedReceipts({gh:big.gh,now:()=>now});
   const capped=await rb.get({login:'me',repos:['a/b'],since:'all'});
-  assert.equal(capped.items.length,1000);assert.equal(capped.truncated,true);assert.equal(capped.incomplete,false);assert.equal(big.calls.length,10,'stops at the search cap');
+  assert.equal(capped.items.length,1000);assert.equal(capped.truncated,true);assert.equal(capped.incomplete,false);assert.match(big.calls.at(-1),/first:20,/,'the last page stops exactly at the search cap');
   const low=pagedGh(500,{remaining:100}),rl=createMergedReceipts({gh:low.gh,now:()=>now,lowWater:500});
   const part=await rl.get({login:'me',repos:['a/b'],since:'all'});
   assert.equal(low.calls.length,1,'a low quota stops paging');assert.equal(part.incomplete,true);assert.equal(part.truncated,false);
+});
+
+const timeout=()=>Object.assign(new Error('Command failed: gh api graphql'),{code:1,stderr:"gh: We couldn't respond to your request in time. Sorry about that. (HTTP 504)\n"});
+
+test('a GitHub timeout is retried with backoff, splitting the batch and then shrinking the page',async()=>{
+  const waits=[];let failing=2;
+  const f=pagedGh(40,{fail:()=>{if(failing>0){failing--;throw timeout();}}});
+  const r=createMergedReceipts({gh:f.gh,now:()=>now,sleep:async ms=>waits.push(ms)});
+  const out=await r.get({login:'me',repos:['a/b','c/d','e/f'],since:'all'});
+  assert.deepEqual(waits,[1000,2000],'waits 1 s, then 2 s');
+  assert.equal((f.calls[1].match(/ r\d+:search/g)||[]).length,1,'the retry asks for one repository');
+  assert.match(f.calls[2],/first:15,/,'and then for half the page');
+  assert.equal(out.items.length,120);assert.equal(out.incomplete,false);
+  let always=pagedGh(10,{fail:()=>{throw timeout();}});
+  await assert.rejects(createMergedReceipts({gh:always.gh,now:()=>now,sleep:async()=>{}}).get({login:'me',repos:['a/b'],since:'all'}),e=>{
+    assert.equal(e.message,'GitHub took too long to answer. Press PRINT again in a moment.');assert.doesNotMatch(e.message,/start time|authentication/i);return true;});
+  const some=pagedGh(10,{fail:(k,q)=>{if(/repo:c\/d/.test(q))throw timeout();}});
+  const partial=await createMergedReceipts({gh:some.gh,now:()=>now,sleep:async()=>{}}).get({login:'me',repos:['a/b','c/d'],since:'all'});
+  assert.equal(partial.incomplete,true,'a repository that never answers is reported, not fatal');assert.ok(partial.items.length>=10);assert.match(partial.failures[0],/too long/);
+});
+
+test('partial GraphQL errors keep their data, and errors are named for what went wrong',async()=>{
+  const body={data:{rateLimit:{remaining:4000,resetAt:new Date(now+3600e3).toISOString(),cost:1},r0:{issueCount:1,pageInfo:{hasNextPage:false},nodes:[node(7)]}},errors:[{message:'Something went wrong while executing your query.'}]};
+  const r=createMergedReceipts({gh:async()=>{throw Object.assign(new Error('Command failed: gh'),{code:1,stdout:JSON.stringify(body),stderr:'gh: Something went wrong'});},now:()=>now});
+  const out=await r.get({login:'me',repos:['a/b','c/d'],since:'all'});
+  assert.equal(out.items.length,1,'gh exits 1 but the data is used');assert.equal(out.incomplete,true);
+  assert.equal(githubFailure({stderr:'gh: HTTP 401: Bad credentials'}).message,'GitHub rejected the sign-in. Run gh auth login, then press PRINT.');
+  assert.equal(githubFailure(timeout()).transient,true);
+  assert.equal(githubFailure({message:'GitHub rate limit reached. Saved data is shown; sync will resume automatically.'}).transient,false);
+  assert.match(githubFailure({stderr:'gh: Could not resolve to a Repository with the name x/y.'}).message,/^GitHub could not complete the search: Could not resolve/);
+  assert.throws(()=>mergedWindow('nope',null,now),e=>e.input===true&&/valid start time/.test(e.message),'only bad input says start time');
+  assert.equal(mergedWindow('all',null,now).all,true);
 });
 
 const model=(items,extra={})=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'}),contributor:'DEEPUJAIN',date:'09/29/2026',time:'19:26',shift:'TODAY',

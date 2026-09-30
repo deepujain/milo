@@ -1,6 +1,12 @@
 // Receipt layout as a fixed-width character grid, laid out like a supermarket thermal receipt.
 // Every row is a list of segments; the paper view styles them and rowsText joins them.
-export const WIDTH=42;
+export const WIDTH=42,BARCODE_ITEMS=5;
+// Saved PDF name: "NemoClaw" -> "NemoclawMergeOMatic", "Megatron-LM" + week -> "MegatronLmMergeOMatic-ThisWeek".
+const RANGE_SUFFIX={yesterday:'-Yesterday',week:'-ThisWeek',all:'-All'};
+export function printTitle(name,range='today'){
+  const words=String(name||'All projects').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  return (words.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join('')||'AllProjects')+'MergeOMatic'+(RANGE_SUFFIX[range]||'');
+}
 const seg=(t,cls='',href='')=>({t:String(t),cls,href});
 const len=segs=>segs.reduce((n,s)=>n+[...s.t].length,0);
 const row=(segs,opts={})=>({segs:typeof segs==='string'?[seg(segs)]:segs,align:'l',size:1,kind:'text',cls:'',...opts});
@@ -119,7 +125,10 @@ export function receiptRows(m){
     }
     const sum=k=>items.reduce((n,i)=>n+(i[k]||0),0);
     const plus=sum('additions'),minus=sum('deletions'),changed=plus+minus;
-    const shares=items.every(i=>i.testLines!=null&&i.docLines!=null)&&changed>0;
+    // Tax covers only items whose complete file list is known; a partial base is printed as such.
+    const taxed=items.filter(i=>i.testLines!=null&&i.docLines!=null),base=taxed.reduce((n,i)=>n+i.additions+i.deletions,0);
+    const shares=base>0,partTax=shares&&taxed.length<items.length;
+    const taxSum=k=>taxed.reduce((n,i)=>n+(i[k]||0),0);
     // Walmart-style totals over real counts: SUBTOTAL lines added, TAX shares of changed lines in tests and docs,
     // TOTAL lines changed, CI TEND PRs whose checks passed, CHANGE DUE change requests, RETURNS reverts.
     const known=items.filter(i=>i.checks?.total||i.ci);
@@ -127,8 +136,9 @@ export function receiptRows(m){
     const returns=items.filter(i=>isRevert(i.title)).length;
     add(blank(),
       total('','SUBTOTAL',[seg('+'+num(plus),'add')]),
-      shares?total('TAX 1',`TESTS ${share(sum('testLines'),changed)}`,num(sum('testLines'))):[],
-      shares?total('TAX 2',`DOCS ${share(sum('docLines'),changed)}`,num(sum('docLines'))):[],
+      shares?total('TAX 1',`TESTS ${share(taxSum('testLines'),base)}`,num(taxSum('testLines'))):[],
+      shares?total('TAX 2',`DOCS ${share(taxSum('docLines'),base)}`,num(taxSum('docLines'))):[],
+      partTax?pair('',`TAX ON ${taxed.length} OF ${items.length} ITEMS`,{cls:'fine'}):[],
       total('','TOTAL',[seg(num(changed),'strong')]),
       known.length?total('','CI TEND',[seg(`${green}/${known.length}`,green===known.length?'ok':'warn')]):[],
       total('','CHANGE DUE',String(sum('changesRequested'))),
@@ -144,8 +154,8 @@ export function receiptRows(m){
   for(const n of m.notes||[])add(wrap(n,WIDTH).map(l=>center(l,{cls:'fine'})));
   add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),blank());
   if(!m.void&&items.length){
-    const numbers=items.map(i=>'#'+i.number).join(' ');
-    add(row('',{kind:'barcode',size:4,seed:numbers}),...wrap(numbers,WIDTH).map(l=>center(l,{cls:'fine'})),blank());
+    const numbers=items.slice(0,BARCODE_ITEMS).map(i=>'#'+i.number).join(' ');
+    add(row('',{kind:'barcode',size:4,seed:numbers}),center(items.length>BARCODE_ITEMS?numbers+' ...':numbers,{cls:'fine'}),blank());
   }
   add(center(m.void?'Please See a Maintainer.':'Merge Early, Merge Often!'),
     center('Thank You for Shipping With Us!'),
@@ -163,9 +173,74 @@ export function rowText(r){
 // The paper as plain text, one line per text row.
 export function rowsText(rows){return rows.filter(r=>r.kind==='text').map(rowText).join('\n').replace(/\n{3,}/g,'\n\n');}
 
+// Draws the rows onto a canvas for sharing, from the same data the paper shows.
+const INK={ink:'#16150f',add:'#0b6b45',ok:'#0b6b45',del:'#a3221b',warn:'#8a5300',fine:'#4b4a43',stamp:'#a3221b'};
+const MONO='Menlo, "SF Mono", "Courier New", monospace',NARROW='"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+export function drawReceipt(canvas,rows,{scale=2}={}){
+  const size=14,lh=19,pad=26,probe=canvas.getContext('2d');
+  probe.font=`600 ${size}px ${MONO}`;
+  const cw=probe.measureText('M').width,W=Math.ceil(WIDTH*cw+pad*2),H=Math.ceil(pad*2+rows.reduce((n,r)=>n+lh*(r.size||1),0));
+  // Browsers return a blank canvas past 32767px on a side or roughly 268M pixels.
+  scale=Math.min(scale,32000/H,Math.sqrt(2e8/(W*H)));
+  canvas.width=Math.floor(W*scale);canvas.height=Math.floor(H*scale);
+  const g=canvas.getContext('2d');
+  g.setTransform(scale,0,0,scale,0,0);g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.textBaseline='middle';
+  const tokens=c=>String(c||'').split(' ').filter(Boolean);
+  let y=pad;
+  for(const r of rows){
+    const h=lh*(r.size||1);
+    if(r.kind==='barcode'){
+      const b=barcode(r.seed),w=(W-pad*2)*0.86,x0=(W-w)/2,u=w/b.width;g.fillStyle=INK.ink;
+      for(const [x,bw] of b.bars)g.fillRect(x0+x*u,y+8,bw*u,h-16);
+      y+=h;continue;
+    }
+    const cls=tokens(r.cls),title=cls.includes('title'),big=(r.size||1)>1;
+    const fsize=title?(cls.includes('small')?19:24):big?size*1.9:size;
+    const fontFor=s=>`${title||big||cls.some(c=>['item','strong','dept','sold','flag'].includes(c))||tokens(s.cls).includes('strong')?800:600} ${fsize}px ${title?NARROW:MONO}`;
+    const widths=r.segs.map(s=>{g.font=fontFor(s);return g.measureText(s.t).width;});
+    let x=r.align==='c'?(W-widths.reduce((a,b)=>a+b,0))/2:pad;
+    r.segs.forEach((s,k)=>{
+      const tone=[...tokens(s.cls),...cls].find(c=>INK[c]);
+      g.font=fontFor(s);g.fillStyle=INK[tone]||INK.ink;g.fillText(s.t,x,y+h/2);x+=widths[k];
+    });
+    y+=h;
+  }
+  return {width:W,height:H};
+}
+
 // A print job is a fixed timeline measured from job.at: warm up, feed the paper, wait, tear off.
 // Phases come from the clock alone, so re-renders never restart or double it.
-export const WARM_MS=3000,TEAR_MS=3000,PRINT_CAP_MS=7000;
+export const WARM_MS=3000,TEAR_MS=3000;
+// Thermal printer pace: the first SLOW_LINES lines take 120 to 250 ms each with small variation, blank rows
+// (section breaks) pause, the barcode is one slow feed, and later lines speed up toward FAST_MS. When the whole
+// slip would still run past CAP_MS, the lines after SLOW_LINES are scaled down to fit.
+export const PACE={slow:[130,230],slowLines:40,fast:40,decay:0.94,pause:[280,380],barcode:1000,cap:20000,tail:300};
+export function printSchedule(rows){
+  const list=typeof rows==='number'?Array.from({length:rows},()=>null):rows;
+  let seed=list.length*2654435761>>>0;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const within=([lo,hi])=>lo+rnd()*(hi-lo);
+  const kind=r=>r?.kind==='barcode'?'barcode':r&&r.kind==='text'&&!rowText(r).trim()?'break':'line';
+  const durs=list.map((r,i)=>{
+    const k=kind(r);
+    if(k==='barcode')return PACE.barcode;
+    if(k==='break')return within(PACE.pause);
+    const base=i<PACE.slowLines?within(PACE.slow):Math.max(PACE.fast,PACE.slow[1]*PACE.decay**(i-PACE.slowLines))*(0.9+rnd()*0.2);
+    return base*Math.min(2,r?.size||1)**0.5;
+  });
+  const sum=durs.reduce((a,b)=>a+b,0);
+  if(sum+PACE.tail>PACE.cap){
+    const late=(r,i)=>i>=PACE.slowLines&&kind(r)!=='barcode';
+    const fixed=durs.reduce((n,d,i)=>late(list[i],i)?n:n+d,0),flex=sum-fixed,room=Math.max(0,PACE.cap-PACE.tail-fixed);
+    const f=flex>0?Math.min(1,room/flex):1;
+    list.forEach((r,i)=>{if(late(r,i))durs[i]*=f;});
+  }
+  const times=[];let t=0;
+  for(const d of durs){times.push(Math.round(t));t+=d;}
+  return {times,durs:durs.map(d=>Math.max(1,Math.round(d))),kinds:list.map(kind),total:Math.round(t+PACE.tail)};
+}
+// Inline timing for paper row i: when it starts feeding and for how long, in ms from the start of the feed.
+export const rowTiming=(job,i)=>`--t:${job.times[i]??job.total}ms;--d:${job.durs[i]??1}ms`;
 // Keypad self-test during warm-up: each of the 8 keys lights at its own offset in a 900 ms cycle, uneven on
 // purpose, then every key flashes KEY_FLASH_MS before the feed. CSS and the key-click ticks share these numbers.
 export const KEY_CYCLE_MS=900,KEY_CHASE_MS=[0,120,230,290,430,560,610,760],KEY_FLASH_MS=260;
@@ -174,11 +249,23 @@ export function keyTicks(warm=WARM_MS){
   for(let c=0;c*KEY_CYCLE_MS<warm;c++)for(const d of KEY_CHASE_MS){const at=c*KEY_CYCLE_MS+d;if(at<warm-KEY_FLASH_MS)out.push(at);}
   return out;
 }
+// Print-head bursts in ms from the start of the feed: one per text line, a steady run across the barcode,
+// none on blank feed, and never closer than 30 ms so a fast tail stays a buzz.
+export function chatterTimes({times,durs,kinds=[]}){
+  const out=[];let last=-Infinity;
+  const push=t=>{if(t-last>=30){out.push(Math.round(t));last=t;}};
+  times.forEach((t,i)=>{
+    if(kinds[i]==='break')return;
+    if(kinds[i]==='barcode'){for(let x=t;x<t+durs[i];x+=60)push(x);return;}
+    push(t);
+  });
+  return out;
+}
+// rows: the receipt rows (or a count of plain lines). Reduced motion starts the job already printed.
 export function printJob({rows,now,reduced=false,start=now}){
-  let step=Math.round(Math.max(22,Math.min(60,3200/Math.max(1,rows))));
-  if(rows*step>PRINT_CAP_MS)step=Math.max(1,PRINT_CAP_MS/rows);
-  const total=Math.round((rows+3)*step);
-  return reduced?{at:now-total,warm:0,step,total,tearAfter:TEAR_MS,tearAt:null}:{at:Math.min(start,now),warm:WARM_MS,step,total,tearAfter:TEAR_MS,tearAt:null};
+  const {times,durs,kinds,total}=printSchedule(rows);
+  const base={times,durs,kinds,total,tearAfter:TEAR_MS,tearAt:null};
+  return reduced?{...base,at:now-total,warm:0}:{...base,at:Math.min(start,now),warm:WARM_MS};
 }
 // phase: warming | printing | ready | torn. paper: ms of paper fed. next: ms until the display changes, or null.
 export function jobPhase(job,now){
@@ -229,15 +316,29 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
     return wake();
   }
   // Runs fn(delayMs) now when the context runs, or after it resumes unless a newer sound or stop() came first.
+  // A throw while scheduling (a bad AudioParam value) is recorded for debug() instead of vanishing.
+  let lastError='',plays=0,lastPlayAt=null;
+  const run=(fn,delay)=>{try{fn(delay);plays++;lastPlayAt=ctx?.currentTime??null;lastError='';}catch(e){lastError=String(e?.message||e);}};
   function play(fn){
     if(!ready())return false;
     const g=gen;
-    if(running()){fn(0);return true;}
+    if(running()){run(fn,0);return true;}
     const asked=now();
-    wake().then(ok=>{if(ok&&g===gen&&!muted&&!hidden())fn(now()-asked);});
+    wake().then(ok=>{if(ok&&g===gen&&!muted&&!hidden())run(fn,now()-asked);});
     return true;
   }
-  function bus(){const g=ctx.createGain();g.gain.value=volume;g.connect(ctx.destination);return g;}
+  function debug(){
+    return {status:status(),state:ctx?.state||'none',currentTime:ctx?.currentTime??null,unlocked,muted,hidden:hidden(),
+      busGain:current?.gain?.value??null,busLive:Boolean(current),gen,plays,lastPlayAt,lastError};
+  }
+  // A recording listens to every bus through tap, so it hears the machine and nothing else.
+  let tap=null;
+  function bus(){const g=ctx.createGain();g.gain.value=volume;g.connect(ctx.destination);if(tap?.ctx===ctx)g.connect(tap.node);return g;}
+  function captureStream(){
+    const c=context();if(!c?.createMediaStreamDestination)return null;
+    if(tap?.ctx!==c)tap={ctx:c,node:c.createMediaStreamDestination()};
+    return tap.node.stream;
+  }
   function noiseBuffer(){
     if(!noise){const len=Math.floor(ctx.sampleRate*0.6);noise=ctx.createBuffer(1,len,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<len;i++)d[i]=random()*2-1;}
     return noise;
@@ -274,17 +375,18 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
     try{g.gain.cancelScheduledValues(c.currentTime);g.gain.setTargetAtTime(0.0001,c.currentTime,0.03);}catch{}
     setTimeout(()=>{try{g.disconnect();}catch{}},400);
   }
-  // Chatter at most every 30 ms, so a very long, fast receipt stays a buzz instead of thousands of clicks.
-  const stride=step=>Math.max(1,Math.ceil(30/step));
-  // lines: rows on the paper; step: ms per row; warm: warm-up ms before the feed; offset: ms since the job
-  // started; outcome: 'sale', 'error' or ''; tearAfter: ms after the feed ends to rip the paper, or null.
-  // Returns the number of print-head bursts that will play.
-  function print({lines,step,warm=0,offset=0,outcome='',tearAfter=null}){
-    if(!(lines>0)||!ready())return 0;
+  // The paper timeline from printSchedule ({times,durs,kinds}), or `lines` evenly spaced `step` ms apart.
+  const timeline=({times,durs,kinds,lines,step})=>times?{times,durs,kinds:kinds||[]}:{times:Array.from({length:lines||0},(_,i)=>i*step),durs:Array.from({length:lines||0},()=>step),kinds:[]};
+  // warm: warm-up ms before the feed; offset: ms since the job started; outcome: 'sale', 'error' or '';
+  // tearAfter: ms after the feed ends to rip the paper, or null. Returns the number of print-head bursts due.
+  function print({warm=0,offset=0,outcome='',tearAfter=null,...paper}){
+    const line=timeline(paper);
+    const finite=[...line.times,...line.durs,warm,offset].every(Number.isFinite);
+    if(!finite){lastError='print timeline has non-numeric times';return 0;}
+    if(!line.times.length||!ready())return 0;
     stop();
-    const skipLines=Math.ceil(Math.max(0,offset-warm)/step),every=stride(step);
-    let due=0;for(let i=skipLines;i<lines;i++)if(i%every===0)due++;
-    play(delay=>schedule({lines,step,warm,offset:offset+delay,outcome,tearAfter}));
+    const skip=Math.max(0,offset-warm),due=chatterTimes(line).filter(t=>t>=skip).length;
+    play(delay=>schedule({line,warm,offset:offset+delay,outcome,tearAfter}));
     return due;
   }
   function warmUp(out,t0,warm,skip){
@@ -302,24 +404,29 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
     burst(out,t,0.42,450,{q:0.9,gain:0.6,to:5200});
     for(let k=0;k<6;k++)burst(out,t+0.04+k*0.055+random()*0.02,0.03,1800+random()*2500,{q:3,gain:0.3});
   }
-  function schedule({lines,step,warm,offset,outcome,tearAfter}){
+  function schedule({line,warm,offset,outcome,tearAfter}){
     const out=bus();current=out;
     const now0=ctx.currentTime+0.02,w=warm/1000,o=Math.max(0,offset)/1000;
     warmUp(out,now0,w,Math.min(o,w));
-    const t0=now0+Math.max(0,w-o),st=step/1000,skip=Math.max(0,o-w),left=Math.max(0,lines*st-skip),every=stride(step);
+    const n=line.times.length,feed=(line.times[n-1]+line.durs[n-1])/1000;
+    const t0=now0+Math.max(0,w-o),skip=Math.max(0,o-w),left=Math.max(0,feed-skip);
     if(skip<0.2)burst(out,t0,0.32,700,{q:0.8,gain:0.4,to:2600});
     if(left>0)hum(out,t0,t0+left);
-    for(let i=0;i<lines;i+=1){
-      const at=i*st-skip;if(at<0||i%every)continue;
-      burst(out,t0+at,Math.min(0.045,st*every*0.8),2400+random()*1600,{q:4,gain:0.45});
-      if(st*every>0.03)burst(out,t0+at+st*every*0.5,0.02,3600+random()*900,{q:6,gain:0.2});
-    }
+    const ticks=chatterTimes(line);
+    ticks.forEach((ms,k)=>{
+      const at=ms/1000-skip;if(at<0)return;
+      const gap=((ticks[k+1]??ms+60)-ms)/1000;
+      burst(out,t0+at,Math.min(0.045,gap*0.8),2400+random()*1600,{q:4,gain:0.45});
+      if(gap>0.06)burst(out,t0+at+gap*0.5,0.02,3600+random()*900,{q:6,gain:0.2});
+    });
     if(outcome==='sale')chaChing(out,t0+left+0.06);
     else if(outcome==='error')blip(out,t0+left+0.06);
     if(tearAfter!=null)rip(out,t0+left+tearAfter/1000);
   }
   function error(){return play(()=>blip(bus(),ctx.currentTime+0.02));}
   function tear(){return play(()=>rip(bus(),ctx.currentTime+0.02));}
+  // A key press: its own bus, so the print that follows does not cut it off.
+  function click(){return play(()=>{const out=bus(),t=ctx.currentTime+0.01;burst(out,t,0.018,4200,{q:5,gain:0.5});tone(out,t,1900,0.03,{type:'square',gain:0.05});});}
   function setMuted(value){
     muted=Boolean(value);
     try{storage?.setItem(SOUND_KEY,muted?'off':'on');}catch{}
@@ -328,5 +435,5 @@ export function createReceiptSound({makeContext,storage=null,hidden=()=>false,vo
   }
   // 'off' when muted, 'on' when the context runs, 'locked' when a click is still needed to start audio.
   const status=()=>muted?'off':unlocked&&running()?'on':'locked';
-  return {unlock,print,error,tear,stop,setMuted,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
+  return {unlock,print,error,tear,click,stop,setMuted,debug,captureStream,get status(){return status();},get muted(){return muted;},get unlocked(){return unlocked;},get context(){return ctx;}};
 }

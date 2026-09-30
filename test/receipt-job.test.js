@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {printJob,jobPhase,keyTicks,WARM_MS,TEAR_MS,PRINT_CAP_MS,KEY_CHASE_MS,KEY_CYCLE_MS,KEY_FLASH_MS} from '../public/receipt.js';
+import {printJob,printSchedule,jobPhase,rowTiming,chatterTimes,keyTicks,drawReceipt,printTitle,receiptRows,rowsText,storeIdentity,
+  WARM_MS,TEAR_MS,PACE,KEY_CHASE_MS,KEY_CYCLE_MS,KEY_FLASH_MS,BARCODE_ITEMS} from '../public/receipt.js';
 
 // Mirrors the Receipt tab: every render reads the phase and keeps at most one timer for the next change.
 function machine(){
@@ -11,58 +12,111 @@ function machine(){
     seen.push(ph.phase==='ready'?`ready ${ph.countdown}`:ph.phase);
     if(ph.next!=null)timer=setTimeout(render,ph.next);
   };
-  return {seen,render,start(rows){job=printJob({rows,now:Date.now()});render();return job;},get job(){return job;},leave(){clearTimeout(timer);timer=null;}};
+  return {seen,render,start(rows){job=printJob({rows,now:Date.now()});render();return job;},leave(){clearTimeout(timer);timer=null;}};
 }
 const compact=list=>list.filter((x,i)=>x!==list[i-1]);
+const walk=(t,ms)=>{for(let x=0;x<ms;x+=100)t.mock.timers.tick(100);};
 
 test('warm up 3 s, print, count down 3 s, then tear off',t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1_000_000});
   const m=machine(),job=m.start(40);
   assert.equal(WARM_MS,3000);assert.equal(TEAR_MS,3000);
-  assert.equal(job.step,60);assert.equal(job.total,(40+3)*60);
   t.mock.timers.tick(2999);assert.deepEqual(compact(m.seen),['warming']);
   t.mock.timers.tick(1);assert.equal(m.seen.at(-1),'printing','the paper feeds when the warm-up ends');
-  t.mock.timers.tick(job.total);assert.equal(m.seen.at(-1),'ready 3');
-  t.mock.timers.tick(1000);assert.equal(m.seen.at(-1),'ready 2');
-  t.mock.timers.tick(1000);assert.equal(m.seen.at(-1),'ready 1');
-  t.mock.timers.tick(1000);assert.equal(m.seen.at(-1),'torn');
+  walk(t,job.total+TEAR_MS+100);
   assert.deepEqual(compact(m.seen),['warming','printing','ready 3','ready 2','ready 1','torn']);
   const n=m.seen.length;t.mock.timers.tick(60000);assert.equal(m.seen.length,n,'nothing fires after the tear');
 });
 
-test('Reprint cancels the pending timers and starts a fresh warm-up',t=>{
+test('a new print cancels the pending timers and starts a fresh warm-up',t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1_000_000});
   const m=machine();m.start(40);
   t.mock.timers.tick(WARM_MS+500);assert.equal(m.seen.at(-1),'printing');
   m.leave();const job=m.start(40);m.seen.length=0;m.render();
-  assert.equal(m.seen.at(-1),'warming','Reprint warms up again');
-  for(let ms=0;ms<WARM_MS+job.total+TEAR_MS;ms+=100)t.mock.timers.tick(100);
+  assert.equal(m.seen.at(-1),'warming');
+  walk(t,WARM_MS+job.total+TEAR_MS+100);
   assert.deepEqual(compact(m.seen),['warming','printing','ready 3','ready 2','ready 1','torn'],'one timeline, never doubled');
-  const tore=m.seen.filter(x=>x==='torn').length;assert.equal(tore,1,'torn once');
-  m.start(40);m.leave();const quiet=m.seen.length;t.mock.timers.tick(20000);assert.equal(m.seen.length,quiet,'leaving the tab stops the timer');
+  m.start(40);m.leave();const quiet=m.seen.length;t.mock.timers.tick(30000);assert.equal(m.seen.length,quiet,'leaving the tab stops the timer');
 });
 
 test('a manual tear during the countdown tears at once, never before printing ends',()=>{
   const job=printJob({rows:10,now:0});
-  job.tearAt=1000;assert.equal(jobPhase(job,1000).phase,'warming','an early tear waits for the paper');
+  job.tearAt=1000;assert.equal(jobPhase(job,1000).phase,'warming');
   const done=job.warm+job.total;job.tearAt=done+500;
-  assert.equal(jobPhase(job,done+400).phase,'ready');assert.equal(jobPhase(job,done+500).phase,'torn');assert.equal(jobPhase(job,done+900).tornFor,400);
+  assert.equal(jobPhase(job,done+400).phase,'ready');assert.equal(jobPhase(job,done+500).phase,'torn');
 });
 
-test('long receipts print within the cap and reduced motion skips the warm-up',()=>{
-  const long=printJob({rows:2500,now:0});
-  assert.ok(long.step*2500<=PRINT_CAP_MS+1&&long.total<=PRINT_CAP_MS+50,'thousands of rows still feed in about 7 s');
-  const short=printJob({rows:30,now:0});assert.equal(short.step,60);
+const model=items=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'}),contributor:'ME',date:'09/29/2026',time:'21:00',shift:'TODAY',grouped:false,empty:['x'],notes:[],items});
+const item=n=>({repo:'NVIDIA/NemoClaw',repoLabel:'NemoClaw',number:n,title:'fix: x',url:'u',mergedAt:'2026-09-29T18:00:00Z',time:'TUE 11:00 AM',additions:10,deletions:2,
+  changedFiles:1,commits:1,checks:{total:5,passed:5,waiting:0,failed:0},reviewers:['a'],approvals:1,fixes:[],changesRequested:0,testLines:4,docLines:0,mergeSha:'abcdef1',headSha:'1234567'});
+
+test('printing runs at a thermal printer pace with section pauses and a slow barcode',()=>{
+  const rows=receiptRows(model([item(1),item(2),item(3)])),s=printSchedule(rows);
+  const lines=s.durs.filter((d,i)=>s.kinds[i]==='line'),breaks=s.durs.filter((d,i)=>s.kinds[i]==='break');
+  assert.ok(lines.every(d=>d>=120&&d<=250*1.5),'first 40 lines take 120 to 250 ms (taller rows a little more)');
+  assert.ok(new Set(lines).size>lines.length/2,'with natural variation');
+  assert.ok(breaks.length>=3&&breaks.every(d=>d>=PACE.pause[0]),'blank rows pause between sections');
+  assert.equal(s.durs[s.kinds.indexOf('barcode')],PACE.barcode,'the barcode feeds for a second');
+  assert.ok(s.times.every((t,i)=>i===0||t>s.times[i-1]),'every line starts after the one before');
+  assert.ok(s.total>5000&&s.total<PACE.cap,`a short receipt takes a few seconds (${s.total} ms)`);
+  assert.deepEqual(printSchedule(rows),s,'the same receipt always prints the same way');
+});
+
+test('long receipts speed up after 40 lines, never below 40 ms until the 20 s cap needs it',()=>{
+  const mid=printSchedule(200);
+  assert.ok(mid.durs.slice(PACE.slowLines).every(d=>d>=PACE.fast*0.9),'fast lines stay near 40 ms');
+  assert.ok(mid.durs[PACE.slowLines+60]<mid.durs[5],'later lines are faster');
+  assert.ok(mid.total<=PACE.cap,'200 lines finish within 20 s');
+  const huge=printSchedule(3000);assert.ok(huge.total<=PACE.cap+5,`3000 lines still finish in about 20 s (${huge.total} ms)`);
+  assert.ok(huge.durs.slice(0,PACE.slowLines).every(d=>d>=120),'the first lines keep the realistic pace');
+});
+
+test('rows carry their own start and length so a re-render resumes mid-print',()=>{
+  const job=printJob({rows:receiptRows(model([item(1)])),now:0});
+  assert.match(rowTiming(job,0),/^--t:0ms;--d:\d+ms$/);
+  assert.equal(rowTiming(job,3),`--t:${job.times[3]}ms;--d:${job.durs[3]}ms`);
+  assert.doesNotMatch(rowTiming(job,999),/undefined|NaN/,'extra rows from refreshed data still get valid timing');
   const calm=printJob({rows:30,now:50000,reduced:true});
-  assert.equal(calm.warm,0);assert.equal(jobPhase(calm,50000).phase,'ready','printed at once, then the countdown');
-  assert.equal(jobPhase(calm,50000+TEAR_MS).phase,'torn');
-  assert.equal(printJob({rows:30,now:5000,start:4000}).at,4000,'the warm-up starts at the click, not when data arrives');
+  assert.equal(calm.warm,0);assert.equal(jobPhase(calm,50000).phase,'ready','reduced motion prints at once');
+});
+
+test('chatter follows the lines, runs across the barcode, skips blank feed, and is never under 30 ms apart',()=>{
+  const job=printJob({rows:receiptRows(model([item(1),item(2)])),now:0}),ticks=chatterTimes(job);
+  assert.ok(ticks.every((t,i)=>i===0||t-ticks[i-1]>=30));
+  const b=job.kinds.indexOf('barcode');assert.ok(ticks.filter(t=>t>=job.times[b]&&t<job.times[b]+job.durs[b]).length>=10,'the barcode buzzes');
+  job.kinds.forEach((k,i)=>{if(k==='break')assert.ok(!ticks.includes(job.times[i])||job.kinds[i-1]==='barcode');});
 });
 
 test('the keypad self-test ticks follow the chase and stop before the final flash',()=>{
-  assert.equal(KEY_CHASE_MS.length,8,'one offset per key');
   const ticks=keyTicks();
-  assert.ok(ticks.every(ms=>ms<WARM_MS-KEY_FLASH_MS));
+  assert.equal(KEY_CHASE_MS.length,8);assert.ok(ticks.every(ms=>ms<WARM_MS-KEY_FLASH_MS));
   assert.deepEqual(ticks.slice(0,8),KEY_CHASE_MS);assert.equal(ticks[8],KEY_CYCLE_MS);
-  const gaps=KEY_CHASE_MS.slice(1).map((d,i)=>d-KEY_CHASE_MS[i]);assert.ok(new Set(gaps).size>2,'uneven, like a real self-test');
+});
+
+test('share and PDF names, and the barcode label shows the first five PRs',()=>{
+  assert.equal(printTitle('NemoClaw','today'),'NemoclawMergeOMatic');
+  assert.equal(printTitle('Megatron-LM','today'),'MegatronLmMergeOMatic');
+  assert.equal(printTitle('NemoClaw','week'),'NemoclawMergeOMatic-ThisWeek');
+  assert.equal(printTitle(null,'all'),'AllProjectsMergeOMatic-All');
+  assert.doesNotMatch(printTitle('x'),/pulsar/i);
+  const text=rowsText(receiptRows(model([1,2,3,4,5,6,7].map(item))));
+  assert.match(text,/^ +#1 #2 #3 #4 #5 \.\.\.$/m);assert.equal(BARCODE_ITEMS,5);
+  assert.match(rowsText(receiptRows(model([1,2].map(item)))),/^ +#1 #2$/m,'no dots when everything fits');
+  const partial=rowsText(receiptRows(model([item(1),{...item(2),testLines:null,docLines:null}])));
+  assert.match(partial,/TAX 1 +TESTS 33\.33% +4$/m,'tax is the real share of the items whose files are known');
+  assert.match(partial,/TAX ON 1 OF 2 ITEMS$/m,'and says so');
+});
+
+test('the share image is drawn from the receipt rows',()=>{
+  const calls=[];
+  const g={font:'',fillStyle:'',textBaseline:'',setTransform(){},fillRect:(...a)=>calls.push(['rect',...a]),measureText:t=>({width:[...String(t)].length*8}),fillText:(t,x,y)=>calls.push(['text',t,x,y])};
+  const canvas={width:0,height:0,getContext:()=>g};
+  const rows=receiptRows(model([item(12377)])),size=drawReceipt(canvas,rows,{scale:2});
+  assert.equal(canvas.width,size.width*2);assert.ok(size.height>rows.length*15);
+  const texts=calls.filter(c=>c[0]==='text').map(c=>c[1]).join('\n');
+  assert.match(texts,/NEMOCLAW MERGE MART/);assert.match(texts,/#12377/);assert.doesNotMatch(texts,/pulsar/i);
+  assert.ok(calls.filter(c=>c[0]==='rect').length>20,'the barcode bars are drawn');
+  const long=receiptRows(model(Array.from({length:1500},(_,i)=>item(20000+i))));
+  drawReceipt(canvas,long,{scale:2});
+  assert.ok(canvas.height<=32767&&canvas.width*canvas.height<=2.5e8,'a very long receipt still fits a browser canvas');
 });

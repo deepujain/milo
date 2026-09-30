@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawn} from 'node:child_process';
+import net from 'node:net';
+import http from 'node:http';
+import {createSupervisor,serverFile} from '../scripts/dev.js';
+import {ignoredPath,watchPublic,reloadEvent,busyCount} from '../lib/dev.js';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(fn,ms=1000)=>{for(const end=Date.now()+ms;Date.now()<end;await sleep(5))if(fn())return true;return false;};
+
+function fakeServer({refuse=()=>false}={}){
+ const spawned=[];
+ const spawnServer=()=>{
+  const c=new EventEmitter();c.signals=[];
+  c.kill=sig=>{c.signals.push(sig);if(!refuse(sig))setTimeout(()=>c.emit('exit',0,null),5);};
+  spawned.push(c);return c;
+ };
+ return {spawned,spawnServer};
+}
+const opts={debounceMs:10,pollMs:15,exitWaitMs:60};
+
+test('supervisor defers restart while runs are active, then restarts once idle',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];
+ const answers=[{busy:true,runs:2},{busy:true,runs:2},{busy:true,runs:1},{busy:false,runs:0}];let checks=0;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>answers[Math.min(checks++,answers.length-1)],log:m=>logs.push(m),...opts});
+ s.start();s.change('lib/store.js');s.change('server.js');
+ await until(()=>logs.some(l=>l.includes('waiting for 2 runs')));
+ assert.equal(spawned.length,1);assert.deepEqual(spawned[0].signals,[],'a busy server is never signalled');
+ assert.ok(await until(()=>spawned.length===2),'restarts after the server reports idle');
+ assert.deepEqual(spawned[0].signals,['SIGUSR2']);
+ assert.equal(logs.filter(l=>l.includes('waiting for 2 runs')).length,1,'repeated polls do not repeat the same log');
+ assert.ok(logs.some(l=>l.includes('waiting for 1 run to finish')));
+ assert.match(logs.at(-1),/Restarted server \(lib\/store\.js, server\.js\)/);
+ assert.equal(checks,4);
+ await s.stop();
+});
+
+test('supervisor treats an unanswered busy check as busy and never kills',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let fail=true;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>{if(fail)throw new Error('ECONNREFUSED');return {busy:false,runs:0};},log:m=>logs.push(m),...opts});
+ s.start();s.change('lib/x.js');
+ await until(()=>logs.some(l=>l.includes('did not answer')));await sleep(50);
+ assert.deepEqual(spawned[0].signals,[]);assert.equal(spawned.length,1);
+ fail=false;assert.ok(await until(()=>spawned.length===2));
+ await s.stop();
+});
+
+test('supervisor keeps the server when it declines to stop, and retries',async()=>{
+ let declines=1;const {spawned,spawnServer}=fakeServer({refuse:sig=>sig==='SIGUSR2'&&declines-->0}),logs=[];
+ const s=createSupervisor({spawnServer,checkBusy:async()=>({busy:false,runs:0}),log:m=>logs.push(m),...opts});
+ s.start();s.change('lib/x.js');
+ assert.ok(await until(()=>logs.some(l=>l.includes('declined to stop'))));
+ assert.equal(spawned.length,1,'no second server starts while the first is still alive');
+ assert.ok(await until(()=>spawned.length===2));assert.deepEqual(spawned[0].signals,['SIGUSR2','SIGUSR2']);
+ await s.stop();
+});
+
+test('supervisor restarts a crashed server on the next change without a busy check',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let checks=0;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>{checks++;return {busy:false};},log:m=>logs.push(m),...opts});
+ s.start();spawned[0].emit('exit',1,null);
+ assert.match(logs[0],/Server exited \(1\)/);
+ s.change('lib/x.js');assert.ok(await until(()=>spawned.length===2));assert.equal(checks,0);
+ await s.stop();assert.deepEqual(spawned[1].signals,['SIGTERM']);
+});
+
+test('dev file filters ignore state, tests, dependencies and editor temp files',()=>{
+ for(const f of ['.pulsar/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
+ assert.ok(serverFile('server.js'));assert.ok(serverFile('lib/store.js'));assert.ok(serverFile('public/run-progress.js',['public/run-progress.js']));
+ for(const f of ['public/app.js','README.md','test/x.js','.pulsar/state.json','lib/store.js.swp','lib/notes.md'])assert.equal(serverFile(f,['public/run-progress.js']),false,f);
+ assert.equal(busyCount({runs:0,batch:'b1'}),1);assert.equal(busyCount({runs:3}),3);
+ assert.deepEqual(JSON.parse(reloadEvent(['styles.css']).split('data: ')[1]),{files:['styles.css'],css:true});
+ assert.equal(JSON.parse(reloadEvent(['app.js','styles.css']).split('data: ')[1]).css,false);
+});
+
+test('public watcher debounces changes and skips temp files',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pulsar-dev-'));const batches=[];
+ const w=watchPublic({dir,debounceMs:80,onChange:f=>batches.push(f)});
+ try{
+  await sleep(50);
+  await writeFile(join(dir,'.app.js.swp'),'x');await writeFile(join(dir,'styles.css'),'a{}');await writeFile(join(dir,'styles.css'),'b{}');
+  assert.ok(await until(()=>batches.length>0,2000));await sleep(150);
+  assert.equal(batches.length,1);assert.deepEqual(batches[0],['styles.css']);
+ }finally{w.close();await rm(dir,{recursive:true,force:true});}
+});
+
+async function startServer(env){
+ const temp=await mkdtemp(join(tmpdir(),'pulsar-dev-server-'));
+ const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const base={...process.env};delete base.PULSAR_DEV;
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),PULSAR_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
+ let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
+ await until(()=>output.includes('Pulsar is ready'),3000);
+ const firstEvents=async()=>{const ac=new AbortController();const r=await fetch(`http://127.0.0.1:${port}/api/events`,{signal:ac.signal});const reader=r.body.getReader();let text='';const end=Date.now()+300;while(Date.now()<end){const t=setTimeout(()=>ac.abort(),300);try{const {value,done}=await reader.read();clearTimeout(t);if(done)break;text+=new TextDecoder().decode(value);}catch{break;}}ac.abort();return text;};
+ return {port,firstEvents,output:()=>output,stop:async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');await new Promise(r=>child.once('close',r));}await rm(temp,{recursive:true,force:true});},child};
+}
+
+test('dev endpoint and dev events are absent without PULSAR_DEV',async()=>{
+ const s=await startServer({});
+ try{
+  const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,404);
+  const events=await s.firstEvents();assert.match(events,/"connected"/);assert.doesNotMatch(events,/dev-/);
+  const js=await fetch(`http://127.0.0.1:${s.port}/dev-reload.js`);assert.equal(js.status,200);
+ }finally{await s.stop();}
+});
+
+test('dev mode exposes the busy endpoint and a boot id on the event stream',async()=>{
+ const s=await startServer({PULSAR_DEV:'1'});
+ try{
+  const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{busy:false,runs:0,batch:null});
+  const foreign=await new Promise((ok,fail)=>http.get({host:'127.0.0.1',port:s.port,path:'/api/dev/busy',headers:{Host:'evil.test'}},res=>{res.resume();ok(res.statusCode);}).on('error',fail));
+  assert.equal(foreign,403,'the dev endpoint keeps the loopback host check');
+  assert.match(await s.firstEvents(),/event: dev-hello\ndata: \{"boot":"[\w-]+"\}/);
+  s.child.kill('SIGUSR2');const code=await new Promise(r=>s.child.once('exit',r));assert.equal(code,0,'an idle dev server exits on a restart request');
+ }finally{await s.stop().catch(()=>{});}
+});

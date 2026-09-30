@@ -5,7 +5,10 @@ page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
 Primary navigation has four pages: Projects, Workspace, Pull requests and
-Activity. Skills, Guide, theme and Settings are icon buttons in the top bar. On
+Activity. Skills, Guide, theme, font style and Settings are icon buttons in the
+top bar. Font style switches between Classic (default) and Varsity; it is saved
+on the device, applied as `data-style="varsity"` on the root before first
+paint, and every Varsity rule lives in `public/varsity.css`. On
 narrow screens the four pages move to a bottom bar. Do not add a fifth primary
 page without removing one.
 
@@ -16,7 +19,7 @@ page without removing one.
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
 | Skills | Inspect guidance | Project and shared skills and references. |
-| Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme and preferences. |
+| Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, font style and preferences. |
 | Guide | Explain workflows | Short command explanations and examples. |
 
 ## Workspace
@@ -46,13 +49,23 @@ again on the server.
   fetched. Data comes from `GET /api/merged`, which runs one batched GraphQL
   search per ten repositories, caches for two minutes, serves saved data when
   GitHub fails, and pauses while quota is low.
-  - All (`since=all`) searches newest first and pages 100 at a time with
-    cursors, up to GitHub's 1000 search results per project, then prints
-    `SHOWING THE NEWEST 1000 ITEMS PER STORE.`. It caches for ten minutes and
-    stops early with a note when quota runs low. SHIFT reads `ALL TIME (SINCE
-    MON YYYY)` from the earliest merge, and item times include the date. Long
-    receipts feed in about 7 seconds; the machine stays at the top of the page
-    while the paper scrolls.
+  - All (`since=all`) searches newest first with cursors, up to GitHub's 1000
+    search results per project, then prints `SHOWING THE NEWEST 1000 ITEMS PER
+    STORE.`. Only the first page (the newest 30 per project, two projects per
+    request) carries check runs and file lists; older pages are light (50 at a
+    time, three projects per request) and print `CHECKS AND FILE SHARES COVER
+    THE NEWEST 30 PER STORE.`. It caches for ten minutes and stops early with a
+    note when quota runs low. SHIFT reads `ALL TIME (SINCE MON YYYY)` from the
+    earliest merge, and item times include the date.
+  - GitHub timeouts (HTTP 502, 503 or 504, or a dropped connection) are retried twice with backoff (1 s, then
+    2 s): a batch is split so the failing project is asked alone, then its page
+    is halved. Partial GraphQL answers keep the data that came back. A project
+    that still fails is left out with `SOME ITEMS ARE MISSING. GITHUB DID NOT
+    ANSWER EVERY PAGE.`; the request fails only when nothing was answered.
+    Errors are named for what happened: a bad range is a 422 input error
+    (`THIS REGISTER CANNOT PRINT THAT RANGE.`), a timeout says GitHub took too
+    long, a sign-in failure says to run `gh auth login`, and other failures
+    return 502 with GitHub's reason.
   - Store receipt terms are labels; every value behind them comes from GitHub
     or the local clock. The header shows `CONTRIBUTOR <LOGIN>` for the connected
     login. Each item prints its conventional commit type (a revert prints
@@ -65,32 +78,63 @@ again on the server.
     checks passed, CHANGE DUE counts change requests, RETURNS counts reverts and
     YOU SAVED is lines removed. APPROVAL # and REF # are the latest PR's merge
     and head commits. ITEMS SOLD counts merged PRs, and the barcode encodes the
-    printed PR numbers.
+    printed PR numbers; its label lists the first 5, then `...`. When only some
+    items have complete file lists, tax covers those and prints `TAX ON n OF m
+    ITEMS`.
   - Nothing is invented: no phone line, store, terminal, account or transaction
     numbers. A line whose data is missing is left off; tax lines need the
     complete file list. Store names, slogans and the machine are decoration.
-  - Each print is one timeline from the click: 3 seconds of WARMING UP (LCD
-    progress bar, blinking PWR light, keypad self-test), the paper feed, then
-    `TEAR IN 3`, `2`, `1` and an automatic tear-off. The keypad chases
+  - Nothing prints on its own. Loading the page, opening the tab, changing the
+    range or a live refresh leaves an empty slot with `READY` and `PRESS PRINT`
+    plus the item count and line totals on the LCD. Printing starts only from
+    the PRINT key on the machine, beside the speaker and PWR. A range change
+    clears a torn slip back to READY; leaving the tab cancels a print.
+  - Each print is one timeline from the PRINT press: 3 seconds of WARMING UP
+    (LCD progress bar, blinking PWR light, keypad self-test), the paper feed,
+    then `TEAR IN 3`, `2`, `1` and an automatic tear-off. The keypad chases
     unevenly across its 8 keys and flashes all of them just before the feed,
-    pulses slowly while printing, and holds steady when ready. Reprint, range
-    changes and opening the tab start a new timeline; leaving the tab cancels
-    it. The cutter bar tears early during the countdown. Controls are Reprint
-    and Print (paper only). Reduced motion skips the warm-up, prints at once,
-    and keeps the keys still.
+    pulses slowly while printing, and holds steady when ready. The cutter bar
+    tears early during the countdown. Reduced motion skips the warm-up, prints
+    at once, and keeps the keys still.
+  - The feed runs at a register's pace: 120 to 250 ms per line for the first
+    40 lines, with small variation, a short pause at each blank section row,
+    and 1 second for the barcode. Longer receipts speed up toward 40 ms a line
+    so a whole print stays under about 20 seconds. The page follows the paper
+    as it prints; scrolling, touching or pressing a key stops following.
+  - Record (before Share) films the machine and its paper as a video. It asks
+    the browser to share this tab (`getDisplayMedia` with the current tab
+    preferred and no tab or system audio), then narrows the capture to the
+    machine with Element Capture, or Region Capture when that is missing; if
+    neither exists it records the whole tab and says so. The only sound is
+    the machine's own, tapped from its audio graph; there is no microphone.
+    The button turns into a red pulsing `REC 0:03` with Stop, and a red REC
+    dot shows on the nameplate. Recording starts armed: press PRINT, and it
+    stops by itself 1.5 seconds after the tear-off, on Stop, at 90 seconds,
+    when sharing ends, or when you leave the tab. The file downloads as
+    `<Project>MergeOMatic.mp4` (MP4 with H.264 and AAC when the browser can
+    record it, otherwise WebM with VP9 or VP8 and Opus), and Share video
+    appears when the browser can share files. Denied permission or a browser
+    without tab capture explains itself in a toast. Nothing is uploaded, and
+    every capture track stops at the end.
+  - Toolbar: the range control, Record and Share. Share draws the receipt to a PNG
+    named `<Project>MergeOMatic.png` (`-Yesterday`, `-ThisWeek` or `-All` for
+    other ranges; `AllProjects` for the All projects scope) and opens the
+    system share sheet when the browser can share files, or downloads it.
+    Very long receipts are drawn at a smaller scale so the image stays valid.
   - Sound is synthesized in the page (no audio files): a rising warm-up hum with
     beeps and soft key clicks, print-head chatter over a motor hum (at most one
     click every 30 ms on long receipts), a feed whirr, a register bell when
     items print, a soft double beep for NO SALE, VOID and RESTART NEEDED, and a
-    rip at the tear. It plays only after a click on the tab, a range, Reprint
-    or the cutter bar. It never plays for background refreshes or while the
+    rip at the tear, all in step with the feed. It plays only after a press of
+    PRINT or the cutter bar. It never plays for background refreshes or while the
     page is hidden. A suspended audio context resumes on the next press, and a
     closed one is replaced. The speaker button beside PWR mutes it, shows
     "Click to enable sound" while the browser holds audio back, and the choice
     is remembered.
   - Nothing merged prints NO SALE with PAPER OUT on the display. A missing
     endpoint (server older than the page) prints a VOID slip asking for a
-    restart; a GitHub failure prints a VOID slip asking for a reprint.
+    restart; a GitHub failure prints a VOID slip with the reason and asks to
+    press PRINT again.
   - The receipt and its print output never name the app.
 - Display the publish permission explicitly. Do not grant merge authority.
 - The push option states that drafts stay drafts. Repair offers "Mark clean

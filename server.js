@@ -21,6 +21,7 @@ import { homedir } from 'node:os';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
 import { discoverProjects } from './lib/projects.js';
+import { watchPublic, reloadEvent } from './lib/dev.js';
 const exec = promisify(execFile);
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
@@ -315,8 +316,10 @@ const server = http.createServer(async(req,res)=>{
     if(req.method==='POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'JSON required.'});
     if(url.pathname==='/api/events' && req.method==='GET') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'}); res.write('data: {"type":"connected"}\n\n');clients.add(res);
+      if(dev)res.write(`retry: 500\nevent: dev-hello\ndata: ${JSON.stringify({boot:devBoot})}\n\n`);
       const keep=setInterval(()=>res.write(': pulse\n\n'),15000); req.on('close',()=>{clearInterval(keep);clients.delete(res);});return;
     }
+    if(dev && url.pathname==='/api/dev/busy' && req.method==='GET')return json(res,200,devBusy());
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
     if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true}});
@@ -408,7 +411,9 @@ const server = http.createServer(async(req,res)=>{
       if(projects.some(p=>p.provider!=='github'))return json(res,400,{error:'Receipts need a GitHub project. GitLab tracking is not connected.'});
       const login=await githubIdentity();
       const repos=projects.map(p=>p.repo);
-      const receipt=await mergedReceipts.get({login,repos,since:url.searchParams.get('since'),until:url.searchParams.get('until')||null});
+      let receipt;
+      try{receipt=await mergedReceipts.get({login,repos,since:url.searchParams.get('since'),until:url.searchParams.get('until')||null});}
+      catch(e){return json(res,e.input?422:502,{error:e.message?.startsWith('Command failed')?'GitHub could not complete the search.':e.message,input:Boolean(e.input)});}
       return json(res,200,{...receipt,login,repos});
     }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
@@ -418,7 +423,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/receipt.js':'receipt.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/receipt.js':'receipt.js','/receipt-recorder.js':'receipt-recorder.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -443,3 +448,17 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+// Dev mode (npm run dev): busy endpoint for the supervisor, browser reload on public/ changes,
+// and SIGUSR2 as a restart request that is refused while any agent run is active.
+const dev = process.env.PULSAR_DEV === '1';
+const devBoot = crypto.randomUUID();
+function devBusy() { const runs = processes.size; return { busy: runs > 0 || Boolean(activeBatch), runs, batch: activeBatch?.id || null }; }
+if (dev) {
+  const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
+  process.on('SIGUSR2', () => {
+    const status = devBusy();
+    if (status.busy) return console.log(`[dev] Restart refused: ${status.runs || 1} run(s) active.`);
+    publicWatch.close(); shutdown();
+  });
+}
