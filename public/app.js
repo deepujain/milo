@@ -265,14 +265,14 @@ async function load(background=false){
   lastSignature=signature;
   notifyErrors(next);
   state=next;loaded=true;
-  if(background&&document.activeElement?.tagName==='SELECT'&&app.contains(document.activeElement))deferred=true;
+  if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
   else render();
   if(modal.open&&modalRender)refreshModal();
   celebrateNew();
  }catch{if(!background)toast('The local Pulsar service is unavailable. Reconnect to resume.','error');}
 }
 let deferred=false;
-document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&document.activeElement?.tagName!=='SELECT'){deferred=false;render();}},0));
+document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)){deferred=false;render();}},0));
 
 /* ───────────────────────── Routing ───────────────────────── */
 
@@ -604,7 +604,7 @@ function workspaceRow(pr){
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
-  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span></div>
+  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
   <div class="pr-progress">${prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>`;
@@ -828,12 +828,14 @@ function reviewWorkspace(p){
  </section>
  ${reviewRunHistory(runs,p)}`;
 }
-const REVIEW_VERDICT={approved:['Approved','green'],commented:['Commented','sapphire'],'changes-requested':['Changes requested','amber'],'ready-not-posted':['Ready · not posted','green'],blocked:['Blocked','amber'],pending:['Pending','muted'],unchanged:['Unchanged','muted']};
+const reviewEdits=new Map();
+const REVIEW_REC={approve:['Approved','green'],comment:['Not approved','amber'],'request-changes':['Not approved','amber']};
+const reviewRec=x=>x.recommendation||(['approved','ready-not-posted'].includes(x.verdict)?'approve':x.verdict==='changes-requested'?'request-changes':'comment');
 function reviewRunResult(run){
  if(run.status==='running')return 'In progress';
  if(run.status!=='completed')return issueRunResult(run);
  const list=run.reviewResults?.reviews||[];
- return list.length?list.map(x=>`#${x.number} ${(REVIEW_VERDICT[x.verdict]||[x.verdict])[0].toLowerCase()}`).join(' · '):'No review results returned';
+ return list.length?list.map(x=>`#${x.number} ${REVIEW_REC[reviewRec(x)][0].toLowerCase()}${x.posted?' · posted':''}`).join(' · '):'No review results returned';
 }
 function reviewRunHistory(runs,p){
  if(!runs.length)return '';
@@ -842,8 +844,12 @@ function reviewRunHistory(runs,p){
 }
 function reviewRunDetails(run){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
- const row=x=>{const [label,tone]=REVIEW_VERDICT[x.verdict]||[x.verdict,'muted'];return `<tr><td class="issue-num"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${esc(x.number)}</a></td><td>${badge(label,tone)}</td><td class="issue-why">${esc(x.summary)}${x.reviewUrl?` <a href="${esc(x.reviewUrl)}" target="_blank" rel="noopener noreferrer">Posted review</a>`:''}${x.comment?`<details class="review-comment" data-key="rc-${esc(run.id)}-${x.number}" ${isOpen(`rc-${run.id}-${x.number}`)?'open':''}><summary>${x.reviewUrl?'Posted comment':'Proposed comment'}</summary><pre>${esc(x.comment)}</pre><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}</td></tr>`;};
- const results=res?`<p class="issue-result-summary">${esc(res.summary)}</p>${res.reviews.length?`<div class="table-scroll"><table class="data-table issue-result-table review-result-table"><thead><tr><th>PR</th><th>Verdict</th><th>Review</th></tr></thead><tbody>${res.reviews.map(row).join('')}</tbody></table></div>`:''}`:'';
+ const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
+  const [recLabel,recTone]=REVIEW_REC[rec]||REVIEW_REC.comment;
+  const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`
+   :x.comment?`<div class="review-actions"><button class="button ${rec==='approve'?'green':'ghost'} small" data-do="postReview" data-event="APPROVE" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('check')}Approve with comment</button><button class="button ${rec==='approve'?'ghost':'amber'} small" data-do="postReview" data-event="COMMENT" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('message')}Comment only</button></div>`:'';
+  return `<tr><td class="issue-num"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${esc(x.number)}</a></td><td>${badge(recLabel,recTone)}</td><td class="issue-why">${esc(x.summary)}${x.comment?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':'Proposed comment · edit before posting'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??x.comment)}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</td></tr>`;};
+ const results=res?`<p class="issue-result-summary">${esc(res.summary)}</p>${res.reviews.length?`<div class="table-scroll"><table class="data-table issue-result-table review-result-table"><thead><tr><th>PR</th><th>Review verdict</th><th>Review</th></tr></thead><tbody>${res.reviews.map(row).join('')}</tbody></table></div>`:''}`:'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
  const report=running||!res?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
  const log=out||running?`<details class="report issue-agent-log" data-key="rlog-${esc(run.id)}" ${isOpen('rlog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
@@ -1439,7 +1445,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;
@@ -1491,6 +1497,7 @@ function journeyApply(animate){
    const s=f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
    explain.hidden=!failing;explain.dataset.id=entry.pr.id;
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
+   const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo]);
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
     const busy=s.kind==='repair'&&isBusy([entry.pr.repo]);
@@ -1916,7 +1923,12 @@ const actions={
  startReview:async t=>{const p=project();if(!p)return;const urls=reviewLinks(ui.reviewText,p).mine.map(x=>x.url);if(!urls.length)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:urls.join(' '),postReviews:Boolean(ui.reviewPost)},ui.reviewPost?'Review started. The agent may post reviews on GitHub.':'Review started. Drafts appear below when the agent finishes.');ui.reviewText='';render();}catch(e){toast(e.message,'error');t.disabled=false;}},
  toggleReviewRun:t=>{const id=t.dataset.id,latest=reviewRuns(project())[0]?.id===id,key=latest?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
- copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
+ postReview:t=>{
+  const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
+  const approve=t.dataset.event==='APPROVE',key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??x.comment??'';
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(t.dataset.event)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(approve?'check':'message')}</span><div><h2 id="dialog-title">${approve?`Approve #${x.number}`:`Comment on #${x.number}`}</h2><p>${approve?'Pulsar approves':'Pulsar comments on'} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${approve?'':', leaving it unapproved'}. The review is tied to the commit the agent reviewed; if the PR changed since, Pulsar refuses.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${approve?(t.dataset.rec==='approve'?'green':'primary'):(t.dataset.rec==='approve'?'primary':'amber')}" type="submit">${icon(approve?'check':'message')}${approve?'Approve with comment':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
+ },
+ copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(document.getElementById(`rc-${run.id}-${x.number}`)?.value||x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
  copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},
  explainFailure:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;
@@ -1975,6 +1987,7 @@ document.addEventListener('change',e=>{
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
 document.addEventListener('input',e=>{
+ if(e.target.dataset?.reviewEdit!==undefined){reviewEdits.set(e.target.id,e.target.value);return;}
  const key=e.target.dataset?.input;if(!key)return;
  ui[key]=e.target.value;
  if(key==='prQuery')ui.prLimit=30;
@@ -2012,6 +2025,11 @@ const submits={
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),
  'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),
+ 'review-form':form=>submitForm(form,async()=>{
+  const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
+  await api('/api/reviews/post',{runId:form.dataset.run,url:form.dataset.url,event:form.dataset.event,body});
+  modal.close();toast(form.dataset.event==='APPROVE'?'Approved on GitHub.':'Comment posted on GitHub.');await load();
+ }),
  'ask-form':form=>submitForm(form,async()=>{
   const r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body')});
   modal.close();toast(`Comment posted on #${r.number}.`);await load();

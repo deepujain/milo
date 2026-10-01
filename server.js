@@ -537,6 +537,27 @@ const server = http.createServer(async(req,res)=>{
       event('comment',`Posted a comment on #${pr.number}.`,pr.id);
       return json(res,200,{number:pr.number,url:commentUrl});
     }
+    if(url.pathname==='/api/reviews/post'&&req.method==='POST'){
+      const data=await body(req),run=store.state.runs.find(r=>r.id===data.runId&&r.kind==='review'&&r.status==='completed');
+      const review=run?.reviewResults?.reviews?.find(x=>x.url===data.url);
+      if(!review)return json(res,404,{error:'Review not found.'});
+      if(!['APPROVE','COMMENT'].includes(data.event))return json(res,400,{error:'Choose Approve with comment or Comment only.'});
+      if(review.posted)return json(res,409,{error:`Already posted on GitHub ${review.posted.at}.`});
+      const text=typeof data.body==='string'?data.body.trim():'';
+      if(!text||text.length>8000)return json(res,400,{error:'Write a review comment of up to 8000 characters.'});
+      const repo=run.scope[0],n=review.number;
+      const live=JSON.parse(await gh(['api',`repos/${repo}/pulls/${n}`,'--jq','{head:.head.sha,state:.state,author:.user.login}']));
+      if(live.state!=='open')return json(res,409,{error:`#${n} is no longer open.`});
+      if(data.event==='APPROVE'&&live.author.toLowerCase()===(await githubIdentity()).toLowerCase())return json(res,403,{error:'This is your own PR. GitHub reviews of your own PR can only comment.'});
+      const reviewed=review.head||(run.output.includes(live.head.slice(0,9))?live.head:null);
+      if(!reviewed||!live.head.startsWith(reviewed))return json(res,409,{error:`#${n} changed since this review${reviewed?` (reviewed ${reviewed.slice(0,7)}, now ${live.head.slice(0,7)})`:''}. Review it again before posting.`});
+      let posted;try{posted=(await rawGh(['api','-X','POST',`repos/${repo}/pulls/${n}/reviews`,'-f',`event=${data.event}`,'-f',`body=${text}`,'-f',`commit_id=${live.head}`,'--jq','.html_url'])).trim();}
+      catch(e){return json(res,502,{error:`GitHub did not accept the review. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      review.posted={event:data.event,url:/^https:\/\/github\.com\//.test(posted)?posted:review.url,at:new Date().toISOString(),head:live.head};
+      review.verdict=data.event==='APPROVE'?'approved':'commented';review.reviewUrl=review.posted.url;review.comment=text;
+      event('comment',`${data.event==='APPROVE'?'Approved':'Commented on'} #${n} in ${repo}.`);store.save();broadcast();
+      return json(res,200,review.posted);
+    }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
