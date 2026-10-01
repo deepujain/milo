@@ -173,7 +173,7 @@ const ui={
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
 };
-const issueSelections=new Map(),expandedIssueRuns=new Set(),expandedRuns=new Set(),expandedBatchRows=new Set(),journeySelection=new Map();
+const issueSelections=new Map(),expandedIssueRuns=new Set(),olderIssueRuns=new Set(),expandedRuns=new Set(),expandedBatchRows=new Set(),journeySelection=new Map();
 const detailsState=new Map();
 const evidenceCache=new Map();
 let modalRender=null;
@@ -338,10 +338,12 @@ function shell(){
    <button type="button" class="icon-button style-toggle" id="style-toggle" data-do="style" aria-haspopup="menu" aria-controls="style-menu" aria-expanded="${styleMenu.isOpen()}" aria-label="${toggleLabel(pageStyle())}" title="Page style">${icon('type')}</button>
    ${musicButton(music,{still:reducedMotion()})}
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
-  </div></div></header>
+  </div></div>${SPIDERS}</header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
  <nav class="bottom-nav" aria-label="Main">${navItems('bottom-item')}</nav>`;
 }
+const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
+const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
 function brandMark(live){return `<svg class="brand-mark ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pulsar-gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M16 2 19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z" fill="url(#pulsar-gem)"/><circle cx="16" cy="16" r="3" fill="var(--bg)"/></svg>`;}
 function pageBody(){
  switch(ui.page){
@@ -375,7 +377,6 @@ function userInitials(){
 function greeting(){const h=new Date().getHours();return h<5?'Burning the midnight oil':h<12?'Good morning':h<18?'Good afternoon':'Good evening';}
 function projectsPage(){
  if(!loaded)return loadingBlock('Loading your projects…');
- const tracked=state.projects.filter(p=>p.queueTracked!==false);
  const open=state.prs.filter(p=>p.state==='OPEN'&&projectByRepo(p.repo));
  const needs=open.filter(needsYou).length;
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
@@ -396,12 +397,12 @@ function projectsPage(){
  <div class="toolbar">
   ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
   <span class="toolbar-spacer"></span>
+  <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
  ${onboardingPanel()}
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>GitHub’s rate limit was reached. Saved counts are shown. Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
- <div class="project-grid">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
- <p class="footnote">${plural(tracked.length,'project')} in your contribution queue · ${plural(state.projects.length-tracked.length,'library project')} outside it.</p>`;
+ <div class="project-grid">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>`;
 }
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
@@ -739,7 +740,6 @@ function eligibleIssues(p){if(issueLaunchBlock(p))return [];const run=issueRuns(
 function issueWorkspace(p){
  const runs=issueRuns(p),run=runs[0],ready=eligibleIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
  const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url));issueSelections.set(p.id,selected);
- if(run&&!expandedIssueRuns.has('auto:'+run.id)){expandedIssueRuns.add('auto:'+run.id);expandedIssueRuns.add(run.id);}
  return `<section class="issue-hero panel">
   <div class="issue-steps">
    <div class="issue-step ${run?'done':'current'}"><span>1</span><div><strong>Find issues</strong><small>The agent screens up to 15 open issues for ownership, overlap and readiness. Read-only.</small></div></div>
@@ -763,12 +763,16 @@ function issueRunResult(run){
 }
 function issueRunHistory(runs,p){
  if(!runs.length)return '';
- return `<section class="panel issue-run-history"><header class="panel-head"><h3>Searches and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${runs.map(r=>{const expanded=r.status==='running'||expandedIssueRuns.has(r.id);return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Find issues':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div></section>`;
+ const showOlder=olderIssueRuns.has(p.id),shown=showOlder?runs:runs.slice(0,1),older=runs.length-1;
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>Searches and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Find issues':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" aria-expanded="${showOlder}">${showOlder?'Hide older runs':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 function issueRunDetails(run,p){
  const selected=new Set(issueSelections.get(p.id)||[]),latest=issueRuns(p)[0]?.id===run.id,block=issueLaunchBlock(p);
  const issues=[...(run.issueShortlist?.issues||[])].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
- const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p><div class="issue-result-list">${issues.map(i=>{const pickable=i.status==='ready'&&!block&&latest;return `<label class="issue-result ${i.status==='ready'?'is-ready':'is-unavailable'}">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:`<span class="issue-marker">${gemDot(i.status==='ready'?'green':'muted')}</span>`}<span class="issue-body"><span class="issue-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)} · ${esc(i.title)}</a>${badge(i.status==='ready'?'Available':i.status==='blocked'?'Blocked':'Needs assessment',i.status==='ready'?'green':i.status==='blocked'?'amber':'muted')}</span><small>${esc(i.reason||'Eligibility has not been verified yet.')}</small></span></label>`;}).join('')}</div>${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest search can be launched. Search again for fresh results.</p>':''}`:'';
+ const STATUS={ready:['Available','green'],blocked:['Blocked','amber']};
+ const row=i=>{const pickable=i.status==='ready'&&!block&&latest,[label,tone]=STATUS[i.status]||['Needs assessment','muted'];
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'}"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td><td>${badge(label,tone)}</td><td class="issue-why">${esc(i.reason||'Eligibility has not been verified yet.')}</td></tr>`;};
+ const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th><th>Status</th><th>Why</th></tr></thead><tbody>${issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest search can be launched. Search again for fresh results.</p>':''}`:'';
  const log=run.status==='running'||!run.issueShortlist?`<pre class="issue-live-log" aria-live="polite">${esc(run.output||(run.status==='running'?'Waiting for activity…':'No activity recorded.'))}</pre>`:'';
  const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Saved locally · not published':'Continue this contribution'}</strong><p>${run.savedWork?esc(run.savedWork.commit+' · '+run.savedWork.path):'Pulsar can resume this work and publish a PR once the required checks pass.'}</p><button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Review &amp; publish PR</button></div></div>`:'';
  return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
@@ -1199,9 +1203,9 @@ function humanStep(text,pr){
 function liveDiff(pr,worktree,{repairing,repaired}){
  const d=worktree?.diff,unpushed=d&&(d.additions||d.deletions);
  if(unpushed&&(repairing||repaired))return {additions:d.additions,deletions:d.deletions,label:d.files?plural(d.files,'file'):''};
- if(repairing&&(pr.additions||pr.deletions))return {additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'};
- return null;
+ return prTotalDiff(pr);
 }
+const prTotalDiff=pr=>pr.additions||pr.deletions?{additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'}:null;
 /* A frame places the PR on a station. loop is the station whose problem sent the work back to Repair (the repair lap);
    subs replace station captions with facts from this PR. */
 function liveFrame(pr,run,local,worktree=local){
@@ -1211,7 +1215,10 @@ function liveFrame(pr,run,local,worktree=local){
  const trouble=JS[last?.prTrouble?.[pr.id]||journeyTrouble(pr)];
  const subs={[JS.pr]:pushed||(pr.isDraft?'draft':'ready')};
  if(checks.total&&!checks.pending)subs[JS.ci]=checks.failed?`${checks.failed} failing`:`${checks.passed}/${ran} passed`;
- const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:null,subs};
+ // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
+ const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
+ const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
+ const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,draft:Boolean(pr.isDraft)};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
@@ -1330,7 +1337,9 @@ function journeyLive({compact=false,project=null}={}){
  const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
- const at=jlRoots.get('guide')?.orbAt??0;
+ const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
+ // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
+ const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null;
  const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${jlDwell(e)}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
@@ -1340,14 +1349,30 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''}" style="--pos:${at*JL_STEP}">
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}">
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step)?`<div class="jl-ask" hidden><small></small><button class="button small" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;
+}
+// Explain is offered once CI has failed and no run is working on the PR.
+const liveFailing=e=>prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
+const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on'};
+const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
+function explainView(pr,x){
+ if(!x)return `<div class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p>Comparing the failing checks with ${esc(pr.baseRefName||'main')} on GitHub…</p></div></div>`;
+ if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
+ const v=x.verdict,base=esc(x.base.ref),a=x.agent;
+ const last=!a?'No Repair has judged this PR yet.':a.sameHead?`The last Repair worked on this exact commit ${relative(a.at)} and judged it ${EXPLAIN_AGENT[a.next]||esc(a.next)}. ${esc(a.reason||'')}`:'The last Repair judged an earlier commit, so its verdict does not cover this one.';
+ return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p>Head <code>${esc(x.head.slice(0,7))}</code> compared with ${base} at <code>${esc(x.base.sha.slice(0,7))}</code>, committed ${relative(x.base.at)}.</p></div></div>
+ <section class="explain-verdict worth-${v.worth}"><strong>${esc(v.title)}</strong><p>${esc(v.text)}</p></section>
+ <h3 class="explain-h">Failing checks</h3>
+ <ul class="explain-checks">${x.checks.map(c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}">${EXPLAIN_MAIN[c.main]} ${base}</em></li>`).join('')}</ul>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
+ <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
+ <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${v.worth==='no'?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate){
  const root=document.getElementById('journey-live');if(!root)return;
@@ -1363,9 +1388,11 @@ function journeyApply(animate){
   root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e){const s=el.querySelector('span');s.textContent=s.title=e.frame.status;}});
   const ask=root.querySelector('.jl-ask');
   if(ask){
-   const s=f.step;ask.hidden=!s;
+   const s=f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
+   explain.hidden=!failing;explain.dataset.id=entry.pr.id;
+   ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    if(s){
-    const b=ask.querySelector('button'),note=ask.querySelector('small');
+    const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
     const busy=s.kind==='repair'&&isBusy([entry.pr.repo]);
     note.textContent=note.title=busy?busyText([entry.pr.repo]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
     if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':'message')}${esc(s.label)}`;}
@@ -1397,7 +1424,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const from=animate?(isLive?lane.orbAt??prevStation:prevStation):node;
  stage.dataset.tone=f.tone;
  const far=f.loop??node,litTo=Math.max(node,far),lapArc=f.loop!=null?`${JS.change}-${f.loop}`:'';
- clearTimeout(lane.replayTimer);clearTimeout(lane.markTimer);stage.classList.remove('replaying');
+ clearTimeout(lane.replayTimer);clearTimeout(lane.markTimer);stage.classList.remove('replaying','diff-on');
  root.dataset.litMin=replay?0:litTo/JL_LAST;
  const flight=replay?0:jlFly(root,from,node,back);
  if(!flight&&!replay)jlSetLit(root,node/JL_LAST);
@@ -1405,6 +1432,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const caption=(el,t)=>{const sub=el.querySelector('.jl-label small');if(!sub)return;sub.textContent=t||sub.dataset.sub;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));};
  const mark=(r=root)=>r.querySelectorAll('.jl-station').forEach((el,i)=>{
   el.classList.toggle('done',i!==node&&i<=litTo&&(i<node||f.loop!=null));el.classList.toggle('active',i===node);
+  if(i===JS.pr){const sub=el.querySelector('.jl-label small');if(sub)sub.dataset.sub=f.draft?'draft':'opened';}
   caption(el,fact(i));
   const broken=i===node&&failed;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':JOURNEY_STATIONS[i][0]);}
@@ -1418,18 +1446,20 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  /* First view of a live PR: replay its first pass, the repair lap back to Repair when there was one, then where it is now. */
  if(replay){
   // The journey can be rebuilt mid-replay (fresh data re-renders the page); every step works on rp.root, the current copy.
-  cancelAnimationFrame(lane.raf);lane.flight=null;
+  cancelAnimationFrame(lane.raf);lane.flight=null;lane.diffs.delete(`${f.num}:replay`);
   const rp=lane.replay={num:f.num,f,root,pending:null,done:new Set([0]),caps:new Map(),statusText:'',at:0,lit:0,tone:'amethyst'};
   // The first pass is background, so it moves quicker; the repair lap and where the PR is now get the time.
   const R=()=>rp.root,stations=()=>[...R().querySelectorAll('.jl-station')],DWELL=1700,QUICK=.8,QUICK_DWELL=1300;
   const tone=t=>{rp.tone=t;R().querySelector('.jl-stage').dataset.tone=t;R().querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${t}`;};
   const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
-  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'');});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);};
+  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'');});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);};
   const FIRST=['issue researched','changed locally','checked locally','PR opened','through CI','reviewed','queued','landed'];
   const TROUBLE={[JS.pr]:'merge conflict',[JS.ci]:'CI failed',[JS.review]:'changes requested'};
   const LAP={[JS.change]:'repaired',[JS.local]:'green locally',[JS.pr]:'pushed',[JS.ci]:'through CI',[JS.review]:'back in review'};
-  const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'');}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();tone(f.tone);r.querySelector('.jl-stage').classList.remove('replaying');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_LAST;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
+  const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
+  const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'');}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.pr?f.diff:rp.diff):i>=JS.pr?(sz?sz.before:f.diff):null;
+   if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
+  const finish=()=>{const r=R();tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_LAST;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
   const legs=[];for(let i=1;i<=far;i++)legs.push([i-1,i,false,false]);
   if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
   let k=0;
@@ -1476,6 +1506,7 @@ function jlDiffBlocks(d){
  const total=d.additions+d.deletions,filled=Math.min(5,total),add=total?Math.round(filled*d.additions/total):0;
  return Array.from({length:5},(_,i)=>i<add?'add':i<filled?'del':'');
 }
+const jlCount=n=>n>=10000?`${(n/1000).toFixed(n>=100000?0:1).replace(/\.0$/,'')}k`:String(n);
 function jlDiff(root,d,key){
  const el=root.querySelector('.jl-diff');if(!el)return;
  const diffs=jlRoot(root).diffs,prev=diffs.get(key);diffs.set(key,d);
@@ -1484,18 +1515,22 @@ function jlDiff(root,d,key){
  const motion=!reducedMotion();
  const [addEl,delEl]=el.querySelectorAll('b'),label=el.querySelector('small');
  const count=(node,sign,from,to)=>{
-  node.textContent=sign+to;
-  if(!motion||from===to)return;
+  node.title=`${sign}${to.toLocaleString()} lines`;
+  if(!motion||from===to){node.textContent=sign+jlCount(to);return;}
+  node.textContent=sign+jlCount(from);
   node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');
-  const t0=performance.now(),tick=now=>{if(!node.isConnected)return;const k=Math.min(1,(now-t0)/700);node.textContent=sign+Math.round(from+(to-from)*(1-(1-k)**3));if(k<1)requestAnimationFrame(tick);};
+  const t0=performance.now(),tick=now=>{if(!node.isConnected)return;const k=Math.min(1,(now-t0)/700);node.textContent=sign+jlCount(Math.round(from+(to-from)*(1-(1-k)**3)));if(k<1)requestAnimationFrame(tick);};
   requestAnimationFrame(tick);
  };
- count(addEl,'+',prev?.additions??0,d.additions);
- count(delEl,'\u2212',prev?.deletions??0,d.deletions);
+ // Counters roll only while the same quantity changes; switching between the PR total and one repair swaps them.
+ const swap=prev&&prev.label!==d.label;
+ count(addEl,'+',swap?d.additions:prev?.additions??0,d.additions);
+ count(delEl,'\u2212',swap?d.deletions:prev?.deletions??0,d.deletions);
+ if(swap&&motion)restartAnimation(el,'swap');
  const before=jlDiffBlocks(prev),after=jlDiffBlocks(d);
  el.querySelectorAll('.jl-diffbar i').forEach((b,i)=>{b.className=after[i];if(motion&&after[i]&&after[i]!==before[i]){b.style.animationDelay=`${i*60}ms`;b.classList.add('pop');}});
  label.textContent=d.label;
- el.title=`${plural(d.additions,'addition')} and ${plural(d.deletions,'deletion')}${d.label==='PR total'?' across the whole PR':d.label?` in ${d.label}, not yet pushed`:''}`;
+ el.title=`${plural(d.additions,'addition')} and ${plural(d.deletions,'deletion')}${d.label==='PR total'?' across the whole PR':d.label==='this repair'?' made by this repair':d.label?` in ${d.label}, not yet pushed`:''}`;
 }
 function journeyRerender(){
  const root=document.getElementById('journey-live');if(!root)return;
@@ -1673,7 +1708,7 @@ function refreshModal(){
 modal.addEventListener('close',()=>{modalRender=null;});
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
 
-let toastTimer;
+let toastTimer,sharing=false;
 function toast(message,tone='default'){
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
@@ -1745,7 +1780,8 @@ const actions={
  findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Searching for issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
  launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
- toggleIssueRun:t=>{const id=t.dataset.id;expandedIssueRuns.has(id)?expandedIssueRuns.delete(id):expandedIssueRuns.add(id);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
+ toggleOlderIssueRuns:()=>{const id=ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
+ toggleIssueRun:t=>{const id=t.dataset.id,latest=issueRuns(project())[0]?.id===id,key=latest?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
  batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
  toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
@@ -1766,6 +1802,21 @@ const actions={
   const pr=state.prs.find(p=>p.id===t.dataset.id),ask=pr&&maintainerAsk(pr);
   if(!ask){toast('Nothing to ask on this PR right now.');return;}
   openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>Pulsar posts this comment on <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.repo)} #${pr.number}</a> as you. Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('message')}Post comment</button></footer></form>`,{label:'dialog-title'});
+ },
+ shareDashboard:async t=>{
+  if(sharing)return;sharing=true;const label=t.innerHTML;t.disabled=true;t.innerHTML=`<span class="spinner" aria-hidden="true"></span>Preparing…`;
+  try{
+   const {capturePage}=await import('./share-shot.js'),blob=await capturePage();
+   const a=document.createElement('a'),d=new Date(),pad=n=>String(n).padStart(2,'0');
+   a.href=URL.createObjectURL(blob);a.download=`pulsar-dashboard-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+   toast('Dashboard picture downloaded.');
+  }catch(e){toast(e.message||'The dashboard picture could not be made.','error');}
+  finally{sharing=false;t.disabled=false;t.innerHTML=label;}
+ },
+ explainFailure:t=>{
+  const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;
+  let x=null;openModal(explainView(pr,null),{label:'dialog-title',render:()=>explainView(pr,x)});
+  api(`/api/prs/${pr.id}/explain`).then(r=>{x=r;refreshModal();}).catch(e=>{x={error:e.message||'GitHub could not be reached.'};refreshModal();});
  },
  retryRepair:t=>{
   actions.workOnPR(t);if(!ui.selectedPRs.includes(t.dataset.id))return;

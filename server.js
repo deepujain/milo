@@ -10,6 +10,8 @@ import {agentStateKey,journeyTrouble} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
+import { explainFailure } from './lib/failure-explain.js';
+import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
@@ -31,7 +33,7 @@ const store = createStore(dataDir);
 const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
-const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 });
+const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
 // PRs the Live tab shows: every open PR in a project, in-motion ones first so they are fetched first when quota runs low.
 function livePRs(){
   const now=Date.now(),recent=r=>r.status==='running'||now-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT;
@@ -103,8 +105,16 @@ function broadcast() { for (const res of clients) res.write(`data: ${JSON.string
 function event(type, message, id) { store.event(type, message, id); broadcast(); }
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels,reviews,reviewRequests';
 async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', fields])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
-// The PR head before and after a run. When it moved on a run allowed to push, one compare counts the commits made during
-// the run; a head that moved without such commits is left unattributed.
+// A Repair's own size, only when it is exact: every commit between the two heads is the PR author's own non-merge
+// commit. A branch that merged main also carries every upstream change, so there it is left out and Live shows the PR
+// total before and after instead.
+async function repairDiff(repo,login,before,after){
+  const c=JSON.parse(await gh(['api',`repos/${repo}/compare/${before}...${after}`,'--jq','{commits:[.commits[]|{login:.author.login,parents:(.parents|length)}],additions:([.files[]?.additions]|add//0),deletions:([.files[]?.deletions]|add//0),files:(.files|length)}']));
+  const exact=c.commits.length&&c.commits.every(x=>x.parents===1&&(!login||x.login===login));
+  return exact?{additions:c.additions,deletions:c.deletions,files:c.files,v:2}:{mergedBase:true,v:2};
+}
+// The PR head before and after a run. When it moved on a run allowed to push, the commits made during the run are counted;
+// a head that moved without such commits is left unattributed.
 async function headChange(run,pr){
   const before=run.prHeads?.[pr.id],after=pr.headRefOid;
   if(!before||!after)return {};
@@ -113,6 +123,7 @@ async function headChange(run,pr){
   try{
     const dates=JSON.parse(await gh(['api',`repos/${pr.repo}/compare/${before}...${after}`,'--jq','[.commits[].commit.committer.date]']));
     out.pushed=dates.filter(d=>Date.parse(d)>=Date.parse(run.startedAt)).length;
+    if(out.pushed)out.repairDiff=await repairDiff(pr.repo,pr.author?.login,before,after);
   }catch{}
   return out;
 }
@@ -299,7 +310,7 @@ async function startCommand(data,batchId=null){
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo));else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
  const run={id:crypto.randomUUID(),kind:'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly);
- if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
+ if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,'prepare','Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
@@ -426,6 +437,24 @@ const server = http.createServer(async(req,res)=>{
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
+    if(url.pathname==='/api/share/image'&&req.method==='GET'){
+      // Logos for the dashboard picture, limited to the hosts the page CSP allows in img-src.
+      const target=shareImageURL(url.searchParams.get('url'));if(!target)return json(res,400,{error:'Image host not allowed.'});
+      const r=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(10000)});
+      const type=r.headers.get('content-type')||'';
+      if(!r.ok||!type.startsWith('image/'))return json(res,502,{error:'Image unavailable.'});
+      const buf=Buffer.from(await r.arrayBuffer());if(buf.length>5e6)return json(res,502,{error:'Image too large.'});
+      res.writeHead(200,{'Content-Type':type,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox"});return res.end(buf);
+    }
+    const explainMatch=/^\/api\/prs\/([\w-]+)\/explain$/.exec(url.pathname);
+    if(explainMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===explainMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      // The verdict of the last run that ended on this exact commit, even if CI has finished since.
+      const run=store.state.runs.find(r=>r.kind==='command'&&r.status==='completed'&&r.prResults?.some(x=>x.prId===pr.id&&x.headAfter===pr.headRefOid)&&r.prNext?.[pr.number]);
+      const agent=run?{...run.prNext[pr.number],runId:run.id,at:run.finishedAt,head:pr.headRefOid}:pr.agentNext;
+      return json(res,200,await explainMemo(`${pr.id}:${agentStateKey(pr)}:${run?.id||''}`,()=>explainFailure(pr,gh,{agent})));
+    }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
     if(evidenceMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===evidenceMatch[1]);
@@ -505,7 +534,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -517,7 +546,25 @@ for(const run of store.state.runs)if(run.agent==='cursor'&&cursorWriteBlocked(ru
  if(at>(s.cursorWriteCleared||'')&&at>(s.cursorWriteBlocked||''))s.cursorWriteBlocked=at;
 }
 store.save();
-server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR) discover(); });
+// Runs from before repair sizes were saved: fill them for each PR's latest pushed repair from the week.
+async function backfillRepairSizes(){
+  const compareSize=async(repo,range)=>JSON.parse(await gh(['api',`repos/${repo}/compare/${range}`,'--jq','{additions:([.files[]?.additions]|add//0),deletions:([.files[]?.deletions]|add//0),files:(.files|length)}']));
+  const seen=new Set(),since=Date.now()-7*86400000;let changed=false;
+  for(const run of store.state.runs){
+    if(run.status!=='completed'||!run.prHeads||Date.parse(run.startedAt)<since)continue;
+    for(const r of run.prResults||[]){
+      const pr=store.state.prs.find(p=>p.id===r.prId);
+      if(!pr||seen.has(pr.id))continue;seen.add(pr.id);
+      if(!(r.pushed>0)||r.headBefore===r.headAfter)continue;
+      try{
+        if(r.repairDiff?.v!==2){r.repairDiff=await repairDiff(pr.repo,pr.author?.login,r.headBefore,r.headAfter);changed=true;}
+        if(!run.prSize?.[pr.id]&&pr.baseRefOid){const c=await compareSize(pr.repo,`${pr.baseRefOid}...${r.headBefore}`);(run.prSize||={})[pr.id]={additions:c.additions,deletions:c.deletions};changed=true;}
+      }catch{}
+    }
+  }
+  if(changed){store.save();broadcast();}
+}
+server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR){ discover(); void backfillRepairSizes(); } });
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 

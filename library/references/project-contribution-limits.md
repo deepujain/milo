@@ -7,6 +7,7 @@ repository-specific live cap overrides this registry when lower.
 
 | Project | Repository | Pulsar target/cap | Live upstream per-author cap | Evidence |
 | --- | --- | ---: | --- | --- |
+| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Pulsar by user decision 2026-09-30 |
 | AIQ | NVIDIA-AI-Blueprints/aiq | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
 | Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
 | Gateway API | kubernetes-sigs/gateway-api | 1 | Unknown; recommends one change at a time | AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
@@ -25,7 +26,7 @@ repository-specific live cap overrides this registry when lower.
 | PyTorch | pytorch/pytorch | 20 | Unknown | Pulsar PyTorch adapter sets 20; live contribution guide has no numeric author cap |
 | SkillSpector | NVIDIA/SkillSpector | 10 | Unknown | User-configured target/cap; no lower public cap found |
 | SkillEvaluator | NVIDIA/SkillEvaluator | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
-| Slurm | SchedMD/slurm | 5 | Unknown | No public numeric cap found |
+| Slurm | SchedMD/slurm | untracked | Unknown | Contributions are SchedMD Bugzilla patches that need a login to list; hidden from Pulsar by user decision 2026-09-30 |
 | ts-mono | meridianlabs-ai/ts-mono | 0 new; repair only | Unknown | Cold vault, user decision 2026-09-25: former target 10 inactive; excluded from Train/Launch; repair existing active PRs only. |
 
 `oss-contribution-readme` is a documentation/template adapter, not a repository

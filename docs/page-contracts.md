@@ -27,7 +27,7 @@ page without removing one.
 
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
-| Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. No bulk run form or execution table. |
+| Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. Share downloads a full-page PNG of the dashboard (logos inlined through a fixed host allowlist; toasts and the Share button left out). No bulk run form or execution table. |
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Pull Requests, Live, Receipt and Launch tabs, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
@@ -111,8 +111,14 @@ again on the server.
   ready first`. The first time a PR is shown after the page loads, its ticket
   replays the trip: a quick first pass, the repair lap when there was one, then
   where it is now. Fresh data during a replay waits for it, and chips do not
-  rotate until it ends. The Autopilot (draft first), Loop (ready first) and
-  Chain previews use the same stations.
+  rotate until it ends. The ticket shows the PR total before the repair, the
+  repair's own diff back at Repair (`run.prSize`, `prResults[].repairDiff`),
+  then the total now. When CI has failed and no run is active, Explain sits
+  before Repair: `GET /api/prs/:id/explain` compares each failing check with the
+  same check on the base branch head and reads the last Repair verdict for this
+  exact commit, then says whether another Repair is worth running.
+  The Autopilot (draft first), Loop (ready first) and Chain previews use the
+  same stations.
 - Receipt (`tab=receipt`, optional `day=yesterday|week|all`): read-only. A
   receipt printer prints the connected GitHub user's PRs merged in scope since
   local midnight (Today), during yesterday, since Monday, or at any time (All).

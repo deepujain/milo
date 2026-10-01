@@ -106,8 +106,29 @@
 @keyframes pulsar-bat-flap{to{transform:scaleY(.45)}}
 @media (prefers-reduced-motion:reduce){[data-style="halloween"] .pulsar-bat{display:none}}
 
+/* Spiders hanging on threads from the header's bottom border. Decorative only: they never take clicks. */
+.hw-spiders{display:none}
+[data-style="halloween"] .hw-spiders{display:block;position:absolute;left:0;right:0;top:100%;height:0;pointer-events:none}
+.hw-spider{position:absolute;left:var(--x);top:0;display:flex;flex-direction:column;align-items:center;transform-origin:50% 0}
+.hw-thread{display:block;width:1px;height:var(--len);background:linear-gradient(#4a2d4f00,#4a2d4f99 30%)}
+[data-theme="dark"] .hw-thread{background:linear-gradient(#e9d5ff00,#e9d5ff80 30%)}
+.hw-spider svg{display:block;width:16px;height:15px;margin-top:-2px;filter:drop-shadow(0 1px 1px #0005)}
+[data-theme="dark"] .hw-spider svg{filter:drop-shadow(0 0 1px #fed7aa) drop-shadow(0 0 3px #f9731688)}
+.hw-spider .sp-legs path{fill:none;stroke:#140a1f;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.hw-spider .sp-body{fill:#140a1f}
+.hw-spider .sp-eye{fill:#f97316}
+@media (prefers-reduced-motion:no-preference){
+ [data-style="halloween"] .hw-spider{animation:hw-sway 5.2s ease-in-out var(--d) infinite alternate}
+ [data-style="halloween"] .hw-thread{animation:hw-drop 9s ease-in-out var(--d) infinite}
+ [data-style="halloween"] .hw-spider .sp-legs{animation:hw-wiggle .9s ease-in-out infinite alternate;transform-origin:12px 12px}
+}
+@keyframes hw-sway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+@keyframes hw-drop{0%,100%{height:var(--len)}45%,60%{height:calc(var(--len) + var(--drop))}}
+@keyframes hw-wiggle{to{transform:scaleX(.88)}}
+
 @media (max-width:820px){
+ [data-style="halloween"] .hw-spider:nth-child(2){display:none}
  [data-style="halloween"] .bl-4{width:26px;height:24px;padding-top:4px;font-size:11px;-webkit-text-stroke-width:2.2px}
  [data-style="halloween"] .bottom-item.active{background:var(--pumpkin-soft)}
 }
-@media (forced-colors:active){[data-style="halloween"] .bl-jack{display:none}}
+@media (forced-colors:active){[data-style="halloween"] :is(.bl-jack,.hw-spiders){display:none}}

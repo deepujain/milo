@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {explainFailure,failureVerdict,mainState} from '../lib/failure-explain.js';
+
+test('base branch states come from the same check on its head',()=>{
+  assert.equal(mainState([]),'not-run');
+  assert.equal(mainState(['success','failure']),'failing');
+  assert.equal(mainState(['in_progress']),'pending');
+  assert.equal(mainState(['success','skipped']),'passing');
+});
+
+test('failures that also fail on the base branch are not worth another Repair',()=>{
+  const v=failureVerdict({checks:[{name:'audit',main:'failing'},{name:'checks',main:'failing'}],agent:null,head:'h'});
+  assert.equal(v.worth,'no');assert.match(v.text,/outside this PR/);
+});
+
+test('a Repair verdict on this exact head counts, one on an earlier head does not',()=>{
+  const checks=[{name:'image build',main:'not-run'}],agent={next:'wait-upstream',head:'h',reason:'Inherited audit advisories.'};
+  assert.equal(failureVerdict({checks,agent,head:'h'}).worth,'no');
+  assert.match(failureVerdict({checks,agent,head:'h'}).text,/judged the remaining failures to be outside the PR/);
+  assert.equal(failureVerdict({checks,agent,head:'newer'}).worth,'maybe');
+});
+
+test('a check that passes on the base branch points at the PR',()=>{
+  const v=failureVerdict({checks:[{name:'unit',main:'passing'},{name:'audit',main:'failing'}],agent:null,head:'h'});
+  assert.equal(v.worth,'yes');assert.match(v.text,/unit passes on the base branch/);assert.match(v.text,/audit also fails/);
+  assert.equal(failureVerdict({checks:[{name:'unit',main:'passing'}],agent:{next:'wait-upstream',head:'h',reason:'x'},head:'h'}).worth,'maybe');
+});
+
+test('explainFailure compares each failing check with the base branch head',async()=>{
+  const calls=[];
+  const gh=async args=>{calls.push(args.join(' '));
+    if(args[1].endsWith('/commits/main'))return 'base123 2026-09-30T00:00:00Z\n';
+    if(args.includes('check_name=unit'))return '["success"]';
+    if(args.includes('check_name=audit'))return '["failure"]';
+    if(args[1].endsWith('/status'))return '[{"name":"ci/legacy","state":"failure"}]';
+    return '[]';};
+  const pr={repo:'o/r',baseRefName:'main',headRefOid:'head1',statusCheckRollup:[
+    {name:'unit',conclusion:'FAILURE',workflowName:'CI',detailsUrl:'https://x/1'},{name:'audit',conclusion:'FAILURE'},
+    {context:'ci/legacy',state:'FAILURE'},{name:'lint',conclusion:'SUCCESS'}]};
+  const x=await explainFailure(pr,gh);
+  assert.deepEqual(x.checks.map(c=>[c.name,c.main]),[['unit','passing'],['audit','failing'],['ci/legacy','failing']]);
+  assert.equal(x.base.sha,'base123');assert.equal(x.verdict.worth,'yes');
+  assert.ok(calls.every(c=>!c.includes('head1')),'only the base branch is queried');
+});
