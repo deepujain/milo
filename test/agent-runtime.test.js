@@ -51,12 +51,15 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
  const write=agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'task'});
  assert.ok(write.args.includes('--force'));assert.ok(!write.args.includes('--mode'));assert.ok(!write.args.includes('--model'));assert.equal(write.args[write.args.indexOf('--sandbox')+1],'enabled');
 });
-test('agents run one per repository, up to three at once, and read-only runs never take a repository',()=>{
+test('agents run one per PR, up to three at once; runs without PRs hold the repository; read-only runs hold nothing',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/const MAX_AGENTS=3;/);assert.match(app,/const MAX_AGENTS=3;/,'the UI mirrors the server limit');
- assert.match(server,/processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some/,'only running write runs hold a repository');
- assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\)\)/);
- assert.match(server,/assertAgentSlot\(\[pr\.repo\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
+ assert.match(server,/!processes\.has\(r\.id\)\|\|r\.readOnly\|\|!\(r\.scope\|\|\[\]\)\.some/,'only running write runs hold work');
+ assert.match(server,/return !prIds\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'PR runs clash only on shared PRs or with repository-wide runs');
+ assert.match(app,/return !prIds\?\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'the UI mirrors the server lock');
+ assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\]\)/,'unresolved PRs fall back to a repository lock');
+ assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
+ assert.match(server,/Parallel agents: other Pulsar agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
 test('full access drops the sandbox only for write runs the user opted into',async()=>{

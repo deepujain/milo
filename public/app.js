@@ -110,7 +110,7 @@ function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||
 const ACTIONS={
  status:{label:'Fetch status',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
  repair:{label:'Repair',icon:'wrench',desc:'Fix review findings, CI failures and conflicts on the selected PRs.'},
- loop:{label:'Loop',icon:'loop',desc:'Review and repair one PR, again and again, until it is clear or blocked.'},
+ loop:{label:'Loop',icon:'loop',desc:'Review and repair each PR, again and again, until it is clear or blocked. Several PRs loop in parallel.'},
  autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
  chain:{label:'Chain',icon:'link',desc:'Work through dependent PRs in parent-to-child order.'},
  review:{label:'Review PRs',icon:'eye',desc:'Review pasted PRs with the project’s own review skills. Drafts only unless posting is allowed.',readOnly:true},
@@ -192,30 +192,39 @@ const MAX_AGENTS=3;
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
 const viewRepos=()=>{const p=project();return p?[p.repo]:null;};
-function agentBlocker(repos=viewRepos()){
+const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
+/* Mirrors the server: one write agent per PR; a write run without selected PRs holds its whole repository.
+   Without prIds the check asks whether the repository is fully free (Launch, project-wide actions). */
+function holdsWork(r,want,prIds){
+ if(r.readOnly||want&&!runRepos(r).some(x=>want.has(x.toLowerCase())))return false;
+ const held=runPRIds(r);return !prIds?.length||!held.length||held.some(id=>prIds.includes(id));
+}
+function agentBlocker(repos=viewRepos(),prIds){
  if(activeBatch())return 'A project run is active. Actions unlock when it finishes.';
  const runs=activeRuns();
  if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
- const r=runs.find(r=>!r.readOnly&&(!want||runRepos(r).some(x=>want.has(x.toLowerCase()))));
+ const r=runs.find(r=>holdsWork(r,want,prIds));
  if(!r)return '';
- const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
+ const nums=[...new Set(runPRIds(r).map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
+ const label=`${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:''} is running`;
+ if(prIds?.length&&nums.length)return `${label}. Pulsar runs one agent per PR, so actions on ${nums.length>1?'those PRs':'that PR'} unlock when it finishes. Other PRs can run now.`;
  const where=want?'':` in ${runRepos(r).map(projectNameByRepo).join(', ')}`;
- return `${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:''} is running${where}. Pulsar runs one agent per repository, so actions here unlock when it finishes. Other projects can run now.`;
+ return `${label}${where}. ${nums.length?'This action needs the whole repository':'It holds the whole repository'}, so it unlocks when that run finishes. Other projects can run now.`;
 }
-function busyRun(repos=viewRepos()){
+function busyRun(repos=viewRepos(),prIds){
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
- return activeRuns().find(r=>!r.readOnly&&(!want||runRepos(r).some(x=>want.has(x.toLowerCase()))));
+ return activeRuns().find(r=>holdsWork(r,want,prIds));
 }
-function busyShort(repos){
+function busyShort(repos,prIds){
  if(activeBatch())return 'Project run in progress';
- const r=busyRun(repos);
+ const r=busyRun(repos,prIds);
  if(!r)return `${MAX_AGENTS} agents running`;
  const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
-const isBusy=repos=>Boolean(agentBlocker(repos));
-const busyText=repos=>agentBlocker(repos);
+const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
+const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.issueTask==='discover'?'discover':run.issueTask==='implement'?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runScopeName(run){
@@ -604,7 +613,7 @@ function workspaceRow(pr){
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
-  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
+  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
   <div class="pr-progress">${prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>`;
@@ -614,7 +623,7 @@ function prRowProgress(pr){
  if(!run)return '<span class="muted">No runs yet</span>';
  if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
  const [label,tone]=runState(run);
- return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
+ return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
 const PR_RUNS_SHOWN=3;
 function prActivityPanel(pr){
@@ -628,14 +637,16 @@ function actionAvailability(action,selected,p){
  if(!selected.length)return 'Select pull requests first.';
  if(p.contributionPaused&&!['status','explain'].includes(action))return 'Contributions are paused for this project.';
  if(['repair','loop','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
- if(['loop','autopilot'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
+ if(action==='autopilot'&&selected.length!==1)return 'Select exactly one PR.';
+ if(action==='loop'){const free=MAX_AGENTS-activeRuns().length;if(selected.length>free)return free>0?`Pulsar runs ${MAX_AGENTS} agents at once, one Loop per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
  if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
  return '';
 }
 function actionDock(p,selected){
  if(!selected.length)return '';
- if(isBusy()){const r=busyRun(),pr=r&&state.prs.find(x=>x.id===(r.prId||r.prIds?.[0]));
-  return `<div class="action-dock busy" role="status" title="${esc(busyText())}"><span class="spinner tiny" aria-hidden="true"></span><strong>${esc(busyShort())}</strong>${pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`:''}<button class="link-button" data-do="clearSelection">Clear</button></div>`;}
+ const ids=selected.map(pr=>pr.id);
+ if(isBusy(undefined,ids)){const r=busyRun(undefined,ids),pr=r&&state.prs.find(x=>x.id===(r.prId||r.prIds?.[0]));
+  return `<div class="action-dock busy" role="status" title="${esc(busyText(undefined,ids))}"><span class="spinner tiny" aria-hidden="true"></span><strong>${esc(busyShort(undefined,ids))}</strong>${pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`:''}<button class="link-button" data-do="clearSelection">Clear</button></div>`;}
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
@@ -651,6 +662,7 @@ function actionDialog(action,prefs={}){
   <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
    <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title" title="${esc(pr.title)}">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
+   ${action==='loop'&&selected.length>1?`<p class="hint">Pulsar starts ${selected.length} Loop agents in parallel, one per PR, each in its own worktree.</p>`:''}
   </section>
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
@@ -663,7 +675,7 @@ function actionDialog(action,prefs={}){
   ${agentLine()}
   ${blocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><button type="button" class="button small" data-do="useCodex">Use Codex</button></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Agent busy in this repository':`Run ${meta.label}`}</button></footer>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy(undefined,selected.map(pr=>pr.id))?'disabled':''}>${icon('play')}${isBusy(undefined,selected.map(pr=>pr.id))?'Agent busy on this work':`Run ${meta.label}`}</button></footer>
  </form>`,{label:'dialog-title'});
 }
 function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
@@ -971,7 +983,7 @@ function prDetail(id){
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
   </section>
-  ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
+  ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
    ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(...runState(r))}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
   </section>`:''}
   <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
@@ -1294,6 +1306,22 @@ function keptLocal(run,pr){
  const r=(run.prResults||[]).find(x=>x.prId===pr.id);
  return !(r?.pushed>0)&&(!r?.headAfter||r.headAfter===pr.headRefOid);
 }
+/* Local checks are the test, lint and build commands the agent ran in its latest Checks pass that ran any, counted by
+   exit code. They are commands, not individual test cases; a command counts once it finishes. current: that pass is the
+   one in progress now. */
+function localChecks(run,pr){
+ const logs=run&&prRunActivity(run,pr)?.logs||[];
+ const result=l=>{if(!isCommandEntry(run,l))return null;const t=String(l.text||''),exit=/Exit: (\d+)\s*$/.exec(t)?.[1];return exit!=null&&/^Running (tests|lint)/.test(humanCommand(t.split('\n')[0]))?exit:null;};
+ let i=logs.length-1,current=true;
+ while(i>=0){
+  while(i>=0&&logs[i].stage!=='checks'){i--;current=false;}
+  const exits=[];while(i>=0&&logs[i].stage==='checks'){const e=result(logs[i]);if(e!=null)exits.push(e);i--;}
+  if(exits.length)return {total:exits.length,failed:exits.filter(e=>e!=='0').length,current};
+  current=false;
+ }
+ return {total:0,failed:0,current:false};
+}
+const localCheckNote=c=>c.failed?`${c.failed} failing`:`${c.total}/${c.total} passed`;
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
  const ran=checks.total-checks.skipped,checkNote=!checks.total?'no checks yet':`${checks.passed}/${ran} checks passed${checks.skipped?` · ${checks.skipped} skipped`:''}`;
@@ -1301,6 +1329,7 @@ function liveFrame(pr,run,local,worktree=local){
  const trouble=JS[last?.prTrouble?.[pr.id]||journeyTrouble(pr)];
  const subs={[JS.pr]:pushed||(pr.isDraft?'draft':'ready')};
  if(checks.total&&!checks.pending)subs[JS.ci]=checks.failed?`${checks.failed} failing`:`${checks.passed}/${ran} passed`;
+ const lc=localChecks(last,pr);if(lc.total)subs[JS.local]=localCheckNote(lc);
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
@@ -1316,7 +1345,7 @@ function liveFrame(pr,run,local,worktree=local){
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.pr]:'pushed'})};
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:checks.failed?`${plural(checks.failed,'GitHub check')} failing`:'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
-  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
@@ -1497,11 +1526,11 @@ function journeyApply(animate){
    const s=f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
    explain.hidden=!failing;explain.dataset.id=entry.pr.id;
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
-   const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo]);
+   const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
-    const busy=s.kind==='repair'&&isBusy([entry.pr.repo]);
-    note.textContent=note.title=busy?busyText([entry.pr.repo]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
+    const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
+    note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
     if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':'message')}${esc(s.label)}`;}
    }
   }
@@ -2009,7 +2038,13 @@ const submits={
  'action-form':form=>submitForm(form,async()=>{
   const action=form.dataset.action,p=project(),data=new FormData(form);
   const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
-  await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
+  if(action==='loop'&&ui.selectedPRs.length>1){
+   const started=[],failed=[];
+   for(const id of ui.selectedPRs){const n=state.prs.find(p=>p.id===id)?.number;try{const run=await api('/api/commands',{...payload,prIds:[id]});state.runs.unshift(run);started.push(n);}catch(e){failed.push(`#${n}: ${e.message}`);}}
+   await load();
+   if(!started.length)throw new Error(failed.join(' '));
+   toast(`Loop started for ${started.map(n=>'#'+n).join(', ')}.${failed.length?` Not started: ${failed.join(' ')}`:''}`,failed.length?'error':undefined);
+  }else await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),
  'issue-launch-form':form=>submitForm(form,async()=>{

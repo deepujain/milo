@@ -223,16 +223,21 @@ async function connections() {
   return { github, codex, cursor };
 }
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
-/* One write agent per repository, so two agents never share a checkout, and at most MAX_AGENTS at once because
-   local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
+/* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
+   A write run without selected PRs (Launch, project Repair) holds the whole repository. At most MAX_AGENTS run at
+   once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 const MAX_AGENTS=3;
 const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
-function assertAgentSlot(repos){
+const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
+function assertAgentSlot(repos,prIds=[]){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
- const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase())));
- if(clash){const repo=clash.scope.find(s=>want.has(s.toLowerCase()));throw new Error(`An agent is already working in ${repo}. Pulsar runs one agent per repository so two agents never share a checkout. Start this when it finishes.`);}
+ const clash=store.state.runs.find(r=>{if(!processes.has(r.id)||r.readOnly||!(r.scope||[]).some(s=>want.has(s.toLowerCase())))return false;const held=runPRIds(r);return !prIds.length||!held.length||held.some(id=>prIds.includes(id));});
+ if(!clash)return;
+ const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
+ if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw new Error(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
+ throw new Error(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
 }
 // A team policy that blocks Cursor's Run Everything is remembered so later write runs fail before any preparation.
 function assertCanWrite(worker,readOnly){if(worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked)throw new Error(CURSOR_WRITE_BLOCKED);}
@@ -244,11 +249,11 @@ async function startRun(pr, action) {
  if(activeBatch)throw new Error('A project run is active.');
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
   if (shuttingDown) throw new Error('Pulsar is shutting down.');
-  assertAgentSlot([pr.repo]);
+  assertAgentSlot([pr.repo],[pr.id]);
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
-  assertAgentSlot([pr.repo]);
+  assertAgentSlot([pr.repo],[pr.id]);
   const worker=runAgent();assertCanWrite(worker,action!=='fix');
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
@@ -309,8 +314,9 @@ async function startCommand(data,batchId=null){
  }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
- if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo));else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -348,7 +354,7 @@ async function startCommand(data,batchId=null){
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
-   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,scratch,reference,author:spec.reviewTask?await githubIdentity().catch(()=>''):''})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.';
+   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,scratch,reference,author:spec.reviewTask?await githubIdentity().catch(()=>''):''})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
