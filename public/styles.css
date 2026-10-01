@@ -369,6 +369,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .dock-count span{color:var(--muted);font-weight:550}
 .dock-count .link-button{margin-left:6px;font-size:12px;color:var(--muted)}
 .dock-actions{display:flex;gap:4px;overflow-x:auto}
+.dock-busy{display:flex;align-items:center;gap:6px;margin:0;max-width:34ch;color:var(--topaz-ink);font-size:12px;line-height:1.35}
+.dock-busy .icon{flex:none;width:14px;height:14px}
 .dock-action{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 13px;border:0;border-radius:12px;background:none;font-weight:620;font-size:13px;color:var(--ink-2);white-space:nowrap;transition:background .15s,color .15s}
 .dock-action:hover:not(:disabled){background:var(--surface-3);color:var(--ink)}
 .dock-action .icon{width:16px;height:16px;color:var(--amethyst)}
@@ -609,7 +611,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-fact.live.quiet i{background:var(--topaz);animation:none}
 .jl-level{font-size:12px;color:var(--muted)}
 .jl-track{padding:0 40px}
-.jl-inner{position:relative;height:222px;margin-top:10px}
+/* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
+.jl-inner{position:relative;height:210px;margin-top:10px}
 .jl-sky{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .jl-wave{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:1 7;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .jl-wave.lit{stroke:var(--tone);stroke-width:2.5;stroke-dasharray:none;filter:drop-shadow(0 0 5px var(--tone));transition:stroke .4s}
@@ -692,10 +695,20 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-rider .jl-ticket.hop-back{animation:jl-hop-back 1.35s cubic-bezier(.65,0,.35,1),jl-box-edge 1.6s ease-in-out infinite}
 @keyframes jl-hop{40%{transform:translateY(-5px) rotate(-1deg)}}
 @keyframes jl-hop-back{40%{transform:translateY(-12px) rotate(2deg)}75%{transform:translateY(2px)}}
-.jl-caption{min-width:0;min-height:44px;display:grid;align-content:center;justify-items:center;text-align:center;margin-top:6px}
+.jl-caption{min-width:0;min-height:44px;display:grid;align-content:center;justify-items:center;text-align:center;margin-top:20px}
 .jl-caption h3{max-width:100%;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-caption p{color:var(--muted);margin-top:2px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jl-caption h3 a{color:inherit;text-decoration:underline;text-decoration-color:var(--tone);text-underline-offset:3px}
+.jl-caption h3 a:hover{color:var(--tone-ink,var(--tone))}
 .jl-caption.swap{animation:jl-swap .5s var(--ease)}
+/* stays in the layout when empty so rotating between PRs does not shift the controls */
+.jl-ask{display:flex;align-items:center;justify-content:center;gap:10px;min-height:32px;margin-top:8px}
+.jl-ask[hidden]{display:flex;visibility:hidden}
+.jl-ask small{min-width:0;max-width:70ch;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jl-ask button{flex:none;background:linear-gradient(135deg,#34d399,var(--emerald) 55%,#059669);border-color:transparent;color:#fff;box-shadow:0 1px 0 #ffffff30 inset,0 6px 16px -6px #059669aa}
+.jl-ask button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 1px 0 #ffffff30 inset,0 10px 22px -8px #059669cc}
+.jl-ask button[hidden]{display:none}
+.ask-body{min-height:110px;resize:vertical;line-height:1.5;font:inherit}
 @keyframes jl-swap{from{opacity:0;transform:translateY(6px)}}
 .jl-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
 .jl-buttons{display:flex;align-items:center;gap:4px}
@@ -801,9 +814,16 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .agent-model-select select{max-width:none;width:100%}
 .agent-card .steps-list{padding:0 14px 14px 70px}
 .agent-warning{padding:0 14px 10px 52px;margin:0}
+.agent-blocked{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--topaz) 40%,transparent);background:var(--topaz-soft);color:var(--topaz-ink);font-size:13px;line-height:1.45}
+.agent-blocked .icon{flex:none;width:16px;height:16px}
+.agent-blocked span{flex:1;min-width:0}
+.agent-blocked .button,.agent-blocked .link-button{flex:none}
+.agent-card .agent-blocked{margin:0 14px 12px}
 .agent-line{display:flex;align-items:center;gap:8px;margin:14px 0 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;color:var(--ink-2)}
 .agent-line .icon{width:16px;height:16px;color:var(--amethyst-ink);flex:none}
-.agent-line span{flex:1;min-width:0}
+.agent-line span{flex:1;min-width:0;overflow-wrap:anywhere}
+.agent-line .link-button{flex:none}
+.switch-row>span:last-child{min-width:0;overflow-wrap:anywhere}
 .settings-form{padding:4px 20px 20px}
 .settings-form .row-actions{margin-top:14px}
 
@@ -819,21 +839,27 @@ dialog.drawer[open]{animation:slide .28s var(--ease)}
 .modal-body{padding:24px;max-height:inherit;overflow:auto}
 dialog.drawer .modal-body{height:100%}
 .modal-close{position:absolute;top:14px;right:14px;z-index:2}
-.dialog-form{display:grid;gap:4px}
-.dialog-head{display:flex;gap:14px;align-items:flex-start;padding-right:36px;margin-bottom:10px}
+/* minmax(0,1fr) and min-width:0: an auto grid column grows to the min-content of its widest child, and a nowrap
+   ellipsis title's min-content is the whole title, which would push every row wider than the dialog. */
+.dialog-form{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.dialog-form>*,.dialog-head>div{min-width:0}
+.dialog-head{display:flex;gap:14px;align-items:flex-start;padding-right:36px;margin-bottom:10px;overflow-wrap:anywhere}
 .dialog-head h2{font-size:19px}
 .dialog-head p{color:var(--muted);margin-top:3px}
 .dialog-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;flex:none;color:#fff;background:linear-gradient(135deg,#a78bfa,#7c3aed);box-shadow:0 8px 18px -8px #7c3aed}
 .dialog-section{margin-top:12px}
 .dialog-section h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:8px}
-.picked-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:240px;overflow:auto}
-.picked-list li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)}
-.picked-list .num{font-family:var(--mono);font-size:12px;color:var(--amethyst-ink);font-weight:600}
+.picked-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:240px;overflow:auto}
+.picked-list li{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)}
+.picked-list .num{flex:none;font-family:var(--mono);font-size:12px;color:var(--amethyst-ink);font-weight:600}
+.picked-list .order-buttons{flex:none}
 .picked-list .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
 .order-buttons{display:flex;gap:2px}
 .safe-note{display:flex;align-items:center;gap:8px;margin-top:14px;padding:11px 14px;border-radius:12px;background:var(--emerald-soft);color:var(--emerald-ink);font-weight:550;font-size:13px}
 .advanced{margin-top:14px}
-.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.dialog-actions .button{flex:0 1 auto;min-width:0;max-width:100%;height:auto;min-height:38px;padding-block:6px;white-space:normal;text-align:center}
+@media (max-width:480px){.dialog-actions .button{flex:1 1 auto}}
 .drawer-head{display:flex;gap:14px;align-items:flex-start;padding-right:40px}
 .drawer-head small{color:var(--muted);font-weight:600}
 .drawer-head h2{font-size:19px;line-height:1.3;margin-top:2px}

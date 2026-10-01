@@ -1,6 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED} from '../lib/agent-runtime.js';
+import {readFileSync} from 'node:fs';
+test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
+ assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
+ assert.ok(cursorWriteBlocked('disabled the Run Everything option'));
+ assert.equal(cursorWriteBlocked('Cursor exited with code 1.'),false);
+ assert.match(CURSOR_WRITE_BLOCKED,/Codex/);assert.doesNotMatch(CURSOR_WRITE_BLOCKED,/—/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const worker=runAgent\(\);assertCanWrite\(worker,spec\.readOnly\);/,'command runs refuse Cursor writes once the policy is known');
+ assert.match(server,/const worker=runAgent\(\);assertCanWrite\(worker,action!=='fix'\);/,'local fixes refuse Cursor writes once the policy is known');
+ assert.match(server,/agentFailure\(worker,spec\.readOnly,e\.message\)/,'the raw Cursor error is replaced with the explanation');
+});
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
 test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'pulsar-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',PULSAR_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
@@ -30,6 +41,8 @@ test('agent selection defaults to Codex and Codex command construction is unchan
  const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'ignored',prompt:'task'});
  assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
  assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
+ assert.ok(agentCommand({readOnly:false,cwd:'/root',dirs:['/a'],gitDirs:['/a/.git'],prompt:'t'}).args.includes('sandbox_workspace_write.writable_roots=["/a/.git"]'));
+ assert.ok(!agentCommand({readOnly:true,cwd:'/root',gitDirs:['/a/.git'],prompt:'t'}).args.some(a=>a.includes('writable_roots')));
 });
 test('Cursor runs in print mode: read-only uses ask mode without force; writes stay sandboxed',async()=>{
  const {agentCommand}=await import('../lib/agent-runtime.js');
@@ -37,6 +50,17 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
  assert.deepEqual(read.args,['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model','claude-opus-5.5','--workspace','/w','task']);assert.equal(read.input,'');
  const write=agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'task'});
  assert.ok(write.args.includes('--force'));assert.ok(!write.args.includes('--mode'));assert.ok(!write.args.includes('--model'));assert.equal(write.args[write.args.indexOf('--sandbox')+1],'enabled');
+});
+test('full access drops the sandbox only for write runs the user opted into',async()=>{
+ const {agentCommand}=await import('../lib/agent-runtime.js');
+ const full=agentCommand({agent:'codex',readOnly:false,fullAccess:true,cwd:'/r',gitDirs:['/r/.git'],prompt:'p'}).args;
+ assert.equal(full[full.indexOf('-s')+1],'danger-full-access');assert.ok(!full.join(' ').includes('writable_roots'));
+ const boxed=agentCommand({agent:'codex',readOnly:false,cwd:'/r',gitDirs:['/r/.git'],prompt:'p'}).args;
+ assert.equal(boxed[boxed.indexOf('-s')+1],'workspace-write');
+ const read=agentCommand({agent:'codex',readOnly:true,fullAccess:true,cwd:'/r',prompt:'p'}).args;
+ assert.ok(!read.includes('danger-full-access'),'read-only runs never lose their sandbox');
+ const cursor=agentCommand({agent:'cursor',readOnly:false,fullAccess:true,cwd:'/w',prompt:'p'}).args;
+ assert.equal(cursor[cursor.indexOf('--sandbox')+1],'disabled');
 });
 test('Cursor environment keeps only the allowlist plus the GitHub credential',async()=>{
  const {cursorEnv}=await import('../lib/agent-runtime.js');

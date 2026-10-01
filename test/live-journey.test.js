@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {localInMotion,orderLive,idleSince,idleSpan,LIVE_QUIET,LIVE_UNPUSHED} from '../public/live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,LIVE_QUIET,LIVE_UNPUSHED} from '../public/live-journey.js';
+import {savedWorktrees} from '../lib/checkouts.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
@@ -38,12 +39,66 @@ test('idle time is the later of the GitHub update and the last local change', ()
   assert.equal(idleSpan(null,now),'');
 });
 
+test('waiting-on names come from GitHub: requested reviewers and failing checks', ()=>{
+  assert.equal(nameList(['A']),'A');
+  assert.equal(nameList(['A','B']),'A and B');
+  assert.equal(nameList(['A','B','C']),'A and 2 more');
+  assert.deepEqual(requestedReviewers({reviewRequests:[{__typename:'Team',name:'NAT-developers',slug:'NVIDIA/nat-developers'},{__typename:'User',login:'octo'}]}),['NAT-developers','octo']);
+  assert.deepEqual(requestedReviewers({}),[]);
+  const pr={url:'https://github.com/o/r/pull/7',statusCheckRollup:[
+    {__typename:'StatusContext',context:'Label Checker',state:'FAILURE',targetUrl:'https://ci.example/label'},
+    {__typename:'StatusContext',context:'Branch Checker',state:'SUCCESS'},
+    {__typename:'CheckRun',name:'build',status:'COMPLETED',conclusion:'TIMED_OUT',detailsUrl:''}]};
+  assert.deepEqual(failingChecks(pr),[{name:'Label Checker',url:'https://ci.example/label'},{name:'build',url:'https://github.com/o/r/pull/7/checks'}]);
+});
+
+test('the last run outcome per PR comes only from the run record and GitHub', ()=>{
+  const start='2026-09-30T22:18:29Z',pr={id:'p1',number:2246,updatedAt:'2026-09-21T23:30:54Z'};
+  const run=(extra={})=>({action:'repair',status:'completed',startedAt:start,permissions:{publish:true},prResults:[{prId:'p1',status:'refreshed'}],...extra});
+  assert.equal(runOutcome(run(),pr),'nothing pushed','no GitHub update since before the run, read after it');
+  assert.equal(runOutcome(run({prOutcomes:{2246:'nothing-to-fix'}}),pr),'nothing to fix');
+  assert.equal(runOutcome(run({prOutcomes:{2246:'local'}}),pr),'fixed locally, not pushed');
+  assert.equal(runOutcome(run(),{...pr,updatedAt:'2026-09-30T22:20:00Z'}),'','updated during the run: unknown without heads');
+  assert.equal(runOutcome(run({prOutcomes:{2246:'nothing-to-fix'},prResults:[{prId:'p1',status:'refreshed',headBefore:'a',headAfter:'b'}]}),pr),'','a moved head overrides the agent');
+  assert.equal(runOutcome(run({prResults:[{prId:'p1',status:'refreshed',headBefore:'a',headAfter:'b',pushed:2}]}),pr),'pushed 2 commits');
+  assert.equal(runOutcome(run({permissions:{publish:false},prResults:[{prId:'p1',status:'refreshed',headBefore:'a',headAfter:'b',pushed:2}]}),pr),'','no push permission, not attributed');
+  assert.equal(runOutcome(run({prResults:[{prId:'p1',status:'refreshed',headBefore:'a',headAfter:'a'}]}),{...pr,updatedAt:'2026-09-30T22:20:00Z'}),'nothing pushed');
+  assert.equal(runOutcome(run({status:'failed'}),pr),'failed');
+  assert.equal(runOutcome(run({prResults:[]}),pr),'','no post-run refresh for this PR');
+  assert.equal(runOutcome(run({action:'status'}),pr),'','read-only runs have no per-PR outcome');
+  assert.equal(runOutcome(run({status:'running'}),pr),'');
+  assert.deepEqual(parsePrOutcomes('x\n```pulsar-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
+  assert.equal(parsePrOutcomes('no block',[1]),null);
+});
+
+test('a run leaves each PR a next step; sandbox blocks in older reports become a Repair retry',()=>{
+  const block='```pulsar-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
+  const next=parsePrNext(block,[7,8,5]);
+  assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
+  assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
+  const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
+  assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
+  const run={action:'repair',output:report,prIds:['a','b']};
+  assert.equal(runNext(run,{number:12491}).next,'retry-repair');assert.equal(runNext(run,{number:12490}),null);
+  const matrix='| Category | Checks | [#12491](u) | [#12490](u) |\n| --- | --- | --- | --- |\n| **Next Action Item** | Owner | ⏳ User: provide writable Git metadata and an isolated worktree | ⏳ Dependency owner: resolve inherited audit failure |';
+  assert.equal(runNext({action:'repair',output:matrix,prIds:['a','b']},{number:12491}).next,'retry-repair');
+  assert.deepEqual(runNext({action:'repair',output:matrix,prIds:['a','b']},{number:12490}),{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Dependency owner: resolve inherited audit failure'});
+  const solo='The E2E fixture cannot create its directory in this read-only saved worktree.\n\n| Category | Checks | Result |\n| --- | --- | --- |\n| **Next Action Item** | one action | ⏳ Repository maintainer: rerun failed job 1; then complete human review |';
+  assert.equal(runNext({action:'repair',output:solo,prIds:['a']},{number:857}).next,'wait-maintainer','the report row wins over incidental sandbox wording');
+  assert.equal(runNext({...run,action:'status'},{number:12491}),null,'read-only runs are never retried as repairs');
+  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Pulsar, nothing pushed');
+  assert.deepEqual(savedWorktrees('worktree /r\nHEAD 1\nbranch refs/heads/main\n\nworktree /r-1\nHEAD 2\nbranch refs/heads/fix/1\n\nworktree /r-2\nHEAD 3\ndetached\n',new Set(['fix/1'])),['/r-1']);
+});
+
 test('the Live tab lists every open PR and the server polls them in one batched query', async()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/liveEntries\(project,\{all:true\}\)/,'the compact Live journey includes idle open PRs');
   assert.match(app,/Idle for \$\{span\}\. /,'idle captions say how long the PR has been idle');
   assert.match(app,/'none in motion'/);
+  assert.match(app,/\$\{live\} in motion`/,'the Live tab badge counts open PRs in motion, not agents');
+  assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
+  assert.match(app,/failed on the pushed head\./);
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');
 });

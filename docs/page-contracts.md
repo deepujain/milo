@@ -13,14 +13,22 @@ Normal (default), Varsity or Halloween. The choice is saved on the device under
 `data-patches` for the two patch styles. The shared stitched rules live in
 `public/varsity.css`; Halloween's palette, jack-o'-lantern and bat live in
 `public/halloween.css` and `public/halloween.js`. Light and dark stay on their
-own button. On
+own button. The music button after T (`public/music.js`) toggles a WebAudio
+loop for the current style, scheduled ahead on the audio clock with no audio
+files. It shows a note, a slashed note when off, and equalizer bars while
+playing (still under reduced motion), with `aria-pressed` and a "Music on" or
+"Music off" label. It is off by default, saved under `pulsar-music`, and a
+saved on waits for the first click or key press. `app.js` makes the engine once,
+outside `render()`, so it keeps playing across pages and re-renders; a style
+change crossfades, and a hidden tab suspends it. It shares one AudioContext
+with the receipt machine. On
 narrow screens the four pages move to a bottom bar. Do not add a fifth primary
 page without removing one.
 
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
 | Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. No bulk run form or execution table. |
-| Workspace | Execute work in one project or across eligible projects | Scope selector, Pull Requests, New Issues and Receipt tabs, relevant actions, selection, current run progress and Stop. |
+| Workspace | Execute work in one project or across eligible projects | Scope selector, Pull Requests, Live, Receipt and Launch tabs, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
 | Skills | Inspect guidance | Project and shared skills and references. |
@@ -36,7 +44,7 @@ again on the server.
 
 - Pull Requests: Fetch Status, Repair and Learn for project batches; existing
   single-project PR actions remain available.
-- New Issues: Launch and Train for project batches; discovery and selected-issue
+- Launch: Launch and Train for project batches; discovery and selected-issue
   actions for a single project.
 - Selecting PRs reveals a floating action bar. Every action opens a
   confirmation dialog that lists the PRs and permissions; nothing starts on
@@ -55,12 +63,43 @@ again on the server.
   PR sits at its real stage from existing data; idle chips are dimmed with an
   `idle 7h` hint, idle captions read like `Idle for 7h. 1 check failing on the
   pushed head.`, and the orb never travels to an idle PR. The header reads
-  `2 open PRs in NemoClaw, 1 in motion.`; the tab badge counts PRs in motion
-  (the Pull requests badge already counts open PRs). Chips rotate every 8 s for
+  `2 open PRs in NemoClaw, 1 in motion.`; the tab badge reads `2 in motion`
+  (title `2 open PRs in motion`), so it is not read as agents; the dashboard's
+  `agents running` counts Pulsar runs only. Captions name what a PR waits on,
+  from GitHub data only: `Label Checker failed on the pushed head.` (two
+  names, then `A and 2 more`; each name links to the check's details URL or
+  the PR's checks tab) and `Checks are green. Waiting for review from
+  NAT-developers.` (requested users and teams), else `Waiting for maintainer
+  review.` Chips show `Label Checker failed` or `awaiting NAT-developers`.
+  When the next step belongs to a maintainer or reviewer (`maintainerAsk` in
+  `public/pr-status.js`), the caption gets an `Add comment` button that opens
+  an editable suggested comment: add required labels when a label check is the
+  only failure, approve CI workflows, re-review after fixes, or review after 3
+  quiet days. `Post comment` posts it with `gh pr comment` as the user. A
+  posted ask is not suggested again for the same head.
+  A finished selected-PR run leaves each PR an agent step (`runNext` in
+  `public/live-journey.js`): the agent's fenced `pulsar-prs` `next`, else the
+  report's own `Next Action Item` cell for that PR, else a sandbox block named
+  beside the PR. It is stored on the PR with the head and GitHub state it was
+  judged on (`agentStateKey`) and shown only while both are unchanged:
+  `Retry Repair` (opens the Repair dialog), `Blocked upstream` or `Waiting on a
+  maintainer` (a note with the report's reason), or a suggested comment. The
+  detail line reads `blocked by Pulsar, nothing pushed` or `blocked upstream,
+  nothing pushed` for those outcomes.
+  The detail line gives the last run's outcome for this PR when Pulsar's run
+  record shows it (`runOutcome` in `public/live-journey.js`): `Last Repair 4m
+  ago: nothing to fix.`, `pushed 2 commits`, `fixed locally, not pushed`,
+  `blocked, nothing pushed`, `nothing pushed`, `failed` or `stopped`. Pushes
+  come from the head before and after the run plus one compare of commits made
+  during it; the agent's fenced `pulsar-prs` result is used only when the head
+  did not move. Otherwise, and for read-only runs, it keeps `Last Pulsar
+  Repair run finished 4m ago.` Idle PRs show their last run the same way.
+  Chips rotate every 8 s for
   in-motion PRs and 5 s for idle ones until the user picks one. Status comes
   from `GET /api/live-activity`: one batched GraphQL query (20 PRs per request,
-  in-motion PRs first) cached for a minute and paused while quota is low, never
-  per-PR polling. The empty state appears only when there are no open PRs.
+  in-motion PRs first, with requested reviewers and check links in the same
+  query) cached for a minute and paused while quota is low, never per-PR
+  polling. The empty state appears only when there are no open PRs.
 - Receipt (`tab=receipt`, optional `day=yesterday|week|all`): read-only. A
   receipt printer prints the connected GitHub user's PRs merged in scope since
   local midnight (Today), during yesterday, since Monday, or at any time (All).
@@ -132,7 +171,9 @@ again on the server.
     range, restart and error states read on the LCD and the slip.
   - Record (before Share) films the machine and its paper as a video. It opens
     a "Record the machine" dialog with a Machine sound switch that follows
-    mute, and Cancel or Record & Print. There is no screen capture and no
+    mute, and Cancel or Record & Print. The machine's mute covers only its own
+    sounds; when music is on, it is mixed into the recording and unlinked when
+    the recording ends. There is no screen capture and no
     browser share prompt: the video is drawn in the page on a fixed 1080x1920
     (portrait) canvas in the page background color, with 5% margins, and
     recorded from `canvas.captureStream(60)` with MediaRecorder. Each frame
@@ -190,6 +231,10 @@ again on the server.
 - The push option states that drafts stay drafts. Repair offers "Mark clean
   drafts ready for review" only when the project adapter allows draft exit
   automation; it is off by default and needs push permission.
+- Write actions offer "Run without the sandbox (full access)", off by default
+  and never applied to read-only runs. Retry Repair turns it on, with a note,
+  only when the last run was blocked by the sandbox. The run header shows
+  `full access, no sandbox` when it was used.
 
 ## State and detail rules
 

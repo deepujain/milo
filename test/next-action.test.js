@@ -1,10 +1,55 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction} from '../public/pr-status.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction,maintainerAsk,ASK_QUIET,agentStateKey,prSignals} from '../public/pr-status.js';
+import {summarizePR} from '../lib/domain.js';
+test('an agent step applies only while the head and GitHub state it was judged on are unchanged',()=>{
+ const pr={state:'OPEN',headRefOid:'h1',isDraft:true,reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'audit',conclusion:'FAILURE'}]};
+ pr.agentNext={next:'retry-repair',owner:'you',reason:'tunnel stop exits 0 after refusing to stop.',head:'h1',key:agentStateKey(pr),runId:'r'};
+ assert.equal(nextAction(pr).label,'Retry Repair');assert.equal(nextAction(pr).action,'repair');assert.equal(nextAction(pr).fromRun,'r');
+ assert.equal(nextAction({...pr,headRefOid:'h2'}).label,'Investigate CI failures','new head');
+ assert.equal(nextAction({...pr,statusCheckRollup:[{name:'audit',conclusion:'SUCCESS'}]}).label,'Mark ready for review','CI changed');
+ pr.agentNext={...pr.agentNext,next:'wait-upstream',owner:'upstream',reason:'Audit fails repo-wide; fix in #12507.'};
+ assert.equal(nextAction(pr).owner,'Upstream');assert.equal(maintainerAsk(pr),null);
+ pr.agentNext={...pr.agentNext,next:'comment',owner:'maintainer',comment:'Could a maintainer approve CI?'};
+ assert.equal(maintainerAsk(pr).text,'Could a maintainer approve CI?');assert.equal(maintainerAsk(pr).key,'agent:h1');
+});
 test('review required belongs to reviewer; unverified requested changes retain uncertainty',()=>{
  assert.equal(nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED'}).owner,'Reviewer / maintainer');
  assert.equal(nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'}).action,'status');
 });
 test('failed CI still needs investigation while waiting for review',()=>{const advice=nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'tests',status:'COMPLETED',conclusion:'FAILURE'}]});assert.equal(advice.owner,'You');assert.equal(advice.label,'Investigate CI failures');});
+test('a label-only check failure belongs to a maintainer, not a repair',()=>{
+ const advice=nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{context:'Label Checker',state:'FAILURE'},{name:'DCO',conclusion:'SUCCESS'}]});
+ assert.equal(advice.owner,'Maintainer');assert.equal(advice.label,'Add required labels');assert.equal(advice.action,null);
+ assert.equal(nextAction({state:'OPEN',statusCheckRollup:[{context:'Label Checker',state:'FAILURE'},{name:'tests',conclusion:'FAILURE'}]}).label,'Investigate CI failures');
+});
+test('maintainer-owned steps suggest a comment once per head',()=>{
+ const pr={state:'OPEN',headRefOid:'abc',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{context:'Label Checker',state:'FAILURE'}]};
+ const ask=maintainerAsk(pr);
+ assert.equal(ask.key,'labels:abc');assert.match(ask.text,/Label Checker is the only failing check/);
+ pr.asks={'labels:abc':{at:'2026-09-30T00:00:00Z'}};assert.equal(maintainerAsk(pr),null);
+ pr.headRefOid='def';assert.equal(maintainerAsk(pr).key,'labels:def');
+ assert.equal(maintainerAsk({state:'OPEN',statusCheckRollup:[{name:'tests',conclusion:'FAILURE'}]}),null);
+});
+test('a review nudge waits until the PR has been quiet',()=>{
+ const now=Date.parse('2026-09-30T00:00:00Z'),pr={state:'OPEN',headRefOid:'abc',reviewDecision:'REVIEW_REQUIRED',reviewRequests:[{login:'alice'},{name:'nat-developers'}],statusCheckRollup:[{name:'tests',conclusion:'SUCCESS'}],updatedAt:new Date(now-ASK_QUIET+1).toISOString()};
+ assert.equal(maintainerAsk(pr,now),null);
+ pr.updatedAt=new Date(now-ASK_QUIET).toISOString();
+ assert.match(maintainerAsk(pr,now).text,/^@alice Checks are green/);
+ assert.equal(maintainerAsk({...pr,statusCheckRollup:[]},now).text,'@alice Could you review this when you have a chance?');
+ assert.equal(maintainerAsk({...pr,isDraft:true},now),null);
+});
 test('earlier CodeRabbit findings and missing evidence do not assert current repair needs',()=>{const advice=nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED',headRefOid:'new',reviews:[{author:{login:'coderabbitai'},state:'CHANGES_REQUESTED',commit:{oid:'old'}}]});assert.equal(advice.owner,'Reviewer / maintainer');assert.equal(nextAction({state:'OPEN',error:'offline'}).owner,'Unknown');});
+test('failure counts come from the live check list, not the last run snapshot',()=>{
+ const pr={state:'OPEN',headRefOid:'h',statusCheckRollup:[{name:'PR npm audit',conclusion:'FAILURE'},{name:'reviewed-npm-audit',conclusion:'FAILURE'},{name:'checks',conclusion:'FAILURE'},{name:'build',conclusion:'SUCCESS'}],evidence:{head:'h',workflows:[{status:'completed',conclusion:'failure'},{status:'completed',conclusion:'success'}]}};
+ assert.equal(prSignals(pr).ci.failed,3);assert.equal(prSignals(pr).ci.passed,1);
+ assert.equal(prSignals({...pr,statusCheckRollup:[]}).ci.failed,1,'the snapshot is used only when GitHub lists no checks');
+});
+test('duplicate runs on one head count each check once and a skipped copy cannot hide a failure',()=>{
+ const wf='CI / Pull Request',c=(name,conclusion,startedAt)=>({workflowName:wf,name,conclusion,status:'COMPLETED',startedAt});
+ const rollup=[c('reviewed-npm-audit','FAILURE','2026-09-30T04:25:16Z'),c('reviewed-npm-audit','SKIPPED','2026-09-30T04:25:38Z'),c('checks','FAILURE','2026-09-30T04:40:45Z'),c('checks','SUCCESS','2026-09-30T04:25:42Z'),c('build','SKIPPED','2026-09-30T04:25:01Z'),c('build','SUCCESS','2026-09-30T04:25:40Z'),{workflowName:'Other',name:'checks',conclusion:'SUCCESS',status:'COMPLETED'}];
+ const ci=prSignals({state:'OPEN',statusCheckRollup:rollup}).ci,list=summarizePR({state:'OPEN',statusCheckRollup:rollup}).checks;
+ assert.deepEqual([ci.total,ci.failed,ci.passed],[4,2,2]);
+ assert.deepEqual([list.total,list.failed,list.passed],[ci.total,ci.failed,ci.passed],'the PR list and Live count the same checks');
+});
 test('approval-gated exact-head workflows override passing summary checks',()=>{
  const pr={state:'OPEN',headRefOid:'current',statusCheckRollup:[{name:'CLA',conclusion:'SUCCESS'}],evidence:{head:'current',workflows:[{status:'completed',conclusion:'action_required'}]}};
  assert.equal(nextAction(pr).owner,'Maintainer');assert.equal(nextAction(pr).label,'Approve CI workflows');

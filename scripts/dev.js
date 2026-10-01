@@ -74,14 +74,15 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
 function main(){
   const root=join(dirname(fileURLToPath(import.meta.url)),'..');
   const port=Number(process.env.PORT||4317);
-  const serverPublic=[...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);
+  // Re-read on every change: server.js may start importing another public module while the supervisor runs.
+  const serverImports=()=>{try{return [...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);}catch{return [];}};
+  const serverPublic=serverImports();
   const supervisor=createSupervisor({
     spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PULSAR_DEV:'1'},stdio:'inherit'}),
     checkBusy:async()=>{const r=await fetch(`http://127.0.0.1:${port}/api/dev/busy`,{signal:AbortSignal.timeout(2000)});if(!r.ok)throw new Error(String(r.status));return r.json();},
   });
-  const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,serverPublic))supervisor.change(rel);};
-  const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib')))];
-  if(serverPublic.length)watchers.push(watch(join(root,'public'),onFile(join(root,'public'))));
+  const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};
+  const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib'))),watch(join(root,'public'),onFile(join(root,'public')))];
   for(const w of watchers)w.on('error',e=>console.error('[dev] Watcher error:',e.message));
   console.log(`[dev] Watching server.js, lib/${serverPublic.length?', '+serverPublic.join(', '):''}. Frontend changes reload the browser.`);
   supervisor.start();

@@ -7,11 +7,26 @@ test('command scopes preserve untracked and repair-only restrictions',()=>{
  assert.throws(()=>commandSpec({command:'status',target:'c'},projects,registry),/untracked/);
  assert.throws(()=>commandSpec({command:'fill',target:'a'},projects),/supported/);
 });
+test('full access is an explicit per-run choice and never applies to status',()=>{
+ assert.equal(commandSpec({command:'repair',target:'a'},projects,registry).fullAccess,false);
+ const full=commandSpec({command:'repair',target:'a',fullAccess:true},projects,registry);
+ assert.equal(full.fullAccess,true);assert.match(commandPrompt(full,'/root'),/without the local sandbox/);
+ assert.equal(commandSpec({command:'status',target:'a',fullAccess:true},projects,registry).fullAccess,false);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects,registry),'/root'),/without the local sandbox/);
+});
 test('status cannot grant writes; landing requires explicit publication and mode',()=>{
  const s=commandSpec({command:'status',target:'a',publish:true,merge:true},projects);assert.equal(s.publish,false);assert.equal(s.merge,false);assert.match(commandPrompt(s,'/root'),/Read-only status/);
  assert.equal(commandSpec({command:'loop',target:'a',publish:true,merge:true},projects).merge,false);
  assert.equal(commandSpec({command:'autopilot',target:'a',publish:true,merge:true},projects).merge,true);
  assert.match(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/no pushes/);
+});
+test('selected-PR runs ask for a per-PR pulsar-prs result with a next step; project-wide runs do not',()=>{
+ const pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
+ const repair=commandPrompt(commandSpec({command:'repair',target:'a',prIds:['x']},projects,'',[pr]),'/root');
+ assert.match(repair,/fenced pulsar-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|wait-upstream/);
+ const status=commandPrompt(commandSpec({command:'status',target:'a',prIds:['x']},projects,'',[pr]),'/root');
+ assert.match(status,/pulsar-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/pulsar-prs/);
 });
 test('draft exit is opt-in, needs push, and only for projects whose guidance allows it',()=>{
  const list=[{id:'m',name:'M',repo:'owner/m',draftExitOptIn:true},{id:'n',name:'N',repo:'owner/n'}];

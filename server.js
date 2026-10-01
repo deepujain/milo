@@ -1,11 +1,12 @@
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
-import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage} from './lib/agent-runtime.js';
-import {resolveCheckout} from './lib/checkouts.js';
+import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
-import {localInMotion,orderLive,LIVE_RUN_RECENT} from './public/live-journey.js';
+import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
+import {agentStateKey} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
@@ -43,17 +44,37 @@ function livePRs(){
   }).filter(e=>e.motion||repos.has(String(e.pr.repo).toLowerCase()));
   return orderLive(entries).map(e=>e.pr);
 }
+// What the Live tab names: requested reviewers and each check's name, result and link.
+const liveNames=pr=>JSON.stringify([(pr.reviewRequests||[]).map(r=>r.login||r.name),(pr.statusCheckRollup||[]).map(c=>[c.name||c.context,c.conclusion||c.state||c.status,c.detailsUrl||c.targetUrl||''])]);
 function applyLiveStatus(items){
   let changed=false;
   for(const [id,patch] of items){
     const i=store.state.prs.findIndex(p=>p.id===id);if(i<0)continue;
     const old=store.state.prs[i],next={...old,...patch};next.summary=summarizePR(next);
-    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable)continue;
+    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next))continue;
     next.observedAt=new Date().toISOString();store.state.prs[i]=next;changed=true;
     if(canCelebrate(old,next)&&!store.state.celebrations.some(c=>c.prId===id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:id,title:next.title,at:next.mergedAt});store.event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,id);}
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
   }
   if(changed){store.save();broadcast();}
+}
+/* The latest selected-PR run decides the PR's agent step; a run that leaves none clears an older one. The step is tied to
+   the head and GitHub state read after the run (agentStateKey), so it expires as soon as either changes. */
+function recordAgentNext(run,pr){
+  const next=runNext(run,pr);
+  if(!next){delete pr.agentNext;return;}
+  pr.agentNext={...next,runId:run.id,at:run.finishedAt||new Date().toISOString(),head:pr.headRefOid,key:agentStateKey(pr)};
+}
+// On start, rejudge each open PR from its latest selected-PR run, if GitHub has not changed since that run.
+function backfillAgentNext(){
+  for(const pr of store.state.prs.filter(p=>p.state==='OPEN')){
+    const run=store.state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status==='completed'&&(r.prIds||[]).includes(pr.id));
+    if(!run||(pr.agentNext&&pr.agentNext.runId!==run.id))continue;
+    const r=run.prResults?.find(x=>x.prId===pr.id);
+    if((r?.headAfter&&r.headAfter!==pr.headRefOid)||Date.parse(pr.updatedAt||0)>Date.parse(run.finishedAt||0)){delete pr.agentNext;continue;}
+    recordAgentNext(run,pr);
+  }
+  store.save();
 }
 const clients = new Set(), processes = new Map();
 let shuttingDown = false;
@@ -82,6 +103,19 @@ function broadcast() { for (const res of clients) res.write(`data: ${JSON.string
 function event(type, message, id) { store.event(type, message, id); broadcast(); }
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels,reviews,reviewRequests';
 async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', fields])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+// The PR head before and after a run. When it moved on a run allowed to push, one compare counts the commits made during
+// the run; a head that moved without such commits is left unattributed.
+async function headChange(run,pr){
+  const before=run.prHeads?.[pr.id],after=pr.headRefOid;
+  if(!before||!after)return {};
+  const out={headBefore:before,headAfter:after};
+  if(before===after||!run.permissions?.publish)return out;
+  try{
+    const dates=JSON.parse(await gh(['api',`repos/${pr.repo}/compare/${before}...${after}`,'--jq','[.commits[].commit.committer.date]']));
+    out.pushed=dates.filter(d=>Date.parse(d)>=Date.parse(run.startedAt)).length;
+  }catch{}
+  return out;
+}
 async function refresh() {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
@@ -176,6 +210,12 @@ async function connections() {
   return { github, codex, cursor };
 }
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
+// A team policy that blocks Cursor's Run Everything is remembered so later write runs fail before any preparation.
+function assertCanWrite(worker,readOnly){if(worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked)throw new Error(CURSOR_WRITE_BLOCKED);}
+function agentFailure(worker,readOnly,message){
+ if(worker.agent!=='cursor'||readOnly||!cursorWriteBlocked(message))return message;
+ store.state.settings.cursorWriteBlocked=new Date().toISOString();return CURSOR_WRITE_BLOCKED;
+}
 async function startRun(pr, action) {
  if(activeBatch)throw new Error('A project run is active.');
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
@@ -184,7 +224,7 @@ async function startRun(pr, action) {
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
-  const worker=runAgent();
+  const worker=runAgent();assertCanWrite(worker,action!=='fix');
   const run = { id: crypto.randomUUID(), prId: pr.id, action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null); store.state.runs.unshift(run); store.save();
@@ -193,7 +233,7 @@ async function startRun(pr, action) {
     let timer;
     try {
       const workspace = store.state.settings.workspaces?.[pr.repo.toLowerCase()] || store.state.settings.workspace;
-      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,dataDir,exec});
+      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,dataDir,exec});
       const directory=checkout.directory;
       const work = join(dataDir,'worktrees',run.id);
       await mkdir(dirname(work),{recursive:true});
@@ -220,7 +260,7 @@ async function startRun(pr, action) {
         buffer+=chunk.toString(); const lines=buffer.split('\n'); buffer=lines.pop();
         for(const line of lines) { try { const e=agentEvent(worker.agent,JSON.parse(line)); const report=track(e); if(report!=null)run.report=report; if(e?.kind==='final'&&!run.report)run.report=stripStage(e.text); if(e?.kind==='start'&&e.model){run.agentModel=e.model;store.save();} if(e?.kind==='message') { run.output += e.text+'\n\n'; store.save(); broadcast(); } } catch {} }
       });
-      child.stderr.on('data', chunk=> { errorText=(errorText+chunk.toString()).slice(-2000); });
+      child.stderr.on('data', chunk=> { errorText=(errorText+chunk.toString()).slice(-2000); if(cursorWriteBlocked(errorText))run.error=agentFailure(worker,action!=='fix',errorText); });
       child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
       const code = await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);});
       if(code!==0) throw new Error(run.error || `${worker.label} could not complete this run. Check your sign-in, allowance, and local sandbox support.`);
@@ -244,8 +284,9 @@ async function startCommand(data,batchId=null){
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
  if(shuttingDown||processes.size)throw new Error('Another agent is running or the service is stopping.');
- const run={id:crypto.randomUUID(),kind:'command',intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
- const worker=runAgent();
+ const run={id:crypto.randomUUID(),kind:'command',intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const worker=runAgent();assertCanWrite(worker,spec.readOnly);
+ if(!spec.readOnly&&spec.prs.length)run.prHeads=Object.fromEntries(store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid).map(p=>[p.id,p.headRefOid]));
  addProgress(run,'prepare','Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
@@ -266,8 +307,8 @@ async function startCommand(data,batchId=null){
    }
    const dirs=[];
    if(!spec.readOnly&&spec.command!=='bootstrap')for(const p of spec.scope){
-     const configured=(spec.scope.length===1&&data.workspace)||store.state.settings.workspaces?.[p.repo.toLowerCase()];
-     const checkout=await resolveCheckout({repo:p.repo,configured,adapter:p.adapter,dataDir,exec,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
+     const override=spec.scope.length===1&&data.workspace,configured=override||store.state.settings.workspaces?.[p.repo.toLowerCase()];
+     const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,adapter:p.adapter,dataDir,exec,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
      dirs.push(checkout.directory);
      store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=checkout.directory;
      addProgress(run,'prepare',`Checkout ready: ${p.repo}`);run.output+=`Checkout ready: ${p.repo}\n`;store.save();broadcast();
@@ -278,7 +319,14 @@ async function startCommand(data,batchId=null){
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';
    const prompt=commandPrompt(spec,root,{explainSkill})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.';
-   const cmd=agentCommand({agent:worker.agent,readOnly:spec.readOnly,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs,model:worker.model,prompt});
+   const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
+   const saved=[];
+   for(const d of dirs){
+    try{gitDirs.push((await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim());}catch{}
+    // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
+    try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!dirs.includes(w)&&!saved.includes(w))saved.push(w);}catch{}
+   }
+   const cmd=agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
    const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe']});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt=new Date().toISOString();addProgress(run,'review',`${worker.label} started. Reading project guidance and reviewing the selected work.`);store.save();broadcast();});
    let buffer='';const track=reportTracker();timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
@@ -292,15 +340,22 @@ async function startCommand(data,batchId=null){
    if(batchId)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.command==='bootstrap')await discover();
-   if(spec.explain){store.save();broadcast();return;}
+   if(spec.explain){
+    const explained=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url));
+    run.prNext=parsePrNext(run.output,explained.map(p=>p.number))||undefined;
+    for(const pr of explained)recordAgentNext(run,pr);
+    store.save();broadcast();return;
+   }
    // Refresh the same scoped PRs after the agent finishes; prose reports are not status data.
    const scoped=spec.issueTask?[]:store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
    run.prResults=[];
-   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed'});}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
+   const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
+   if(spec.prs.length)run.prNext=parsePrNext(run.output,scoped.map(p=>p.number))||undefined;
+   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',...await headChange(run,pr)});if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
    const refreshFailures=run.prResults.filter(r=>r.error);
    if(refreshFailures.length){run.error=`${refreshFailures.length} of ${scoped.length} PRs could not refresh. ${refreshFailures[0].error}`;if(spec.command==='status')run.status='failed';}
    store.save();broadcast();
- }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:e.message;}
+ }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
  finally{addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.save();broadcast();}})();
  return run;
 }
@@ -355,6 +410,7 @@ const server = http.createServer(async(req,res)=>{
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
+      if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
@@ -417,6 +473,20 @@ const server = http.createServer(async(req,res)=>{
     }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
     if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','loop','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
+    const commentMatch=/^\/api\/prs\/([\w-]+)\/comment$/.exec(url.pathname);
+    if(commentMatch && req.method==='POST'){
+      const pr=store.state.prs.find(p=>p.id===commentMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
+      const data=await body(req),text=typeof data.body==='string'?data.body.trim():'';
+      if(!text||text.length>4000)return json(res,400,{error:'Write a comment of up to 4000 characters.'});
+      if(typeof data.key!=='string'||!/^[\w:.-]{1,80}$/.test(data.key))return json(res,400,{error:'Invalid request.'});
+      if(pr.state!=='OPEN')return json(res,409,{error:'This PR is no longer open.'});
+      let posted;try{posted=(await rawGh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',text])).trim();}
+      catch(e){return json(res,502,{error:`GitHub did not accept the comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      const commentUrl=/^https:\/\/\S+$/.test(posted)?posted:pr.url;
+      pr.asks={...pr.asks,[data.key]:{at:new Date().toISOString(),url:commentUrl}};
+      event('comment',`Posted a comment on #${pr.number}.`,pr.id);
+      return json(res,200,{number:pr.number,url:commentUrl});
+    }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
@@ -428,6 +498,12 @@ const server = http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
   } catch(e) { json(res,400,{error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.message}); }
 });
+backfillAgentNext();
+for(const run of store.state.runs)if(run.agent==='cursor'&&cursorWriteBlocked(run.error)){
+ run.error=CURSOR_WRITE_BLOCKED;const s=store.state.settings,at=run.finishedAt||run.startedAt||'';
+ if(at>(s.cursorWriteCleared||'')&&at>(s.cursorWriteBlocked||''))s.cursorWriteBlocked=at;
+}
+store.save();
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR) discover(); });
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();

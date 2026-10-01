@@ -39,9 +39,10 @@ from any page.
   workspace.
 - **Workspace:** tick PRs and pick an action from the floating action bar:
   Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. Each row says
-  whose move it is next. The New issues tab finds, picks, and launches issue work.
-  Choose **All projects** to run Fetch status, Repair, or Learn (or Launch and
-  Train from New issues) across eligible projects.
+  whose move it is next. The tabs are Pull requests, Live, Receipt and Launch;
+  Launch finds, picks, and launches issue work. Choose **All projects** to run
+  Fetch status, Repair, or Learn (or Launch and Train from the Launch tab) across
+  eligible projects.
 - **Receipt:** a receipt printer on the Workspace prints the PRs you merged today,
   yesterday, this week, or all time as a supermarket receipt: lines changed as
   prices, files, checks and commits per item, test and docs shares as tax,
@@ -74,6 +75,12 @@ from any page.
   T button: Normal, Varsity (stitched letterman patch headings and buttons) or
   Halloween (the same patches in pumpkin colours, with a jack-o'-lantern and
   an occasional bat). Responsive layouts and reduced-motion support.
+- **Background music:** the note button next to T plays a short loop made on
+  the fly for the page style: calm lo-fi keys for Normal, a stadium march for
+  Varsity, and a haunted harpsichord with a theremin for Halloween. It
+  crossfades when the style changes, keeps playing across pages, pauses while
+  the tab is hidden, and is mixed into Record & Print videos. It is off by
+  default; a saved "on" starts with your first click.
 - **PR journeys:** interactive previews of Autopilot, Loop, and Chain. Real merge
   celebrations require a newly confirmed GitHub merge.
 
@@ -122,7 +129,7 @@ Open a project from **Projects**. Its Workspace is organized around three tabs:
   take one PR; Chain takes two or more and lets you set the order, and the agent
   verifies their dependencies before work. Learn and Fetch status also accept
   recently closed PRs.
-- **New issues:** choose **Find issues** to screen open issues read-only, tick
+- **Launch:** choose **Find issues** to screen open issues read-only, tick
   the available ones, and **Launch** them.
 - **Receipt:** read-only. Pick Today, Yesterday, This week, or All to print your
   merged PRs for the project, or for every tracked project from **All

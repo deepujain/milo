@@ -1,4 +1,5 @@
 // Live journey membership, order and idle wording, shared by the browser and the server.
+import {latestChecks} from './pr-status.js';
 export const LIVE_QUIET=2*3600e3,LIVE_UNPUSHED=24*3600e3,LIVE_RUN_RECENT=15*60e3;
 const ms=v=>Date.parse(v||'')||0;
 
@@ -20,6 +21,125 @@ export function orderLive(entries){
 export function idleSince(pr,local){
   const at=Math.max(ms(pr?.updatedAt||pr?.observedAt),ms(local?.lastActivityAt));
   return at?new Date(at).toISOString():null;
+}
+
+const FAILED=['FAILURE','ERROR','TIMED_OUT','ACTION_REQUIRED','CANCELLED','STARTUP_FAILURE'];
+const count=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+// "A", "A and B", or "A and 2 more": at most two names, the rest counted.
+export function nameList(names){
+  return names.length<=2?names.join(' and '):`${names[0]} and ${names.length-1} more`;
+}
+
+// Users and teams GitHub lists as requested reviewers, by login or team name.
+export function requestedReviewers(pr){
+  return [...new Set((pr?.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
+}
+
+// Failing checks on the pushed head, linked to their details page or else the PR's checks tab.
+export function failingChecks(pr){
+  const fallback=pr?.url?`${pr.url}/checks`:'';
+  return latestChecks(pr?.statusCheckRollup).filter(c=>FAILED.includes(c.conclusion||c.state))
+    .map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||fallback}));
+}
+
+// Write-capable runs; read-only runs (Fetch status, Explain, Learn) cannot push, so they get no per-PR outcome.
+const WRITES=['repair','loop','autopilot','chain'];
+export const PR_OUTCOMES=['nothing-to-fix','local','blocked','tooling','upstream'];
+export const PR_NEXTS=['retry-repair','comment','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];
+const OWNERS=['you','maintainer','reviewer','upstream'];
+const OUTCOME_TEXT={'nothing-to-fix':'nothing to fix','local':'fixed locally, not pushed','blocked':'blocked, nothing pushed','tooling':'blocked by Pulsar, nothing pushed','upstream':'blocked upstream, nothing pushed'};
+
+/* The outcome of a finished run for one PR, from Pulsar's own run record and GitHub, or '' when it cannot be told:
+   - failed or stopped: the run's own status;
+   - pushed N commits: the post-run refresh saw a new head, with N commits made during the run (a GitHub compare);
+   - otherwise only when the PR is known not to have changed during the run (same head before and after, or no GitHub
+     update at all since before the run started, read after it finished): the agent's per-PR result when it gave one
+     (nothing to fix, fixed locally, blocked), else "nothing pushed". */
+export function runOutcome(run,pr){
+  if(!run||!pr||run.status==='running')return '';
+  if(run.status==='failed')return 'failed';
+  if(run.status==='stopped')return 'stopped';
+  if(run.status!=='completed'||!WRITES.includes(run.action))return '';
+  const r=(run.prResults||[]).find(x=>x.prId===pr.id);
+  if(r?.status!=='refreshed')return '';
+  if(r.pushed>0)return run.permissions?.publish?`pushed ${count(r.pushed,'commit')}`:'';
+  const unchanged=r.headBefore&&r.headAfter?r.headBefore===r.headAfter:ms(pr.updatedAt)>0&&ms(pr.updatedAt)<ms(run.startedAt);
+  if(!unchanged)return '';
+  const said=run.prOutcomes?.[pr.number]||runNext(run,pr)?.outcome;
+  return OUTCOME_TEXT[said]||'nothing pushed';
+}
+
+const clip=(s,n)=>String(s||'').replace(/\u2014/g,', ').replace(/\s+/g,' ').trim().slice(0,n);
+/* A fenced pulsar-prs JSON array from the agent, one entry per selected PR:
+   [{"number":123,"outcome":"nothing-to-fix|local|blocked|tooling|upstream","next":"retry-repair|...","owner":"you|...",
+     "reason":"...","comment":"..."}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
+export function parsePrNext(output,numbers=[]){
+  const block=[...String(output||'').matchAll(/```pulsar-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
+  let list;try{list=JSON.parse(block);}catch{return null;}
+  if(!Array.isArray(list))return null;
+  const out={};
+  for(const item of list){
+    const n=Number(item?.number);if(!numbers.includes(n))continue;
+    const e={};
+    if(PR_OUTCOMES.includes(item.outcome))e.outcome=item.outcome;
+    if(PR_NEXTS.includes(item.next))e.next=item.next;
+    if(OWNERS.includes(item.owner))e.owner=item.owner;
+    if(item.reason)e.reason=clip(item.reason,300);
+    if(e.next==='comment'&&item.comment)e.comment=clip(item.comment,1500);
+    if(e.outcome||e.next)out[n]=e;
+  }
+  return Object.keys(out).length?out:null;
+}
+export function parsePrOutcomes(output,numbers=[]){
+  const all=parsePrNext(output,numbers);if(!all)return null;
+  const out=Object.fromEntries(Object.entries(all).filter(([,e])=>e.outcome).map(([n,e])=>[n,e.outcome]));
+  return Object.keys(out).length?out:null;
+}
+
+/* Reports from before the structured next step: a paragraph that names this PR and says the sandbox or filesystem
+   stopped Git or file writes. That is Pulsar's environment, not the PR, so a rerun can do the work. */
+const TOOLING=/filesystem policy|sandbox (?:blocked|denied|prevented)|blocked by the sandbox|operation not permitted|(?:could not|cannot|can't) (?:create|write)[^.]*(?:\.git|refs|worktree|FETCH_HEAD)|git metadata is read-only|read-only git metadata|outside (?:the )?writable roots/i;
+const names=number=>new RegExp(`#${number}\\b|/pull/${number}\\b`);
+export function toolingBlocked(output,number){
+  return String(output||'').split(/\n\s*\n/).some(p=>TOOLING.test(p)&&names(number).test(p));
+}
+
+/* The report's own "Next Action Item" cell for this PR, from the last readiness matrix: the column whose header names the
+   PR, or the only result column when the run covered just this PR. */
+export function reportNextCell(output,number,solo=false){
+  const lines=String(output||'').split('\n'),row=lines.map((l,i)=>[l,i]).filter(([l])=>/^\s*\|\s*\**Next Action Item\**\s*\|/i.test(l)).at(-1);
+  if(!row)return '';
+  const cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+  let header=null;for(let i=row[1]-1;i>=0&&/^\s*\|/.test(lines[i]);i--)header=lines[i];
+  const values=cells(row[0]),heads=header?cells(header):[];
+  const col=heads.findIndex(h=>names(number).test(h));
+  const cell=col>0?values[col]:solo&&values.length>=2?values.at(-1):'';
+  return clip(String(cell||'').replace(/^[^\w(]+/u,'').replace(/\*\*/g,''),300);
+}
+/* What a Next Action Item cell asks for, by the first role it names. Steps that start with the contributor are left to
+   Pulsar's own rules, since only an environment block is known to be fixed by a plain rerun. */
+const ROLES=[['you',/\b(?:user|you|contributor|author)\b/i],['upstream',/dependency|upstream|base branch|infrastructure/i],['maintainer',/maintainer/i],['reviewer',/\breview(?:er)?s?\b|code owner/i]];
+export function classifyNextCell(cell){
+  if(!cell)return null;
+  if(TOOLING.test(cell)||/writable|isolated worktree|sandbox|execution environment/i.test(cell))return {outcome:'tooling',next:'retry-repair',owner:'you'};
+  const first=ROLES.map(([role,re])=>[role,cell.search(re)]).filter(([,i])=>i>=0).sort((a,b)=>a[1]-b[1])[0]?.[0];
+  if(first==='upstream')return {outcome:'upstream',next:'wait-upstream',owner:'upstream'};
+  if(first==='maintainer')return {next:'wait-maintainer',owner:'maintainer'};
+  if(first==='reviewer')return {next:'wait-review',owner:'reviewer'};
+  return null;
+}
+
+/* The next step a finished run left for one PR, tied to the head and GitHub state it was judged on. */
+const TOOLING_REASON='Pulsar could not write the checkout during the last run, so its repair was not applied.';
+export function runNext(run,pr){
+  const e=run?.prNext?.[pr.number]||null,writes=WRITES.includes(run?.action);
+  if(e?.next&&e.next!=='none')return e.next==='retry-repair'&&!writes?null:e;
+  if(e?.outcome==='tooling')return writes?{...e,next:'retry-repair',owner:'you',reason:e.reason||TOOLING_REASON}:null;
+  if(e)return null;
+  const cell=reportNextCell(run?.output,pr.number,(run?.prIds||[]).length===1),kind=classifyNextCell(cell);
+  if(kind)return kind.next==='retry-repair'&&!writes?null:{...kind,reason:kind.outcome==='tooling'?TOOLING_REASON:cell};
+  if(writes&&toolingBlocked(run?.output,pr.number))return {outcome:'tooling',next:'retry-repair',owner:'you',reason:TOOLING_REASON};
+  return null;
 }
 
 export function idleSpan(since,now=Date.now()){

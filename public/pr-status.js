@@ -1,4 +1,10 @@
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
+// One entry per workflow and check name. A copy that was skipped never ran, so it cannot hide a real result from another run on the same head.
+export function latestChecks(checks=[]){
+ const ran=c=>!['SKIPPED','NEUTRAL'].includes(c.conclusion||c.state||''),at=c=>String(c.startedAt||c.completedAt||''),pick=new Map();
+ for(const c of checks){const name=c.name||c.context,k=name?`${c.workflowName||''}\u0000${name}`:Symbol(),o=pick.get(k);if(!o||ran(c)>ran(o)||ran(c)===ran(o)&&at(c)>=at(o))pick.set(k,c);}
+ return [...pick.values()];
+}
 export function checkSummary(checks){
  const counts={passed:0,failed:0,pending:0,skipped:0,other:0};
  for(const c of checks){const s=c.conclusion||c.state||'';if(['FAILURE','ERROR','TIMED_OUT','ACTION_REQUIRED','CANCELLED','STARTUP_FAILURE'].includes(s))counts.failed++;else if(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(s))counts.pending++;else if(s==='SUCCESS')counts.passed++;else if(['SKIPPED','NEUTRAL'].includes(s))counts.skipped++;else counts.other++;}
@@ -6,13 +12,15 @@ export function checkSummary(checks){
  return {...counts,total:checks.length,label,tone:counts.failed?'amber':counts.pending?'purple':label==='Passed'?'green':'muted'};
 }
 export function prSignals(pr){
- const checks=pr.statusCheckRollup||[],rabbit=checks.filter(c=>(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))),ci=checkSummary(checks.filter(c=>!(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))));
+ const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(c=>(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))),own=checks.filter(c=>!(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))),ci=checkSummary(own);
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
+ /* Counts come from GitHub's check list, which Live polling keeps current. Run evidence is a snapshot from the last
+    run; it supplies counts only when GitHub lists no checks, and otherwise only says whether workflows await approval. */
  if(evidence?.ciError){ci.label='Unavailable';ci.tone='muted';}
  else if(evidence?.workflows?.length){
-  const workflows=checkSummary(evidence.workflows.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})));
-  Object.assign(ci,workflows);
-  if(evidence.workflows.some(w=>w.conclusion==='action_required')){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=evidence.workflows.filter(w=>w.conclusion==='action_required').length;ci.failed-=ci.awaitingApproval;}
+  if(!own.length)Object.assign(ci,checkSummary(evidence.workflows.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()}))));
+  const gated=evidence.workflows.filter(w=>w.conclusion==='action_required').length;
+  if(gated){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=gated;ci.failed=Math.max(0,ci.failed-(own.length?own.filter(c=>(c.conclusion||c.state)==='ACTION_REQUIRED').length:gated));}
  }
  const check=checkSummary(rabbit),reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||''))),review=reviews[0];
  const current=review?.commit?.oid===pr.headRefOid;
@@ -31,14 +39,66 @@ export function reviewDisposition(pr){
  return 'unknown';
 }
 
+const FAILED=['FAILURE','ERROR','TIMED_OUT','ACTION_REQUIRED','CANCELLED','STARTUP_FAILURE'];
+function failingNames(pr){
+ const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
+ return [...new Set([...latestChecks(pr.statusCheckRollup).filter(c=>FAILED.includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''),...(evidence?.workflows||[]).filter(w=>FAILED.includes(String(w.conclusion||'').toUpperCase())&&w.conclusion!=='action_required').map(w=>w.name||'')])];
+}
+function labelOnlyFailure(pr){const failing=failingNames(pr);return failing.length>0&&failing.every(n=>/label/i.test(n));}
+
+/* A comment the user can post when the next step belongs to a maintainer or reviewer. The key names the ask and the head
+   it was made on, so a posted ask is not suggested again until the PR changes. A review nudge waits until the PR has been
+   quiet for ASK_QUIET. */
+export const ASK_QUIET=3*864e5;
+export function maintainerAsk(pr,now=Date.now()){
+ if(pr?.state!=='OPEN'||pr.error)return null;
+ const agentStep=nextAction(pr);
+ if(agentStep.fromRun&&!['Maintainer','Reviewer / maintainer'].includes(agentStep.owner))return null;
+ const next=nextAction(pr,{agent:false}),head=String(pr.headRefOid||'').slice(0,12);
+ const users=[...new Set((pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean))].map(l=>`@${l}`);
+ const changers=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>`@${r.login}`);
+ const ask=(kind,title,text)=>({key:`${kind}:${head}`,title,text});
+ let out=null;
+ const agent=currentAgentNext(pr);
+ if(agent?.next==='comment'&&agent.comment)out={key:`agent:${head}`,title:agentStep.owner==='Reviewer / maintainer'?'Ask a reviewer':'Ask a maintainer',text:agent.comment};
+ else if(next.label==='Add required labels'){const checks=failingNames(pr);out=ask('labels','Ask a maintainer to add the required labels',`Could a maintainer add the required labels to this PR? ${checks.length===1?`${checks[0]} is the only failing check`:`${checks.join(' and ')} are the only failing checks`}, and adding labels needs triage access.`);}
+ else if(next.label==='Approve CI workflows')out=ask('ci-approval','Ask a maintainer to approve CI',`Could a maintainer approve the CI workflows for the latest commit? They are waiting on approval before the checks can run.`);
+ else if(next.label.startsWith('Fixes pushed'))out=ask('rereview','Ask for a re-review',`${changers.length?`${changers.join(' ')} `:''}I pushed fixes for the requested changes. Could you take another look when you have a chance?`);
+ else if(next.label==='Await required review'&&!pr.isDraft&&now-(Date.parse(pr.updatedAt||'')||now)>=ASK_QUIET)out=ask('review','Ask for a review',`${users.length?`${users.join(' ')} `:''}${prSignals(pr).ci.label==='Passed'?'Checks are green on the latest commit. ':''}Could ${users.length?'you':'a maintainer'} review this when you have a chance?`);
+ if(!out||pr.asks?.[out.key])return null;
+ return out;
+}
+
+/* The GitHub state an agent's next step was judged on. A step is shown only while the head and this state are unchanged,
+   so a CI rerun, new review or draft change makes Pulsar fall back to its own rules until the next run. */
+export function agentStateKey(pr){
+ const {ci}=prSignals(pr);
+ return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
+}
+export function currentAgentNext(pr){
+ const a=pr?.agentNext;
+ return a&&a.head===pr.headRefOid&&a.key===agentStateKey(pr)?a:null;
+}
+const AGENT_STEPS={
+ 'retry-repair':a=>({owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'}),
+ 'comment':a=>({owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null}),
+ 'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
+ 'wait-maintainer':a=>({owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null}),
+ 'wait-review':a=>({owner:'Reviewer / maintainer',label:'Await required review',detail:a.reason||'Ready and waiting for review.',action:null}),
+ 'mark-ready':a=>({owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null}),
+};
+
 // Recommendations describe the next owner of work, never imply merge authorization.
-export function nextAction(pr){
+export function nextAction(pr,{agent:useAgent=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
+ const agent=useAgent&&currentAgentNext(pr),step=agent&&AGENT_STEPS[agent.next];
+ if(step)return {...step(agent),fromRun:agent.runId,judgedAt:agent.at};
  const review=reviewDisposition(pr);
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
+ if(ci.failed&&labelOnlyFailure(pr))return {owner:'Maintainer',label:'Add required labels',detail:'Only the label check is failing. Labels need triage access, so a code repair cannot fix it. Ask a maintainer to add the required labels, or add them yourself if you have triage access.',action:null};
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
  if(review==='actionable')return {owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'};
  if(review==='unknown')return {owner:'Unknown',label:'Fetch Status',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
@@ -79,6 +139,6 @@ export function currentPRStatus(pr){
 export function projectChecks(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  const workflows=(evidence?.workflows||[]).map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
- const checks=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)).map(c=>({name:c.name||c.context||'Check',status:c.conclusion||c.state||c.status||'Unknown',url:c.detailsUrl||c.targetUrl,at:c.completedAt||c.startedAt}));
+ const checks=latestChecks(pr.statusCheckRollup).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)).map(c=>({name:c.name||c.context||'Check',status:c.conclusion||c.state||c.status||'Unknown',url:c.detailsUrl||c.targetUrl,at:c.completedAt||c.startedAt}));
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }

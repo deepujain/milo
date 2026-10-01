@@ -1,8 +1,8 @@
 import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,prRunActivity,runReport,isCommandEntry,stripStage} from './run-progress.js';
-import {localInMotion,orderLive,idleSince,idleSpan} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks} from './pr-status.js';
+import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome} from './live-journey.js';
+import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk} from './pr-status.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {startHalloween,JACK_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
@@ -188,6 +188,11 @@ const needsYou=pr=>pr.state==='OPEN'&&nextAction(pr).owner==='You';
 const activeRun=()=>state.runs.find(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
 const isBusy=()=>Boolean(activeRun()||activeBatch());
+function busyText(){
+ const r=activeRun();if(!r)return activeBatch()?'A project run is active. Actions unlock when it finishes.':'';
+ const nums=[r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean);
+ return `${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${[...new Set(nums)].map(n=>'#'+n).join(', ')}`:''} is running. Pulsar runs one agent at a time, so actions unlock when it finishes.`;
+}
 function runAction(run){return run.intent==='explain'?'explain':run.issueTask==='discover'?'discover':run.issueTask==='implement'?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runScopeName(run){
@@ -430,11 +435,11 @@ function workspacePage(){
 }
 function workspaceTabs(prCount,p=null){
  const shown=liveEntries(p,{all:true}),live=shown.filter(e=>e.motion).length;
- const tabs=[['prs','pr','Pull requests',prCount],['issues','rocket','New issues','']];
- if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',live||'']);
+ const tabs=[['prs','pr','Pull requests',prCount]];
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',live?`${live} in motion`:'']);
  const merged=mergedTodayCount(p);
- tabs.push(['receipt','receipt','Receipt',merged||'']);
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}">${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='live'&&live?'<span class="sr-only"> PRs in motion</span>':''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
+ tabs.push(['receipt','receipt','Receipt',merged||''],['issues','rocket','Launch','']);
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
@@ -598,6 +603,7 @@ function actionDock(p,selected){
  if(!selected.length)return '';
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
+  ${isBusy()?`<p class="dock-busy">${icon('clock')}<span>${esc(busyText())}</span></p>`:''}
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why||isBusy()?'disabled':''} title="${esc(why||(isBusy()?'Another agent is running. Wait for it to finish or stop it.':ACTIONS[a].desc))}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
@@ -605,22 +611,25 @@ function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
  const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const meta=ACTIONS[action],writes=!meta.readOnly,chain=action==='chain',canLand=['autopilot','chain'].includes(action);
- const why=actionAvailability(action,selected,p);
+ const why=actionAvailability(action,selected,p),blocked=writes&&cursorWriteBlocked();
  openModal(`<form id="action-form" data-action="${action}" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(meta.desc)}</p></div></header>
   <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
-   <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
+   <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title" title="${esc(pr.title)}">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
   </section>
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
    ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
+   ${switchRow('fullAccess',prefs.fullAccess,'Run without the sandbox (full access)','For tests that inspect host processes, ports or services, which the sandbox hides. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
+   ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   ${agentLine()}
+  ${blocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><button type="button" class="button small" data-do="useCodex">Use Codex</button></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Another agent is running':`Run ${meta.label}`}</button></footer>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Another agent is running':`Run ${meta.label}`}</button></footer>
  </form>`,{label:'dialog-title'});
 }
 function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
@@ -681,7 +690,7 @@ function journeyStrip(run){
 function runBody(run){
  const running=run.status==='running';
  return `${journeyStrip(run)}
- <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
+ <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}${run.permissions.fullAccess?' · full access, no sandbox':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
  ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?`<p>The server could not find ${AGENT_NAMES[run.agent]||'the agent'}. The agent never started.</p>`:''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
  ${run.projectResult?`<div class="callout ${run.projectResult.outcome==='completed'?'emerald':'topaz'}">${icon(run.projectResult.outcome==='completed'?'check':'alert')}<div><strong>${run.projectResult.outcome==='completed'?'Reported complete':'Reported blocked'}</strong><p>${esc(run.projectResult.summary)}</p></div></div>`:''}
  <div class="report">${runResult(run)}${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}${agentLog(run,runLogEntries(run),'log-'+run.id)}</div>
@@ -695,7 +704,7 @@ function runCard(run,{heading='Latest run'}={}){
  </section>`;
 }
 
-/* New issues */
+/* Launch */
 function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&r.scope?.includes(p.repo)&&(r.issueTask||['launch','train'].includes(r.action)));}
 function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Find issues still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
 function eligibleIssues(p){if(issueLaunchBlock(p))return [];const run=issueRuns(p)[0];return (run?.status==='completed'?run.issueShortlist?.issues||[]:[]).filter(i=>i.status==='ready');}
@@ -1080,17 +1089,30 @@ function liveEntries(p,{all=false}={}){
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
   const localLive=pr.state==='OPEN'&&localInMotion(local);
-  if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
+  if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')frame.step=liveStep(pr);out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
   if(!all||pr.state!=='OPEN'||(!p&&owner.queueTracked===false))continue;
-  const frame=idleFrame(pr,local);
+  const frame=idleFrame(pr,local);frame.step=liveStep(pr);
   out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
  return orderLive(out);
 }
+/* The one next step the Live caption offers: a comment for a maintainer, a Repair retry the last run asked for, or a note
+   that the PR waits on a fix elsewhere. */
+function liveStep(pr){
+ const ask=maintainerAsk(pr);
+ if(ask)return {kind:'comment',title:ask.title,label:'Add comment'};
+ const n=nextAction(pr);
+ if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
+ if(!n.fromRun)return null;
+ if(n.owner==='Upstream'||n.owner==='Maintainer')return {kind:'note',title:`${n.label}. ${n.detail}`};
+ return null;
+}
 /* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
 function idleFrame(pr,local){
  const f=liveFrame(pr,null,null),since=idleSince(pr,local),span=idleSpan(since);
- return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,detail:`Last updated on GitHub ${relative(pr.updatedAt||pr.observedAt)}. ${liveLocal.at?'No Pulsar run or recent local activity.':'Checking local activity…'}`};
+ const last=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
+ const quiet=!liveLocal.at?'Checking local activity…':last?`${lastRunLine(last,pr)} No recent local activity.`:'No Pulsar run or recent local activity.';
+ return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:`Last updated on GitHub ${relative(pr.updatedAt||pr.observedAt)}. ${quiet}`};
 }
 /* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
    raw output) falls back to the stage sentence. The full log stays in Live output. */
@@ -1122,7 +1144,7 @@ function humanCommand(line,pr){
  const cmd=line.replace(/^\$\s*/,'').replace(/^\/bin\/\w*sh\s+-l?c\s+/,'').replace(/^["']/,'').replace(/\bgit\s+(-[Cc]\s+\S+\s+)+/g,'git ');
  const hit=COMMAND_PHRASES.find(([re])=>re.test(cmd))?.[1];
  if(hit!=='checks')return hit||'';
- const c=pr?.summary?.checks||{};
+ const c=pr?prSignals(pr).ci:{};
  return c.total?`Checking CI results (${c.passed} of ${c.total} passed)`:'Checking CI results';
 }
 function humanStep(text,pr){
@@ -1139,7 +1161,7 @@ function liveDiff(pr,worktree,{repairing,repaired}){
  return null;
 }
 function liveFrame(pr,run,local,worktree=local){
- const s=pr.summary||{},checks=s.checks||{},folder=local?.path?.split('/').pop();
+ const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
  const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,loopish:!run||run.action==='loop',at:local?.lastActivityAt||pr.updatedAt,diff:null};
  const checkNote=checks.total?`${checks.passed}/${checks.total} checks passed`:'no checks yet';
  if(pr.state==='MERGED'||s.merged)return {...base,station:5,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
@@ -1152,7 +1174,7 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,diff,station:map[stage]??1,status:verbs[stage]||stage,tone:'amethyst',caption:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
- const finished=run?` Last Pulsar ${ACTIONS[runAction(run)]?.label||''} run ${runStatus(run.status)[0].toLowerCase()} ${relative(run.finishedAt||run.lastActivityAt)}.`:'';
+ const finished=run?` ${lastRunLine(run,pr)}`:'';
  const fresh=Boolean(local&&Date.now()-Date.parse(local.lastActivityAt)<LIVE_FRESH);
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
@@ -1160,10 +1182,21 @@ function liveFrame(pr,run,local,worktree=local){
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:0,status:'merge conflict',tone:'ruby',caption:'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
  if(checks.pending)return {...base,station:3,status:'checks running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
- if(checks.failed)return {...base,station:3,status:`${checks.failed} failing`,tone:'ruby',caption:`${plural(checks.failed,'check')} failing on the pushed head.`,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+ if(checks.failed){
+  const failing=failingChecks(pr),named=failing.length?nameList(failing.map(c=>c.name)):'';
+  const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
+  const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)).join(' and ')}${more} failed on the pushed head.`:'';
+  return {...base,station:3,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+ }
  if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:1,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
  if(pr.reviewDecision==='APPROVED')return {...base,station:4,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],note:checkNote,fresh};
- return {...base,station:1,status:pr.isDraft?'draft · review pending':'awaiting review',tone:'amethyst',caption:pr.isDraft?'Draft PR. Checks are green and review is pending.':'Checks are green. Waiting for review.',detail:since+finished,marks:['good'],note:checkNote,fresh};
+ const reviewers=requestedReviewers(pr);
+ return {...base,station:1,status:pr.isDraft?'draft · review pending':reviewers.length?`awaiting ${nameList(reviewers)}`:'awaiting review',tone:'amethyst',caption:pr.isDraft?'Draft PR. Checks are green and review is pending.':`Checks are green. Waiting for ${reviewers.length?`review from ${nameList(reviewers)}`:'maintainer review'}.`,detail:since+finished,marks:['good'],note:checkNote,fresh};
+}
+/* "Last Repair 4m ago: nothing pushed." when the run's result for this PR is known (runOutcome), else the run's status. */
+function lastRunLine(run,pr){
+ const label=ACTIONS[runAction(run)]?.label||'Pulsar',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
+ return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runStatus(run.status)[0].toLowerCase()} ${at}.`;
 }
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]);
@@ -1222,7 +1255,7 @@ function journeyLive({compact=false,project=null}={}){
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${jlDwell(e)}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${jlDwell(e)}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
@@ -1235,6 +1268,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
   ${jlTrack({key:'guide',arcs,loopish,isLive,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
+  ${isLive&&live.some(e=>e.frame.step)?`<div class="jl-ask" hidden><small></small><button class="button small" data-do="askComment"></button></div>`:''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;
@@ -1250,7 +1284,17 @@ function journeyApply(animate){
   const moved=prevStation!==f.station||!samePr;
   if(animate===undefined||f.idle)animate=moved&&!f.idle;
   jl.liveSeen.set(entry.pr.id,f.station);jl.liveSeen.set('shown',entry.pr.id);
-  root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e)el.querySelector('span').textContent=e.frame.status;});
+  root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e){const s=el.querySelector('span');s.textContent=s.title=e.frame.status;}});
+  const ask=root.querySelector('.jl-ask');
+  if(ask){
+   const s=f.step;ask.hidden=!s;
+   if(s){
+    const b=ask.querySelector('button'),note=ask.querySelector('small');
+    const busy=s.kind==='repair'&&isBusy();
+    note.textContent=note.title=busy?busyText():s.title;b.hidden=s.kind==='note';b.disabled=busy;
+    if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':'message')}${esc(s.label)}`;}
+   }
+  }
  }else{
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
   if(animate===undefined)animate=false;
@@ -1294,7 +1338,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew}){
  root.querySelectorAll('.jl-layers i').forEach((el,i)=>{el.className=f.failed&&i===2?'bad':i<f.layers?'good':'';});
  root.querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${f.tone}`;
  jlDiff(root,f.diff,f.num);
- const cap=root.querySelector('.jl-caption');for(const [el,text] of [[cap.querySelector('h3'),f.caption],[cap.querySelector('p'),f.detail]]){el.textContent=text;el.title=text;}
+ const cap=root.querySelector('.jl-caption');for(const [el,text,html] of [[cap.querySelector('h3'),f.caption,f.captionHtml],[cap.querySelector('p'),f.detail]]){if(html)el.innerHTML=html;else el.textContent=text;el.title=text;}
  if(animate){
   restartAnimation(root.querySelector('.jl-ticket'),back?'hop-back':'hop');
   restartAnimation(cap,'swap');
@@ -1337,7 +1381,7 @@ function journeyRerender(){
  root.outerHTML=html;journeyApply();jlRotateSchedule();
 }
 /* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
-const JL_ROTATE=8000,JL_ROTATE_IDLE=5000;
+const JL_ROTATE=16000,JL_ROTATE_IDLE=12000;
 const jlRotating=live=>!jl.livePicked&&live.length>1&&!reducedMotion();
 const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
@@ -1404,6 +1448,8 @@ function journeyMount(){
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
 const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
 const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
+const cursorWriteBlocked=()=>selectedAgent()==='cursor'&&Boolean(state.settings?.cursorWriteBlocked);
+const CURSOR_BLOCKED_NOTE='Your Cursor team admin has turned off Run Everything, so Cursor cannot repair, loop, or push. Codex can. Read-only runs still work with Cursor.';
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
@@ -1450,6 +1496,7 @@ function agentCard(id,c){
   </button>
   ${on?agentModelRow(id,c):''}
   ${on&&c&&!c.connected?`<p class="error-text agent-warning">${name} is not ready. Runs will fail until it is connected.</p>`:''}
+  ${id==='cursor'&&state.settings?.cursorWriteBlocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><button type="button" class="link-button" data-do="cursorRecheck" title="Use this after your admin turns Run Everything back on">Try Cursor again</button></p>`:''}
   ${agentSetupSteps(id,c)}
  </div>`;
 }
@@ -1572,7 +1619,7 @@ const actions={
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
  findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Searching for issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
- launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+ launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleIssueRun:t=>{const id=t.dataset.id;expandedIssueRuns.has(id)?expandedIssueRuns.delete(id):expandedIssueRuns.add(id);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
  batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
@@ -1591,6 +1638,17 @@ const actions={
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
  jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
+ askComment:t=>{
+  const pr=state.prs.find(p=>p.id===t.dataset.id),ask=pr&&maintainerAsk(pr);
+  if(!ask){toast('Nothing to ask on this PR right now.');return;}
+  openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>Pulsar posts this comment on <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.repo)} #${pr.number}</a> as you. Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('message')}Post comment</button></footer></form>`,{label:'dialog-title'});
+ },
+ retryRepair:t=>{
+  actions.workOnPR(t);if(!ui.selectedPRs.includes(t.dataset.id))return;
+  const pr=state.prs.find(p=>p.id===t.dataset.id),last=pr&&state.runs.find(r=>r.kind==='command'&&r.status!=='running'&&r.permissions&&runCoversPR(r,pr)),lastText=`${pr?.agentNext?.reason||''} ${last?.error||''}`;
+  const sandboxed=/sandbox/i.test(lastText)&&!last?.permissions?.fullAccess;
+  actionDialog('repair',sandboxed?{publish:Boolean(last?.permissions?.publish),fullAccess:true,sandboxNote:'The last Repair was blocked by the sandbox, so full access is on for this retry. Turn it off to run sandboxed again.'}:{publish:Boolean(last?.permissions?.publish)});
+ },
  jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
  jlNext:()=>{const last=jl.step===journeyScenes[jl.mode].length-1;if(last)journeyMode(jl.mode);else journeyGo(jl.step+1);},
@@ -1602,6 +1660,12 @@ const actions={
  styleChoice:t=>setStyle(t.dataset.value),
  music:()=>{if(music.waiting)music.gesture();else music.toggle();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
+ useCodex:async()=>{
+  const f=document.getElementById('action-form');if(!f)return;
+  const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||''};
+  await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
+ },
+ cursorRecheck:async()=>{try{state.settings=await api('/api/settings',{cursorWriteBlocked:false});render();toast('Pulsar will try Cursor for the next write run.');}catch(e){toast(e.message,'error');}},
  agentSettings:()=>{modal.close();go('settings');},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close()
@@ -1649,7 +1713,7 @@ async function submitForm(form,work){
 const submits={
  'action-form':form=>submitForm(form,async()=>{
   const action=form.dataset.action,p=project(),data=new FormData(form);
-  const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),workspace:data.get('workspace')||'',next:true};
+  const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
   await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),
@@ -1666,6 +1730,10 @@ const submits={
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),
  'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),
+ 'ask-form':form=>submitForm(form,async()=>{
+  const r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body')});
+  modal.close();toast(`Comment posted on #${r.number}.`);await load();
+ }),
  'import-form':form=>submitForm(form,async()=>{
   const pr=await api('/api/prs',{url:new FormData(form).get('url'),mode:'loop'});
   const p=projectByRepo(pr.repo);if(p)setProject(p.id);else ui.projectId='all';

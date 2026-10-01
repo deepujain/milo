@@ -66,11 +66,12 @@ function prTableColumn(paragraph,number){
  return rows.map(r=>`| ${cells(r).filter((_,i)=>keep[i]).join(' | ')} |`).join('\n');
 }
 // Shared batch narration is deliberately excluded from individual PR activity.
+const commandUrls=run=>[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0]);
+export function runCoversPR(run,pr){return run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url);}
 export function prRunActivity(run,pr){
  const ids=run.prIds||[];
- const urls=[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0]);
- const belongs=run.prId===pr.id||ids.includes(pr.id)||urls.includes(pr.url);
- if(!belongs)return null;
+ const urls=commandUrls(run);
+ if(!runCoversPR(run,pr))return null;
  const single=run.prId===pr.id||(ids.length===1&&urls.length<=1)||(!ids.length&&urls.length===1);
  const entries=run.progress?.length?run.progress:[{text:run.output||'',at:run.lastActivityAt||run.startedAt}];
  const aboutPR=paragraph=>{const refs=prRefs(paragraph);return refs.length&&refs.every(n=>n===pr.number);};

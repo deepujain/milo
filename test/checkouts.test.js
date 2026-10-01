@@ -16,4 +16,16 @@ test('discovers existing linked worktrees by upstream without cloning or changin
 });
 test('does not silently replace an explicitly configured mismatched checkout',async()=>{
  await assert.rejects(resolveCheckout({repo:'owner/repo',configured:tmpdir(),dataDir:tmpdir(),exec:async()=>({stdout:'https://github.com/other/repo'})}),/Configured checkout/);
+ await assert.rejects(resolveCheckout({repo:'owner/repo',configured:tmpdir(),saved:true,dataDir:tmpdir(),exec:async()=>({stdout:'https://github.com/other/repo'})}),/Configured checkout/,'a saved folder that exists but points elsewhere still stops');
+});
+test('a saved checkout deleted by cleanup is found again or cloned fresh',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pulsar-checkout-'));
+ try{
+  const gone=join(dir,'worktrees','inspect-ai','inspect_ai'),notes=[],calls=[];
+  const exec=async(cmd,args)=>{calls.push(cmd);if(cmd==='gh'){await mkdir(args[3],{recursive:true});return {stdout:''};}if(args[0]==='-C'&&args[1].includes('checkouts')&&args.at(-1)==='origin')return {stdout:'https://github.com/UKGovernmentBEIS/inspect_ai.git'};throw Error('no remote');};
+  await assert.rejects(resolveCheckout({repo:'UKGovernmentBEIS/inspect_ai',configured:gone,dataDir:join(dir,'state'),searchRoots:[],exec}),/Configured checkout/,'an explicit override is never replaced');
+  const result=await resolveCheckout({repo:'UKGovernmentBEIS/inspect_ai',configured:gone,saved:true,dataDir:join(dir,'state'),searchRoots:[],exec,onProgress:m=>notes.push(m)});
+  assert.match(result.directory,/checkouts\/ukgovernmentbeis--inspect_ai$/);assert.ok(calls.includes('gh'));
+  assert.match(notes[0],/no longer exists/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });
