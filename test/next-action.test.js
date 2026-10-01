@@ -66,6 +66,10 @@ test('clean draft asks the user to mark it ready instead of rerunning an agent',
  const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'check-approval',conclusion:'SKIPPED'},{name:'DCO',conclusion:'SUCCESS'}]});
  assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
 });
+test('a draft with checks still running waits for CI before draft exit',()=>{
+ const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'DCO',conclusion:'SUCCESS'},{name:'cli-test-shards (1)',status:'IN_PROGRESS'}]});
+ assert.equal(advice.owner,'CI');assert.equal(advice.label,'Wait for checks');assert.match(advice.detail,/draft exit/);
+});
 test('requested reviewers are recognized even when reviewDecision is empty',()=>{assert.equal(nextAction({state:'OPEN',reviewDecision:'',reviewRequests:[{login:'owner'}]}).owner,'Reviewer / maintainer');});
 
 test('the journey places an open problem where it sits',()=>{
