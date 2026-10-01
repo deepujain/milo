@@ -154,6 +154,19 @@ async function refresh() {
 
 const syncingProjects = new Set();
 let identityCache=null;
+function issueNumber(value,repo){
+ const v=String(value||'').trim().replace(/^#/,'');
+ if(/^\d{1,7}$/.test(v))return Number(v);
+ try{const u=new URL(v),m=/^\/([^/]+\/[^/]+)\/issues\/(\d+)\/?$/.exec(u.pathname);return u.origin==='https://github.com'&&m&&m[1].toLowerCase()===repo.toLowerCase()?Number(m[2]):0;}catch{return 0;}
+}
+// Hard-gate labels stop a contribution until a maintainer clears them; the agent rechecks every gate before coding.
+const ISSUE_GATE=/^needs[:/ ]\s*(triage|design|unblock)/i;
+async function liveIssue(repo,n){
+ const raw=JSON.parse(await gh(['api',`repos/${repo}/issues/${n}`,'--jq','{number,title,state,url:.html_url,pr:(.pull_request!=null),assignees:[.assignees[].login],labels:[.labels[].name]}']));
+ if(raw.pr)throw Object.assign(new Error(`#${n} is a pull request, not an issue.`),{status:400});
+ const me=await githubIdentity();
+ return {number:raw.number,title:raw.title,state:raw.state,url:raw.url,assignees:raw.assignees,labels:raw.labels,gates:raw.labels.filter(l=>ISSUE_GATE.test(l)),me,mine:raw.assignees.some(a=>a.toLowerCase()===me.toLowerCase())};
+}
 async function githubIdentity(){if(!identityCache||Date.now()-identityCache.at>60000)identityCache={login:JSON.parse(await gh(['api','user'])).login,at:Date.now()};return identityCache.login;}
 async function discover() {
   const pulsarRoot = join(root,'library');
@@ -354,7 +367,7 @@ async function startCommand(data,batchId=null){
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
-   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,scratch,reference,author:spec.reviewTask?await githubIdentity().catch(()=>''):''})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,scratch,reference,author:spec.reviewTask||spec.issueTask==='implement'?await githubIdentity().catch(()=>''):''})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
@@ -563,6 +576,29 @@ const server = http.createServer(async(req,res)=>{
       review.verdict=data.event==='APPROVE'?'approved':'commented';review.reviewUrl=review.posted.url;review.comment=text;
       event('comment',`${data.event==='APPROVE'?'Approved':'Commented on'} #${n} in ${repo}.`);store.save();broadcast();
       return json(res,200,review.posted);
+    }
+    if(url.pathname==='/api/issues/lookup'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      const n=issueNumber(data.issue,p.repo);if(!n)return json(res,400,{error:`Enter an issue number or a link to an issue in ${p.repo}.`});
+      try{return json(res,200,await liveIssue(p.repo,n));}
+      catch(e){return json(res,e.status||(/Not Found|HTTP 404/.test(e.stderr||e.message)?404:502),{error:e.status?e.message:/Not Found|HTTP 404/.test(e.stderr||e.message)?`#${n} was not found in ${p.repo}.`:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+    }
+    if(url.pathname==='/api/issues/assign'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      if(p.contributionPaused||p.repairOnly)return json(res,409,{error:p.contributionPaused?'Contributions are paused for this project.':'This project allows repairs only.'});
+      const n=Number(data.number);if(!Number.isInteger(n)||n<1)return json(res,400,{error:'Choose an issue.'});
+      const issue=await liveIssue(p.repo,n);
+      if(issue.state!=='open')return json(res,409,{error:`#${n} is closed.`});
+      if(issue.mine)return json(res,200,issue);
+      if(issue.assignees.length)return json(res,409,{error:`#${n} is already assigned to ${issue.assignees.join(', ')}. Pulsar does not take over someone else's issue.`});
+      try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/assignees`,'-f',`assignees[]=${issue.me}`]);}
+      catch(e){return json(res,502,{error:`GitHub did not accept the assignment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      const after=await liveIssue(p.repo,n);
+      if(!after.mine)return json(res,403,{error:`GitHub did not assign #${n} to ${issue.me}. Assigning needs triage access to ${p.repo}.`});
+      event('comment',`Assigned #${n} in ${p.repo} to ${issue.me}.`);store.save();
+      return json(res,200,after);
     }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}

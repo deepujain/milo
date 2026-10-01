@@ -439,6 +439,15 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-step.done>span{background:var(--emerald);color:#fff}
 .issue-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .issue-hero>.hint{margin-top:12px}
+.issue-pick{padding:18px 22px;margin-bottom:18px;display:grid;gap:10px}
+.issue-pick .panel-head{padding:0;border:0}
+.issue-pick .input-row .field{flex:1;min-width:0}
+.issue-pick-card{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.issue-pick-title{display:flex;gap:8px;align-items:baseline;min-width:0}
+.issue-pick-title a{color:var(--sapphire-ink);font-weight:600;white-space:nowrap}
+.issue-pick-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.issue-pick-meta{display:flex;flex-wrap:wrap;gap:6px}
+.issue-pick-actions{display:flex;gap:8px;justify-content:flex-end}
 .issue-run-history>.table-scroll>.data-table>tbody>tr:not(.issue-run-expanded)>td:first-child{white-space:nowrap;color:var(--muted)}
 .issue-run-expanded>td{white-space:normal}
 .issue-run-actions{text-align:right}
@@ -936,8 +945,8 @@ dialog.drawer .modal-body{height:100%;max-height:none}
 .next-step strong{display:block;font-size:15.5px;margin-top:2px}
 .next-step p{color:var(--muted);margin-top:2px;font-size:13px}
 .next-step .button{margin-top:12px}
-.next-step.mine{background:var(--topaz-soft);border-color:color-mix(in srgb,var(--topaz) 35%,transparent)}
-.next-step.mine small,.next-step.mine strong{color:var(--topaz-ink)}
+.next-step.mine{background:var(--sapphire-soft);border-color:color-mix(in srgb,var(--sapphire) 35%,transparent)}
+.next-step.mine small{color:var(--sapphire-ink)}
 .drawer-section{margin-top:22px}
 .drawer-section>h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:10px}
 .drawer-section>.link-button{margin-top:10px}

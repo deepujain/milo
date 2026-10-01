@@ -66,6 +66,16 @@ test('clean draft asks the user to mark it ready instead of rerunning an agent',
  const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'check-approval',conclusion:'SKIPPED'},{name:'DCO',conclusion:'SUCCESS'}]});
  assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
 });
+test('a failed follow-up gate linked to this head by run name blocks draft exit',async()=>{
+ const {linkedWorkflows}=await import('../lib/ci-evidence.js');
+ const head='f3b1c4742db4d73dc916fde7f9a71b63dc8bed5f',run=(name,extra={})=>({id:1,workflow_id:9,event:'workflow_run',head_sha:'main1',name,status:'completed',conclusion:'failure',created_at:'2026-10-01T16:40:00Z',html_url:'u',...extra});
+ const linked=linkedWorkflows([run(`Advisor after CI PR #12490 head ${head} base b gate true`),run(`Advisor after CI PR #12491 head ${head} base b`,{workflow_id:8}),run('Advisor after CI PR #12490 head 0000000 base b',{workflow_id:7})],{number:12490,headRefOid:head});
+ assert.equal(linked.length,1,'only runs naming this PR and its full head count');
+ const pr={state:'OPEN',isDraft:true,headRefOid:head,mergeable:'MERGEABLE',statusCheckRollup:[{name:'DCO',conclusion:'SUCCESS'}],evidence:{head,workflows:[],linked}};
+ const advice=nextAction(pr);
+ assert.equal(advice.label,'Repair review gate findings');assert.match(advice.detail,/^Advisor after CI failed/);assert.equal(advice.action,'repair');
+ assert.equal(nextAction({...pr,evidence:{...pr.evidence,linked:[{...linked[0],conclusion:'success'}]}}).label,'Mark ready for review');
+});
 test('a draft with checks still running waits for CI before draft exit',()=>{
  const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'DCO',conclusion:'SUCCESS'},{name:'cli-test-shards (1)',status:'IN_PROGRESS'}]});
  assert.equal(advice.owner,'CI');assert.equal(advice.label,'Wait for checks');assert.match(advice.detail,/draft exit/);

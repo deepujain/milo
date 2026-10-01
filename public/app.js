@@ -773,8 +773,36 @@ function issueWorkspace(p){
   <div class="issue-actions"><button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${run?'Triage again':'Triage issues'}</button><button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section>
- ${!run?emptyState('search','No triage yet','Use <strong>Triage issues</strong> to look for eligible work in this project.'):''}
+ ${issuePickPanel(p,busy,block)}
+ ${!run?emptyState('search','No triage yet','Use <strong>Triage issues</strong> to look for eligible work in this project, or pick an issue yourself above.'):''}
  ${issueRunHistory(runs,p)}`;
+}
+/* An issue the user names directly. Pulsar shows the live GitHub state; Launch still rechecks ownership, overlap and
+   every project gate before coding, so picking is a choice, not a waiver. */
+const issuePicks=new Map();
+function pickedIssueBlock(i,block){
+ if(block)return block;
+ if(i.state!=='open')return `#${i.number} is closed.`;
+ if(i.assignees.length&&!i.mine)return `Assigned to ${i.assignees.join(', ')}. Pulsar does not take over someone else's issue.`;
+ if(i.gates.length)return `Labelled ${i.gates.join(', ')}. A maintainer must clear ${i.gates.length>1?'these labels':'this label'} or approve the direction before work starts.`;
+ return '';
+}
+function issuePickPanel(p,busy,block){
+ const pick=issuePicks.get(p.id)||{},i=pick.issue,why=i&&pickedIssueBlock(i,block);
+ const owner=i?i.mine?badge('Assigned to you','green'):i.assignees.length?badge(`Assigned to ${i.assignees.join(', ')}`,'amber'):badge('Unassigned','muted'):'';
+ const card=i?`<div class="issue-pick-card">
+   <div class="issue-pick-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><strong>${esc(i.title)}</strong></div>
+   <div class="issue-pick-meta">${i.state==='open'?'':badge('Closed','muted')}${owner}${i.gates.map(g=>badge(g,'amber')).join('')}${i.labels.filter(l=>!i.gates.includes(l)).slice(0,6).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}</div>
+   ${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:`<p class="hint">Launch rechecks linked PRs, overlap and the project’s rules before any code changes, and stops with the reason if one fails.</p>`}
+   <div class="issue-pick-actions">${!i.mine&&!i.assignees.length&&i.state==='open'&&!block?`<button class="button ghost" data-do="assignIssue" data-number="${esc(i.number)}" ${pick.assigning?'disabled':''}>${icon('user')}${pick.assigning?'Assigning…':'Assign to me'}</button>`:''}<button class="button primary" data-do="launchIssues" data-url="${esc(i.url)}" ${why||busy?'disabled':''} title="${esc(busy?busyText():why||'')}">${icon('rocket')}Launch #${esc(i.number)}</button></div>
+  </div>`:'';
+ return `<section class="panel issue-pick">
+  <header class="panel-head"><h3>Pick an issue yourself</h3></header>
+  <p class="hint">Enter an issue number or link. Assigning it to you shows others you are working on it.</p>
+  <form id="issue-pick-form" class="input-row"><input class="field" name="issue" required autocomplete="off" placeholder="12270 or https://github.com/${esc(p.repo)}/issues/12270" value="${esc(pick.query||'')}" aria-label="Issue number or link"><button class="button ghost" type="submit" ${pick.loading?'disabled':''}>${icon('search')}${pick.loading?'Looking up…':'Look up'}</button></form>
+  ${pick.error?`<p class="error-text" role="alert">${esc(pick.error)}</p>`:''}
+  ${card}
+ </section>`;
 }
 const ISSUE_CRITERIA=['Up to 15 candidates from the full open-issue list, in the project’s rank order','Ownership: unassigned, with no one claiming it in the discussion','No open, merged or closed PR already covering the issue','Scope fits one focused contribution','Design is settled enough to implement without maintainer decisions','The project’s contribution rules and limits'];
 function issueRunResult(run){
@@ -1914,7 +1942,10 @@ const actions={
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
  findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Triaging issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
- launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+ assignIssue:async t=>{const p=project();if(!p)return;const pick=issuePicks.get(p.id)||{};pick.assigning=true;issuePicks.set(p.id,pick);render();
+  try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you.`);}catch(e){pick.error=e.message;}
+  pick.assigning=false;render();},
+ launchIssues:t=>{const p=project(),picked=t?.dataset?.url&&issuePicks.get(p.id)?.issue,urls=picked?[picked.url]:issueSelections.get(p.id)||[],ready=picked?[picked]:eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form" ${picked?`data-url="${esc(picked.url)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleOlderIssueRuns:()=>{const id=ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,latest=issueRuns(project())[0]?.id===id,key=latest?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
@@ -2047,11 +2078,16 @@ const submits={
   }else await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),
+ 'issue-pick-form':async form=>{
+  const p=project();if(!p)return;const query=form.elements.issue.value.trim(),pick={query,loading:true};issuePicks.set(p.id,pick);render();
+  try{pick.issue=await api('/api/issues/lookup',{project:p.id,issue:query});}catch(e){pick.error=e.message;}
+  pick.loading=false;render();
+ },
  'issue-launch-form':form=>submitForm(form,async()=>{
-  const p=project(),urls=(issueSelections.get(p.id)||[]).filter(u=>eligibleIssues(p).some(i=>i.url===u));
+  const p=project(),picked=form.dataset.url,urls=picked?[picked]:(issueSelections.get(p.id)||[]).filter(u=>eligibleIssues(p).some(i=>i.url===u));
   if(!urls.length)throw new Error('Select an available issue first.');
   const run=await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:form.elements.publish.checked},'Launch started. Follow it below or in Activity.');
-  expandedIssueRuns.add(run.id);issueSelections.set(p.id,[]);modal.close();render();
+  expandedIssueRuns.add(run.id);if(picked)issuePicks.delete(p.id);else issueSelections.set(p.id,[]);modal.close();render();
  }),
  'issue-publish-form':form=>submitForm(form,async()=>{const run=await startCommand({target:ui.projectId,resumeRunId:form.dataset.run},'Resuming your contribution.');expandedIssueRuns.add(run.id);modal.close();render();}),
  'batch-form':form=>submitForm(form,async()=>{

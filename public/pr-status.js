@@ -22,6 +22,14 @@ export function prSignals(pr){
   const gated=evidence.workflows.filter(w=>w.conclusion==='action_required').length;
   if(gated){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=gated;ci.failed=Math.max(0,ci.failed-(own.length?own.filter(c=>(c.conclusion||c.state)==='ACTION_REQUIRED').length:gated));}
  }
+ // Follow-up gates linked to this exact head by run name (for example a review advisor) count as checks on it.
+ const linked=!evidence?.ciError&&evidence?.linked||[];
+ if(linked.length){
+  const extra=checkSummary(linked.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})));
+  for(const k of ['passed','failed','pending','skipped','other','total'])ci[k]+=extra[k];
+  ci.linkedFailed=linked.filter(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)).map(w=>w.name);
+  if(!ci.approvalRequired){const s=checkSummary([]);Object.assign(ci,{label:ci.failed?'Failed':ci.pending?'Running':ci.other?'Unknown':ci.passed?'Passed':ci.total?'Skipped':s.label});ci.tone=ci.failed?'amber':ci.pending?'purple':ci.label==='Passed'?'green':'muted';}
+ }
  const check=checkSummary(rabbit),reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||''))),review=reviews[0];
  const current=review?.commit?.oid===pr.headRefOid;
  if(evidence?.rabbit){Object.assign(check,checkSummary([{conclusion:evidence.rabbit.state.toUpperCase(),status:['queued','in_progress','pending'].includes(evidence.rabbit.state)?'IN_PROGRESS':'COMPLETED'}]));}
@@ -103,6 +111,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  const review=reviewDisposition(pr);
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
  if(ci.failed&&labelOnlyFailure(pr))return {owner:'Maintainer',label:'Add required labels',detail:'Only the label check is failing. Labels need triage access, so a code repair cannot fix it. Ask a maintainer to add the required labels, or add them yourself if you have triage access.',action:null};
+ if(ci.failed&&ci.linkedFailed?.length===ci.failed){const names=[...new Set(ci.linkedFailed.map(n=>n.split(/\s+(?:PR\s+)?#\d/)[0]))].join(', ');return {owner:'You',label:'Repair review gate findings',detail:`${names} failed on this head. Its findings must be repaired before the PR is ready for review.`,action:'repair'};}
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
  if(review==='actionable')return {owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'};
  if(review==='unknown')return {owner:'Unknown',label:'Fetch Status',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
@@ -147,7 +156,7 @@ export function currentPRStatus(pr){
 }
 export function projectChecks(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
- const workflows=(evidence?.workflows||[]).map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
+ const workflows=[...(evidence?.workflows||[]),...(evidence?.linked||[])].map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
  const checks=latestChecks(pr.statusCheckRollup).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)).map(c=>({name:c.name||c.context||'Check',status:c.conclusion||c.state||c.status||'Unknown',url:c.detailsUrl||c.targetUrl,at:c.completedAt||c.startedAt}));
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }

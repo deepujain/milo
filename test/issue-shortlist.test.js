@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
@@ -16,6 +16,18 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.match(commandPrompt(implement,'/root'),/Only these selected issues/);assert.match(commandPrompt(implement,'/root'),/Local implementation only/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
+});
+test('a user-picked issue counts as the user\'s own claim but waives no gate',()=>{
+ const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
+ const prompt=commandPrompt(implement,'/root',{author:'me'});
+ assert.match(prompt,/assigned to me is the user's own claimed work/);assert.match(prompt,/does not waive any hard gate/);
+ assert.doesNotMatch(commandPrompt(implement,'/root'),/own claimed work/);
+});
+test('self-assignment refuses issues someone else holds and verifies GitHub applied it',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/already assigned to \$\{issue\.assignees\.join/);
+ assert.match(server,/const after=await liveIssue\(p\.repo,n\);\n\s*if\(!after\.mine\)return json\(res,403/);
+ assert.match(server,/if\(raw\.pr\)throw/,'pull requests are not issues');
 });
 
 test('access failures are errors rather than successful empty shortlists',()=>{
