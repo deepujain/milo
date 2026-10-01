@@ -55,6 +55,12 @@ const OUTCOME_TEXT={'nothing-to-fix':'nothing to fix','local':'fixed locally, no
    - otherwise only when the PR is known not to have changed during the run (same head before and after, or no GitHub
      update at all since before the run started, read after it finished): the agent's per-PR result when it gave one
      (nothing to fix, fixed locally, blocked), else "nothing pushed". */
+// Commits a finished write run pushed, counted only while that push is still the PR's head on GitHub.
+export function pushedOnHead(run,pr){
+  if(!run||!pr||run.status!=='completed'||!WRITES.includes(run.action)||!run.permissions?.publish)return 0;
+  const r=(run.prResults||[]).find(x=>x.prId===pr.id);
+  return r?.status==='refreshed'&&r.pushed>0&&r.headAfter&&r.headAfter===pr.headRefOid?r.pushed:0;
+}
 export function runOutcome(run,pr){
   if(!run||!pr||run.status==='running')return '';
   if(run.status==='failed')return 'failed';

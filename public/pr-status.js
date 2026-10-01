@@ -119,6 +119,11 @@ export function reviewActivity(pr){
  }
  return [...latest.values()].filter(r=>r.state!=='DISMISSED').map(r=>({state:r.state,login:r.author?.login||'Unknown reviewer',at:r.submittedAt,url:r.url,current:Boolean(pr.headRefOid&&r.commit?.oid===pr.headRefOid),earlier:Boolean(r.commit?.oid&&r.commit.oid!==pr.headRefOid),bot:r.author?.__typename==='Bot'||r.author?.type==='Bot'||/\[bot\]$/.test(r.author?.login||'')||rabbitName(r.author?.login)}));
 }
+// Where a PR's open problem sits on the journey: a conflict on the PR, red CI, or review feedback.
+export function journeyTrouble(pr){
+ if(pr.mergeable==='CONFLICTING')return 'pr';
+ return prSignals(pr).ci.failed?'ci':'review';
+}
 export function currentPRStatus(pr){
  if(pr.state==='MERGED')return {label:'Merged',tone:'green'};
  if(pr.state==='CLOSED')return {label:'Closed',tone:'muted'};

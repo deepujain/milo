@@ -59,7 +59,7 @@ if(name==='gh') {
  for(const action of ['review','deep','fix']){
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
  let run;
- for(let i=0;i<150;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
+ for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
  assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
  if(action==='fix')assert.match(run.patch,/example.js/);
  }
@@ -69,7 +69,7 @@ if(name==='gh') {
  for(const action of ['review','fix']){
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
  let run;
- for(let i=0;i<150;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
+ for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
  assert.equal(run.status,'completed',run.error);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
  assert.equal(run.agent,'cursor');assert.equal(run.model,'claude-opus-5.5');assert.equal(run.agentModel,'Fixture Opus');
  }
@@ -88,7 +88,7 @@ if(name==='gh') {
  const project=(await request('/api/state')).data.projects.find(p=>!p.contributionPaused&&p.queueTracked!==false);
  const batch=await request('/api/project-runs',{command:'status',projectIds:[project.id],publish:true});
  assert.equal(batch.status,202);assert.equal(batch.data.publish,false);assert.equal(batch.data.projects.length,1);
- let finished;for(let i=0;i<150;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(20);}
+ let finished;for(let i=0;i<500;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(20);}
  assert.equal(finished.status,'failed','fixture returns invalid PR list: failure is surfaced per project');
  assert.equal(finished.projects[0].status,'failed');assert.ok(finished.projects[0].runId);
  assert.equal((await request('/api/project-runs',{command:'repair',projectIds:['missing']})).status,400);

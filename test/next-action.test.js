@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction,maintainerAsk,ASK_QUIET,agentStateKey,prSignals} from '../public/pr-status.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction,maintainerAsk,ASK_QUIET,agentStateKey,prSignals,journeyTrouble} from '../public/pr-status.js';
 import {summarizePR} from '../lib/domain.js';
 test('an agent step applies only while the head and GitHub state it was judged on are unchanged',()=>{
  const pr={state:'OPEN',headRefOid:'h1',isDraft:true,reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'audit',conclusion:'FAILURE'}]};
@@ -67,3 +67,10 @@ test('clean draft asks the user to mark it ready instead of rerunning an agent',
  assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
 });
 test('requested reviewers are recognized even when reviewDecision is empty',()=>{assert.equal(nextAction({state:'OPEN',reviewDecision:'',reviewRequests:[{login:'owner'}]}).owner,'Reviewer / maintainer');});
+
+test('the journey places an open problem where it sits',()=>{
+ const red={state:'COMPLETED',conclusion:'FAILURE',name:'test',workflowName:'ci'};
+ assert.equal(journeyTrouble({mergeable:'CONFLICTING',statusCheckRollup:[red]}),'pr','a conflict outranks red CI');
+ assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[red]}),'ci');
+ assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[],reviewDecision:'CHANGES_REQUESTED'}),'review');
+});

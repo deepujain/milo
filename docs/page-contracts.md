@@ -100,6 +100,19 @@ again on the server.
   in-motion PRs first, with requested reviewers and check links in the same
   query) cached for a minute and paused while quota is low, never per-PR
   polling. The empty state appears only when there are no open PRs.
+  The journey has eight stations: Issue, Repair and Checks (local), then PR,
+  CI, Review and Queue (on GitHub), then main. Problems loop back to Repair
+  from where the problem was: a merge conflict at PR, red CI, or
+  review feedback (`journeyTrouble` in `public/pr-status.js`, saved per PR as
+  `run.prTrouble` when a write run starts). After a pushed repair, the stations
+  of the first pass stay lit, the arc back to Repair is solid, the PR station
+  reads `pushed 1 commit` and CI reads `16/16 passed`. A draft sits at CI with
+  `draft · mark ready` (at PR when it has no CI yet) and Review reads `mark
+  ready first`. The first time a PR is shown after the page loads, its ticket
+  replays the trip: a quick first pass, the repair lap when there was one, then
+  where it is now. Fresh data during a replay waits for it, and chips do not
+  rotate until it ends. The Autopilot (draft first), Loop (ready first) and
+  Chain previews use the same stations.
 - Receipt (`tab=receipt`, optional `day=yesterday|week|all`): read-only. A
   receipt printer prints the connected GitHub user's PRs merged in scope since
   local midnight (Today), during yesterday, since Monday, or at any time (All).

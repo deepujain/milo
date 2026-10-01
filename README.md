@@ -81,8 +81,10 @@ from any page.
   crossfades when the style changes, keeps playing across pages, pauses while
   the tab is hidden, and is mixed into Record & Print videos. It is off by
   default; a saved "on" starts with your first click.
-- **PR journeys:** interactive previews of Autopilot, Loop, and Chain. Real merge
-  celebrations require a newly confirmed GitHub merge.
+- **PR journeys:** Issue, then local Repair and Checks, then PR, CI, Review
+  and Queue on GitHub, then main, with problems looping back to Repair.
+  Interactive previews of Autopilot, Loop, and Chain. Real merge celebrations
+  require a newly confirmed GitHub merge.
 
 ### Start the web interface
 

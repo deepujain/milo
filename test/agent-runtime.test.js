@@ -51,6 +51,14 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
  const write=agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'task'});
  assert.ok(write.args.includes('--force'));assert.ok(!write.args.includes('--mode'));assert.ok(!write.args.includes('--model'));assert.equal(write.args[write.args.indexOf('--sandbox')+1],'enabled');
 });
+test('agents run one per repository, up to three at once, and read-only runs never take a repository',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(server,/const MAX_AGENTS=3;/);assert.match(app,/const MAX_AGENTS=3;/,'the UI mirrors the server limit');
+ assert.match(server,/processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some/,'only running write runs hold a repository');
+ assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\)\)/);
+ assert.match(server,/assertAgentSlot\(\[pr\.repo\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
+ assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
+});
 test('full access drops the sandbox only for write runs the user opted into',async()=>{
  const {agentCommand}=await import('../lib/agent-runtime.js');
  const full=agentCommand({agent:'codex',readOnly:false,fullAccess:true,cwd:'/r',gitDirs:['/r/.git'],prompt:'p'}).args;

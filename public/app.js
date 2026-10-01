@@ -1,8 +1,8 @@
 import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext} from './pr-status.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead} from './live-journey.js';
+import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,journeyTrouble} from './pr-status.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {startHalloween,JACK_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
@@ -166,7 +166,7 @@ const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'today',
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
- prFilter:'open',selectedPRs:[],expandedPR:'',historyLoading:false,historyError:'',
+ prFilter:'open',selectedPRs:[],historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'all',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,
  activityFilter:'all',activityLimit:25,
@@ -184,15 +184,36 @@ const projectNameByRepo=repo=>projectByRepo(repo)?.name||String(repo||'').split(
 const projectPRs=p=>state.prs.filter(pr=>pr.repo.toLowerCase()===p.repo.toLowerCase());
 const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(String(a.updatedAt||a.observedAt||''));
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
-const needsYou=pr=>pr.state==='OPEN'&&nextAction(pr).owner==='You';
-const activeRun=()=>state.runs.find(r=>r.status==='running');
+const needsYou=pr=>pr.state==='OPEN'&&prNext(pr).owner==='You';
+// Mirrors the server: one write agent per repository, at most MAX_AGENTS at once.
+const MAX_AGENTS=3;
+const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
-const isBusy=()=>Boolean(activeRun()||activeBatch());
-function busyText(){
- const r=activeRun();if(!r)return activeBatch()?'A project run is active. Actions unlock when it finishes.':'';
- const nums=[r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean);
- return `${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${[...new Set(nums)].map(n=>'#'+n).join(', ')}`:''} is running. Pulsar runs one agent at a time, so actions unlock when it finishes.`;
+const viewRepos=()=>{const p=project();return p?[p.repo]:null;};
+function agentBlocker(repos=viewRepos()){
+ if(activeBatch())return 'A project run is active. Actions unlock when it finishes.';
+ const runs=activeRuns();
+ if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
+ const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
+ const r=runs.find(r=>!r.readOnly&&(!want||runRepos(r).some(x=>want.has(x.toLowerCase()))));
+ if(!r)return '';
+ const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
+ const where=want?'':` in ${runRepos(r).map(projectNameByRepo).join(', ')}`;
+ return `${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:''} is running${where}. Pulsar runs one agent per repository, so actions here unlock when it finishes. Other projects can run now.`;
 }
+function busyRun(repos=viewRepos()){
+ const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
+ return activeRuns().find(r=>!r.readOnly&&(!want||runRepos(r).some(x=>want.has(x.toLowerCase()))));
+}
+function busyShort(repos){
+ if(activeBatch())return 'Project run in progress';
+ const r=busyRun(repos);
+ if(!r)return `${MAX_AGENTS} agents running`;
+ const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
+ return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
+}
+const isBusy=repos=>Boolean(agentBlocker(repos));
+const busyText=repos=>agentBlocker(repos);
 function runAction(run){return run.intent==='explain'?'explain':run.issueTask==='discover'?'discover':run.issueTask==='implement'?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runScopeName(run){
@@ -283,7 +304,7 @@ function go(page,{replace=false}={}){
 }
 function setProject(id){
  if(id===ui.projectId)return;
- ui.projectId=id;ui.selectedPRs=[];ui.expandedPR='';ui.prFilter='open';ui.historyError='';ui.prLimit=30;
+ ui.projectId=id;ui.selectedPRs=[];ui.prFilter='open';ui.historyError='';ui.prLimit=30;
  const p=project();if(p&&!p.observedAt&&p.provider==='github')syncProject(p,true);
 }
 
@@ -303,14 +324,14 @@ document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)de
 
 const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity']];
 function shell(){
- const run=activeRun(),batch=activeBatch();
+ const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  return `<header class="topbar"><div class="topbar-inner">
   <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Pulsar home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Pulsar'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===4?JACK_SVG:''}</b>`).join('')}</span></a>
   <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
-   ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
+   ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
@@ -546,7 +567,7 @@ function prWorkspace(p){
 }
 function runStrip(run,pr){
  const running=run.status==='running',[label,tone]=runStatus(run.status),title=ACTIONS[runAction(run)]?.label||runTitle(run);
- const link=pr?`<button class="link-button" data-do="prActivity" data-id="${esc(pr.id)}" aria-expanded="${ui.expandedPR===pr.id}">${ui.expandedPR===pr.id?'Hide details':`Open #${pr.number}`}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
+ const link=pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">Open #${pr.number}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
  const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span></p>`;
  return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
 }
@@ -556,39 +577,45 @@ function prListEmpty(p){
  if(ui.prFilter==='waiting')return emptyState('clock','Nothing waiting on others','Every open PR has a next step for you.');
  return emptyState('pr',p.observedAt?'No open pull requests':'Not synced yet',p.observedAt?'GitHub reports no open PRs authored by you here. Find a new issue to work on.':'Refresh to read this project’s PRs from GitHub.',p.observedAt&&!p.repairOnly?'<button class="button ghost" data-do="tab" data-value="issues">'+icon('rocket')+'Find new issues</button>':'');
 }
+// Statuses that only restate CI; the CI badge beside them already says it.
+const CI_STATUS=new Set(['Checks running','Checks failing','Awaiting CI approval']);
 function ciBadge(pr){
  const ci=prSignals(pr).ci;
  if(ci.approvalRequired)return badge('CI needs approval','amber');
  if(ci.failed)return `<span title="${ci.passed} passed · ${ci.failed} failed">${badge(`${ci.failed} ${ci.failed===1?'check':'checks'} failing`,'red')}</span>`;
  if(ci.pending)return badge('Checks running','purple');
- if(ci.label==='Passed')return `<span title="${ci.passed} of ${ci.total} passed">${badge('Checks passed','green')}</span>`;
+ if(ci.label==='Passed')return `<span title="${ci.passed} of ${ci.total-ci.skipped} passed${ci.skipped?` · ${ci.skipped} skipped`:''}">${badge('Checks passed','green')}</span>`;
  return badge(ci.label==='Not reported'?'No checks':ci.label==='Unavailable'?'Checks unavailable':`Checks ${ci.label.toLowerCase()}`,'muted');
 }
 function workspaceRow(pr){
- const st=currentPRStatus(pr),next=nextAction(pr),chosen=ui.selectedPRs.includes(pr.id),expanded=ui.expandedPR===pr.id;
+ const st=currentPRStatus(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
  const issues=(pr.closingIssuesReferences||[]).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||'Linked issue')}">fixes #${esc(i.number)}</a>`).join(' ');
  const mine=next.owner==='You';
- return `<div class="pr-row ${chosen?'selected':''} ${expanded?'expanded':''}" role="listitem">
+ return `<div class="pr-row ${chosen?'selected':''}" role="listitem">
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
-  <div class="pr-signals">${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
-  <div class="pr-next ${mine?'mine':''}" title="${esc(next.detail)}"><small>${mine?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`}</small><span>${esc(next.label)}</span></div>
+  <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
+  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span></div>
   <div class="pr-progress">${prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
- </div>${expanded?`<div class="pr-expanded">${prActivityPanel(pr)}</div>`:''}`;
+ </div>`;
 }
 function prRowProgress(pr){
  const run=state.runs.filter(r=>!r.issueTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
  if(!run)return '<span class="muted">No runs yet</span>';
+ if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
  const [label,tone]=runStatus(run.status);
- return `<button class="link-button" data-do="prActivity" data-id="${esc(pr.id)}" aria-expanded="${ui.expandedPR===pr.id}">${run.status==='running'?'<span class="spinner tiny" aria-hidden="true"></span>':gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
+ return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
+const PR_RUNS_SHOWN=3;
 function prActivityPanel(pr){
- const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean);
- return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${activity.length?activity.slice(0,5).map(({run,logs,single,report})=>`<article><div class="row-between"><strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}<time>${esc(exactTime(run.startedAt))}</time></div>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${runResult(run,report,!single)}${agentLog(run,logs,`plog-${pr.id}-${run.id}`)}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</article>`).join(''):'<p class="hint">No runs recorded for this PR.</p>'}</section>`;
+ const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean),shown=activity.slice(0,PR_RUNS_SHOWN),older=activity.length-shown.length;
+ const item=({run,logs,single,report})=>{const live=run.status==='running',key=`pact-${pr.id}-${run.id}`,[label,tone]=runStatus(run.status);
+  return `<details class="pr-run" data-key="${esc(key)}" ${isOpen(key,live)?'open':''}><summary>${live?'<span class="spinner tiny" aria-hidden="true"></span>':gemDot(tone)}<strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(label,tone)}<time datetime="${esc(run.startedAt)}" title="${esc(exactTime(run.startedAt))}">${relative(run.finishedAt||run.startedAt)}</time></summary>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${runResult(run,report,!single)}${agentLog(run,logs,`plog-${pr.id}-${run.id}`,live)}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</details>`;};
+ return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${shown.length?shown.map(item).join(''):'<p class="hint">No runs recorded for this PR.</p>'}${older>0?`<button class="link-button" data-do="nav" data-page="activity">${plural(older,'older run')} in Activity ${icon('right')}</button>`:''}</section>`;
 }
 function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
@@ -601,10 +628,11 @@ function actionAvailability(action,selected,p){
 }
 function actionDock(p,selected){
  if(!selected.length)return '';
+ if(isBusy()){const r=busyRun(),pr=r&&state.prs.find(x=>x.id===(r.prId||r.prIds?.[0]));
+  return `<div class="action-dock busy" role="status" title="${esc(busyText())}"><span class="spinner tiny" aria-hidden="true"></span><strong>${esc(busyShort())}</strong>${pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`:''}<button class="link-button" data-do="clearSelection">Clear</button></div>`;}
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
-  ${isBusy()?`<p class="dock-busy">${icon('clock')}<span>${esc(busyText())}</span></p>`:''}
-  <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why||isBusy()?'disabled':''} title="${esc(why||(isBusy()?'Another agent is running. Wait for it to finish or stop it.':ACTIONS[a].desc))}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 function actionDialog(action,prefs={}){
@@ -629,7 +657,7 @@ function actionDialog(action,prefs={}){
   ${agentLine()}
   ${blocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><button type="button" class="button small" data-do="useCodex">Use Codex</button></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Another agent is running':`Run ${meta.label}`}</button></footer>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy()?'disabled':''}>${icon('play')}${isBusy()?'Agent busy in this repository':`Run ${meta.label}`}</button></footer>
  </form>`,{label:'dialog-title'});
 }
 function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
@@ -672,9 +700,9 @@ function agentLogEntry(run,log,key){
  const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
  return `<div class="log-entry is-command">${time}<pre>${esc(head)}</pre><details class="log-more" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>Show full output (${lines.length} ${lines.length===1?'line':'lines'})</summary><pre>${esc(text)}</pre></details></div>`;
 }
-function agentLog(run,entries,key){
+function agentLog(run,entries,key,openByDefault=false){
  const shown=entries.filter(e=>e.text).slice(-40);
- return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
+ return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key,openByDefault)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
 }
 function journeyStrip(run){
  if(!run||run.issueTask||!['autopilot','loop','repair','chain'].includes(run.action))return '';
@@ -719,7 +747,7 @@ function issueWorkspace(p){
    <div class="issue-step ${selected.length?'current':''}"><span>3</span><div><strong>Launch</strong><small>Implement and validate. PRs are published only if you allow it.</small></div></div>
   </div>
   <div class="issue-actions"><button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${run?'Search again':'Find issues'}</button><button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
-  ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}Another agent is running. You can start once it finishes.</p>`:''}
+  ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section>
  ${!run?emptyState('search','No searches yet','Use <strong>Find issues</strong> to look for eligible work in this project.'):''}
  ${issueRunHistory(runs,p)}`;
@@ -824,12 +852,12 @@ function prsPage(){
  <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
 }
 function prsRow(pr){
- const p=projectByRepo(pr.repo),st=pr.acceptance?{label:'Credited upstream',tone:'green'}:currentPRStatus(pr),next=nextAction(pr),mine=next.owner==='You';
+ const p=projectByRepo(pr.repo),st=pr.acceptance?{label:'Credited upstream',tone:'green'}:currentPRStatus(pr),next=prNext(pr),mine=next.owner==='You';
  return `<button class="pr-line ${mine?'mine':''}" role="listitem" data-do="prDetail" data-id="${esc(pr.id)}">
   ${p?projectLogo(p,'sm'):'<span class="logo logo-sm"></span>'}
   <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
   <span class="pr-line-signals">${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</span>
-  ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${mine?'Your move':`Waiting on ${esc(next.owner.toLowerCase())}`}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
+  ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${nextLabel(next)}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
   ${icon('right','row-chevron')}
  </button>`;
 }
@@ -847,10 +875,10 @@ async function loadHistory(force=false){
 function prDetail(id){
  const draw=()=>{
   const pr=state.prs.find(p=>p.id===id);if(!pr)return '<p>This PR is no longer available.</p>';
-  const p=projectByRepo(pr.repo),st=currentPRStatus(pr),next=nextAction(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr);
+  const p=projectByRepo(pr.repo),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr);
   const e=evidenceCache.get(id);
   return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
-  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
+  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
   <section class="drawer-section"><h3>Latest CI runs</h3>${pr.state!=='OPEN'?'<p class="hint">Checks are shown for open PRs.</p>':!e?`<p class="hint">${icon('refresh','spin')}Fetching the latest runs for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p>`:e.failed?'<p class="hint">Could not load workflow runs. Close and reopen to retry.</p>':e.ciError?'<p class="hint">GitHub did not return workflow runs.</p>':!e.workflows?.length?'<p class="hint">No GitHub Actions runs for this commit.</p>':`<ul class="check-list">${e.workflows.map(w=>{const s=w.status==='completed'?w.conclusion:w.status;return `<li>${gemDot(s==='success'?'green':['in_progress','queued','pending'].includes(s)?'purple':s==='skipped'||s==='neutral'?'muted':'red')}<span><strong>${esc(w.name)}</strong><small>${esc(String(s||'unknown').replaceAll('_',' '))} · attempt ${esc(w.attempt)} · ${relative(w.updatedAt||w.startedAt)}</small></span><a href="${esc(/^https:\/\//.test(w.url||'')?w.url:pr.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(w.name)} run">${icon('external')}</a></li>`;}).join('')}</ul>`}
@@ -861,7 +889,7 @@ function prDetail(id){
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
   </section>
-  ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy()?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy()?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy()?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
+  ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
    ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(runStatus(r.status)[0],runStatus(r.status)[1])}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
   </section>`:''}
   <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
@@ -981,10 +1009,11 @@ function markdown(src){
 
 /* ───────────────────────── Guide ───────────────────────── */
 
+/* Stations: 0 Issue, 1 Change, 2 Local checks, 3 PR, 4 CI, 5 Review, 6 Queue, 7 main. */
 const journeyScenes={
- autopilot:[[0,'opened','Your agent opens the PR.','Pulsar takes it from here.',0,0,0],[1,'reviewing','Review finds two issues.','Repository guidance and surrounding code inform every finding.',2,0,0],[2,'repairing','Pulsar prepares a focused repair.','Two findings become one tested patch.',2,1,0],[1,'re-review','Review the new revision.','One issue remains. The loop continues.',1,1,0],[2,'repairing','One more repair.','Resolve the remaining issue without expanding scope.',1,2,0],[1,'all clear','Review gives the all clear.','No actionable findings remain on this revision.',0,2,0],[3,'checking','Now run the checks.','CI validates the same revision that passed review.',0,2,0],[4,'queued','Ready for the merge queue.','Required approvals and repository gates still apply.',0,2,0],[5,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
- loop:[[0,'opened','Your agent opens the PR.','The agent waits for actionable review feedback.',0,0,0],[1,'reviewing','Findings return to your agent.','Pulsar reviews; your agent owns the repairs.',2,0,0],[0,'repairing','Your agent repairs the change.','Feedback travels back to the agent, then a new revision returns.',2,1,0],[1,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,1,0],[0,'repairing','Your agent repairs again.','The loop repeats until the review is clear.',1,2,0],[1,'all clear','All clear on the latest revision.','The agent hands the reviewed change to Checks.',0,2,0],[3,'checking','Checks prove the change.','The repair agent is bypassed in this mode.',0,2,0],[4,'queued','The queue takes over.','Approval gates are checked before landing.',0,2,0],[5,'merged','Your agent is free for the next idea.','Preview: the PR lands on main.',0,2,1]],
- chain:[[0,'5 linked PRs','Five changes. One connected journey.','Each PR depends on the one beneath it.',0,0,0],[1,'reviewing','Review every layer.','Check the changes and the contracts between them.',3,0,0],[2,'repairing','Repair the chain.','Fix findings while preserving dependency order.',3,1,0],[1,'all clear','All five reviews are clear.','Checks run against the updated revisions.',0,1,0],[3,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],[2,'repairing layer 3','Repair the failing layer.','Update the dependent revisions after the repair.',0,2,2],[1,'re-review','Review the repair and its dependents.','A changed revision needs fresh evidence.',0,2,0],[3,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],[4,'queued','Land in dependency order.','Parents first, then the changes built on top.',0,2,0],[5,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],[5,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],[5,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
+ autopilot:[[0,'researching','Start from an issue.','Read the issue, the code and the project guidance.',0,0,0],[1,'changing','Make the change locally.','One focused patch, nothing beyond the issue.',0,1,0],[2,'testing locally','Run the project’s checks locally.','Only green work gets pushed.',0,1,0],[3,'draft','Open the PR as a draft.','Draft-first projects let CI settle before asking for review.',0,1,0],[4,'CI passed','GitHub CI runs on the draft.','Hosted checks cover what a local run cannot.',0,1,0],[5,'ready for review','Mark it ready. Review finds two issues.','Maintainers review the exact head that passed CI.',2,1,0],[1,'repairing','Back to Repair.','Both findings become one tested patch.',2,2,0],[2,'testing locally','Green again locally.','The repair is checked before it is pushed.',0,2,0],[3,'pushed','Push the repair.','The PR head moves to the repaired commit.',0,2,0],[4,'CI passed','CI is green on the new head.','Every pushed revision is checked again.',0,2,0],[5,'approved','Approved.','No findings remain on this revision.',0,2,0],[6,'queued','Into the merge queue.','Required approvals and repository gates still apply.',0,2,0],[7,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
+ loop:[[0,'researching','Start from an issue.','Read the issue and the code.',0,0,0],[1,'changing','Make the change.','The work stays local until it is checked.',0,1,0],[2,'testing locally','Checks pass locally.','Ready-first projects open the PR only now.',0,1,0],[3,'ready for review','Open the PR ready for review.','No draft: maintainers can review it straight away.',0,1,0],[4,'CI passed','GitHub CI passes.','The pushed head matches what passed locally.',0,1,0],[5,'reviewing','Review finds two issues.','Findings go back to Repair.',2,1,0],[1,'repairing','Repair the change.','Then the local checks and a new push.',2,2,0],[4,'CI passed','Pushed. CI passes again.','A new revision means a fresh run of checks.',0,2,0],[5,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,2,0],[1,'repairing','Repair again.','The loop repeats until the review is clear.',1,3,0],[4,'CI passed','Pushed. CI passes.','Still green on the latest head.',0,3,0],[5,'all clear','All clear on the latest revision.','No actionable findings remain.',0,3,0],[6,'queued','The queue takes over.','Approval gates are checked before landing.',0,3,0],[7,'merged','Landed. On to the next issue.','Preview: the PR lands on main.',0,3,1]],
+ chain:[[0,'5 linked issues','Five changes. One connected journey.','Each change builds on the one beneath it.',0,0,0],[1,'changing','Make all five layers locally.','Keep the contracts between layers intact.',0,1,0],[2,'testing locally','Check every layer locally.','Each layer passes with the ones beneath it.',0,1,0],[3,'5 drafts','Open five draft PRs, in order.','Each PR depends on the one beneath it.',0,1,0],[4,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],[1,'repairing layer 3','Back to Repair for layer three.','Update the dependent layers after the repair.',0,2,2],[4,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],[5,'reviewing','Review every layer.','Check the changes and the contracts between them.',0,2,0],[6,'queued','Land in dependency order.','Parents first, then the changes built on top.',0,2,0],[7,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],[7,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],[7,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
 };
 function guidePage(){
  const card=(key,pushes)=>`<article class="guide-card"><span class="guide-icon">${icon(ACTIONS[key].icon)}</span><div><h3>${ACTIONS[key].label}</h3><p>${esc(ACTIONS[key].desc)}</p><small>${pushes}</small></div></article>`;
@@ -1007,11 +1036,14 @@ function guidePage(){
 }
 /* Journey: demo frames are [station, status, caption, detail, findings, commits, landed layers]. */
 const JOURNEY_MODES={
- autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Pulsar reviews and repairs','Lands on main when gates pass'],arcs:[[1,2]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
- loop:{kicker:'Tight orbit',label:'Loop',facts:['Your agent repairs, Pulsar reviews','You decide when it lands'],arcs:[[0,1]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
- chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,2],[2,3]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
+ autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Pulsar repairs and lands it'],arcs:[[1,5]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
+ loop:{kicker:'Tight orbit',label:'Loop',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,5]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
+ chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,5]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
-const JOURNEY_STATIONS=[['terminal','Your agent','opens the PR'],['eye','Review','Pulsar review'],['wrench','Repair','focused patch'],['check','Checks','CI'],['layers','Queue','merge gates'],['merge','main','']];
+/* Issue, repair and checks happen locally; the PR, CI, review and queue on GitHub. Problems loop back to Repair. */
+const JOURNEY_STATIONS=[['search','Issue','research'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI','on GitHub'],['eye','Review','maintainers'],['layers','Queue','merge gates'],['merge','main','']];
+const JL_LAST=JOURNEY_STATIONS.length-1,JL_STEP=100/JL_LAST;
+const JS={issue:0,change:1,local:2,pr:3,ci:4,review:5,queue:6,main:7};
 const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
 /* Constellation geometry: stations sit on one horizontal line at JL_Y. Orbit arcs are laid out in pixels (jlLayout) so they
    leave from the upper-left facet of the source gem and arrive, with an arrowhead, at the top tip of the destination gem. */
@@ -1024,7 +1056,7 @@ function jlGeom(root){
  return {W:inner?.clientWidth||1000,r:gem?gem.offsetWidth*Math.SQRT1_2+1:27,Y:JL_Y,H:JL_H,k:1};
 }
 function jlArcControl(a,b,idx,{W,r,Y=JL_Y,k=1}){
- const tip=Y-r,d=r*.62,xa=a/5*W,xb=b/5*W;
+ const tip=Y-r,d=r*.62,xa=a/JL_LAST*W,xb=b/JL_LAST*W;
  return {x0:xb-d,y0:tip+d,x3:xa,y3:tip-JL_ARROW,peak:tip-(18+Math.abs(b-a)*5+idx*12)*k};
 }
 function jlArcPath(a,b,idx,g){const c=jlArcControl(a,b,idx,g);return `M${c.x0} ${c.y0} C${c.x0} ${c.peak} ${c.x3} ${c.peak} ${c.x3} ${c.y3}`;}
@@ -1038,37 +1070,47 @@ function jlLayout(root){
 }
 addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
 function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');}
-function jlSetLit(root,u){root.querySelector('.jl-lit-clip rect')?.setAttribute('width',Math.max(0,u*1000));root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
-function jlFly(root,from,to,viaOrbit){
- const lane=jlRoot(root);cancelAnimationFrame(lane.raf);
- const rider=root.querySelector('.jl-rider'),pin=root.querySelector('.jl-pin'),orb=root.querySelector('.jl-orb');
- const trailBox=root.querySelector('.jl-trail'),trail=[...root.querySelectorAll('.jl-trail i')];
- const g=jlGeom(root),Y=g.Y;
- const place=p=>{rider?.style.setProperty('--x',p.x);if(pin)pin.style.left=p.x+'%';if(orb){orb.style.left=p.x+'%';orb.style.top=p.y+'px';orb.style.opacity=p.o??'';}};
- const end=()=>{place({x:to*20,y:Y});jlSetLit(root,to/5);orb?.classList.remove('flying');trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(root,to);};
- if(from===to||reducedMotion()||!rider){end();return 0;}
- const dur=viaOrbit?1350:Math.min(1600,560+Math.abs(to-from)*300);
+function jlSetLit(root,u){root.querySelector('.jl-lit-clip rect')?.setAttribute('width',Math.max(0,u,Number(root.dataset.litMin)||0)*1000);root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
+/* The page re-renders on fresh data, so a flight lives on the lane and a rebuilt journey adopts it instead of restarting or snapping. */
+function jlAdopt(root){
+ const fl=jlRoot(root).flight;if(!fl)return false;
+ if(fl.root!==root){fl.root=root;root.querySelector('.jl-orb')?.classList.add('flying');root.querySelector('.jl-trail')?.classList.add('flying');}
+ return true;
+}
+function jlFly(root,from,to,viaOrbit,speed=1){
+ const lane=jlRoot(root);
+ if(from===to&&lane.flight?.to===to&&jlAdopt(root))return Math.max(1,lane.flight.dur-(performance.now()-lane.flight.t0));
+ cancelAnimationFrame(lane.raf);lane.flight=null;
+ const els=r=>({r,rider:r.querySelector('.jl-rider'),pin:r.querySelector('.jl-pin'),orb:r.querySelector('.jl-orb'),trailBox:r.querySelector('.jl-trail'),trail:[...r.querySelectorAll('.jl-trail i')],g:jlGeom(r)});
+ let E=els(root);
+ const place=p=>{E.rider?.style.setProperty('--x',p.x);if(E.pin)E.pin.style.left=p.x+'%';if(E.orb){E.orb.style.left=p.x+'%';E.orb.style.top=p.y+'px';E.orb.style.opacity=p.o??'';}};
+ const end=()=>{lane.flight=null;place({x:to*JL_STEP,y:E.g.Y});jlSetLit(E.r,to/JL_LAST);E.orb?.classList.remove('flying');E.trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(E.r,to);};
+ if(from===to||reducedMotion()||!E.rider){end();return 0;}
+ const dur=(viaOrbit?1350:Math.min(1600,560+Math.abs(to-from)*300))*speed;
  /* The orb emerges from the gem centre, leaves along the rail (or from the gem's left point onto the orbit arc) and merges back into the destination gem. */
- const pct=px=>px/g.W*100,idx=Number(root.querySelector(`.jl-orbit[data-arc="${to}-${from}"]`)?.dataset.idx||0),c=jlArcControl(to,from,idx,g);
- const P=[[from/5*g.W-g.r,Y],[from/5*g.W-g.r,c.peak],[c.x3,c.peak],[c.x3,c.y3]];
- const bez=k=>{const m=1-k,w=[m*m*m,3*m*m*k,3*m*k*k,k*k*k];return {x:pct(w.reduce((s,v,i)=>s+v*P[i][0],0)),y:w.reduce((s,v,i)=>s+v*P[i][1],0)};};
- const lerp=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});
  const point=t=>{
-  const u=(from+(to-from)*t)/5;
+  const g=E.g,Y=g.Y,u=(from+(to-from)*t)/JL_LAST;
   if(!viaOrbit)return {x:u*100,y:Y,u,o:t>.94?(1-t)/.06:1};
-  if(t<.1)return {...lerp({x:from*20,y:Y},bez(0),t/.1),u};
+  const pct=px=>px/g.W*100,idx=Number(E.r.querySelector(`.jl-orbit[data-arc="${to}-${from}"]`)?.dataset.idx||0),c=jlArcControl(to,from,idx,g);
+  const P=[[from/JL_LAST*g.W-g.r,Y],[from/JL_LAST*g.W-g.r,c.peak],[c.x3,c.peak],[c.x3,c.y3]];
+  const bez=k=>{const m=1-k,w=[m*m*m,3*m*m*k,3*m*k*k,k*k*k];return {x:pct(w.reduce((s,v,i)=>s+v*P[i][0],0)),y:w.reduce((s,v,i)=>s+v*P[i][1],0)};};
+  const lerp=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});
+  if(t<.1)return {...lerp({x:from*JL_STEP,y:Y},bez(0),t/.1),u};
   if(t<.88)return {...bez((t-.1)/.78),u};
-  return {...lerp(bez(1),{x:to*20,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
+  return {...lerp(bez(1),{x:to*JL_STEP,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
  };
- orb?.classList.add('flying');trailBox?.classList.add('flying');
- const hist=[];let start=0,passed=from;
+ E.orb?.classList.add('flying');E.trailBox?.classList.add('flying');
+ const fl=lane.flight={root,to,dur,t0:performance.now()};
+ const hist=[];let passed=from;
  const frame=now=>{
-  if(!rider.isConnected)return;
-  start||=now;const raw=Math.min(1,(now-start)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
-  place(p);jlSetLit(root,p.u);
-  if(!viaOrbit&&to>from){const k=Math.floor(p.u*5+1e-6);while(passed<Math.min(k,to-1)){passed++;jlPing(root,passed);const st=root.querySelectorAll('.jl-station')[passed];if(!st.classList.contains('off'))st.classList.add('done');}}
-  hist.unshift(p);hist.length=Math.min(hist.length,trail.length*2);
-  trail.forEach((el,i)=>{const h=hist[Math.min(hist.length-1,i*2)];el.style.left=h.x+'%';el.style.top=h.y+'px';});
+  if(lane.flight!==fl)return;
+  if(fl.root!==E.r)E=els(fl.root);
+  if(!E.rider?.isConnected){lane.flight=null;return;}
+  const raw=Math.min(1,Math.max(0,now-fl.t0)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
+  place(p);jlSetLit(E.r,p.u);
+  if(!viaOrbit&&to>from){const k=Math.floor(p.u*JL_LAST+1e-6),sts=E.r.querySelectorAll('.jl-station');while(passed<Math.min(k,to-1)){passed++;jlPing(E.r,passed);if(!sts[passed].classList.contains('off'))sts[passed].classList.add('done');}}
+  hist.unshift(p);hist.length=Math.min(hist.length,E.trail.length*2);
+  E.trail.forEach((el,i)=>{const h=hist[Math.min(hist.length-1,i*2)];el.style.left=h.x+'%';el.style.top=h.y+'px';});
   if(raw<1)lane.raf=requestAnimationFrame(frame);else end();
  };
  lane.raf=requestAnimationFrame(frame);
@@ -1116,7 +1158,7 @@ function idleFrame(pr,local){
 }
 /* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
    raw output) falls back to the stage sentence. The full log stays in Live output. */
-const STAGE_SENTENCE={prepare:'Preparing the checkout and project guidance',review:'Reviewing the change',repair:'Repairing the change',checks:'Checking CI results',delivery:'Preparing the handoff',result:'Wrapping up the report'};
+const STAGE_SENTENCE={prepare:'Preparing the checkout and project guidance',review:'Reviewing the change',repair:'Repairing the change',checks:'Running the project’s checks locally',delivery:'Preparing the handoff',result:'Wrapping up the report'};
 const COMMAND_PHRASES=[
  [/gh auth status|gh pr list|gh search/,'Looking up related PRs and issues'],
  [/gh issue list/,'Looking up open issues'],
@@ -1145,7 +1187,7 @@ function humanCommand(line,pr){
  const hit=COMMAND_PHRASES.find(([re])=>re.test(cmd))?.[1];
  if(hit!=='checks')return hit||'';
  const c=pr?prSignals(pr).ci:{};
- return c.total?`Checking CI results (${c.passed} of ${c.total} passed)`:'Checking CI results';
+ return c.total?`Reading GitHub CI results (${c.passed} of ${c.total} passed)`:'Reading GitHub CI results';
 }
 function humanStep(text,pr){
  const lines=String(text||'').replace(/\[PULSAR_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
@@ -1160,48 +1202,82 @@ function liveDiff(pr,worktree,{repairing,repaired}){
  if(repairing&&(pr.additions||pr.deletions))return {additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'};
  return null;
 }
+/* A frame places the PR on a station. loop is the station whose problem sent the work back to Repair (the repair lap);
+   subs replace station captions with facts from this PR. */
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
- const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,loopish:!run||run.action==='loop',at:local?.lastActivityAt||pr.updatedAt,diff:null};
- const checkNote=checks.total?`${checks.passed}/${checks.total} checks passed`:'no checks yet';
- if(pr.state==='MERGED'||s.merged)return {...base,station:5,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
+ const ran=checks.total-checks.skipped,checkNote=!checks.total?'no checks yet':`${checks.passed}/${ran} checks passed${checks.skipped?` · ${checks.skipped} skipped`:''}`;
+ const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr));
+ const trouble=JS[last?.prTrouble?.[pr.id]||journeyTrouble(pr)];
+ const subs={[JS.pr]:pushed||(pr.isDraft?'draft':'ready')};
+ if(checks.total&&!checks.pending)subs[JS.ci]=checks.failed?`${checks.failed} failing`:`${checks.passed}/${ran} passed`;
+ const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:null,subs};
+ if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
-  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare');
-  const map={prepare:0,review:1,repair:base.loopish?0:2,checks:3,delivery:4};
-  const verbs={prepare:'preparing',review:'reviewing',repair:'repairing',checks:'checking',delivery:'delivering'};
+  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
+  const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.pr};
+  const reading={[JS.pr]:'reading the conflict',[JS.ci]:'reading CI failures',[JS.review]:'reading review feedback'}[trouble];
+  const verbs={prepare:'preparing',review:reading,repair:'repairing',checks:'testing locally',delivery:'pushing'};
   let caption='';for(const l of [...(prRunActivity(run,pr)?.logs||[])].reverse().slice(0,40)){if(l.stage&&l.stage!==stage)break;if((caption=humanStep(l.text,pr)))break;}
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
-  return {...base,diff,station:map[stage]??1,status:verbs[stage]||stage,tone:'amethyst',caption:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
+  const runSubs={...subs,...(sent&&{[JS.pr]:'pushed'})};
+  if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:checks.failed?`${plural(checks.failed,'GitHub check')} failing`:'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
- const finished=run?` ${lastRunLine(run,pr)}`:'';
+ const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
  const fresh=Boolean(local&&Date.now()-Date.parse(local.lastActivityAt)<LIVE_FRESH);
+ const lap=pushed?{loop:trouble}:{};
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
-  return {...base,diff:liveDiff(pr,local,{repairing:true}),station:0,status:'repairing locally',tone:'amethyst',caption:`Your agent is repairing locally: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
+  return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:'changing locally',tone:'amethyst',caption:`Local changes: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
- if(pr.mergeable==='CONFLICTING')return {...base,station:0,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
- if(checks.pending)return {...base,station:3,status:'checks running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
+ if(pr.mergeable==='CONFLICTING')return {...base,station:JS.pr,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
+ if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  if(checks.failed){
   const failing=failingChecks(pr),named=failing.length?nameList(failing.map(c=>c.name)):'';
   const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
   const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)).join(' and ')}${more} failed on the pushed head.`:'';
-  return {...base,station:3,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+  return {...base,...lap,station:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
- if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:1,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
- if(pr.reviewDecision==='APPROVED')return {...base,station:4,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],note:checkNote,fresh};
+ if(pr.isDraft){
+  const noCi=!checks.total;
+  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.pr:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+ }
+ const reReview=pushed&&reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.earlier)&&!reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current);
+ if(pr.reviewDecision==='CHANGES_REQUESTED'&&reReview){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&r.earlier).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Repaired and checks are green. Waiting for ${nameList(who)} to re-review.`,detail:since,marks:['good'],fresh};}
+ if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:JS.review,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
+ if(pr.reviewDecision==='APPROVED')return {...base,...lap,station:JS.queue,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],fresh};
  const reviewers=requestedReviewers(pr);
- return {...base,station:1,status:pr.isDraft?'draft · review pending':reviewers.length?`awaiting ${nameList(reviewers)}`:'awaiting review',tone:'amethyst',caption:pr.isDraft?'Draft PR. Checks are green and review is pending.':`Checks are green. Waiting for ${reviewers.length?`review from ${nameList(reviewers)}`:'maintainer review'}.`,detail:since+finished,marks:['good'],note:checkNote,fresh};
+ return {...base,...lap,station:JS.review,status:reviewers.length?`awaiting ${nameList(reviewers)}`:'awaiting review',tone:'amethyst',caption:`Checks are green. Waiting for ${reviewers.length?`review from ${nameList(reviewers)}`:'maintainer review'}.`,detail:since+finished,marks:['good'],fresh};
 }
 /* "Last Repair 4m ago: nothing pushed." when the run's result for this PR is known (runOutcome), else the run's status. */
+// While a run is working on a PR, that run is the next step; the advice it will replace is not shown.
+const RUN_VERBS={repair:'Repairing',loop:'Looping',autopilot:'On autopilot',chain:'Working the chain',explain:'Explaining',status:'Fetching status',learn:'Learning',review:'Reviewing',deep:'Deep reviewing',fix:'Preparing a local repair'};
+function prNext(pr){
+ const run=pr.state==='OPEN'&&state.runs.find(r=>r.status==='running'&&runCoversPR(r,pr));
+ if(!run)return nextAction(pr);
+ const stage=run.progress?.at(-1)?.stage,pushed=runPushedPR(run,pr);
+ return {owner:'Pulsar',running:true,verb:`${RUN_VERBS[runAction(run)]||'Working'} · ${elapsed(run.startedAt)}`,label:pushed?'Pushed · watching GitHub CI':RUN_STAGE_NOW[stage]||'Preparing the checkout',detail:`${STAGE_SENTENCE[stage]||'Preparing the checkout and project guidance'}. Started ${relative(run.startedAt)}.`,action:null};
+}
+// A running write run has pushed once GitHub's head for the PR differs from the head it started on.
+const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
+const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
+const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
+const nextLabel=next=>next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
+function pushedTag(pr){
+ const n=pushedOnHead(state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr)),pr);
+ return n?`pushed ${plural(n,'commit')}`:'';
+}
 function lastRunLine(run,pr){
  const label=ACTIONS[runAction(run)]?.label||'Pulsar',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
  return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runStatus(run.status)[0].toLowerCase()} ${at}.`;
 }
 function demoFrame(f){
- const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]);
- return {station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===5?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
-  num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length],loopish:jl.mode==='loop'};
+ const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));
+ return {loop:reached>f[0]?reached:null,station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===JL_LAST?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
+  num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length]};
 }
 async function loadLiveActivity(force=false){
  if(liveLocal.loading||(!force&&Date.now()-liveLocal.at<20000))return;
@@ -1224,21 +1300,21 @@ function journeyResolve(){
  if(live.length&&!jl.userMode&&jl.mode!=='live'){jl.mode='live';jl.step=0;jl.prev=0;}
  return live;
 }
-function jlTrack({key,arcs,loopish,isLive,at,chain=false}){
+function jlTrack({key,arcs,at,chain=false}){
  const Y=JL_Y,H=JL_H,k=1;
  const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
  return `<div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${at*200}"/></clipPath>
+    <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${at/JL_LAST*1000}"/></clipPath>
     <path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${clip})"/>
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
-   ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*20}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>{const off=loopish&&i===2;return `<li class="jl-station ${off?'off':''} ${i===5?'crown':''}" style="left:${i*20}%;top:${Y}px"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small>${off?'bypassed':i===0&&loopish?'repairs too':i===1&&isLive?'review':sub}</small></span>${i===5?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`;}).join('')}</ol>
+   ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
+   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station ${i===JL_LAST?'crown':''}" style="left:${i*JL_STEP}%;top:${Y}px"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}</ol>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb" style="left:${at*20}%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i></span>
-   <i class="jl-pin" style="left:${at*20}%" aria-hidden="true"></i>
-   <div class="jl-rider" style="--x:${at*20}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
+   <span class="jl-orb" style="left:${at*JL_STEP}%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i></span>
+   <i class="jl-pin" style="left:${at*JL_STEP}%" aria-hidden="true"></i>
+   <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
@@ -1248,9 +1324,9 @@ function journeyLive({compact=false,project=null}={}){
  if(isLive&&!live.some(e=>e.pr.id===jl.livePr))jl.livePr=live[0]?.pr.id||'';
  const entry=live.find(e=>e.pr.id===jl.livePr);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
- const loopish=isLive?entry?.frame.loopish:jl.mode==='loop';
- const arcs=isLive?(loopish?[[0,1],[0,3]]:[[1,2],[2,3]]):m.arcs;
- const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Your agent, local worktree':'GitHub status';
+ const conflict=entry&&(entry.frame.loop===JS.pr||entry.frame.station===JS.pr&&entry.frame.tone==='ruby');
+ const arcs=isLive?[...(conflict?[[JS.change,JS.pr]]:[]),[JS.change,JS.ci],[JS.change,JS.review]]:m.arcs;
+ const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Local worktree':'GitHub status';
  const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
@@ -1262,11 +1338,11 @@ function journeyLive({compact=false,project=null}={}){
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>Your agent opens the PR. Pulsar takes it to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel through review, repair, checks and the merge queue. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''}" style="--pos:${at*20}">
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''}" style="--pos:${at*JL_STEP}">
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
-  ${jlTrack({key:'guide',arcs,loopish,isLive,at,chain:jl.mode==='chain'&&!isLive})}
+  ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step)?`<div class="jl-ask" hidden><small></small><button class="button small" data-do="askComment"></button></div>`:''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
@@ -1276,11 +1352,11 @@ function journeyLive({compact=false,project=null}={}){
 function journeyApply(animate){
  const root=document.getElementById('journey-live');if(!root)return;
  const isLive=root.querySelector('.jl-stage').classList.contains('mode-live');
- let f,prevStation,frames=[],samePr=true;
+ let f,prevStation,frames=[],samePr=true,firstShow=false;
  if(isLive){
   const scoped=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}),entry=scoped.find(e=>e.pr.id===jl.livePr);
   if(!entry)return;
-  f=entry.frame;prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
+  f=entry.frame;firstShow=!jl.liveSeen.has(entry.pr.id);prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
   const moved=prevStation!==f.station||!samePr;
   if(animate===undefined||f.idle)animate=moved&&!f.idle;
   jl.liveSeen.set(entry.pr.id,f.station);jl.liveSeen.set('shown',entry.pr.id);
@@ -1290,8 +1366,8 @@ function journeyApply(animate){
    const s=f.step;ask.hidden=!s;
    if(s){
     const b=ask.querySelector('button'),note=ask.querySelector('small');
-    const busy=s.kind==='repair'&&isBusy();
-    note.textContent=note.title=busy?busyText():s.title;b.hidden=s.kind==='note';b.disabled=busy;
+    const busy=s.kind==='repair'&&isBusy([entry.pr.repo]);
+    note.textContent=note.title=busy?busyText([entry.pr.repo]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
     if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':'message')}${esc(s.label)}`;}
    }
   }
@@ -1299,10 +1375,10 @@ function journeyApply(animate){
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
   if(animate===undefined)animate=false;
  }
- const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==5:f.layers>((frames[jl.prev]||[])[0]===5?frames[jl.prev][6]:0);
- const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew});
- root.querySelector('.jl-station:last-child small').textContent=isLive?(node===5?'landed':''):`${jl.landed} landed`;
- const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/6*100}%`:`${(jl.step+1)/frames.length*100}%`;
+ const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
+ const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,replay:isLive&&firstShow&&node>0&&!reducedMotion()});
+ root.querySelector('.jl-station:last-child small').textContent=isLive?(node===JL_LAST?'landed':''):`${jl.landed} landed`;
+ const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/(JL_LAST+1)*100}%`:`${(jl.step+1)/frames.length*100}%`;
  if(!isLive){
   root.querySelectorAll('.jl-dots button').forEach((el,i)=>{el.classList.toggle('on',i===jl.step);el.classList.toggle('seen',i<jl.step);});
   root.querySelector('.jl-count').textContent=`Step ${jl.step+1} of ${frames.length}`;
@@ -1312,24 +1388,77 @@ function journeyApply(animate){
  return flight;
 }
 /* Fly the orb and box, then mark stations and fill the ticket. */
-function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew}){
- const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===5;
+function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,replay=false}){
+ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===JL_LAST;
+ // Refreshes during a replay of the same PR wait for it to finish, then apply the latest frame.
+ if(!replay&&lane.replay?.num===f.num){const rp=lane.replay;rp.pending=f;if(rp.root!==root){rp.root=root;jlLayout(root);jlTicket(root,rp.f);rp.paint();}return 0;}
+ lane.replay=null;
  jlLayout(root);
  const from=animate?(isLive?lane.orbAt??prevStation:prevStation):node;
  stage.dataset.tone=f.tone;
- const flight=jlFly(root,from,node,back);
- const mark=()=>root.querySelectorAll('.jl-station').forEach((el,i)=>{
-  el.classList.toggle('done',i<node&&!el.classList.contains('off'));el.classList.toggle('active',i===node);
+ const far=f.loop??node,litTo=Math.max(node,far),lapArc=f.loop!=null?`${JS.change}-${f.loop}`:'';
+ clearTimeout(lane.replayTimer);clearTimeout(lane.markTimer);stage.classList.remove('replaying');
+ root.dataset.litMin=replay?0:litTo/JL_LAST;
+ const flight=replay?0:jlFly(root,from,node,back);
+ if(!flight&&!replay)jlSetLit(root,node/JL_LAST);
+ const fact=i=>i<=litTo&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
+ const caption=(el,t)=>{const sub=el.querySelector('.jl-label small');if(!sub)return;sub.textContent=t||sub.dataset.sub;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));};
+ const mark=(r=root)=>r.querySelectorAll('.jl-station').forEach((el,i)=>{
+  el.classList.toggle('done',i!==node&&i<=litTo&&(i<node||f.loop!=null));el.classList.toggle('active',i===node);
+  caption(el,fact(i));
   const broken=i===node&&failed;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':JOURNEY_STATIONS[i][0]);}
  });
- clearTimeout(lane.markTimer);
- if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(mark,flight*.92);}else mark();
- root.querySelectorAll('[data-arc]').forEach(el=>{
+ const arcs=(done,r=root)=>r.querySelectorAll('[data-arc]').forEach(el=>{
   const [a,b]=el.dataset.arc.split('-').map(Number),hit=(q,r)=>Math.min(q,r)===a&&Math.max(q,r)===b;
-  el.classList.toggle('live',back&&hit(prevStation,node));
-  el.classList.toggle('used',!isLive&&jl.step>0&&frames.slice(1,jl.step+1).some((q,i)=>q[0]<frames[i][0]&&hit(q[0],frames[i][0])));
+  el.classList.toggle('live',!replay&&back&&hit(prevStation,node));
+  el.classList.toggle('used',isLive?done&&el.dataset.arc===lapArc:jl.step>0&&frames.slice(1,jl.step+1).some((q,i)=>q[0]<frames[i][0]&&hit(q[0],frames[i][0])));
  });
+ let total=flight;
+ /* First view of a live PR: replay its first pass, the repair lap back to Repair when there was one, then where it is now. */
+ if(replay){
+  // The journey can be rebuilt mid-replay (fresh data re-renders the page); every step works on rp.root, the current copy.
+  cancelAnimationFrame(lane.raf);lane.flight=null;
+  const rp=lane.replay={num:f.num,f,root,pending:null,done:new Set([0]),caps:new Map(),statusText:'',at:0,lit:0,tone:'amethyst'};
+  // The first pass is background, so it moves quicker; the repair lap and where the PR is now get the time.
+  const R=()=>rp.root,stations=()=>[...R().querySelectorAll('.jl-station')],DWELL=1700,QUICK=.8,QUICK_DWELL=1300;
+  const tone=t=>{rp.tone=t;R().querySelector('.jl-stage').dataset.tone=t;R().querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${t}`;};
+  const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
+  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'');});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);};
+  const FIRST=['issue researched','changed locally','checked locally','PR opened','through CI','reviewed','queued','landed'];
+  const TROUBLE={[JS.pr]:'merge conflict',[JS.ci]:'CI failed',[JS.review]:'changes requested'};
+  const LAP={[JS.change]:'repaired',[JS.local]:'green locally',[JS.pr]:'pushed',[JS.ci]:'through CI',[JS.review]:'back in review'};
+  const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'');}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
+  const finish=()=>{const r=R();tone(f.tone);r.querySelector('.jl-stage').classList.remove('replaying');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_LAST;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
+  const legs=[];for(let i=1;i<=far;i++)legs.push([i-1,i,false,false]);
+  if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
+  let k=0;
+  const next=()=>{
+   if(lane.replay!==rp)return;
+   const [a,b,orbit,lap]=legs[k++],last=k===legs.length,arc=orbit?[...R().querySelectorAll(`[data-arc="${b}-${a}"]`)]:[];
+   if(orbit){rp.lit=far/JL_LAST;R().dataset.litMin=rp.lit;}
+   rp.arc=orbit?`${b}-${a}`:'';arc.forEach(el=>el.classList.add('live'));
+   const quick=!lap&&!orbit&&f.loop!=null,d=jlFly(R(),a,b,orbit,quick?QUICK:.8);
+   lane.markTimer=setTimeout(()=>{if(lane.replay!==rp)return;rp.arc='';R().querySelectorAll('[data-arc]').forEach(el=>el.classList.remove('live'));if(last){finish();return;}arrive(b,lap);lane.replayTimer=setTimeout(next,quick?QUICK_DWELL:DWELL);},d);
+  };
+  rp.paint();stations().forEach(el=>caption(el,''));arcs(false);
+  setTimeout(()=>{if(lane.replay===rp)say(FIRST[0]);});
+  lane.replayTimer=setTimeout(next,DWELL/2);
+  total=DWELL/2+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL);},0);
+ }
+ else if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(mark,flight*.92);}else mark();
+ if(!replay)arcs(true);
+ const cap=jlTicket(root,f);
+ if(replay&&lane.replay){const t=lane.replay.tone;stage.dataset.tone=t;root.querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${t}`;}
+ if(animate){
+  restartAnimation(root.querySelector('.jl-ticket'),back?'hop-back':'hop');
+  restartAnimation(cap,'swap');
+  if(landing&&landingNew){const burst=root.querySelector('.jl-burst');setTimeout(()=>journeyBurst(burst),flight);}
+ }
+ return total;
+}
+function jlTicket(root,f){
+ root.querySelector('.jl-stage').dataset.tone=f.tone;
  root.querySelector('.jl-num').textContent=f.num;
  root.querySelector('.jl-status').textContent=f.status;
  root.querySelector('.jl-title').textContent=f.title;
@@ -1339,12 +1468,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew}){
  root.querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${f.tone}`;
  jlDiff(root,f.diff,f.num);
  const cap=root.querySelector('.jl-caption');for(const [el,text,html] of [[cap.querySelector('h3'),f.caption,f.captionHtml],[cap.querySelector('p'),f.detail]]){if(html)el.innerHTML=html;else el.textContent=text;el.title=text;}
- if(animate){
-  restartAnimation(root.querySelector('.jl-ticket'),back?'hop-back':'hop');
-  restartAnimation(cap,'swap');
-  if(landing&&landingNew){const burst=root.querySelector('.jl-burst');setTimeout(()=>journeyBurst(burst),flight);}
- }
- return flight;
+ return cap;
 }
 /* GitHub-style diffstat: +N and -M counters plus five gem blocks split between additions and deletions. */
 function jlDiffBlocks(d){
@@ -1378,10 +1502,10 @@ function journeyRerender(){
  const compact=root.classList.contains('compact'),project=state.projects.find(p=>p.id===root.dataset.project)||null;
  const html=journeyLive({compact,project});
  if(!html){root.remove();return;}
- root.outerHTML=html;journeyApply();jlRotateSchedule();
+ root.outerHTML=html;journeyApply();if(!jl.rotateTimer)jlRotateSchedule();
 }
 /* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
-const JL_ROTATE=16000,JL_ROTATE_IDLE=12000;
+const JL_ROTATE=16000,JL_ROTATE_IDLE=12000,JL_HOLD=6000;
 const jlRotating=live=>!jl.livePicked&&live.length>1&&!reducedMotion();
 const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
@@ -1389,16 +1513,17 @@ function jlLiveNow(){
  const compact=root.classList.contains('compact');if(!compact&&jl.mode!=='live')return null;
  return compact?liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:true}):liveEntries();
 }
-function jlRotateSchedule(){
+function jlRotateSchedule(delay){
  clearTimeout(jl.rotateTimer);jl.rotateTimer=0;
  const now=jlLiveNow()||[];
  if(!jlRotating(now))return;
  jl.rotateTimer=setTimeout(()=>{
   jl.rotateTimer=0;const live=jlLiveNow()||[],r=document.getElementById('journey-live')?.getBoundingClientRect();
   if(!jlRotating(live))return;
-  if(document.hidden||!r||r.bottom<0||r.top>innerHeight){jlRotateSchedule();return;}
+  const root=document.getElementById('journey-live');
+  if(document.hidden||!r||r.bottom<0||r.top>innerHeight||(root&&jlRoot(root).replay)){jlRotateSchedule();return;}
   const i=live.findIndex(e=>e.pr.id===jl.livePr);jl.livePr=live[(i+1)%live.length].pr.id;journeyRerender();
- },jlDwell(now.find(e=>e.pr.id===jl.livePr)));
+ },delay??jlDwell(now.find(e=>e.pr.id===jl.livePr)));
 }
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
 function journeyBurst(el){
@@ -1410,7 +1535,7 @@ function journeyBurst(el){
 function journeyGo(step){
  const frames=journeyScenes[jl.mode];
  step=Math.max(0,Math.min(frames.length-1,step));
- if(step>jl.step){for(let s=jl.step+1;s<=step;s++){const f=frames[s],p=frames[s-1];if(f[0]===5)jl.landed+=f[6]-(p[0]===5?p[6]:0);}}
+ if(step>jl.step){for(let s=jl.step+1;s<=step;s++){const f=frames[s],p=frames[s-1];if(f[0]===JL_LAST)jl.landed+=f[6]-(p[0]===JL_LAST?p[6]:0);}}
  jl.prev=jl.step;jl.step=step;journeyApply(true);journeySchedule();
 }
 function journeyMode(mode,{advanceCycle=false,user=false}={}){
@@ -1610,7 +1735,6 @@ const actions={
  clearSelection:()=>{ui.selectedPRs=[];render();},
  openAction:t=>actionDialog(t.dataset.action),
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
- prActivity:t=>{ui.expandedPR=ui.expandedPR===t.dataset.id?'':t.dataset.id;render();},
  prDetail:t=>prDetail(t.dataset.id),
  workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectByRepo(pr.repo);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter='open';ui.selectedPRs=[pr.id];go('workspace');},
  localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},

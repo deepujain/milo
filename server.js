@@ -6,7 +6,7 @@ import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
@@ -210,6 +210,17 @@ async function connections() {
   return { github, codex, cursor };
 }
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
+/* One write agent per repository, so two agents never share a checkout, and at most MAX_AGENTS at once because
+   local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
+const MAX_AGENTS=3;
+const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
+function assertAgentSlot(repos){
+ if(shuttingDown)throw new Error('Pulsar is shutting down.');
+ if(processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
+ const want=new Set(repos.map(r=>r.toLowerCase()));
+ const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase())));
+ if(clash){const repo=clash.scope.find(s=>want.has(s.toLowerCase()));throw new Error(`An agent is already working in ${repo}. Pulsar runs one agent per repository so two agents never share a checkout. Start this when it finishes.`);}
+}
 // A team policy that blocks Cursor's Run Everything is remembered so later write runs fail before any preparation.
 function assertCanWrite(worker,readOnly){if(worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked)throw new Error(CURSOR_WRITE_BLOCKED);}
 function agentFailure(worker,readOnly,message){
@@ -220,12 +231,13 @@ async function startRun(pr, action) {
  if(activeBatch)throw new Error('A project run is active.');
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
   if (shuttingDown) throw new Error('Pulsar is shutting down.');
-  if (processes.size) throw new Error('An agent is already working. Finish or stop that run first.');
+  assertAgentSlot([pr.repo]);
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
+  assertAgentSlot([pr.repo]);
   const worker=runAgent();assertCanWrite(worker,action!=='fix');
-  const run = { id: crypto.randomUUID(), prId: pr.id, action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
+  const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null); store.state.runs.unshift(run); store.save();
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
@@ -274,7 +286,8 @@ async function startRun(pr, action) {
 }
 async function startCommand(data,batchId=null){
  if(activeBatch&&activeBatch.id!==batchId)throw new Error('A project run is active. Stop it before starting another action.');
- if(shuttingDown||processes.size)throw new Error('Another agent is running or the service is stopping.');
+ if(shuttingDown)throw new Error('Pulsar is shutting down.');
+ if(batchId===null&&processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
@@ -283,10 +296,10 @@ async function startCommand(data,batchId=null){
  }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
- if(shuttingDown||processes.size)throw new Error('Another agent is running or the service is stopping.');
- const run={id:crypto.randomUUID(),kind:'command',intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo));else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
+ const run={id:crypto.randomUUID(),kind:'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly);
- if(!spec.readOnly&&spec.prs.length)run.prHeads=Object.fromEntries(store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid).map(p=>[p.id,p.headRefOid]));
+ if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,'prepare','Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{

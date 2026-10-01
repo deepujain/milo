@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,LIVE_QUIET,LIVE_UNPUSHED} from '../public/live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,LIVE_QUIET,LIVE_UNPUSHED} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
@@ -99,6 +99,19 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'the Live tab badge counts open PRs in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
+  assert.match(app,/\['search','Issue','research'\],\['wrench','Repair','local'\],\['terminal','Checks','local'\],\['pr','PR','opened'\],\['github','CI','on GitHub'\],\['eye','Review','maintainers'\]/,'the journey starts locally and problems loop back to Repair');
+  assert.match(server,/run\.prTrouble=Object\.fromEntries\(started\.map\(p=>\[p\.id,journeyTrouble\(p\)\]\)\)/,'a write run remembers where each PR problem was');
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');
+});
+
+test('the pushed tag shows only while the run push is still the PR head on GitHub',()=>{
+  const pr={id:'p',headRefOid:'h2'};
+  const run=(o={})=>({status:'completed',action:'repair',permissions:{publish:true},prResults:[{prId:'p',status:'refreshed',headBefore:'h1',headAfter:'h2',pushed:2}],...o});
+  assert.equal(pushedOnHead(run(),pr),2);
+  assert.equal(pushedOnHead(run(),{...pr,headRefOid:'h3'}),0,'a later push replaced it');
+  assert.equal(pushedOnHead(run({permissions:{publish:false}}),pr),0,'local-only runs never push');
+  assert.equal(pushedOnHead(run({action:'status'}),pr),0);
+  assert.equal(pushedOnHead(run({status:'failed'}),pr),0);
+  assert.equal(pushedOnHead(null,pr),0);
 });
