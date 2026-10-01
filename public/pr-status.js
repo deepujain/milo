@@ -93,9 +93,10 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
- if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
+ // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent=useAgent&&currentAgentNext(pr),step=agent&&AGENT_STEPS[agent.next];
  if(step)return {...step(agent),fromRun:agent.runId,judgedAt:agent.at};
+ if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
  if(ci.failed&&labelOnlyFailure(pr))return {owner:'Maintainer',label:'Add required labels',detail:'Only the label check is failing. Labels need triage access, so a code repair cannot fix it. Ask a maintainer to add the required labels, or add them yourself if you have triage access.',action:null};

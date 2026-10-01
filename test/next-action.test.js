@@ -11,6 +11,13 @@ test('an agent step applies only while the head and GitHub state it was judged o
  pr.agentNext={...pr.agentNext,next:'comment',owner:'maintainer',comment:'Could a maintainer approve CI?'};
  assert.equal(maintainerAsk(pr).text,'Could a maintainer approve CI?');assert.equal(maintainerAsk(pr).key,'agent:h1');
 });
+test('a conflict the last Repair resolved locally shows that Repair step, not a generic conflict repair',()=>{
+ const pr={state:'OPEN',headRefOid:'h',mergeable:'CONFLICTING',reviewDecision:'CHANGES_REQUESTED'};
+ assert.equal(nextAction(pr).label,'Repair conflicts');
+ pr.agentNext={outcome:'local',next:'retry-repair',owner:'you',reason:'Saved locally; sandbox blocked full validation.',head:'h',key:agentStateKey(pr),runId:'r'};
+ assert.equal(nextAction(pr).label,'Retry Repair');assert.match(nextAction(pr).detail,/Saved locally/);
+ assert.equal(nextAction({...pr,mergeable:'MERGEABLE'}).fromRun,undefined,'a different conflict state invalidates the step');
+});
 test('review required belongs to reviewer; unverified requested changes retain uncertainty',()=>{
  assert.equal(nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED'}).owner,'Reviewer / maintainer');
  assert.equal(nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'}).action,'status');

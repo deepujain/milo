@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk} from './pr-status.js';
+import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext} from './pr-status.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {startHalloween,JACK_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
@@ -622,7 +622,7 @@ function actionDialog(action,prefs={}){
    ${switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
    ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
-   ${switchRow('fullAccess',prefs.fullAccess,'Run without the sandbox (full access)','For tests that inspect host processes, ports or services, which the sandbox hides. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
+   ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
@@ -690,7 +690,7 @@ function journeyStrip(run){
 function runBody(run){
  const running=run.status==='running';
  return `${journeyStrip(run)}
- <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}${run.permissions.fullAccess?' · full access, no sandbox':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
+ <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}${run.permissions.fullAccess?' · full access':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
  ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?`<p>The server could not find ${AGENT_NAMES[run.agent]||'the agent'}. The agent never started.</p>`:''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
  ${run.projectResult?`<div class="callout ${run.projectResult.outcome==='completed'?'emerald':'topaz'}">${icon(run.projectResult.outcome==='completed'?'check':'alert')}<div><strong>${run.projectResult.outcome==='completed'?'Reported complete':'Reported blocked'}</strong><p>${esc(run.projectResult.summary)}</p></div></div>`:''}
  <div class="report">${runResult(run)}${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}${agentLog(run,runLogEntries(run),'log-'+run.id)}</div>
@@ -1180,7 +1180,7 @@ function liveFrame(pr,run,local,worktree=local){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:0,status:'repairing locally',tone:'amethyst',caption:`Your agent is repairing locally: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
- if(pr.mergeable==='CONFLICTING')return {...base,station:0,status:'merge conflict',tone:'ruby',caption:'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
+ if(pr.mergeable==='CONFLICTING')return {...base,station:0,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
  if(checks.pending)return {...base,station:3,status:'checks running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  if(checks.failed){
   const failing=failingChecks(pr),named=failing.length?nameList(failing.map(c=>c.name)):'';
@@ -1647,7 +1647,7 @@ const actions={
   actions.workOnPR(t);if(!ui.selectedPRs.includes(t.dataset.id))return;
   const pr=state.prs.find(p=>p.id===t.dataset.id),last=pr&&state.runs.find(r=>r.kind==='command'&&r.status!=='running'&&r.permissions&&runCoversPR(r,pr)),lastText=`${pr?.agentNext?.reason||''} ${last?.error||''}`;
   const sandboxed=/sandbox/i.test(lastText)&&!last?.permissions?.fullAccess;
-  actionDialog('repair',sandboxed?{publish:Boolean(last?.permissions?.publish),fullAccess:true,sandboxNote:'The last Repair was blocked by the sandbox, so full access is on for this retry. Turn it off to run sandboxed again.'}:{publish:Boolean(last?.permissions?.publish)});
+  actionDialog('repair',sandboxed?{publish:Boolean(last?.permissions?.publish),fullAccess:true,sandboxNote:'Full access is on because the last Repair was blocked without it.'}:{publish:Boolean(last?.permissions?.publish)});
  },
  jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},

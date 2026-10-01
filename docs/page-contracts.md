@@ -231,10 +231,10 @@ again on the server.
 - The push option states that drafts stay drafts. Repair offers "Mark clean
   drafts ready for review" only when the project adapter allows draft exit
   automation; it is off by default and needs push permission.
-- Write actions offer "Run without the sandbox (full access)", off by default
+- Write actions offer "Run with full access", off by default
   and never applied to read-only runs. Retry Repair turns it on, with a note,
   only when the last run was blocked by the sandbox. The run header shows
-  `full access, no sandbox` when it was used.
+  `full access` when it was used.
 
 ## State and detail rules
 
