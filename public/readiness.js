@@ -1,0 +1,177 @@
+/* Draft-exit and post-promotion readiness, built from the PR and live facts about its repository.
+   Two gates: draft exit (may the PR be marked ready for review?) and post-promotion (have the project's checks and
+   reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
+   and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
+   source that could not be read is "needs assessment", never passed. */
+import {latestChecks,reviewDisposition} from './pr-status.js';
+
+const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
+const CATEGORIES=[
+ ['governance','Governance and DCO',/\bdco\b|sign-?off|\bcla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|\bhash\b/i],
+ ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
+ ['build','Build, images and E2E',/\bimages?\b|docker|container|\be2e\b|qualif|arm64|amd64|platform|podman|smoke|activation|install/i],
+ ['security','Security and static analysis',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|static|\blint|typecheck|mypy|ruff|eslint|pre-commit|format/i],
+ ['ci','CI and tests',/./],
+];
+export const category=c=>CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
+
+export function checkState(c){
+ const s=String(c.conclusion||c.state||'').toUpperCase(),st=String(c.status||'').toUpperCase();
+ if(s==='ACTION_REQUIRED')return 'blocked';
+ if(['FAILURE','ERROR','TIMED_OUT','CANCELLED','STARTUP_FAILURE'].includes(s))return 'failed';
+ if(st&&st!=='COMPLETED'||['PENDING','EXPECTED','QUEUED','IN_PROGRESS','REQUESTED','WAITING'].includes(s))return 'running';
+ if(s==='SUCCESS')return 'passed';
+ if(['SKIPPED','NEUTRAL'].includes(s))return 'skipped';
+ return 'pending';
+}
+const BAD=['failed','blocked','missing','stale'],WAIT=['running','pending','needs-assessment'];
+export const gateName=n=>String(n||'').split(/\s+(?:PR\s+)?#\d/)[0].trim();
+const short=s=>String(s||'').slice(0,7);
+
+// Every logical check on the head once, with earlier attempts of the same check kept as history.
+function checkMembers(pr,required){
+ const all=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug));
+ const key=c=>`${c.workflowName||''}\u0000${c.name||c.context||''}`;
+ return latestChecks(all).map(c=>({
+  name:c.name||c.context||'check',workflow:c.workflowName||'',state:checkState(c),url:c.detailsUrl||c.targetUrl||'',at:c.completedAt||c.startedAt||'',
+  required:required?required.has(c.name||c.context):null,category:category(c),
+  history:all.filter(o=>o!==c&&key(o)===key(c)).map(o=>({state:checkState(o),url:o.detailsUrl||o.targetUrl||'',at:o.completedAt||o.startedAt||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),
+ }));
+}
+function rollUp(members){
+ const states=members.map(m=>m.state);
+ for(const s of ['failed','blocked','missing','running','pending'])if(states.includes(s))return s;
+ if(states.includes('passed'))return 'passed';
+ return states.length?'skipped':'pending';
+}
+
+function checkRows(pr,facts){
+ const required=Array.isArray(facts.required)?new Set(facts.required):null;
+ const members=checkMembers(pr,required),seen=new Set(members.map(m=>m.name));
+ for(const name of required||[])if(!seen.has(name))members.push({name,workflow:'',state:'missing',url:'',at:'',required:true,category:category({name}),history:[]});
+ return CATEGORIES.map(([id,name])=>{
+  const list=members.filter(m=>m.category[0]===id);if(!list.length)return null;
+  const req=list.filter(m=>m.required),gating=required?req:list;
+  const applicability=!required?'assumed':req.length?'required':'advisory';
+  const state=rollUp(gating.length?gating:list);
+  const failing=list.filter(m=>BAD.includes(m.state)),running=list.filter(m=>m.state==='running'),advisoryBad=required?list.filter(m=>!m.required&&BAD.includes(m.state)):[];
+  const n=s=>list.filter(m=>m.state===s).length;
+  const counts=[`${n('passed')} passed`,n('skipped')&&`${n('skipped')} skipped`,n('pending')&&`${n('pending')} pending`].filter(Boolean).join(', ');
+  const reason=state==='failed'||state==='missing'||state==='blocked'?`${failing.filter(m=>(gating.length?gating:list).includes(m)).map(m=>`${m.name} ${m.state==='missing'?'not reported':m.state==='blocked'?'awaits workflow approval':'failed'}`).join(', ')}`
+   :state==='running'?`${running.length} running · ${counts}`:state==='skipped'?'Skipped by workflow conditions':counts;
+  const gate=applicability==='advisory'?'advisory':applicability==='assumed'?'assumed':'required';
+  return {id:`checks:${id}`,name,kind:'checks',applicability,applicabilityReason:applicability==='assumed'?'Branch rules could not be read, so every check is treated as required.':applicability==='advisory'?'None of these checks is required by branch rules.':'Branch rules require at least one of these checks.',
+   draft:gate,after:gate,state,reason:advisoryBad.length&&state!=='failed'?`${reason} · ${advisoryBad.length} advisory failing`:reason,members:list,url:'',at:list.map(m=>m.at).sort().at(-1)||''};
+ }).filter(Boolean);
+}
+
+function mergeRow(pr,facts){
+ // CI checks out refs/pull/N; when GitHub fails to move it, every run tests an older commit than the PR shows.
+ if(facts.pullRef&&pr.headRefOid&&facts.pullRef!==pr.headRefOid)return {id:'pull-ref',name:'Mergeability and base',kind:'merge',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'GitHub',
+  reason:`GitHub's pull ref still points at ${facts.pullRef.slice(0,7)}, not the PR head ${pr.headRefOid.slice(0,7)}, so CI runs against the wrong commit. Close and reopen the PR, or push a new commit, to make GitHub refresh it.`,at:pr.observedAt||''};
+ const state=pr.mergeable==='CONFLICTING'?'failed':pr.mergeable==='MERGEABLE'?'passed':'pending';
+ return {id:'merge',name:'Mergeability and base',kind:'merge',applicability:'required',draft:'required',after:'required',state,owner:state==='failed'?'You':null,
+  reason:state==='failed'?'Conflicts with the base branch.':state==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}. Being behind alone is not a blocker.`:'GitHub is still computing mergeability.',at:pr.observedAt||''};
+}
+
+function gateRows(pr,facts){
+ const ev=pr.evidence;
+ if(ev&&ev.head!==pr.headRefOid)return (ev.linked||[]).map(w=>({id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',draft:'required',after:'required',state:'stale',reason:`Evidence is for ${short(ev.head)}, not the current head.`,url:w.url,at:w.updatedAt}));
+ const linked=ev?.linked||[],rows=linked.map(w=>{
+  const raw=checkState({status:String(w.status).toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()});
+  // A gate that skipped this head has not evaluated it, which is not a pass.
+  const state=raw==='skipped'?'pending':raw;
+  if(raw==='skipped')return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,reason:'Skipped this head, so it has not evaluated it yet. It usually runs once CI passes.',url:w.url,at:w.updatedAt||w.startedAt};
+  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:state==='failed'?'You':null,
+   reason:state==='failed'?'Reported blocking findings on this head.':state==='running'?'Evaluating this head.':state==='passed'?'Clear on this head.':`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
+ });
+ for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:'This gate runs on other PRs in this repository.',draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
+ return rows;
+}
+
+function rabbitRow(pr,facts){
+ const reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||'')));
+ const current=reviews.find(r=>r.commit?.oid===pr.headRefOid),earlier=reviews[0];
+ const status=facts.rabbit,seen=Boolean(status||reviews.length||(pr.statusCheckRollup||[]).some(c=>rabbitName(c.name||c.context)));
+ if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:'No CodeRabbit config or activity in this repository.'};
+ if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so Pulsar cannot tell whether CodeRabbit applies.'};
+ const skipped=/skip/i.test(status?.description||'');
+ let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
+ if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
+ else if(current){state='passed';reason='Reviewed this head.';}
+ else if(status&&skipped){state='skipped';reason=status.description;}
+ else if(status&&['pending','queued','in_progress'].includes(status.state)){state='running';reason=status.description||'Reviewing.';}
+ else if(status&&['failure','error'].includes(status.state)){state='failed';reason=status.description||'The CodeRabbit check failed.';}
+ else if(status?.state==='success'){state='passed';reason=status.description||'Review check passed on this head.';}
+ else if(earlier){state='stale';reason=`Last review was on ${short(earlier.commit?.oid)}, not this head.`;url=earlier.url||'';at=earlier.submittedAt||'';}
+ else {state='pending';reason='No review on this head yet.';}
+ // A review that skips drafts runs after promotion; that is expected, not a pass.
+ const deferred=pr.isDraft&&(skipped||state==='pending'||state==='stale');
+ return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'required',applicabilityReason:facts.coderabbitConfig?'The repository has a CodeRabbit config.':'CodeRabbit reports on this PR.',
+  draft:deferred?'deferred':'required',after:'required',state,owner:state==='failed'?'You':null,reason:deferred&&skipped?`${reason}. Expected to review after promotion.`:reason,url,at};
+}
+
+function signatureRow(facts){
+ const c=facts.commits,req=facts.signaturesRequired;
+ const applicability=req===true?'required':req===false?'advisory':'unknown',gate=req===true?'required':req===false?'advisory':'unknown';
+ if(!c)return {id:'signatures',name:'Commit signatures',kind:'signatures',applicability,draft:gate,after:gate,state:'needs-assessment',reason:'Commit verification could not be read.'};
+ return {id:'signatures',name:'Commit signatures',kind:'signatures',applicability,applicabilityReason:req===true?'Branch rules require signed commits.':req===false?'Branch rules do not require signed commits.':'Branch rules could not be read.',
+  draft:gate,after:gate,state:c.unverified?'failed':'passed',owner:c.unverified?'You':null,reason:c.unverified?`${c.unverified} of ${c.total} commits are not verified.`:c.total===1?'The commit is verified.':`All ${c.total} commits verified.`};
+}
+
+function findingsRow(pr,facts){
+ const t=facts.threads,changes=reviewDisposition(pr)==='actionable';
+ if(changes)return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:'failed',owner:'You',reason:'A reviewer requested changes on this head.'};
+ if(!t)return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
+ const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
+ return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
+  reason:t.unresolved?`${t.unresolved} unresolved review ${t.unresolved===1?'thread':'threads'} (${who}).`:'No unresolved review threads.',url:t.url||''};
+}
+
+function promotionRow(pr,facts){
+ const wf=facts.readyWorkflows;
+ if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so Pulsar cannot tell what starts on promotion.'};
+ if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:'No workflow listens for the ready_for_review event.'};
+ const names=wf.map(w=>w.name);
+ if(pr.isDraft)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',applicabilityReason:'These workflows list ready_for_review in their triggers.',draft:'none',after:'required',state:'pending',reason:`Starts when marked ready: ${names.join(', ')}. Other workflows do not rerun on promotion.`};
+ const runs=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[];
+ const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
+ const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
+ return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,owner:state==='failed'?'You':null,
+  reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':'Finished.'};
+}
+
+function humanRow(pr,facts){
+ const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
+ const state=d==='APPROVED'?'passed':d==='CHANGES_REQUESTED'?'failed':'pending';
+ const suggested=state==='pending'&&!asked.length?(facts.recentReviewers||[]).filter(r=>r.login!==pr.author?.login).slice(0,3):[];
+ const hint=suggested.length?` Most active approvers on PRs merged in the last 7 days: ${suggested.map(r=>`${r.login} (${r.approvals})`).join(', ')}.`:'';
+ return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),
+  reason:state==='passed'?'Approved.':state==='failed'?'Changes requested.':asked.length?`Requested from ${asked.join(', ')}.`:pr.isDraft?`Starts after promotion. Reviewer requests are a separate step.${hint}`:`No reviewer requested yet.${hint}`};
+}
+
+export function readiness(pr,facts={}){
+ const rows=[mergeRow(pr,facts),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),humanRow(pr,facts)];
+ const applicable=rows.filter(r=>r.applicability!=='n/a');
+ const gating=k=>applicable.filter(r=>['required','assumed'].includes(r[k]));
+ const draftGate=gating('draft'),afterGate=gating('after');
+ // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
+ const done=r=>r.state==='passed'||r.kind==='checks'&&r.state==='skipped';
+ const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
+ const waiting=draftGate.filter(r=>WAIT.includes(r.state));
+ const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'):[];
+ const unknown=applicable.filter(r=>r.state==='needs-assessment'&&!draftGate.includes(r));
+ const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
+ let summary;
+ if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No readiness work remains.'};
+ else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id};
+ else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Draft · needs assessment':'Draft · checks still running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
+ else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
+ else{
+  const open=afterGate.filter(r=>!done(r));
+  summary=open.length?{state:'review-running',label:'Ready for review · checks running',detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${unread}`}
+   :{state:'handoff',label:'Human-review handoff ready',detail:`Every applicable gate passed on this head. Human review is next.${unread}`};
+ }
+ return {head:pr.headRefOid||'',base:{ref:pr.baseRefName||'',sha:pr.baseRefOid||''},fetchedAt:facts.fetchedAt||'',summary,rows,
+  canMarkReady:pr.state==='OPEN'&&pr.isDraft&&summary.state==='eligible',passed:draftGate.filter(r=>r.state==='passed').map(r=>r.name),deferred:deferred.map(r=>r.name),unknown:unknown.map(r=>r.name)};
+}

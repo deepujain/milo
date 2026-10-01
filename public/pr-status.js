@@ -100,6 +100,27 @@ const AGENT_STEPS={
  'mark-ready':a=>({owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null}),
 };
 
+/* A blocked checklist is not mapped here: the rules below name the specific repair (conflict, CI, review). */
+const READINESS_STEPS={
+ 'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
+ 'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
+ 'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null}),
+ 'handoff':r=>({owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null}),
+ // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
+ 'blocked':r=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
+  if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
+  if(gate==='findings')return {owner:'You',label:'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};
+  if(gate==='coderabbit'||gate.startsWith('gate:'))return {owner:'You',label:'Fix review gate findings',detail:r.detail,action:'repair'};
+  if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
+  if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
+  return null;},
+};
+export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'review',promotion:'ci'};
+export function currentReadiness(pr){
+ const r=pr?.readiness;
+ return r&&r.head===pr.headRefOid&&r.key===agentStateKey(pr)?r:null;
+}
+
 // Recommendations describe the next owner of work, never imply merge authorization.
 export function nextAction(pr,{agent:useAgent=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
@@ -107,6 +128,9 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent=useAgent&&currentAgentNext(pr),step=agent&&AGENT_STEPS[agent.next];
+ // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
+ const ready=currentReadiness(pr),readyStep=ready&&READINESS_STEPS[ready.state]?.(ready);
+ if(readyStep&&(!step||Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);

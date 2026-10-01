@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,journeyTrouble} from './pr-status.js';
+import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble} from './pr-status.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {startHalloween,JACK_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
@@ -177,7 +177,7 @@ const ui={
 };
 const issueSelections=new Map(),expandedIssueRuns=new Set(),olderIssueRuns=new Set(),expandedRuns=new Set(),expandedBatchRows=new Set(),journeySelection=new Map();
 const detailsState=new Map();
-const evidenceCache=new Map();
+const evidenceCache=new Map(),readinessCache=new Map();
 let modalRender=null;
 
 const project=()=>state.projects.find(p=>p.id===ui.projectId);
@@ -1020,14 +1020,11 @@ function prDetail(id){
   <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
-  <section class="drawer-section"><h3>Latest CI runs</h3>${pr.state!=='OPEN'?'<p class="hint">Checks are shown for open PRs.</p>':!e?`<p class="hint">${icon('refresh','spin')}Fetching the latest runs for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p>`:e.failed?'<p class="hint">Could not load workflow runs. Close and reopen to retry.</p>':e.ciError?'<p class="hint">GitHub did not return workflow runs.</p>':!e.workflows?.length?'<p class="hint">No GitHub Actions runs for this commit.</p>':`<ul class="check-list">${e.workflows.map(w=>{const s=w.status==='completed'?w.conclusion:w.status;return `<li>${gemDot(s==='success'?'green':['in_progress','queued','pending'].includes(s)?'purple':s==='skipped'||s==='neutral'?'muted':'red')}<span><strong>${esc(w.name)}</strong><small>${esc(String(s||'unknown').replaceAll('_',' '))} · attempt ${esc(w.attempt)} · ${relative(w.updatedAt||w.startedAt)}</small></span><a href="${esc(/^https:\/\//.test(w.url||'')?w.url:pr.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(w.name)} run">${icon('external')}</a></li>`;}).join('')}</ul>`}
-   ${checks.length&&!e?.workflows?.length?`<details class="report" data-key="checks-${esc(pr.id)}" ${isOpen('checks-'+pr.id)?'open':''}><summary>${plural(checks.length,'reported check')}</summary><ul class="check-list">${checks.map(c=>`<li>${gemDot(/SUCCESS/i.test(c.status)?'green':/FAIL|ERROR|TIMED/i.test(c.status)?'red':'muted')}<span><strong>${esc(c.name)}</strong><small>${esc(String(c.status).toLowerCase().replaceAll('_',' '))}</small></span></li>`).join('')}</ul></details>`:''}
-   ${pr.state==='OPEN'?`<a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a>`:''}
-  </section>
-  <section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
+  ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
+  ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
-  </section>
+  </section>`}
   ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
    ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(...runState(r))}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
   </section>`:''}
@@ -1035,7 +1032,44 @@ function prDetail(id){
  };
  openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
  const pr=state.prs.find(p=>p.id===id);
- if(pr?.state==='OPEN'&&!evidenceCache.has(id))api(`/api/prs/${id}/evidence`).then(fresh=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});refreshModal();}).catch(()=>{evidenceCache.set(id,{failed:true});refreshModal();});
+ if(pr?.state==='OPEN'&&readinessCache.get(id)?.head!==pr.headRefOid)loadReadiness(id);
+}
+function loadReadiness(id){
+ readinessCache.delete(id);refreshModal();
+ return api(`/api/prs/${id}/readiness`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();refreshModal();})
+  .catch(e=>{readinessCache.set(id,{failed:e.message});refreshModal();});
+}
+const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted']};
+const READY_GATE={required:'Required',assumed:'Required (assumed)',advisory:'Advisory',deferred:'Deferred',merge:'Merge gate',unknown:'Unknown',none:'—'};
+const READY_TONE={blocked:'ruby',eligible:'emerald',handoff:'emerald','draft-running':'amethyst','review-running':'amethyst',closed:'muted'};
+function readinessRow(r){
+ const [label,tone]=READY_STATE[r.state]||[r.state,'muted'];
+ const link=r.url?` <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open evidence for ${esc(r.name)}">${icon('external')}</a>`:'';
+ const at=r.at?`<small>${relative(r.at)}</small>`:'';
+ const member=m=>{const [l,t]=READY_STATE[m.state]||[m.state,'muted'];return `<li>${gemDot(t)}<span>${m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.name)}</a>`:esc(m.name)}<small>${esc(l)}${m.required===false?' · advisory':''}${m.at?` · ${relative(m.at)}`:''}${m.history?.length?` · ${plural(m.history.length,'earlier attempt')}`:''}</small></span>${m.history?.length?`<details><summary>History</summary><ul>${m.history.map(h=>`<li>${esc((READY_STATE[h.state]||[h.state])[0])}${h.at?` · ${relative(h.at)}`:''}${h.url?` <a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">run</a>`:''}</li>`).join('')}</ul></details>`:''}</li>`;};
+ const evidence=r.members?.length?`<details class="ready-members" data-key="ready-${esc(r.id)}" ${isOpen('ready-'+r.id)?'open':''}><summary>${esc(r.reason)}</summary><ul class="check-list">${r.members.map(member).join('')}</ul></details>`:`<span>${esc(r.reason)}</span>`;
+ return `<tr class="ready-${esc(r.state)}"><th scope="row" title="${esc(r.applicabilityReason||'')}">${esc(r.name)}</th><td>${esc(READY_GATE[r.draft]||'—')}</td><td>${esc(READY_GATE[r.after]||'—')}</td><td>${gemDot(tone)}${esc(label)}</td><td class="ready-evidence">${evidence}${link}${at}</td></tr>`;
+}
+function readinessPanel(pr,x){
+ const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
+ if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
+ if(x.failed)return `<section class="drawer-section readiness">${head}<p class="error-text">${esc(x.failed)}</p><button class="button ghost small" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Retry</button></section>`;
+ const s=x.summary,shown=x.rows.filter(r=>r.applicability!=='n/a'),na=x.rows.filter(r=>r.applicability==='n/a');
+ const busy=isBusy([pr.repo],[pr.id]);
+ const action=pr.isDraft?`<button class="button ${x.canMarkReady?'primary':'ghost'} small" data-do="markReady" data-id="${esc(pr.id)}" ${x.canMarkReady&&!busy?'':'disabled'} title="${esc(x.canMarkReady?'Mark this PR ready for review on GitHub':s.detail)}">${icon('check')}Mark ready for review</button>`:'';
+ return `<section class="drawer-section readiness">${head}
+  <div class="ready-summary tone-${READY_TONE[s.state]||'muted'}"><div><strong>${esc(s.label)}</strong><p>${esc(s.detail)}</p><small>Head <code>${esc(x.head.slice(0,7))}</code> · base ${esc(x.base.ref)}${x.base.sha?` at <code>${esc(x.base.sha.slice(0,7))}</code>`:''}${x.fetchedAt?` · read ${relative(x.fetchedAt)}`:''} <button class="link-button" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Recheck</button></small></div>${action}</div>
+  <div class="table-scroll"><table class="data-table readiness-table"><thead><tr><th>Check</th><th>Draft exit</th><th>After promotion</th><th>Status</th><th>Evidence</th></tr></thead><tbody>${shown.map(readinessRow).join('')}</tbody></table></div>
+  ${na.length?`<p class="hint">Not applicable here: ${na.map(r=>`${esc(r.name)} (${esc(r.reason.replace(/\.$/,''))})`).join(' · ')}.</p>`:''}
+ </section>`;
+}
+function markReadyDialog(id){
+ const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.canMarkReady)return;
+ openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('check')}</span><div><h2 id="dialog-title">Mark #${esc(pr.number)} ready for review?</h2><p>Pulsar rechecks every draft-exit gate on GitHub first, then changes only the draft state. It does not request reviewers.</p></div></div>
+  <section class="dialog-section"><h3>Passed on <code>${esc(x.head.slice(0,7))}</code></h3><ul class="ready-list">${x.passed.map(n=>`<li>${gemDot('green')}${esc(n)}</li>`).join('')}</ul></section>
+  ${x.deferred.length?`<section class="dialog-section"><h3>Runs after promotion</h3><ul class="ready-list">${x.deferred.map(n=>`<li>${gemDot('muted')}${esc(n)}</li>`).join('')}</ul><p class="hint">Pulsar tracks these on the PR until they finish. The PR is not handed to reviewers until they pass.</p></section>`:''}
+  <p class="error-text" role="alert" data-form-error></p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button primary" data-do="confirmMarkReady" data-id="${esc(id)}">${icon('check')}Mark ready for review</button></footer>`,{label:'dialog-title'});
 }
 
 /* ───────────────────────── Activity ───────────────────────── */
@@ -1373,7 +1407,7 @@ function liveFrame(pr,run,local,worktree=local){
  const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr));
  const trouble=JS[last?.prTrouble?.[pr.id]||journeyTrouble(pr)];
  const subs={[JS.pr]:pushed||(pr.isDraft?'draft':'ready')};
- if(checks.total&&!checks.pending)subs[JS.ci]=checks.failed?`${checks.failed} failing`:`${checks.passed}/${ran} passed`;
+ if(checks.failed)subs[JS.ci]=`${checks.failed} failing`;else if(checks.total&&!checks.pending)subs[JS.ci]=`${checks.passed}/${ran} passed`;
  const lc=localChecks(last,pr);if(lc.total)subs[JS.local]=localCheckNote(lc);
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
@@ -1407,18 +1441,28 @@ function liveFrame(pr,run,local,worktree=local){
   if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Pulsar'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
- if(pr.mergeable==='CONFLICTING')return {...base,station:JS.pr,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
- if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
- if(checks.failed){
-  const failing=failingChecks(pr),named=failing.length?nameList(failing.map(c=>c.name)):'';
-  const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
-  const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)).join(' and ')}${more} failed on the pushed head.`:'';
-  return {...base,...lap,station:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+ // A blocking readiness step that names its own fix (for example GitHub's stale pull ref) explains the failures below it.
+ const ready=nextAction(pr),readyNow=ready.fromReadiness&&currentReadiness(pr);
+ if(readyNow?.state==='blocked'){
+  const gate=readyNow.gate||'',station=JS[READINESS_STATION[gate]||(gate.startsWith('gate:')?'review':'pr')];
+  return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
+ if(pr.mergeable==='CONFLICTING')return {...base,station:JS.pr,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
+ // Failures come before checks still running, the same order as the PR row's next step: a failure is already final.
+ if(checks.failed){
+  const gates=(checks.linkedFailed||[]).map(n=>({name:n.split(/\s+(?:PR\s+)?#\d/)[0],url:''}));
+  const failing=[...failingChecks(pr),...gates],named=failing.length?nameList(failing.map(c=>c.name)):'';
+  const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
+  const still=checks.pending?` ${plural(checks.pending,'check')} still running.`:'';
+  const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)).join(' and ')}${more} failed on the pushed head.${esc(still)}`:'';
+  return {...base,...lap,station:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+ }
+ if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
   return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.pr:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
+ if(readyNow?.state==='review-running')return {...base,...lap,station:JS.review,status:'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
  const reReview=pushed&&reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.earlier)&&!reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current);
  if(pr.reviewDecision==='CHANGES_REQUESTED'&&reReview){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&r.earlier).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Repaired and checks are green. Waiting for ${nameList(who)} to re-review.`,detail:since,marks:['good'],fresh};}
  if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:JS.review,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
@@ -1956,6 +2000,13 @@ const actions={
  openAction:t=>actionDialog(t.dataset.action),
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
  prDetail:t=>prDetail(t.dataset.id),
+ reloadReadiness:t=>loadReadiness(t.dataset.id),
+ markReady:t=>markReadyDialog(t.dataset.id),
+ confirmMarkReady:async t=>{
+  const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;if(err)err.textContent='';
+  try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/ready`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();toast(`#${fresh.number} is ready for review. Post-promotion checks are tracked below.`);prDetail(id);}
+  catch(e){t.disabled=false;if(err)err.textContent=e.message;}
+ },
  workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectByRepo(pr.repo);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter='open';ui.selectedPRs=[pr.id];go('workspace');},
  localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  stopRun:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/stop`,{});toast('Stopping the run…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},

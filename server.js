@@ -11,6 +11,8 @@ import {agentStateKey,journeyTrouble} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
+import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
+import { readiness, gateName } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -36,6 +38,7 @@ const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
+const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
 // PRs the Live tab shows: every open PR in a project, in-motion ones first so they are fetched first when quota runs low.
 function livePRs(){
   const now=Date.now(),recent=r=>r.status==='running'||now-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT;
@@ -502,6 +505,23 @@ const server = http.createServer(async(req,res)=>{
       if(latest.headRefOid===pr.headRefOid){Object.assign(latest,fresh,{evidence});store.save();}
       return json(res,200,{...fresh,evidence});
     }
+    const readyMatch=/^\/api\/prs\/([\w-]+)\/(readiness|ready)$/.exec(url.pathname);
+    if(readyMatch&&(readyMatch[2]==='readiness'?req.method==='GET':req.method==='POST')){
+      const pr=store.state.prs.find(p=>p.id===readyMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
+      const live=cached=>liveReadiness(pr,cached);
+      if(readyMatch[2]==='readiness')return json(res,200,await live(true));
+      await body(req);
+      if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
+      const before=await live(false);
+      if(!before.readiness.canMarkReady)return json(res,409,{error:`Not eligible to mark ready: ${before.readiness.summary.detail}`,...before});
+      await gh(['pr','ready',String(pr.number),'-R',pr.repo]);
+      const after=await live(false);
+      if(after.pr.isDraft)return json(res,502,{error:'GitHub still reports this PR as a draft. Nothing else was changed.',...after});
+      event('ready',`#${pr.number} marked ready for review by you. Post-promotion checks are now tracked.`,pr.id);
+      return json(res,200,after);
+    }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
      const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'));
@@ -647,6 +667,36 @@ async function backfillRepairSizes(){
   if(changed){store.save();broadcast();}
 }
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR){ discover(); void backfillRepairSizes(); } });
+/* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
+   and the details panel all show the same next step. cached reuses reads from the last minute. */
+async function liveReadiness(pr,cached=true){
+  const load=async()=>{const fresh=await fetchPR(pr);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
+  const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
+  const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
+  const gateNames=[...new Set(store.state.prs.filter(p=>p.repo.toLowerCase()===pr.repo.toLowerCase()&&p.id!==pr.id).flatMap(p=>(p.evidence?.linked||[]).map(w=>gateName(w.name))))];
+  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
+  const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
+  const view={...latest,...fresh,evidence},r=readiness(view,facts);
+  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail;
+  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key:agentStateKey(view),deferred:r.deferred,at:new Date().toISOString()}});
+  store.save();if(changed)broadcast();
+  return {pr:{...latest},readiness:r};
+}
+// Keeps stored readiness current: in-progress states every few minutes, settled ones less often, one PR at a time.
+let readinessSweeping=false;
+async function sweepReadiness(){
+  if(readinessSweeping||Date.parse(store.state.syncStatus?.retryAt)>Date.now())return;
+  readinessSweeping=true;
+  try{
+    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
+    const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
+    for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).slice(0,3)){
+      if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
+      try{await liveReadiness(pr,false);}catch{}
+    }
+  }finally{readinessSweeping=false;}
+}
+setInterval(()=>{void sweepReadiness();},60000).unref();
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 

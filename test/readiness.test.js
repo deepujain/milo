@@ -1,0 +1,121 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {readiness} from '../public/readiness.js';
+import {readyWorkflows,branchRules,readinessFacts} from '../lib/readiness-facts.js';
+
+const H='a'.repeat(40);
+const run=(name,conclusion='SUCCESS',extra={})=>({__typename:'CheckRun',name,workflowName:extra.workflow||'CI',status:conclusion==='RUNNING'?'IN_PROGRESS':'COMPLETED',conclusion:conclusion==='RUNNING'?null:conclusion,startedAt:extra.at||'2026-10-01T10:00:00Z',detailsUrl:`https://ci/${name}`});
+const basePR=o=>({state:'OPEN',isDraft:true,number:1,headRefOid:H,baseRefName:'main',baseRefOid:'b'.repeat(40),mergeable:'MERGEABLE',statusCheckRollup:[run('unit'),run('dco-check',undefined,{workflow:'Governance'})],reviews:[],evidence:{head:H,linked:[],workflows:[]},...o});
+const facts=o=>({required:['unit','dco-check'],signaturesRequired:true,coderabbitConfig:false,readyWorkflows:[],commits:{total:2,unverified:0},threads:{unresolved:0,bots:0,humans:0},rabbit:null,gateNames:[],fetchedAt:'2026-10-01T10:05:00Z',...o});
+const row=(x,id)=>x.rows.find(r=>r.id===id);
+
+test('review tools and gates appear only where the project uses them',()=>{
+ const plain=readiness(basePR(),facts());
+ assert.equal(row(plain,'coderabbit').applicability,'n/a');assert.ok(!plain.rows.some(r=>r.kind==='gate'));
+ assert.equal(plain.summary.state,'eligible');
+ const linked=[{name:`Advisor after CI PR #1 head ${H} base x gate true`,status:'completed',conclusion:'success',url:'https://run/1'}];
+ const full=readiness(basePR({evidence:{head:H,linked,workflows:[]}}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review completed'}}));
+ assert.equal(row(full,'coderabbit').applicability,'required');assert.equal(row(full,'gate:Advisor after CI').state,'passed');
+ const skipped=readiness(basePR({evidence:{head:H,linked:[{...linked[0],conclusion:'skipped'}],workflows:[]}}),facts());
+ assert.equal(row(skipped,'gate:Advisor after CI').state,'pending');assert.equal(skipped.canMarkReady,false,'a skipped gate has not evaluated the head');
+});
+
+test('a review skipped on a draft is skipped and deferred, never passed',()=>{
+ const x=readiness(basePR(),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review skipped: draft pull request'}}));
+ const r=row(x,'coderabbit');
+ assert.equal(r.state,'skipped');assert.equal(r.draft,'deferred');assert.match(r.reason,/after promotion/);
+ assert.equal(x.summary.state,'eligible');assert.ok(x.deferred.includes('CodeRabbit'));
+ const promoted=readiness(basePR({isDraft:false}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review skipped: draft pull request'}}));
+ assert.equal(promoted.summary.state,'review-running','a skipped review does not complete the handoff');
+});
+
+test('draft exit can pass while post-promotion work stays pending',()=>{
+ const f=facts({readyWorkflows:[{name:'Review gate',file:'.github/workflows/gate.yml'}]});
+ const draft=readiness(basePR(),f);
+ assert.equal(draft.summary.state,'eligible');assert.equal(row(draft,'promotion').state,'pending');assert.ok(draft.deferred.includes('Runs on ready for review'));
+ const promoted=readiness(basePR({isDraft:false}),f);
+ assert.equal(promoted.summary.label,'Ready for review · checks running');assert.match(row(promoted,'promotion').reason,/Not started yet: Review gate/);
+ const done=readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);
+ assert.equal(done.summary.state,'handoff');
+});
+
+test('only workflows that list ready_for_review are expected to start on promotion',async()=>{
+ const files={'.github/workflows/ci.yml':'name: CI\non:\n  pull_request:\n','.github/workflows/gate.yml':'name: "Review gate"\non:\n  pull_request:\n    types: [opened, synchronize, ready_for_review]\n'};
+ const gh=async args=>{const path=args.at(-1);if(path.includes('/contents/.github/workflows?'))return JSON.stringify(Object.keys(files).map(p=>({name:p.split('/').pop(),path:p})));const f=Object.keys(files).find(p=>path.includes(p));if(f)return files[f];throw new Error('HTTP 404');};
+ assert.deepEqual(await readyWorkflows(gh,'o/r','main'),[{name:'Review gate',file:'.github/workflows/gate.yml'}]);
+ assert.equal(await readyWorkflows(async()=>{throw new Error('HTTP 500');},'o/r','main'),null,'unreadable is unknown, not none');
+});
+
+test('evidence from an older head cannot make the PR green',()=>{
+ const linked=[{name:`Advisor after CI PR #1 head ${'c'.repeat(40)}`,status:'completed',conclusion:'success'}];
+ const x=readiness(basePR({evidence:{head:'c'.repeat(40),linked,workflows:[]}}),facts());
+ assert.equal(row(x,'gate:Advisor after CI').state,'stale');assert.equal(x.summary.state,'blocked');assert.equal(x.canMarkReady,false);
+ const old=readiness(basePR({reviews:[{author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-09-30T00:00:00Z'}]}),facts({coderabbitConfig:true}));
+ assert.equal(row(old,'coderabbit').state,'stale');
+});
+
+test('optional, not applicable and unknown are distinct',async()=>{
+ const x=readiness(basePR({statusCheckRollup:[run('unit'),run('dco-check',undefined,{workflow:'Governance'}),run('docs preview','FAILURE',{workflow:'Docs'})]}),facts({signaturesRequired:null,coderabbitConfig:null}));
+ assert.equal(row(x,'checks:docs').applicability,'advisory');assert.equal(row(x,'checks:docs').state,'failed');
+ assert.equal(row(x,'signatures').applicability,'unknown');assert.equal(row(x,'coderabbit').state,'needs-assessment');
+ assert.equal(row(readiness(basePR(),facts()),'coderabbit').state,'n/a');
+ assert.equal(x.summary.state,'eligible','an advisory failure does not block');assert.match(x.summary.detail,/Could not assess: CodeRabbit/);
+ const unknownRules=readiness(basePR(),facts({required:null}));
+ assert.equal(row(unknownRules,'checks:ci').applicability,'assumed');
+ assert.deepEqual(await branchRules(async()=>{throw new Error('HTTP 403');},'o/r','main'),{required:null,signaturesRequired:null});
+});
+
+test('a retried check appears once with its earlier attempts as history',()=>{
+ const x=readiness(basePR({statusCheckRollup:[run('unit','FAILURE',{at:'2026-10-01T09:00:00Z'}),run('unit','SUCCESS',{at:'2026-10-01T10:00:00Z'}),run('dco-check',undefined,{workflow:'Governance'})]}),facts());
+ const ci=row(x,'checks:ci');
+ assert.equal(ci.members.length,1);assert.equal(ci.members[0].state,'passed');assert.equal(ci.members[0].history.length,1);assert.equal(ci.members[0].history[0].state,'failed');
+});
+
+test('mark ready stays off while a required draft-exit gate fails, is stale, missing or running',()=>{
+ for(const [why,pr,f] of [
+  ['failed',basePR({statusCheckRollup:[run('unit','FAILURE'),run('dco-check',undefined,{workflow:'Governance'})]}),facts()],
+  ['missing',basePR({statusCheckRollup:[run('unit')]}),facts()],
+  ['running',basePR({statusCheckRollup:[run('unit','RUNNING'),run('dco-check',undefined,{workflow:'Governance'})]}),facts()],
+  ['stale',basePR({evidence:{head:'c'.repeat(40),linked:[{name:'Gate PR #1 head x',status:'completed',conclusion:'success'}],workflows:[]}}),facts()],
+  ['threads',basePR(),facts({threads:{unresolved:1,bots:1,humans:0}})],
+  ['unsigned',basePR(),facts({commits:{total:2,unverified:1}})],
+  ['conflict',basePR({mergeable:'CONFLICTING'}),facts()],
+ ])assert.equal(readiness(pr,f).canMarkReady,false,why);
+ assert.equal(readiness(basePR(),facts()).canMarkReady,true);
+ assert.equal(readiness(basePR({isDraft:false}),facts()).canMarkReady,false,'only drafts');
+});
+
+test('facts report unreadable sources as null',async()=>{
+ const f=await readinessFacts({repo:'o/r',number:1,headRefOid:H,baseRefName:'main'},async()=>{throw new Error('HTTP 500');},{workflows:async()=>null});
+ for(const k of ['required','signaturesRequired','coderabbitConfig','readyWorkflows','commits','threads','rabbit'])assert.equal(f[k],null,k);
+});
+
+test('a pull ref GitHub did not move blocks readiness with its own fix',async()=>{
+ const {nextAction}=await import('../public/pr-status.js');
+ const x=readiness(basePR(),facts({pullRef:'c'.repeat(40)}));
+ assert.equal(row(x,'pull-ref').state,'blocked');assert.equal(x.summary.gate,'pull-ref');assert.match(x.summary.detail,/Close and reopen the PR/);
+ assert.equal(readiness(basePR(),facts({pullRef:H})).summary.state,'eligible');
+ const pr=basePR({repo:'o/r',statusCheckRollup:[run('unit','FAILURE')]});
+ const {agentStateKey}=await import('../public/pr-status.js');
+ const step=nextAction({...pr,readiness:{...readiness(pr,facts({pullRef:'c'.repeat(40)})).summary,head:H,key:agentStateKey(pr),at:new Date().toISOString()}});
+ assert.equal(step.label,'Refresh the PR on GitHub');
+ const other=nextAction({...pr,readiness:{state:'blocked',gate:'merge',detail:'x',head:H,key:agentStateKey(pr),at:new Date().toISOString()}});
+ assert.notEqual(other.label,'Refresh the PR on GitHub','other blocked readiness falls through to the CI rules');
+});
+
+test('blocked findings drive the next step, and the human row suggests recent approvers',async()=>{
+ const {nextAction,agentStateKey}=await import('../public/pr-status.js');
+ const pr=basePR({isDraft:false,repo:'o/r',author:{login:'me'}});
+ const x=readiness(pr,facts({threads:{unresolved:1,bots:1,humans:0,url:'u'},recentReviewers:[{login:'me',approvals:9},{login:'ann',approvals:4},{login:'bo',approvals:2}]}));
+ assert.equal(x.summary.gate,'findings');
+ const step=nextAction({...pr,readiness:{...x.summary,head:H,key:agentStateKey(pr),at:new Date().toISOString()}});
+ assert.equal(step.label,'Resolve review findings');assert.equal(step.action,'repair');
+ assert.deepEqual(row(x,'human').suggested,['ann','bo'],'the author is never suggested');assert.match(row(x,'human').reason,/ann \(4\)/);
+});
+
+test('recent reviewers count members once per PR and skip bots, authors and outsiders',async()=>{
+ const {recentReviewers}=await import('../lib/readiness-facts.js');
+ const rv=(login,a='MEMBER')=>({author:{login},authorAssociation:a});
+ const nodes=[{author:{login:'x'},reviews:{nodes:[rv('ann'),rv('ann'),rv('x'),rv('bot[bot]'),rv('out','CONTRIBUTOR')]}},{author:{login:'y'},reviews:{nodes:[rv('ann'),rv('bo','COLLABORATOR')]}}];
+ const got=await recentReviewers(async()=>JSON.stringify({data:{search:{nodes}}}),'o/r');
+ assert.deepEqual(got,[{login:'ann',approvals:2},{login:'bo',approvals:1}]);
+});

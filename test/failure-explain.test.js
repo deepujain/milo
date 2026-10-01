@@ -50,3 +50,8 @@ test('explainFailure compares each failing check with the base branch head',asyn
   assert.equal(x.base.sha,'base123');assert.equal(x.verdict.worth,'yes');
   assert.ok(calls.every(c=>!c.includes('head1')),'only the base branch is queried');
 });
+
+test('a stale GitHub pull ref is not worth a Repair',()=>{
+ const v=failureVerdict({checks:[{name:'cli-tests',main:'passing'}],agent:null,head:'b'.repeat(40),pullRef:'a'.repeat(40)});
+ assert.equal(v.worth,'no');assert.match(v.title,/older commit/);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseWorktrees,parseShortstat,localActivity} from '../lib/local-activity.js';
+import {parseWorktrees,parseShortstat,localActivity,worktreeActivity} from '../lib/local-activity.js';
 
 test('shortstat parsing handles singular and missing parts', () => {
   assert.deepEqual(parseShortstat(' 1 file changed, 1 insertion(+)'),{files:1,additions:1,deletions:0});
@@ -50,4 +50,14 @@ test('local activity reports unpushed commits only for the worktree on the PR br
   assert.deepEqual(item.diff,{files:3,additions:42,deletions:7,against:'pushed head'});
   assert.ok(calls.includes('-C /work/pr-12 diff --shortstat bbb'),'diff is measured against the pushed PR head');
   assert.ok(calls.every(c=>!/push|commit |checkout|reset/.test(c)),'only read-only git commands');
+});
+
+test('receipts and runtime state agents leave in the worktree are not local work', async () => {
+  const exec=async (cmd,args)=>{
+    if(args.includes('log'))return {stdout:'bbb\u00001790720944\u0000fix: x'};
+    if(args.includes('status'))return {stdout:'?? .pulsar/\n?? .codex/runtime/\n M src/a.js\n'};
+    if(args.includes('diff'))return {stdout:' 1 file changed, 1 insertion(+)'};
+    return {stdout:''};
+  };
+  assert.equal((await worktreeActivity({path:'/w',prHead:'bbb',exec})).dirty,1,'only src/a.js counts');
 });

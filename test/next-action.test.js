@@ -11,6 +11,10 @@ test('an agent step applies only while the head and GitHub state it was judged o
  pr.agentNext={...pr.agentNext,next:'comment',owner:'maintainer',comment:'Could a maintainer approve CI?'};
  assert.equal(maintainerAsk(pr).text,'Could a maintainer approve CI?');assert.equal(maintainerAsk(pr).key,'agent:h1');
  assert.equal(nextAction(pr).label,'Ask on the PR');
+ const promoted={...pr,isDraft:false,statusCheckRollup:[{name:'audit',conclusion:'SUCCESS'}],agentNext:{...pr.agentNext,next:'mark-ready',at:'2026-10-01T10:00:00Z'}};
+ promoted.readiness={state:'review-running',detail:'Waiting on CodeRabbit.',head:'h1',key:agentStateKey(promoted),at:'2026-10-01T11:00:00Z'};
+ assert.equal(nextAction(promoted).label,'Wait for post-promotion checks','a newer live readiness check outranks the agent verdict');
+ assert.notEqual(nextAction({...promoted,isDraft:true}).label,'Wait for post-promotion checks','readiness for another draft state does not apply');
  const own=nextAction({...pr,maintainer:'maintain'});
  assert.equal(own.owner,'You');assert.equal(own.label,'Decide as maintainer');assert.equal(own.action,'repair');
 });
