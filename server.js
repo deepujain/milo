@@ -342,7 +342,7 @@ async function startCommand(data,batchId=null){
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.evidence?'evidence':undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -521,6 +521,27 @@ const server = http.createServer(async(req,res)=>{
       if(after.pr.isDraft)return json(res,502,{error:'GitHub still reports this PR as a draft. Nothing else was changed.',...after});
       event('ready',`#${pr.number} marked ready for review by you. Post-promotion checks are now tracked.`,pr.id);
       return json(res,200,after);
+    }
+    const askMatch=/^\/api\/prs\/([\w-]+)\/request-review$/.exec(url.pathname);
+    if(askMatch&&req.method==='POST'){
+      const pr=store.state.prs.find(p=>p.id===askMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
+      if(pr.isDraft)return json(res,409,{error:'Mark the PR ready for review before requesting reviewers.'});
+      if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
+      const data=await body(req);
+      const reviewers=[...new Set((Array.isArray(data.reviewers)?data.reviewers:[]).map(r=>String(r).trim().replace(/^@/,'')))].filter(Boolean);
+      if(!reviewers.length)return json(res,400,{error:'Choose at least one reviewer.'});
+      if(reviewers.some(r=>!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(r)))return json(res,400,{error:'Reviewer names must be GitHub logins.'});
+      if(pr.author?.login&&reviewers.some(r=>r.toLowerCase()===pr.author.login.toLowerCase()))return json(res,400,{error:'The PR author cannot review their own PR.'});
+      const comment=typeof data.comment==='string'?data.comment.trim():'';
+      if(comment.length>8000)return json(res,400,{error:'Keep the comment under 8000 characters.'});
+      if(/\[reason\]/i.test(comment))return json(res,400,{error:'Replace [reason] in the comment with your decision, or remove that line.'});
+      // Reviewers first: a failed request leaves nothing posted.
+      await gh(['pr','edit',String(pr.number),'-R',pr.repo,...reviewers.flatMap(r=>['--add-reviewer',r])]);
+      if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
+      event('review-requested',`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
+      return json(res,200,await liveReadiness(pr,false));
     }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');

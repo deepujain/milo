@@ -82,3 +82,13 @@ test('Explain PR always loads the explain-product-impact skill from the Pulsar l
  assert.ok(prompt.includes('# Explain product impact'));
  assert.match(commandPrompt(spec,'/pulsar'),/Read that file before writing/);
 });
+
+test('gather evidence takes one open PR, never merges or marks ready, and never edits code',()=>{
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
+  assert.throws(()=>commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1','p2']},projects,'',known),/one PR/);
+  const spec=commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true},projects,'',known);
+  assert.equal(spec.evidence,true);assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^pulsar evidence /);
+  const p=commandPrompt(spec,'/lib',{author:'me',maintainer:'maintain'});
+  assert.match(p,/never edits, commits or pushes the PR's code/);assert.match(p,/dispatch that workflow once at the exact head SHA/);assert.match(p,/Post exactly one PR comment as @me/);
+  assert.doesNotMatch(commandPrompt(spec,'/lib',{author:'me'}),/dispatch that workflow once/,'only maintainers dispatch');
+});
