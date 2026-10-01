@@ -1119,3 +1119,11 @@ body:has(.action-dock) #toast{bottom:96px}
 .pr-next-acts .button{padding:3px 9px;font-size:12px}
 .button.blue{background:var(--sapphire);color:#fff;box-shadow:0 1px 0 #ffffff30 inset,0 6px 16px -6px #1d4ed8aa}
 .button.blue:hover:not(:disabled){transform:translateY(-1px);background:#2563eb}
+.research-brief{display:grid;gap:8px;margin-top:12px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--sapphire) 30%,transparent);border-radius:12px;background:var(--sapphire-soft)}
+.research-brief h4{font-size:14px}
+.research-brief h4 a{color:var(--sapphire-ink)}
+.research-brief h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:4px}
+.research-brief ol,.research-brief ul{padding-left:20px;display:grid;gap:3px;font-size:13px}
+.research-brief p{font-size:13px}
+.research-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.research-actions .hint{margin-right:auto}

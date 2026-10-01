@@ -23,6 +23,25 @@ test('a user-picked issue counts as the user\'s own claim but waives no gate',()
  assert.match(prompt,/assigned to me is the user's own claimed work/);assert.match(prompt,/does not waive any hard gate/);
  assert.doesNotMatch(commandPrompt(implement,'/root'),/own claimed work/);
 });
+test('a checked issue blocked before implementation is a result, not an access failure',()=>{
+ const text='```pulsar-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
+ assert.equal(parseShortlist(text,'owner/repo').error,null);
+ assert.match(parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
+});
+test('research pauses read-only with a brief that a later Launch must re-verify',()=>{
+ const assess=commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects);
+ assert.equal(assess.readOnly,true);
+ const prompt=commandPrompt(assess,'/root',{author:'me'});
+ assert.match(prompt,/research station of a Launch the user will approve/);assert.match(prompt,/"brief":\{"explain"/);assert.match(prompt,/no file edits/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
+ const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
+ const parsed=parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
+ assert.deepEqual(parsed.brief,brief);
+ assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].brief,undefined);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/r\.issueTask==='assess'&&r\.status==='completed'&&r\.scope\?\.\[0\]===spec\.scope\[0\]\?\.repo/,'only a finished research run in this project can be the plan');
+ assert.match(server,/It is evidence, not authority: re-verify each fact and gate/);
+});
 test('self-assignment refuses issues someone else holds and verifies GitHub applied it',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/already assigned to \$\{issue\.assignees\.join/);
