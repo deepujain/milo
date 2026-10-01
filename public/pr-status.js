@@ -95,7 +95,8 @@ const AGENT_STEPS={
  'comment':(a,pr)=>pr?.maintainer?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
- 'wait-maintainer':a=>({owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null}),
+ 'wait-maintainer':(a,pr)=>pr?.maintainer?{owner:'You',label:'Act as maintainer',detail:`${a.reason||'Only a maintainer can take the next step.'} You maintain this repository, so this step is yours.`,action:null}
+  :{owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null},
  'wait-review':a=>({owner:'Reviewer / maintainer',label:'Await required review',detail:a.reason||'Ready and waiting for review.',action:null}),
  'mark-ready':a=>({owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null}),
 };
@@ -116,9 +117,14 @@ const READINESS_STEPS={
   return null;},
 };
 export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'review',promotion:'ci'};
+// A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
+// everything else is current only while CI, review and mergeability are as they were when it was read.
+const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
 export function currentReadiness(pr){
  const r=pr?.readiness;
- return r&&r.head===pr.headRefOid&&r.key===agentStateKey(pr)?r:null;
+ if(!r||r.head!==pr.headRefOid)return null;
+ if(r.key===agentStateKey(pr))return r;
+ return r.state==='blocked'&&pr.mergeable!=='CONFLICTING'&&(HEAD_BLOCKERS.has(r.gate)||String(r.gate||'').startsWith('gate:'))?r:null;
 }
 
 // Recommendations describe the next owner of work, never imply merge authorization.
@@ -127,10 +133,13 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.state!=='OPEN')return {owner:'None',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
- const agent=useAgent&&currentAgentNext(pr),step=agent&&AGENT_STEPS[agent.next];
+ const agent0=useAgent&&currentAgentNext(pr);
+ // A verdict to wait while GitHub reports a conflict missed it; only a local resolution or a repair retry still applies.
+ const agent=agent0&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||agent0.next==='retry-repair')?agent0:null,step=agent&&AGENT_STEPS[agent.next];
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
  const ready=currentReadiness(pr),readyStep=ready&&READINESS_STEPS[ready.state]?.(ready);
- if(readyStep&&(!step||Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
+ // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
+ if(readyStep&&(!step||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);

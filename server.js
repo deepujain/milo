@@ -677,8 +677,10 @@ async function liveReadiness(pr,cached=true){
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const view={...latest,...fresh,evidence},r=readiness(view,facts);
-  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail;
-  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key:agentStateKey(view),deferred:r.deferred,at:new Date().toISOString()}});
+  const key=agentStateKey(view);
+  // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
+  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key;
+  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
 }

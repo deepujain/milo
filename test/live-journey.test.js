@@ -25,7 +25,7 @@ test('a finished run is blocked when every PR came back blocked or tooling and n
   assert.equal(runBlock({...run,status:'failed'}),null);
 });
 
-test('in-motion PRs come first, then idle PRs by most recent update', ()=>{
+test('running, then in-motion, then idle PRs, each group in a stable PR-number order', ()=>{
   const entries=[
     {pr:pr(12490,7*h),motion:false},
     {pr:pr(3,30*h),motion:true,running:false,at:ago(40*60e3)},
@@ -33,7 +33,9 @@ test('in-motion PRs come first, then idle PRs by most recent update', ()=>{
     {pr:pr(12491,40*60e3),motion:true,running:false,at:ago(10*60e3)},
     {pr:pr(4,50*h),motion:true,running:true,at:ago(3*h)},
   ];
-  assert.deepEqual(orderLive(entries).map(e=>e.pr.id),[4,12491,3,1,12490]);
+  assert.deepEqual(orderLive(entries).map(e=>e.pr.id),[4,3,12491,1,12490]);
+  const later=entries.map(e=>e.pr.id===3?{...e,at:ago(1e3)}:e.pr.id===12491?{...e,at:ago(9*h)}:e);
+  assert.deepEqual(orderLive(later).map(e=>e.pr.id),[4,3,12491,1,12490],'new activity does not swap places');
   assert.equal(entries[0].pr.id,12490,'the input is not reordered in place');
 });
 

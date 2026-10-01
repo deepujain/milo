@@ -806,7 +806,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-pick.on{border-color:var(--tone);background:var(--tone-soft);color:var(--ink)}
 .jl-pick.on span{color:var(--tone-ink)}
 .jl-pick{position:relative;overflow:hidden}
-.jl-pick.auto::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;border-radius:2px;background:var(--tone);transform-origin:left;animation:jl-fill var(--dwell,8s) linear forwards}
+.jl-pick.auto::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;border-radius:2px;background:var(--tone);transform-origin:left;animation:jl-fill var(--dwell,8s) linear var(--dwell-at,0s) forwards}
 /* Idle PRs: open, no run and no recent local work. Calmer chip and a resting active gem. */
 .jl-pick.idle{border-style:dashed;color:var(--muted)}
 .jl-pick.idle .gem-dot{opacity:.55}

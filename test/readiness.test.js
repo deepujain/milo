@@ -119,3 +119,15 @@ test('recent reviewers count members once per PR and skip bots, authors and outs
  const got=await recentReviewers(async()=>JSON.stringify({data:{search:{nodes}}}),'o/r');
  assert.deepEqual(got,[{login:'ann',approvals:2},{login:'bo',approvals:1}]);
 });
+
+test('a review-thread blocker outlives CI progress on the same head, but not a conflict or a new head',async()=>{
+ const {currentReadiness,agentStateKey}=await import('../public/pr-status.js');
+ const pr=basePR({isDraft:false,statusCheckRollup:[run('unit','RUNNING')]});
+ const stored={state:'blocked',gate:'findings',detail:'x',head:H,key:agentStateKey(pr),at:new Date().toISOString()};
+ const later=basePR({isDraft:false,readiness:stored});
+ assert.notEqual(agentStateKey(later),stored.key,'CI finished, so the key moved');
+ assert.ok(currentReadiness(later));
+ assert.equal(currentReadiness({...later,mergeable:'CONFLICTING'}),null);
+ assert.equal(currentReadiness({...later,headRefOid:'d'.repeat(40)}),null);
+ assert.equal(currentReadiness({...later,readiness:{...stored,state:'draft-running',gate:undefined}}),null,'waiting states still need the exact key');
+});

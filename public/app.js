@@ -1290,7 +1290,7 @@ function jlFly(root,from,to,viaOrbit,speed=1){
  return dur;
 }
 const LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
-const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',livePicked:false,rotateTimer:0,liveSeen:new Map()};
+const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',livePicked:false,rotateTimer:0,rotateAt:0,rotateMs:0,liveSeen:new Map()};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
@@ -1327,8 +1327,10 @@ function idleFrame(pr,local){
  const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=idleSpan(since);
  const last=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
  const quiet=!liveLocal.at?'Checking local activity…':last?`${lastRunLine(last,pr)} No recent local activity.`:'No Pulsar run or recent local activity.';
- const block=runBlock(last);
- if(block){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked'};}
+ // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
+ const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
+ const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
+ if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
  return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:`Last updated on GitHub ${relative(pr.updatedAt||pr.observedAt)}. ${quiet}`};
 }
 /* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
@@ -1432,13 +1434,13 @@ function liveFrame(pr,run,local,worktree=local){
  const lap=pushed?{loop:trouble}:{};
  if(keptLocal(last,pr)){
   const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
-  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. Retry Repair to push.`,marks:['bad'],note:'not pushed',fresh};
+  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
  }
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
   const block=runBlock(run),judged=!fresh&&currentAgentNext(pr)&&nextAction(pr);
   if(judged)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:judged.label.toLowerCase(),tone:judged.owner==='You'?'ruby':'amethyst',caption:`${judged.label} · ${parts} saved locally, not pushed.`,detail:judged.detail,marks:['bad'],note:parts,fresh};
-  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Pulsar'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
+  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Pulsar'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
  // A blocking readiness step that names its own fix (for example GitHub's stale pull ref) explains the failures below it.
@@ -1490,7 +1492,12 @@ function pushedTag(pr){
 }
 function lastRunLine(run,pr){
  const label=ACTIONS[runAction(run)]?.label||'Pulsar',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
- return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
+ return `${outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runState(run)[0].toLowerCase()} ${at}.`}${runReason(run,pr)}`;
+}
+// The agent's own reason for where it stopped, while it still describes the PR's current head.
+function runReason(run,pr){
+ const a=pr.agentNext;
+ return a?.runId===run?.id&&a.head===pr.headRefOid&&a.reason?` Why it stopped: ${a.reason.replace(/\.?$/,'.')}`:'';
 }
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));
@@ -1551,7 +1558,7 @@ function journeyLive({compact=false,project=null}={}){
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
  // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
  const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${jlDwell(e)}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${e.pr.id===jl.livePr&&jl.rotateTimer?jl.rotateMs:jlDwell(e)}ms;--dwell-at:-${e.pr.id===jl.livePr&&jl.rotateTimer?Math.min(jl.rotateMs,Date.now()-jl.rotateAt):0}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
@@ -1766,7 +1773,7 @@ function journeyRerender(){
  const compact=root.classList.contains('compact'),project=state.projects.find(p=>p.id===root.dataset.project)||null;
  const html=journeyLive({compact,project});
  if(!html){root.remove();return;}
- root.outerHTML=html;journeyApply();if(!jl.rotateTimer)jlRotateSchedule();
+ root.outerHTML=html;journeyApply();if(!jl.rotateTimer)jlRotateSchedule();else jlDwellBar();
 }
 /* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
 const JL_ROTATE=16000,JL_ROTATE_IDLE=12000,JL_HOLD=6000;
@@ -1787,7 +1794,15 @@ function jlRotateSchedule(delay){
   const root=document.getElementById('journey-live');
   if(document.hidden||!r||r.bottom<0||r.top>innerHeight||(root&&jlRoot(root).replay)){jlRotateSchedule();return;}
   const i=live.findIndex(e=>e.pr.id===jl.livePr);jl.livePr=live[(i+1)%live.length].pr.id;journeyRerender();
- },delay??jlDwell(now.find(e=>e.pr.id===jl.livePr)));
+ },jl.rotateMs=delay??jlDwell(now.find(e=>e.pr.id===jl.livePr)));
+ jl.rotateAt=Date.now();
+ jlDwellBar();
+}
+// Re-renders replace the chip, which would restart its fill; resume it from the running countdown instead.
+function jlDwellBar(){
+ const chip=document.querySelector('#journey-live .jl-pick.auto');if(!chip)return;
+ chip.style.setProperty('--dwell',`${jl.rotateMs}ms`);
+ chip.style.setProperty('--dwell-at',`-${Math.min(jl.rotateMs,Date.now()-jl.rotateAt)}ms`);
 }
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
 function journeyBurst(el){
@@ -1829,7 +1844,7 @@ function journeyMount(){
  if(['guide','workspace'].includes(ui.page))loadLiveActivity();
  if(!document.getElementById('journey-live')){clearTimeout(jl.timer);jl.timer=0;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;return;}
  if(jl.playing===null)jl.playing=!reducedMotion();
- journeyApply();if(!jl.timer)journeySchedule();if(!jl.rotateTimer)jlRotateSchedule();
+ journeyApply();if(!jl.timer)journeySchedule();if(!jl.rotateTimer)jlRotateSchedule();else jlDwellBar();
 }
 
 /* ───────────────────────── Settings ───────────────────────── */
