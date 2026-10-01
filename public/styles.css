@@ -1097,3 +1097,6 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-comment summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
 .review-comment pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;margin:8px 0;padding:10px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px}
 .review-result-table td:first-child{white-space:nowrap}
+.explain-share-toggle{margin-top:16px}
+.explain-share-toggle>summary{cursor:pointer;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.explain-share-toggle>summary:hover{color:var(--text)}
