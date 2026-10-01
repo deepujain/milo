@@ -1,5 +1,6 @@
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
+import {parseReviews} from './lib/review-results.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
 import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
@@ -18,7 +19,7 @@ import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { readFile, mkdir, realpath } from 'node:fs/promises';
+import { readFile, mkdir, realpath, access } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
@@ -27,6 +28,7 @@ import { createStore } from './lib/store.js';
 import { discoverProjects } from './lib/projects.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
 const exec = promisify(execFile);
+const REVIEW_SKILL = process.env.PULSAR_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
@@ -308,13 +310,13 @@ async function startCommand(data,batchId=null){
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo));else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':undefined,resumeRunId:previous?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly);
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,'prepare','Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
-   if(spec.command==='status'&&!spec.issueTask&&!spec.explain){
+   if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.reviewTask){
     if(batchId)for(const p of spec.scope){const synced=await syncProject(p);if(synced.error)throw new Error(synced.error);}
     const targets=store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
     run.prIds=targets.map(p=>p.id);run.prResults=[];
@@ -342,7 +344,8 @@ async function startCommand(data,batchId=null){
    run.agent=worker.agent;run.model=worker.model;run.phase=`Starting ${worker.label}`;
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';
-   const prompt=commandPrompt(spec,root,{explainSkill})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.';
+   const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
+   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,author:spec.reviewTask?await githubIdentity().catch(()=>''):''})+(batchId?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.';
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
@@ -360,9 +363,11 @@ async function startCommand(data,batchId=null){
    if(run.status==='stopped')return;
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
+   if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
    if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);}
    if(batchId)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
+   if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.command==='bootstrap')await discover();
    if(spec.explain){
     const explained=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url));

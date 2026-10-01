@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseReviews } from '../lib/review-results.js';
+import { commandSpec, commandPrompt } from '../lib/commands.js';
+
+const projects=[{id:'nc',name:'NemoClaw',repo:'NVIDIA/NemoClaw',adapter:'library/projects/nemoclaw/SKILL.md'}];
+const spec=extra=>commandSpec({command:'status',target:'nc',reviewTask:'review',prUrls:'https://github.com/NVIDIA/NemoClaw/pull/11870 https://github.com/NVIDIA/NemoClaw/pull/12250',...extra},projects);
+
+test('review runs accept only pasted PRs from the selected project and stay read-only by default', () => {
+  const s=spec();
+  assert.equal(s.reviewTask,'review');
+  assert.equal(s.readOnly,true);
+  assert.equal(s.postReviews,false);
+  assert.deepEqual(s.prs.map(p=>p.number),[11870,12250]);
+  assert.throws(()=>commandSpec({command:'status',target:'nc',reviewTask:'review',prUrls:'https://github.com/other/repo/pull/1'},[...projects,{id:'o',repo:'other/repo'}]),/this project only/);
+  assert.throws(()=>commandSpec({command:'status',target:'nc',reviewTask:'review'},projects),/at least one PR/);
+  const prompt=commandPrompt(s,'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md',author:'deepujain'});
+  assert.match(prompt,/do not submit reviews/);
+  assert.match(prompt,/never approve them/);
+  assert.match(commandPrompt(spec({postReviews:true}),'/root',{}),/Posting is authorized/);
+});
+
+test('review results keep only well-formed PRs from the project', () => {
+  const ok=parseReviews('done\n```pulsar-reviews\n{"error":null,"summary":"Two reviewed.","reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/11870","verdict":"ready-not-posted","summary":"Looks good.","comment":"LGTM","reviewUrl":"https://evil.example/x"}]}\n```','NVIDIA/NemoClaw');
+  assert.equal(ok.reviews[0].number,11870);
+  assert.equal(ok.reviews[0].reviewUrl,null);
+  assert.equal(parseReviews('no block','NVIDIA/NemoClaw'),null);
+  assert.throws(()=>parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/x/y/pull/1","verdict":"approved"}]}\n```','NVIDIA/NemoClaw'),/Invalid reviewed PR URL/);
+  assert.throws(()=>parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/1","verdict":"merged"}]}\n```','NVIDIA/NemoClaw'),/Invalid review verdict/);
+});

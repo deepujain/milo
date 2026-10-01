@@ -124,13 +124,6 @@ Once `commit.gpgsign` is `true`, all commits (including `git rebase --continue`)
   maintainers apply them. This is read-only context: never set Issue Type,
   labels, Project fields or triage comments, and never run
   `nemoclaw-maintainer-triage` as a contributor.
-- **Read the maintainer triage policy for context.** In the current checkout or
-  on GitHub, read `.agents/skills/nemoclaw-maintainer-policies/references/`
-  `daily-flow.md`, `workflow-policy.md`, `triage-instructions.md` and
-  `label-taxonomy.json` to interpret lanes, labels, Priority and Status the way
-  maintainers apply them. This is read-only context: never set Issue Type,
-  labels, Project fields or triage comments, and never run
-  `nemoclaw-maintainer-triage` as a contributor.
 - **First run the recent merged contributor scan (§2.0).** Do not start a new issue from stale mental models; NemoClaw changes quickly, especially around onboarding, installer, policy, E2E, and migrated TypeScript paths.
 - Prefer well-scoped issues from [NVIDIA/NemoClaw issues](https://github.com/NVIDIA/NemoClaw/issues).
 - **Rank within a lane by public priority and release proximity.** After an issue
