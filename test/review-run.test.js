@@ -18,6 +18,8 @@ test('review runs accept only pasted PRs from the selected project and stay read
   assert.match(prompt,/do not submit reviews/);
   assert.match(prompt,/never approve them/);
   assert.match(commandPrompt(spec({postReviews:true}),'/root',{}),/Posting is authorized/);
+  assert.match(commandPrompt(s,'/root',{scratch:'/data/reviews/r1',reference:'/src/nemoclaw'}),/git clone --reference \/src\/nemoclaw[\s\S]*exact reviewed head SHA/);
+  assert.match(commandPrompt(s,'/root',{}),/GitHub data only/);
 });
 
 test('review results keep only well-formed PRs from the project', () => {

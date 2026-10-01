@@ -58,8 +58,11 @@ again on the server.
 - Live (`tab=live`): read-only. One journey for every open PR in the project's
   Open filter (All projects: every tracked project's open PRs). A PR is in
   motion when it has a running or recent Pulsar run, or a local worktree with
-  activity within 2 hours (24 hours while it holds unpushed or uncommitted
-  work). In-motion PRs come first, then idle PRs by most recent update. Every
+  activity within 2 hours. Older unpushed work reads `saved locally`, not in
+  motion. A finished run that pushed nothing and reported every PR blocked or
+  tooling shows `Blocked` (`Blocked · access` for GitHub SSO, credential or
+  scope errors) with the agent's reason in Activity, the run card and Live,
+  whatever the process exit code was. In-motion PRs come first, then idle PRs by most recent update. Every
   PR sits at its real stage from existing data; idle chips are dimmed with an
   `idle 7h` hint, idle captions read like `Idle for 7h. 1 check failing on the
   pushed head.`, and the orb never travels to an idle PR. The header reads

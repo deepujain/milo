@@ -362,11 +362,20 @@ starts a new task or opts out.
 Use this sequence for every bootstrap, contribution queue, PR-maintenance, or
 live-issue task; do not stop at the first unavailable client.
 
-1. Use the connected GitHub integration for live repository reads and only the
-   mutations its verified scope permits.
-2. If that integration returns `403 Resource not accessible by integration`,
-   treat it as an operation-specific permission denial. Check `gh auth status`
-   in the same shell and use authenticated `gh` for the denied read or mutation.
+1. Use authenticated `gh` as the GitHub client for every read and permitted
+   mutation. Pulsar verifies its login before a run and passes it to the agent,
+   so check `gh auth status` once and use it from the start. Do not use a
+   connected GitHub integration, connector, or MCP tool while `gh` works: they
+   hold separate authorization (organization SSO in particular), and a project
+   rule that stops on any access error (for example NemoClaw) ends the run on a
+   connector denial even though `gh` would have succeeded. Choosing `gh` first
+   follows those rules; switching after an access error does not.
+2. Use the connected GitHub integration only when `gh` is unavailable. If it
+   returns `403 Resource not accessible by integration`, treat it as an
+   operation-specific permission denial. When the project has no rule that
+   stops on access errors, check `gh auth status` in the same shell and use
+   authenticated `gh` for the denied read or mutation. When it has one, stop
+   and report the redacted error and the user action that fixes it.
    When `gh` is unavailable but an authenticated HTTPS `git push` to the user's
    fork succeeds, reuse the configured Git credential helper for the exact
    GitHub REST mutation (for example, creating the PR) without exposing its

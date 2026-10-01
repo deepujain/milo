@@ -1,13 +1,12 @@
 // Live journey membership, order and idle wording, shared by the browser and the server.
-import {latestChecks} from './pr-status.js';
-export const LIVE_QUIET=2*3600e3,LIVE_UNPUSHED=24*3600e3,LIVE_RUN_RECENT=15*60e3;
+import {latestChecks,accessError} from './pr-status.js';
+export const LIVE_QUIET=2*3600e3,LIVE_RUN_RECENT=15*60e3;
 const ms=v=>Date.parse(v||'')||0;
 
-// A worktree keeps its PR in motion for 2 h after activity, or 24 h while it holds unpushed or uncommitted work.
+// A worktree keeps its PR in motion for 2 h after activity. Unpushed work that sits longer is saved, not moving.
 export function localInMotion(local,now=Date.now()){
   if(!local)return false;
-  const idle=now-ms(local.lastActivityAt);
-  return idle<LIVE_QUIET||((local.ahead>0||local.dirty>0)&&idle<LIVE_UNPUSHED);
+  return now-ms(local.lastActivityAt)<LIVE_QUIET;
 }
 
 // Entries are {pr,motion,running,at}. In-motion PRs come first (running, then latest activity); idle PRs follow by last update.
@@ -61,6 +60,16 @@ export function pushedOnHead(run,pr){
   const r=(run.prResults||[]).find(x=>x.prId===pr.id);
   return r?.status==='refreshed'&&r.pushed>0&&r.headAfter&&r.headAfter===pr.headRefOid?r.pushed:0;
 }
+/* A finished run whose every reported PR came back blocked or tooling and that pushed nothing did not do its work,
+   whatever the process exit code says. access marks GitHub or Git refusing the agent, which only the user can fix. */
+export function runBlock(run){
+  if(!run||run.status!=='completed'||!run.prNext)return null;
+  const entries=Object.values(run.prNext);
+  if(!entries.length||!entries.every(e=>['tooling','blocked'].includes(e.outcome)))return null;
+  if((run.prResults||[]).some(r=>r.pushed>0))return null;
+  const reason=entries.find(e=>e.reason)?.reason||'';
+  return {access:entries.some(e=>accessError(e.reason))||accessError(run.report),reason};
+}
 export function runOutcome(run,pr){
   if(!run||!pr||run.status==='running')return '';
   if(run.status==='failed')return 'failed';
@@ -72,6 +81,7 @@ export function runOutcome(run,pr){
   const unchanged=r.headBefore&&r.headAfter?r.headBefore===r.headAfter:ms(pr.updatedAt)>0&&ms(pr.updatedAt)<ms(run.startedAt);
   if(!unchanged)return '';
   const said=run.prOutcomes?.[pr.number]||runNext(run,pr)?.outcome;
+  if(said==='tooling'&&accessError(run.prNext?.[pr.number]?.reason))return 'blocked on GitHub access, nothing pushed';
   return OUTCOME_TEXT[said]||'nothing pushed';
 }
 

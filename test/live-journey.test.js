@@ -1,19 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,LIVE_QUIET,LIVE_UNPUSHED} from '../public/live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
 
-test('a worktree is in motion for 2 h, or 24 h while it holds unpushed or uncommitted work', ()=>{
+test('a worktree is in motion for 2 h after activity; older unpushed work is saved, not moving', ()=>{
   assert.equal(localInMotion(null,now),false);
   assert.equal(localInMotion({lastActivityAt:ago(LIVE_QUIET-1)},now),true);
   assert.equal(localInMotion({lastActivityAt:ago(LIVE_QUIET+1)},now),false);
-  assert.equal(localInMotion({lastActivityAt:ago(5*h),ahead:1},now),true);
-  assert.equal(localInMotion({lastActivityAt:ago(5*h),dirty:2},now),true);
-  assert.equal(localInMotion({lastActivityAt:ago(LIVE_UNPUSHED+1),dirty:2},now),false);
+  assert.equal(localInMotion({lastActivityAt:ago(5*h),ahead:3},now),false);
+  assert.equal(localInMotion({lastActivityAt:ago(5*h),dirty:2},now),false);
+});
+
+test('a finished run is blocked when every PR came back blocked or tooling and nothing was pushed', ()=>{
+  const sso={outcome:'tooling',next:'retry-repair',reason:'GitHub rejected the head refresh with an NVIDIA SAML SSO authorization error.'};
+  const run={status:'completed',action:'repair',prNext:{12490:sso,12491:sso},prResults:[{prId:'a',status:'refreshed',pushed:0}]};
+  assert.deepEqual(runBlock(run),{access:true,reason:sso.reason});
+  assert.equal(runBlock({...run,prNext:{12490:{outcome:'blocked',reason:'Waiting on a design decision.'}}}).access,false);
+  assert.equal(runBlock({...run,prNext:{12490:sso,12491:{outcome:'local'}}}),null);
+  assert.equal(runBlock({...run,prResults:[{prId:'a',status:'refreshed',pushed:1}]}),null);
+  assert.equal(runBlock({...run,status:'failed'}),null);
 });
 
 test('in-motion PRs come first, then idle PRs by most recent update', ()=>{

@@ -1,7 +1,7 @@
 import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead} from './live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,journeyTrouble} from './pr-status.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {startHalloween,JACK_SVG} from './halloween.js';
@@ -125,6 +125,7 @@ const ACTIONS={
 const PR_ACTIONS=['repair','loop','autopilot','chain','explain','status','learn'];
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
+const runState=run=>{const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
 
 const projectArtwork={
  'kubernetes-sigs/gateway-api':'https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg',
@@ -440,7 +441,7 @@ function onboardingPanel(){
    </form>
   </div>
   ${run?`<div class="onboarding-progress">
-   <div class="row-between"><strong>${esc(repo||'Onboarding')}</strong>${badge(runStatus(run.status)[0],runStatus(run.status)[1])}</div>
+   <div class="row-between"><strong>${esc(repo||'Onboarding')}</strong>${badge(runState(run)[0],runState(run)[1])}</div>
    ${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}
    <pre class="log">${esc(run.output||'Reading repository guidance…')}</pre>
    <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="openProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
@@ -571,7 +572,7 @@ function prWorkspace(p){
  ${actionDock(p,selected)}`;
 }
 function runStrip(run,pr){
- const running=run.status==='running',[label,tone]=runStatus(run.status),title=ACTIONS[runAction(run)]?.label||runTitle(run);
+ const running=run.status==='running',[label,tone]=runState(run),title=ACTIONS[runAction(run)]?.label||runTitle(run);
  const link=pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">Open #${pr.number}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
  const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span></p>`;
  return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
@@ -612,13 +613,13 @@ function prRowProgress(pr){
  const run=state.runs.filter(r=>!r.issueTask&&!r.reviewTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
  if(!run)return '<span class="muted">No runs yet</span>';
  if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
- const [label,tone]=runStatus(run.status);
+ const [label,tone]=runState(run);
  return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
 const PR_RUNS_SHOWN=3;
 function prActivityPanel(pr){
  const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean),shown=activity.slice(0,PR_RUNS_SHOWN),older=activity.length-shown.length;
- const item=({run,logs,single,report})=>{const live=run.status==='running',key=`pact-${pr.id}-${run.id}`,[label,tone]=runStatus(run.status);
+ const item=({run,logs,single,report})=>{const live=run.status==='running',key=`pact-${pr.id}-${run.id}`,[label,tone]=runState(run);
   return `<details class="pr-run" data-key="${esc(key)}" ${isOpen(key,live)?'open':''}><summary>${live?'<span class="spinner tiny" aria-hidden="true"></span>':gemDot(tone)}<strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(label,tone)}<time datetime="${esc(run.startedAt)}" title="${esc(exactTime(run.startedAt))}">${relative(run.finishedAt||run.startedAt)}</time></summary>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${runResult(run,report,!single)}${agentLog(run,logs,`plog-${pr.id}-${run.id}`,live)}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</details>`;};
  return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${shown.length?shown.map(item).join(''):'<p class="hint">No runs recorded for this PR.</p>'}${older>0?`<button class="link-button" data-do="nav" data-page="activity">${plural(older,'older run')} in Activity ${icon('right')}</button>`:''}</section>`;
 }
@@ -672,6 +673,8 @@ function switchRow(name,checked,title,detail,disabled=false){
 
 /* Run card: shared by Workspace and Activity */
 function runExplanation(run){
+ const block=runBlock(run);
+ if(block)return `${block.access?'Blocked by a GitHub access error':'Blocked'}. Nothing was pushed.${block.reason?' '+block.reason:''}`;
  if(run.status==='running')return run.phase||'Preparing project guidance and checkout…';
  if(run.status==='failed')return run.agentStartedAt||run.prId?'The agent stopped with an error. Read the details before retrying.':`${AGENT_NAMES[run.agent]||'The agent'} did not start. No work was done by this run.`;
  if(run.status==='completed')return runAction(run)==='explain'?'Explanation ready below.':`${AGENT_NAMES[run.agent]||'Codex'} finished. The report covers changes, tests and anything still blocked. It does not mean anything merged.`;
@@ -720,17 +723,22 @@ function journeyStrip(run){
  return `<div class="journey" aria-label="Run stages">${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${names[s.state]}</small></button>`).join('')}</div>
  <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`;
 }
+function blockCallout(run){
+ const b=runBlock(run);if(!b)return '';
+ return `<div class="callout topaz run-blocked" role="status">${icon('alert')}<div><strong>${b.access?'GitHub access needed':'Blocked · nothing pushed'}</strong><p>${esc(b.reason||'The agent reported every selected PR as blocked.')}</p>${b.access?'<p>The agent stopped instead of switching access methods. Authorize the NVIDIA organization’s single sign-on for the GitHub connection the agent used (Codex’s GitHub connector, or Configure SSO on your gh token), then retry.</p>':''}</div></div>`;
+}
 function runBody(run){
  const running=run.status==='running';
  return `${journeyStrip(run)}
  <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}${run.permissions.fullAccess?' · full access':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
  ${run.error?`<div class="callout ruby">${icon('alert')}<div><strong>What went wrong</strong><p>${esc(run.error)}</p>${/ENOENT/.test(run.error)?`<p>The server could not find ${AGENT_NAMES[run.agent]||'the agent'}. The agent never started.</p>`:''}${run.exitCode!=null?`<small>Exit code ${esc(run.exitCode)}</small>`:''}</div></div>`:''}
+ ${blockCallout(run)}
  ${run.projectResult?`<div class="callout ${run.projectResult.outcome==='completed'?'emerald':'topaz'}">${icon(run.projectResult.outcome==='completed'?'check':'alert')}<div><strong>${run.projectResult.outcome==='completed'?'Reported complete':'Reported blocked'}</strong><p>${esc(run.projectResult.summary)}</p></div></div>`:''}
  <div class="report">${runResult(run)}${run.patch?`<h4>Patch</h4><pre class="log">${esc(run.patch)}</pre>`:''}${run.workspace?`<p class="hint">Worktree <code>${esc(run.workspace)}</code></p>`:''}${agentLog(run,runLogEntries(run),'log-'+run.id)}</div>
  ${run.diagnostics?`<details class="report" data-key="diag-${esc(run.id)}" ${isOpen('diag-'+run.id,run.status==='failed')?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 function runCard(run,{heading='Latest run'}={}){
- const [label,tone]=runStatus(run.status),running=run.status==='running';
+ const [label,tone]=runState(run),running=run.status==='running';
  return `<section class="run-card tone-${tone}" aria-live="${running?'polite':'off'}">
   <header><span class="run-icon">${icon(ACTIONS[runAction(run)]?.icon||'sparkles')}</span><div><small>${esc(heading)}</small><h3>${esc(runTitle(run))}</h3><p>${esc(runExplanation(run))}</p></div><div class="run-head-actions">${badge(label,tone)}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</div></header>
   ${runBody(run)}
@@ -958,7 +966,7 @@ function prDetail(id){
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
   </section>
   ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
-   ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(runStatus(r.status)[0],runStatus(r.status)[1])}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
+   ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(...runState(r))}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
   </section>`:''}
   <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
  };
@@ -974,7 +982,7 @@ function activityPage(){
  const p=project(),batches=state.batches||[];
  const inBatch=new Set(batches.flatMap(b=>b.projects.map(x=>x.runId).filter(Boolean)));
  const matchesProject=entry=>!p||(entry.batch?entry.batch.projects.some(x=>x.projectId===p.id):runRepos(entry.run).some(r=>r.toLowerCase()===p.repo.toLowerCase()));
- let entries=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:r.status}))].filter(matchesProject).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+ let entries=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].filter(matchesProject).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
  const counts={all:entries.length,running:entries.filter(e=>e.status==='running').length,attention:entries.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};
  if(ui.activityFilter==='running')entries=entries.filter(e=>e.status==='running');
  if(ui.activityFilter==='attention')entries=entries.filter(e=>['failed','interrupted','blocked'].includes(e.status));
@@ -990,14 +998,14 @@ function activityPage(){
   <aside class="panel feed"><header class="panel-head"><h3>GitHub updates</h3><span class="live-label"><i></i>Live</span></header>${events.length?`<ol class="feed-list">${events.map(ev=>`<li class="feed-${esc(ev.type)}">${gemDot(ev.type==='merged'?'green':ev.type==='error'?'red':ev.type==='agent'?'purple':'muted')}<div><p>${esc(ev.message)}</p><time title="${esc(exactTime(ev.at))}">${relative(ev.at)}</time></div></li>`).join('')}</ol>`:'<p class="hint pad">Syncs, merges and new commits appear here.</p>'}</aside>
  </div>`;
 }
-function entryHead(id,ic,title,sub,status,tone){
+function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
- return `<button class="timeline-head" data-do="toggleRun" data-id="${esc(id)}" aria-expanded="${expanded}"><span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(runStatus(status)[0],tone)}${icon(expanded?'down':'right','row-chevron')}</button>`;
+ return `<button class="timeline-head" data-do="toggleRun" data-id="${esc(id)}" aria-expanded="${expanded}"><span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}${icon(expanded?'down':'right','row-chevron')}</button>`;
 }
 function runEntry(run){
- const [,tone]=runStatus(run.status),expanded=expandedRuns.has(run.id)||run.status==='running';
+ const [label,tone]=runState(run),expanded=expandedRuns.has(run.id)||run.status==='running';
  const sub=`${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
- return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
+ return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
 }
 function batchEntry(b){
  const [,tone]=runStatus(b.status),expanded=expandedRuns.has(b.id)||b.status==='running';
@@ -1219,9 +1227,11 @@ function liveStep(pr){
 }
 /* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
 function idleFrame(pr,local){
- const f=liveFrame(pr,null,null),since=idleSince(pr,local),span=idleSpan(since);
+ const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=idleSpan(since);
  const last=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
  const quiet=!liveLocal.at?'Checking local activity…':last?`${lastRunLine(last,pr)} No recent local activity.`:'No Pulsar run or recent local activity.';
+ const block=runBlock(last);
+ if(block){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked'};}
  return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:`Last updated on GitHub ${relative(pr.updatedAt||pr.observedAt)}. ${quiet}`};
 }
 /* Live captions are short stage phrases: known commands in the current stage map to a phrase, anything else (agent prose,
@@ -1272,6 +1282,12 @@ function liveDiff(pr,worktree,{repairing,repaired}){
 const prTotalDiff=pr=>pr.additions||pr.deletions?{additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'}:null;
 /* A frame places the PR on a station. loop is the station whose problem sent the work back to Repair (the repair lap);
    subs replace station captions with facts from this PR. */
+/* The run's verified fix exists only locally: it reported outcome local and the PR head did not move. */
+function keptLocal(run,pr){
+ if(!run||run.status!=='completed'||run.prNext?.[pr.number]?.outcome!=='local')return false;
+ const r=(run.prResults||[]).find(x=>x.prId===pr.id);
+ return !(r?.pushed>0)&&(!r?.headAfter||r.headAfter===pr.headRefOid);
+}
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
  const ran=checks.total-checks.skipped,checkNote=!checks.total?'no checks yet':`${checks.passed}/${ran} checks passed${checks.skipped?` · ${checks.skipped} skipped`:''}`;
@@ -1300,9 +1316,15 @@ function liveFrame(pr,run,local,worktree=local){
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
  const fresh=Boolean(local&&Date.now()-Date.parse(local.lastActivityAt)<LIVE_FRESH);
  const lap=pushed?{loop:trouble}:{};
+ if(keptLocal(last,pr)){
+  const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
+  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. Retry Repair to push.`,marks:['bad'],note:'not pushed',fresh};
+ }
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
-  return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:'changing locally',tone:'amethyst',caption:`Local changes: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
+  const block=runBlock(run);
+  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Pulsar'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
+  return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.pr,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
  if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
@@ -1343,7 +1365,7 @@ function pushedTag(pr){
 }
 function lastRunLine(run,pr){
  const label=ACTIONS[runAction(run)]?.label||'Pulsar',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
- return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runStatus(run.status)[0].toLowerCase()} ${at}.`;
+ return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
 }
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));

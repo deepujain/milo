@@ -79,8 +79,11 @@ export function currentAgentNext(pr){
  const a=pr?.agentNext;
  return a&&a.head===pr.headRefOid&&a.key===agentStateKey(pr)?a:null;
 }
+// GitHub or Git refused the agent: SSO, credentials, scopes or permissions. The user fixes these, not a rerun.
+const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]|bad credentials|authentication (?:failed|required|error)|authori[sz]ation (?:error|required|failed)|access (?:error|denied|problem)|permission denied|lacks? (?:the )?[\w:]+ scope|requires? (?:the )?[\w:]+ scope)/i;
+export const accessError=text=>ACCESS.test(String(text||''));
 const AGENT_STEPS={
- 'retry-repair':a=>({owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'}),
+ 'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  'comment':a=>({owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
  'wait-maintainer':a=>({owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null}),
