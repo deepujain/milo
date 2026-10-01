@@ -118,7 +118,7 @@ const ACTIONS={
  launch:{label:'Launch',icon:'rocket',desc:'Repair the queue first, then implement eligible issues within each project’s limit.'},
  train:{label:'Train',icon:'cap',desc:'One full Repair → Learn → Launch cycle.'},
  bootstrap:{label:'Add project',icon:'plus',desc:'Read the repository’s policies and set up its project skills.'},
- discover:{label:'Find issues',icon:'search',desc:'Screen open issues for eligible work. Read-only.'},
+ discover:{label:'Triage issues',icon:'search',desc:'Triage open issues for eligible work. Read-only.'},
  review:{label:'Local review',icon:'eye'},deep:{label:'Deep review',icon:'sparkles'},fix:{label:'Local repair',icon:'wrench'}
 };
 const PR_ACTIONS=['repair','loop','autopilot','chain','explain','status','learn'];
@@ -460,8 +460,9 @@ function workspaceTabs(prCount,p=null){
  const tabs=[['prs','pr','Pull requests',prCount]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',live?`${live} in motion`:'']);
  const merged=mergedTodayCount(p);
- tabs.push(['receipt','receipt','Receipt',merged||''],['issues','rocket','Launch','']);
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
+ const launching=p&&issueRuns(p).find(r=>r.status==='running'),launchNow=launching?(launching.issueTask==='discover'?'triaging':'launching'):'';
+ tabs.push(['receipt','receipt','Receipt',merged||''],['issues','rocket','Launch',launchNow]);
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow} issues" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
@@ -735,23 +736,24 @@ function runCard(run,{heading='Latest run'}={}){
 
 /* Launch */
 function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&r.scope?.includes(p.repo)&&(r.issueTask||['launch','train'].includes(r.action)));}
-function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Find issues still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
+function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Triage issues still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
 function eligibleIssues(p){if(issueLaunchBlock(p))return [];const run=issueRuns(p)[0];return (run?.status==='completed'?run.issueShortlist?.issues||[]:[]).filter(i=>i.status==='ready');}
 function issueWorkspace(p){
  const runs=issueRuns(p),run=runs[0],ready=eligibleIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
  const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url));issueSelections.set(p.id,selected);
  return `<section class="issue-hero panel">
   <div class="issue-steps">
-   <div class="issue-step ${run?'done':'current'}"><span>1</span><div><strong>Find issues</strong><small>The agent screens up to 15 open issues for ownership, overlap and readiness. Read-only.</small></div></div>
-   <div class="issue-step ${ready.length?selected.length?'done':'current':''}"><span>2</span><div><strong>Pick what’s available</strong><small>${ready.length?`${plural(ready.length,'issue')} available in the latest search.`:'Available issues appear in the search results below.'}</small></div></div>
+   <div class="issue-step ${run?'done':'current'}"><span>1</span><div><strong>Triage issues</strong><small>The agent triages up to 15 open issues by the project’s rules for ownership, overlap and readiness. Read-only.</small></div></div>
+   <div class="issue-step ${ready.length?selected.length?'done':'current':''}"><span>2</span><div><strong>Pick what’s available</strong><small>${ready.length?`${plural(ready.length,'issue')} available in the latest triage.`:'Available issues appear in the triage results below.'}</small></div></div>
    <div class="issue-step ${selected.length?'current':''}"><span>3</span><div><strong>Launch</strong><small>Implement and validate. PRs are published only if you allow it.</small></div></div>
   </div>
-  <div class="issue-actions"><button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${run?'Search again':'Find issues'}</button><button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
+  <div class="issue-actions"><button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${run?'Triage again':'Triage issues'}</button><button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section>
- ${!run?emptyState('search','No searches yet','Use <strong>Find issues</strong> to look for eligible work in this project.'):''}
+ ${!run?emptyState('search','No triage yet','Use <strong>Triage issues</strong> to look for eligible work in this project.'):''}
  ${issueRunHistory(runs,p)}`;
 }
+const ISSUE_CRITERIA=['Up to 15 candidates from the full open-issue list, in the project’s rank order','Ownership: unassigned, with no one claiming it in the discussion','No open, merged or closed PR already covering the issue','Scope fits one focused contribution','Design is settled enough to implement without maintainer decisions','The project’s contribution rules and limits'];
 function issueRunResult(run){
  if(run.status==='running')return 'In progress';
  if(run.status==='stopped')return 'Stopped before completion';
@@ -764,7 +766,7 @@ function issueRunResult(run){
 function issueRunHistory(runs,p){
  if(!runs.length)return '';
  const showOlder=olderIssueRuns.has(p.id),shown=showOlder?runs:runs.slice(0,1),older=runs.length-1;
- return `<section class="panel issue-run-history"><header class="panel-head"><h3>Searches and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Find issues':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" aria-expanded="${showOlder}">${showOlder?'Hide older runs':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>Triage and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Triage issues':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" aria-expanded="${showOlder}">${showOlder?'Hide older runs':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 function issueRunDetails(run,p){
  const selected=new Set(issueSelections.get(p.id)||[]),latest=issueRuns(p)[0]?.id===run.id,block=issueLaunchBlock(p);
@@ -772,10 +774,15 @@ function issueRunDetails(run,p){
  const STATUS={ready:['Available','green'],blocked:['Blocked','amber']};
  const row=i=>{const pickable=i.status==='ready'&&!block&&latest,[label,tone]=STATUS[i.status]||['Needs assessment','muted'];
   return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'}"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td><td>${badge(label,tone)}</td><td class="issue-why">${esc(i.reason||'Eligibility has not been verified yet.')}</td></tr>`;};
- const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th><th>Status</th><th>Why</th></tr></thead><tbody>${issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest search can be launched. Search again for fresh results.</p>':''}`:'';
- const log=run.status==='running'||!run.issueShortlist?`<pre class="issue-live-log" aria-live="polite">${esc(run.output||(run.status==='running'?'Waiting for activity…':'No activity recorded.'))}</pre>`:'';
+ const results=run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th><th>Status</th><th>Why</th></tr></thead><tbody>${issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
+ const running=run.status==='running',out=run.output||'';
+ const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
+ const rules=p.issueCriteria,source=rules?`Criteria from the ${p.name} project skill · ${rules.section}`:'Criteria used · Pulsar defaults, since this project skill has no issue-selection section';
+ const criteria=running&&run.issueTask==='discover'?`<div class="issue-progress"><strong>${icon('search')}Triage in progress</strong><span>${esc(source)}</span><ul>${(rules?.items||ISSUE_CRITERIA).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`:'';
+ const report=running||!run.issueShortlist?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
+ const log=out||running?`<details class="report issue-agent-log" data-key="ilog-${esc(run.id)}" ${isOpen('ilog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Saved locally · not published':'Continue this contribution'}</strong><p>${run.savedWork?esc(run.savedWork.commit+' · '+run.savedWork.path):'Pulsar can resume this work and publish a PR once the required checks pass.'}</p><button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Review &amp; publish PR</button></div></div>`:'';
- return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
+ return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${criteria}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 
 /* All projects: one action across the queue */
@@ -1362,6 +1369,19 @@ function journeyLive({compact=false,project=null}={}){
 const liveFailing=e=>prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on'};
 const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
+// A short note the author can paste to maintainers or a channel: the PR, what blocks it, and whether others see it.
+function explainMessage(pr,x){
+ const base=x.base.ref,names=list=>list.map(c=>c.name).join(', '),verb=(list,one,many)=>list.length===1?one:many;
+ const by=s=>x.checks.filter(c=>c.main===s),failingMain=by('failing'),passingMain=by('passing');
+ const kind=/^\w+(?:\([^)]*\))?!?(?=:)/.exec(pr.title||'')?.[0]||pr.title;
+ const issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
+ const cause=x.agent?.sameHead&&x.agent.reason?x.agent.reason.replace(/\s+/g,' ').trim().split(/(?<=\.)\s/)[0]:'';
+ const state=failingMain.length?`is blocked on ${names(failingMain)}, which also ${verb(failingMain,'fails','fail')} on ${base} at ${x.base.sha.slice(0,7)}.`
+  :passingMain.length?`is failing ${names(passingMain)}, which ${verb(passingMain,'passes','pass')} on ${base}, so I am looking into it.`
+  :`is failing ${names(x.checks)}, which ${verb(x.checks,'does','do')} not run on ${base}.`;
+ const ask=failingMain.length?'Anyone else seeing this, or is a fix in progress I can rebase on?':'Anyone else seeing this on their PRs?';
+ return `The ${pr.isDraft?'draft ':''}PR #${pr.number} ${kind}${issues.length?` for issue ${issues.join(', ')}`:''} ${state}${cause&&cause.length<=220?` ${cause}`:''}\n\n${ask}`;
+}
 function explainView(pr,x){
  if(!x)return `<div class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p>Comparing the failing checks with ${esc(pr.baseRefName||'main')} on GitHub…</p></div></div>`;
  if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
@@ -1372,6 +1392,7 @@ function explainView(pr,x){
  <h3 class="explain-h">Failing checks</h3>
  <ul class="explain-checks">${x.checks.map(c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}">${EXPLAIN_MAIN[c.main]} ${base}</em></li>`).join('')}</ul>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
  <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
+ <h3 class="explain-h">Message to share</h3><div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>
  <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${v.worth==='no'?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate){
@@ -1777,7 +1798,7 @@ const actions={
  stopBatch:async t=>{t.disabled=true;try{await api(`/api/project-runs/${t.dataset.id}/stop`,t.dataset.project?{projectId:t.dataset.project}:{});toast(t.dataset.project?'Stopping that project…':'Stopping all projects…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
- findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Searching for issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
+ findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Triaging issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
  launchIssues:()=>{const p=project(),urls=issueSelections.get(p.id)||[],ready=eligibleIssues(p);openModal(`<form id="issue-launch-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${plural(urls.length,'issue')}</h2><p>Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Permissions</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleOlderIssueRuns:()=>{const id=ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
@@ -1813,6 +1834,7 @@ const actions={
   }catch(e){toast(e.message||'The dashboard picture could not be made.','error');}
   finally{sharing=false;t.disabled=false;t.innerHTML=label;}
  },
+ copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},
  explainFailure:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;
   let x=null;openModal(explainView(pr,null),{label:'dialog-title',render:()=>explainView(pr,x)});

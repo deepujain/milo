@@ -303,6 +303,17 @@ p{margin:0}
 .tabs [role="tab"][aria-selected="true"] .icon{color:var(--amethyst)}
 .tabs .live-ws-tab .jl-live-dot{margin:0 2px 0 1px}
 .tabs .live-ws-tab .count{background:var(--emerald-soft);color:var(--emerald)}
+.tabs .launch-ws-tab.is-running{color:var(--emerald)}
+.tabs .launch-ws-tab.is-running .count{background:var(--emerald-soft);color:var(--emerald)}
+.rocket-fly{position:relative;display:inline-grid;place-items:center}
+.rocket-fly .icon{color:var(--emerald);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--emerald) 60%,transparent))}
+.rocket-flame{position:absolute;left:-3px;bottom:-3px;width:7px;height:7px;border-radius:50% 0 50% 50%;background:radial-gradient(circle at 70% 30%,#fef08a,#fb923c 55%,#ef444400 75%);transform:rotate(-45deg);transform-origin:100% 0;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+ .rocket-fly .icon{animation:rocket-rumble .35s ease-in-out infinite alternate}
+ .rocket-flame{animation:rocket-flame .18s ease-in-out infinite alternate}
+}
+@keyframes rocket-rumble{from{transform:translate(0,0)}to{transform:translate(.6px,-.8px)}}
+@keyframes rocket-flame{from{transform:rotate(-45deg) scale(.75);opacity:.75}to{transform:rotate(-45deg) scale(1.2);opacity:1}}
 .list-toolbar{position:sticky;top:62px;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);border-radius:var(--radius-lg) var(--radius-lg) 0 0;flex-wrap:wrap}
 .check-all,.row-check{display:grid;place-items:center;width:28px}
 input[type="checkbox"]:not([role="switch"]){appearance:none;width:18px;height:18px;margin:0;border-radius:6px;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s}
@@ -426,7 +437,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-step.done>span{background:var(--emerald);color:#fff}
 .issue-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .issue-hero>.hint{margin-top:12px}
-.issue-run-history .data-table td:first-child{white-space:nowrap;color:var(--muted)}
+.issue-run-history>.table-scroll>.data-table>tbody>tr:not(.issue-run-expanded)>td:first-child{white-space:nowrap;color:var(--muted)}
+.issue-run-expanded>td{white-space:normal}
 .issue-run-actions{text-align:right}
 .run-status-running{display:inline-flex;align-items:center;gap:8px;color:var(--amethyst-ink);font-weight:600}
 .run-status-running i{width:8px;height:8px;border-radius:2px;transform:rotate(45deg);background:var(--amethyst);animation:gem-pulse 1.6s infinite;--tone-soft:var(--amethyst-soft)}
@@ -434,8 +446,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-run-detail{display:grid;gap:12px}
 .issue-result-summary{color:var(--ink-2)}
 .issue-result-list{display:grid;gap:8px}
-.issue-result-table{min-width:760px;table-layout:fixed}
-.issue-result-table th:nth-child(1){width:40px}.issue-result-table th:nth-child(2){width:84px}.issue-result-table th:nth-child(3){width:34%}.issue-result-table th:nth-child(4){width:150px}
+.issue-result-table{table-layout:fixed}
+.issue-result-table td{overflow-wrap:anywhere}
+.issue-result-table th:nth-child(1){width:40px}.issue-result-table th:nth-child(2){width:84px}.issue-result-table th:nth-child(3){width:30%}.issue-result-table th:nth-child(4){width:160px}
 .issue-result-table td{vertical-align:top;white-space:normal}
 .issue-result-table .issue-pick{text-align:center}
 .issue-result-table .issue-num a{font-family:var(--mono);font-weight:650;color:var(--ink)}
@@ -443,6 +456,14 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-result-table .issue-why{color:var(--muted);font-size:12.5px;line-height:1.45}
 .issue-result-table tr.is-unavailable{opacity:.78}
 .issue-result-table tr:has(input:checked){background:var(--amethyst-soft)}
+.issue-progress{display:grid;gap:6px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--amethyst) 40%,var(--line));border-radius:12px;background:var(--amethyst-soft)}
+.issue-progress strong{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.issue-progress span{font-size:12px;font-weight:600;color:var(--muted)}
+.issue-progress ul{margin:0;padding-left:20px;display:grid;gap:3px;color:var(--ink-2);font-size:13px}
+.issue-report{display:grid;gap:8px}
+.issue-report h4{margin:0;font-size:13px;color:var(--ink)}
+.issue-report p{margin:0;color:var(--ink-2);line-height:1.5}
+.issue-agent-log pre{margin:8px 0 0}
 .issue-run-older{display:flex;justify-content:center;padding:10px;border-top:1px solid var(--line)}
 .issue-result{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:default}
 .issue-result.is-ready{cursor:pointer}
@@ -745,6 +766,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .explain-checks em.main-failing{color:var(--topaz);background:color-mix(in srgb,var(--topaz) 14%,transparent)}
 .explain-checks em.main-passing{color:var(--ruby);background:color-mix(in srgb,var(--ruby) 14%,transparent)}
 .explain-last{margin:0;font-size:13px;line-height:1.5}
+.explain-share{position:relative}
+.explain-share textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;padding:12px 14px 44px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:12.5px/1.55 var(--mono);white-space:pre-wrap}
+.explain-share .button{position:absolute;right:10px;bottom:10px}
 .ask-body{min-height:110px;resize:vertical;line-height:1.5;font:inherit}
 @keyframes jl-swap{from{opacity:0;transform:translateY(6px)}}
 .jl-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -865,7 +889,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .settings-form .row-actions{margin-top:14px}
 
 /* ── Dialogs & drawer ─────────────────────────────────── */
-dialog{border:1px solid var(--line-strong);border-radius:22px;padding:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px)}
+dialog{border:1px solid var(--line-strong);border-radius:22px;padding:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:hidden}
 dialog::backdrop{background:#0b0a1a88;backdrop-filter:blur(4px)}
 dialog[open]{animation:pop .22s var(--ease)}
 @keyframes pop{from{transform:translateY(10px) scale(.98);opacity:0}}
@@ -873,8 +897,8 @@ dialog.wide{width:min(900px,calc(100vw - 32px))}
 dialog.drawer{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(620px,100vw);border-radius:22px 0 0 22px;border-right:0}
 dialog.drawer[open]{animation:slide .28s var(--ease)}
 @keyframes slide{from{transform:translateX(40px);opacity:0}}
-.modal-body{padding:24px;max-height:inherit;overflow:auto}
-dialog.drawer .modal-body{height:100%}
+.modal-body{padding:24px;max-height:calc(100vh - 50px);overflow:auto}
+dialog.drawer .modal-body{height:100%;max-height:none}
 .modal-close{position:absolute;top:14px;right:14px;z-index:2}
 /* minmax(0,1fr) and min-width:0: an auto grid column grows to the min-content of its widest child, and a nowrap
    ellipsis title's min-content is the whole title, which would push every row wider than the dialog. */

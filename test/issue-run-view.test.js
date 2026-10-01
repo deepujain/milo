@@ -4,11 +4,12 @@ import {readFile} from 'node:fs/promises';
 
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 
-test('issue runs use one result status and keep live logs inline',()=>{
+test('issue runs use one result status, an agent report and a collapsed agent log',()=>{
  assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Action<\/th>/);
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
  assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
- assert.match(source,/class="issue-live-log" aria-live="polite"/);
+ assert.match(source,/<h4>Agent report<\/h4>/);
+ assert.match(source,/<details class="report issue-agent-log"[^>]*><summary>Agent log<\/summary><pre class="issue-live-log">/);
  assert.doesNotMatch(source,/<summary>Technical log<\/summary>/);
 });
 
@@ -19,8 +20,9 @@ test('issue discovery has no duplicate progress banner or footer',()=>{
  assert.match(source,/class="button amber compact" data-command-stop/);
 });
 
-test('issue results render only inside each run as a compact list',()=>{
- assert.match(source,/class="issue-result-list"/);
+test('issue results render only inside each run as a table',()=>{
+ assert.match(source,/class="data-table issue-result-table"/);
+ assert.match(source,/<th>Issue<\/th><th>Title<\/th><th>Status<\/th><th>Why<\/th>/);
  assert.doesNotMatch(source,/Not available to pick/);
  assert.doesNotMatch(source,/Available to pick/);
  assert.doesNotMatch(source,/rows\.length\+' available to pick'/);
