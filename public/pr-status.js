@@ -92,7 +92,8 @@ const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]
 export const accessError=text=>ACCESS.test(String(text||''));
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
- 'comment':a=>({owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null}),
+ 'comment':(a,pr)=>pr?.maintainer?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
+  :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
  'wait-maintainer':a=>({owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null}),
  'wait-review':a=>({owner:'Reviewer / maintainer',label:'Await required review',detail:a.reason||'Ready and waiting for review.',action:null}),
@@ -106,7 +107,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent=useAgent&&currentAgentNext(pr),step=agent&&AGENT_STEPS[agent.next];
- if(step)return {...step(agent),fromRun:agent.runId,judgedAt:agent.at};
+ if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};

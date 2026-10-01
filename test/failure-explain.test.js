@@ -27,6 +27,13 @@ test('a check that passes on the base branch points at the PR',()=>{
   assert.equal(failureVerdict({checks:[{name:'unit',main:'passing'}],agent:{next:'wait-upstream',head:'h',reason:'x'},head:'h'}).worth,'maybe');
 });
 
+test('a failed review gate is explained as findings, not a base-branch comparison',()=>{
+  const checks=[{name:'Advisor after CI',main:'gate'}];
+  const v=failureVerdict({checks,agent:null,head:'h'});
+  assert.equal(v.title,'A review gate failed');assert.doesNotMatch(v.text,/base branch/);
+  assert.equal(failureVerdict({checks,agent:{next:'comment',head:'h'},head:'h'}).worth,'no');
+});
+
 test('explainFailure compares each failing check with the base branch head',async()=>{
   const calls=[];
   const gh=async args=>{calls.push(args.join(' '));

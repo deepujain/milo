@@ -23,6 +23,19 @@ test('a user-picked issue counts as the user\'s own claim but waives no gate',()
  assert.match(prompt,/assigned to me is the user's own claimed work/);assert.match(prompt,/does not waive any hard gate/);
  assert.doesNotMatch(commandPrompt(implement,'/root'),/own claimed work/);
 });
+test('a verified maintainer settles decisions and prerequisite PRs but never review or merge gates',()=>{
+ const publish=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url],publish:true},projects);
+ const prompt=commandPrompt(publish,'/root',{author:'me',maintainer:'maintain'});
+ assert.match(prompt,/MAINTAINER DIRECTION: the user \(@me\) holds maintain permission/);
+ assert.match(prompt,/post one issue comment as @me's maintainer record/);assert.match(prompt,/its own branch and PR/);
+ assert.match(prompt,/never authorizes approving your own PRs, merging/);
+ assert.doesNotMatch(commandPrompt(publish,'/root',{author:'me'}),/MAINTAINER/);
+ const local=commandPrompt(commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects),'/root',{author:'me',maintainer:'admin'});
+ assert.match(local,/write that record in your report/);assert.doesNotMatch(local,/post one issue comment/);
+ const research=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects),'/root',{author:'me',maintainer:'maintain'});
+ assert.match(research,/only needs a maintainer decision or record is not a blocker/);assert.match(research,/already fixed on main still blocks/);
+ assert.equal(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root',{author:'me',maintainer:'maintain'}).includes('MAINTAINER'),false);
+});
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
  const text='```pulsar-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
  assert.equal(parseShortlist(text,'owner/repo').error,null);

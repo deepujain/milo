@@ -10,6 +10,9 @@ test('an agent step applies only while the head and GitHub state it was judged o
  assert.equal(nextAction(pr).owner,'Upstream');assert.equal(maintainerAsk(pr),null);
  pr.agentNext={...pr.agentNext,next:'comment',owner:'maintainer',comment:'Could a maintainer approve CI?'};
  assert.equal(maintainerAsk(pr).text,'Could a maintainer approve CI?');assert.equal(maintainerAsk(pr).key,'agent:h1');
+ assert.equal(nextAction(pr).label,'Ask on the PR');
+ const own=nextAction({...pr,maintainer:'maintain'});
+ assert.equal(own.owner,'You');assert.equal(own.label,'Decide as maintainer');assert.equal(own.action,'repair');
 });
 test('a conflict the last Repair resolved locally shows that Repair step, not a generic conflict repair',()=>{
  const pr={state:'OPEN',headRefOid:'h',mergeable:'CONFLICTING',reviewDecision:'CHANGES_REQUESTED'};

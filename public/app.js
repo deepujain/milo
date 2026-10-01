@@ -827,11 +827,12 @@ function issueRunHistory(runs,p){
    moves forward, and the implement run re-verifies the brief before following it. */
 function researchBriefs(run,p){
  const block=issueLaunchBlock(p);
- return (run.issueShortlist?.issues||[]).filter(i=>i.brief).map(i=>{const why=block||(i.status==='blocked'?i.reason:'');
+ const bare=s=>String(s).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,'');
+ return (run.issueShortlist?.issues||[]).filter(i=>i.brief).map(i=>{const why=block||(i.status==='blocked'?'Blocked for the reason in the table above. Resolve it on GitHub, then research again.':'');
   return `<section class="research-brief"><h4><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h4>
   ${i.brief.explain?`<p>${esc(i.brief.explain)}</p>`:''}
-  ${i.brief.checklist.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`:''}
-  ${i.brief.questions.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>`:''}
+  ${i.brief.checklist.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}
+  ${i.brief.questions.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}
   <div class="research-actions">${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:''}<button class="button primary small" data-do="launchIssues" data-plan="${esc(run.id)}" data-url="${esc(i.url)}" ${why||isBusy()?'disabled':''}>${icon('rocket')}Move forward</button></div></section>`;}).join('');
 }
 function issueRunDetails(run,p){
@@ -1401,7 +1402,8 @@ function liveFrame(pr,run,local,worktree=local){
  }
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
-  const block=runBlock(run);
+  const block=runBlock(run),judged=!fresh&&currentAgentNext(pr)&&nextAction(pr);
+  if(judged)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:judged.label.toLowerCase(),tone:judged.owner==='You'?'ruby':'amethyst',caption:`${judged.label} · ${parts} saved locally, not pushed.`,detail:judged.detail,marks:['bad'],note:parts,fresh};
   if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':'Blocked'} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Pulsar'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
@@ -1525,7 +1527,7 @@ function journeyLive({compact=false,project=null}={}){
 }
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
-const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on'};
+const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
 const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
 // A short note the author can paste to maintainers or a channel: the PR, what blocks it, and whether others see it.
 function explainMessage(pr,x){
@@ -1534,10 +1536,13 @@ function explainMessage(pr,x){
  const kind=/^\w+(?:\([^)]*\))?!?(?=:)/.exec(pr.title||'')?.[0]||pr.title;
  const issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
  const cause=x.agent?.sameHead&&x.agent.reason?x.agent.reason.replace(/\s+/g,' ').trim().split(/(?<=\.)\s/)[0]:'';
- const state=failingMain.length?`is blocked on ${names(failingMain)}, which also ${verb(failingMain,'fails','fail')} on ${base} at ${x.base.sha.slice(0,7)}.`
+ const gates=by('gate');
+ const state=gates.length===x.checks.length&&gates.length?`is blocked by ${names(gates)} findings on head ${x.head.slice(0,7)}; CI itself passed.`
+  :failingMain.length?`is blocked on ${names(failingMain)}, which also ${verb(failingMain,'fails','fail')} on ${base} at ${x.base.sha.slice(0,7)}.`
   :passingMain.length?`is failing ${names(passingMain)}, which ${verb(passingMain,'passes','pass')} on ${base}, so I am looking into it.`
   :`is failing ${names(x.checks)}, which ${verb(x.checks,'does','do')} not run on ${base}.`;
- const ask=failingMain.length?'Anyone else seeing this, or is a fix in progress I can rebase on?':'Anyone else seeing this on their PRs?';
+ const ask=gates.length===x.checks.length&&gates.length?(x.agent?.sameHead&&x.agent.next==='comment'?'The findings conflict with earlier review feedback. Could a maintainer confirm which behavior to keep so I can repair them?':'I am repairing the findings.')
+  :failingMain.length?'Anyone else seeing this, or is a fix in progress I can rebase on?':'Anyone else seeing this on their PRs?';
  return `The ${pr.isDraft?'draft ':''}PR #${pr.number} ${kind}${issues.length?` for issue ${issues.join(', ')}`:''} ${state}${cause&&cause.length<=220?` ${cause}`:''}\n\n${ask}`;
 }
 function explainView(pr,x){
@@ -2144,6 +2149,11 @@ load().then(()=>{if(ui.page==='skills')loadSkills();const p=project();if(p&&!p.o
 loadConnections();
 let backgroundTimer,backgroundLoading=false;
 const stream=new EventSource('/api/events');
+// The event stream drops whenever the server stops, so a drop that outlasts a brief blip means it is restarting.
+let rebootTimer;
+const rebootShow=()=>{if(document.getElementById('reboot-overlay'))return;document.body.insertAdjacentHTML('beforeend',`<div id="reboot-overlay" class="reboot-overlay" role="alertdialog" aria-modal="true" aria-labelledby="reboot-title"><div class="reboot-card"><span class="spinner" aria-hidden="true"></span><h2 id="reboot-title">Restarting Pulsar</h2><p>The server is rebooting. This closes by itself when it is back.</p></div></div>`);};
+stream.addEventListener('error',()=>{clearTimeout(rebootTimer);rebootTimer=setTimeout(()=>{if(stream.readyState!==EventSource.OPEN)rebootShow();},700);});
+stream.addEventListener('open',()=>{clearTimeout(rebootTimer);const o=document.getElementById('reboot-overlay');if(o){o.remove();load(true);}});
 // Dev-mode live reload. Events are queued until the lazily loaded module is ready; they are never sent outside dev mode.
 let devHandler=null;const devQueue=[],onDev=e=>devHandler?devHandler(e):devQueue.push(e);
 stream.addEventListener('dev-hello',onDev);stream.addEventListener('dev-reload',onDev);
