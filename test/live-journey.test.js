@@ -110,7 +110,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'the Live tab badge counts open PRs in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
-  assert.match(app,/\['search','Issue','research'\],\['wrench','Repair','local'\],\['terminal','Checks','local'\],\['pr','PR','opened'\],\['github','CI','on GitHub'\],\['eye','Review','maintainers'\]/,'the journey starts locally and problems loop back to Repair');
+  assert.match(app,/\['search','Issue','research'\],\['wrench','Repair','local'\],\['terminal','Checks','local'\],\['pr','PR','opened'\],\['github','CI',''\],\['eye','Review','maintainers'\]/,'the journey starts locally and problems loop back to Repair');
   assert.match(server,/run\.prTrouble=Object\.fromEntries\(started\.map\(p=>\[p\.id,journeyTrouble\(p\)\]\)\)/,'a write run remembers where each PR problem was');
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');

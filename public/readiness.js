@@ -13,6 +13,7 @@ const CATEGORIES=[
  ['security','Security and static analysis',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|static|\blint|typecheck|mypy|ruff|eslint|pre-commit|format/i],
  ['ci','CI and tests',/./],
 ];
+export const CHECK_CATEGORIES=CATEGORIES.map(([id,name])=>[id,name]);
 export const category=c=>CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
 
 export function checkState(c){

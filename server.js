@@ -276,9 +276,10 @@ async function findSkillByName(name,project){
 }
 // The PR author, kept on the review run so the history can name who asked when GitHub recorded no review request.
 async function recordReviewAuthors(run){
-  const missing=(run.reviewUrls||[]).filter(u=>!run.prAuthors?.[u]);if(!missing.length)return;
-  const found=await Promise.all(missing.map(u=>gh(['pr','view',u,'--json','author']).then(t=>[u,JSON.parse(t).author?.login||'']).catch(()=>[u,''])));
-  run.prAuthors={...run.prAuthors,...Object.fromEntries(found.filter(([,l])=>/^[\w-]{1,39}$/.test(l)))};store.save();broadcast();
+  const missing=(run.reviewUrls||[]).filter(u=>!run.prAuthors?.[u]||!run.prTitles?.[u]);if(!missing.length)return;
+  const found=await Promise.all(missing.map(u=>gh(['pr','view',u,'--json','author,title']).then(t=>{const j=JSON.parse(t);return [u,j.author?.login||'',String(j.title||'').slice(0,200)];}).catch(()=>[u,'',''])));
+  run.prAuthors={...run.prAuthors,...Object.fromEntries(found.filter(([,l])=>/^[\w-]{1,39}$/.test(l)).map(([u,l])=>[u,l]))};
+  run.prTitles={...run.prTitles,...Object.fromEntries(found.filter(([,,t])=>t).map(([u,,t])=>[u,t]))};store.save();broadcast();
 }
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
@@ -709,7 +710,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -752,8 +753,10 @@ async function liveReadiness(pr,cached=true){
   const view={...latest,...fresh,evidence},r=readiness(view,facts);
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
-  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key;
-  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,at:new Date().toISOString()}});
+  // Live stations read these rows, so the journey and the readiness table report the same gates.
+  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason})=>({id,name,kind,state,reason}));
+  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows);
+  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
 }

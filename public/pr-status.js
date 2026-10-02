@@ -11,8 +11,12 @@ export function checkSummary(checks){
  const label=!checks.length?'Not reported':counts.failed?'Failed':counts.pending?'Running':counts.other?'Unknown':counts.passed?'Passed':'Skipped';
  return {...counts,total:checks.length,label,tone:counts.failed?'amber':counts.pending?'purple':label==='Passed'?'green':'muted'};
 }
+const isRabbit=c=>rabbitName(c.name||c.context)||rabbitName(c.app?.slug);
+// The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
+export const ownChecks=pr=>latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
 export function prSignals(pr){
- const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(c=>(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))),own=checks.filter(c=>!(rabbitName(c.name||c.context)||rabbitName(c.app?.slug))),ci=checkSummary(own);
+ const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
+ ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  /* Counts come from GitHub's check list, which Live polling keeps current. Run evidence is a snapshot from the last
     run; it supplies counts only when GitHub lists no checks, and otherwise only says whether workflows await approval. */
@@ -27,6 +31,7 @@ export function prSignals(pr){
  if(linked.length){
   const extra=checkSummary(linked.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})));
   for(const k of ['passed','failed','pending','skipped','other','total'])ci[k]+=extra[k];
+  ci.gates=extra;
   ci.linkedFailed=linked.filter(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)).map(w=>w.name);
   if(!ci.approvalRequired){const s=checkSummary([]);Object.assign(ci,{label:ci.failed?'Failed':ci.pending?'Running':ci.other?'Unknown':ci.passed?'Passed':ci.total?'Skipped':s.label});ci.tone=ci.failed?'amber':ci.pending?'purple':ci.label==='Passed'?'green':'muted';}
  }

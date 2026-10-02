@@ -334,6 +334,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .pr-title:hover{color:var(--amethyst-ink);text-decoration:none}
 .pr-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px;color:var(--muted);font-size:12.5px}
 .pr-meta a{color:var(--sapphire-ink)}
+.ready-chip{display:inline-flex;align-items:center;gap:3px;cursor:pointer;border:0;font:inherit;font-size:12px}
+.ready-chip svg{width:12px;height:12px}
+.pr-ready-inline{padding:0 16px 14px 58px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.pr-ready-inline .drawer-section{margin:0;padding-top:12px}
 .pr-signals{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .pr-next{display:grid;gap:1px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:12.5px;font-weight:600;color:var(--ink-2)}
 .pr-next small{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -661,7 +665,46 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-level{font-size:12px;color:var(--muted)}
 .jl-track{padding:0 40px}
 /* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
-.jl-inner{position:relative;height:210px;margin-top:10px}
+.jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom .55s cubic-bezier(.34,1.3,.5,1)}
+.jl-track.island-open .jl-inner{margin-bottom:140px}
+.jl-station.go{cursor:pointer}
+.jl-station.go:hover .jl-gem{border-color:var(--tone);box-shadow:0 0 0 4px var(--tone-soft)}
+.jl-island{position:absolute;width:0;height:0;z-index:4;pointer-events:none}
+.jl-island-stem{position:absolute;left:0;top:6px;width:2px;height:0;border-radius:2px;transform:translateX(-50%);background:linear-gradient(var(--tone),color-mix(in srgb,var(--tone) 20%,transparent));transition:height .25s ease}
+.jl-island.open .jl-island-stem{height:8px}
+.jl-island-pill{position:absolute;left:0;top:14px;width:44px;height:12px;border-radius:999px;transform:translateX(-50%) scale(.6);opacity:0;overflow:hidden;
+ background:transparent;border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);
+ transition:width .6s cubic-bezier(.34,1.45,.5,1),height .6s cubic-bezier(.34,1.45,.5,1),border-radius .6s ease,transform .45s cubic-bezier(.34,1.45,.5,1),opacity .2s}
+.jl-island.open .jl-island-pill{width:min(calc(var(--n,5) * 132px + 40px),760px);height:112px;border-radius:34px;transform:translateX(-50%) scale(1);opacity:1}
+.jl-track.island-restore .jl-inner,.jl-track.island-restore .jl-island *,.jl-track.island-restore .jl-orb{transition:none!important}
+.jl-island-lane{position:absolute;left:66px;right:66px;top:0;bottom:0;opacity:0;transition:opacity .2s}
+.jl-island.ready .jl-island-lane{opacity:1;transition:opacity .3s .05s}
+.jl-island-lane::before{content:"";position:absolute;left:0;right:0;top:34px;height:2px;border-radius:2px;background:var(--line-strong)}
+.jl-island-row{list-style:none;margin:0;padding:0}
+.jl-sub{position:absolute;top:34px;width:0;height:0;z-index:2}
+.jl-sub .jl-gem{width:30px;height:30px;border-radius:7px}
+.jl-sub .jl-gem::before{inset:6px}
+.jl-sub .jl-gem .icon{width:14px;height:14px}
+.jl-sub b{position:absolute;left:0;top:24px;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
+.jl-sub small{position:absolute;left:0;top:44px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
+.jl-sub.on b{color:var(--ink-2)}
+.jl-sub.at b{color:var(--ink)}
+.jl-sub.is-pass .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
+ background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
+.jl-sub.is-pass .jl-gem::before{border-color:color-mix(in srgb,var(--emerald) 45%,transparent)}
+.jl-sub.is-fail .jl-gem{border-color:var(--ruby);color:var(--ruby-ink);
+ background:conic-gradient(from 0deg,color-mix(in srgb,var(--ruby) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--ruby) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--ruby) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--ruby) 10%,var(--surface)) 0)}
+.jl-sub.is-fail .jl-gem::before{border-color:color-mix(in srgb,var(--ruby) 45%,transparent)}
+.jl-sub.is-run .jl-gem{border-color:var(--amethyst);color:var(--amethyst-ink)}
+.jl-sub.is-skip .jl-gem{border-style:dashed;background:var(--surface)}
+.jl-sub.at .jl-gem{transform:translate(-50%,-50%) rotate(45deg) scale(1.14);box-shadow:0 0 0 4px var(--tone-soft),0 0 22px color-mix(in srgb,var(--tone) 50%,transparent)}
+.jl-sub small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
+.jl-sub small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
+.jl-island-orb{position:absolute;left:0;top:34px;z-index:1;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);opacity:0;background:#fff;
+ box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 40%,transparent),0 0 18px 5px color-mix(in srgb,var(--tone) 75%,transparent);transition:left .5s cubic-bezier(.4,0,.2,1),top .35s ease,opacity .25s}
+.jl-island.ready .jl-island-orb{opacity:1}
+.jl-island .jl-island-orb.home{top:-30px;opacity:0}
+@media (prefers-reduced-motion:reduce){.jl-island,.jl-track.island-open .jl-inner{display:none;margin-bottom:0}}
 .jl-sky{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .jl-wave{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:1 7;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .jl-wave.lit{stroke:var(--tone);stroke-width:2.5;stroke-dasharray:none;filter:drop-shadow(0 0 5px var(--tone));transition:stroke .4s}
@@ -682,6 +725,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-label small{font-size:11.5px;color:var(--muted);opacity:.85}
 .jl-station.where .jl-label small{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 16%,transparent);color:var(--tone);opacity:1;font-weight:600}
 .jl-station.pushed .jl-label small{background:var(--emerald-soft);color:var(--emerald-ink)}
+.jl-station.where .jl-label small.jl-pass{background:var(--emerald-soft);color:var(--emerald);transition:background .3s,color .3s}
+.jl-station.where .jl-label small.jl-fail{background:var(--ruby-soft);color:var(--ruby);transition:background .3s,color .3s}
 .jl-station.done .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
 .jl-station.done .jl-gem::before{border-color:color-mix(in srgb,var(--emerald) 45%,transparent)}
@@ -705,7 +750,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-burst i{position:absolute;width:8px;height:8px;border-radius:1.5px;background:var(--c);transform:rotate(var(--a)) translateX(0) rotate(45deg);animation:jl-pop var(--t) cubic-bezier(.1,.7,.3,1) forwards}
 @keyframes jl-pop{to{transform:rotate(var(--a)) translateX(var(--d)) rotate(220deg) scale(.4);opacity:0}}
 .jl-orb{position:absolute;width:0;height:0;z-index:3;pointer-events:none;opacity:0;transform:scale(.35);transition:opacity .3s,transform .3s var(--ease)}
-.jl-orb.flying{opacity:1;transform:none}
+.jl-orb.flying,.jl-orb.peeking{opacity:1;transform:none}
+.jl-orb.jl-diving{opacity:1;transform:none;transition:left .55s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),opacity .3s,transform .3s var(--ease)}
+.jl-island-orb{display:none}
 .jl-orb i{position:absolute;left:0;top:0;border-radius:50%}
 .jl-orb-core{width:16px;height:16px;margin:-8px 0 0 -8px;background:radial-gradient(circle at 38% 34%,#fff 0 22%,var(--tone) 60%,color-mix(in srgb,var(--tone) 50%,transparent));box-shadow:0 0 16px 5px color-mix(in srgb,var(--tone) 65%,transparent)}
 .jl-orb-star{width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:0!important;background:linear-gradient(90deg,transparent 0 30%,color-mix(in srgb,var(--tone) 80%,#fff) 50%,transparent 70% 100%) center/100% 2px no-repeat,linear-gradient(0deg,transparent 0 30%,color-mix(in srgb,var(--tone) 80%,#fff) 50%,transparent 70% 100%) center/2px 100% no-repeat;animation:jl-spin 2.4s linear infinite}
@@ -1129,35 +1176,10 @@ body:has(.action-dock) #toast{bottom:96px}
 .skill-body ul,.skill-body ol{margin:4px 0;padding-left:20px}
 .skill-body li{margin:2px 0}
 .skill-body code{font-size:12px;word-break:break-word}
-/* Review stations: gems on a line; the line fills up to the last station reached. */
-.rv-track{--rv-gap:22px;position:relative;display:flex;justify-content:space-between;align-items:center;width:calc(var(--rv-gap) * 6 + 40px);max-width:100%;padding:2px 0}
-.rv-track::before,.rv-track::after{content:'';position:absolute;left:9px;right:9px;top:50%;height:2px;border-radius:2px;transform:translateY(-50%)}
-.rv-track::before{background:var(--line)}
-.rv-track::after{right:auto;width:calc((100% - 18px) * var(--rv-fill,0));background:linear-gradient(90deg,var(--amethyst),var(--emerald));transition:width .6s ease}
-.rv-st{position:relative;z-index:1;display:grid;justify-items:center;gap:4px}
-.rv-st>i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--surface);border:1.5px solid var(--line);color:var(--muted);transition:background .3s,border-color .3s,color .3s,transform .3s}
-.rv-st>i svg{width:10px;height:10px}
-.rv-st.is-done>i{background:var(--emerald-soft);border-color:var(--emerald);color:var(--emerald-ink)}
-.rv-st.is-skip>i{border-style:dashed;opacity:.55}
-.rv-st.is-now>i{border-color:var(--amethyst);color:var(--amethyst-ink);background:var(--amethyst-soft);animation:rv-pulse 1.4s ease-in-out infinite}
-.rv-st.is-fail>i{border-color:var(--ruby);color:var(--ruby-ink);background:var(--ruby-soft)}
-@keyframes rv-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--amethyst) 55%,transparent);transform:scale(1)}50%{box-shadow:0 0 0 6px transparent;transform:scale(1.12)}}
-@media (prefers-reduced-motion:reduce){.rv-st.is-now>i{animation:none}.rv-track::after{transition:none}}
-.rv-cell{min-width:170px}
-.rv-cap{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
-.rv-labels{--rv-gap:64px;width:100%;padding-bottom:20px}
-.rv-labels::before,.rv-labels::after{top:calc(50% - 10px);left:16px;right:16px}
-.rv-labels::after{right:auto;width:calc((100% - 32px) * var(--rv-fill,0))}
-.rv-labels .rv-st>i{width:32px;height:32px}
-.rv-labels .rv-st>i svg{width:15px;height:15px}
-.rv-labels .rv-st small{position:absolute;top:38px;font-size:11.5px;color:var(--muted);white-space:nowrap}
-.rv-labels .rv-st.is-now small,.rv-labels .rv-st.is-done small{color:var(--ink)}
-.rv-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:28px}
-.rv-demo-card{display:grid;gap:14px;align-content:start;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.rv-demo-card header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.rv-demo-card h3{margin:0;font-size:15px}
-.rv-demo-card p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
-.rv-demo-cap{min-height:2.9em}
+.rj{margin-bottom:16px}
+.rj .jl-picker{flex:1;min-width:0}
+.rj-off{display:flex;align-items:center;gap:8px;margin:-6px 0 28px}
+.rj-off svg{width:15px;height:15px;color:var(--muted)}
 .review-detail{display:grid;gap:10px}
 .review-detail .issue-why{margin:0}
 .review-mode .hint{margin:0}
