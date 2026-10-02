@@ -17,7 +17,7 @@ import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
-import { projectHarness } from './lib/harness.js';
+import { projectHarness, frontMatter } from './lib/harness.js';
 const harnessCache=new Map();
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
@@ -486,6 +486,19 @@ const server = http.createServer(async(req,res)=>{
       if(hit&&Date.now()-hit.at<5*60*1000)return json(res,200,hit.data);
       const data=await projectHarness({library:join(root,'library'),project,checkout:store.state.settings.workspaces?.[project.repo.toLowerCase()],gh});
       harnessCache.set(project.id,{at:Date.now(),data});return json(res,200,data);
+    }
+    if(url.pathname==='/api/harness/doc' && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      if(!project)return json(res,404,{error:'Project not found.'});
+      const id=url.searchParams.get('id'),path=url.searchParams.get('path')||'';
+      if(id){try{const d=await readSkill(join(root,'library'),id,store.state.projects);const f=frontMatter(d.content);return json(res,200,{title:f.name||d.title,subtitle:f.title,description:f.description,source:'Pulsar library',location:join(root,'library',d.id),body:d.content.replace(/^---\n[\s\S]*?\n---\n?/,'').replace(/<!--[\s\S]*?-->\s*/g,'')});}catch{return json(res,404,{error:'Skill document not found.'});}}
+      if(!/^(AGENTS\.md|\.(agents|claude)\/skills\/[\w.-]{1,80}\/SKILL\.md)$/.test(path))return json(res,400,{error:'Only AGENTS.md and repository skills can be read here.'});
+      const checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
+      let text=checkout?await readFile(join(checkout,path),'utf8').catch(()=>null):null,source='Local checkout',location=checkout?join(checkout,path):'';
+      if(text==null&&project.provider==='github'){text=await gh(['api',`repos/${project.repo}/contents/${path}`,'-H','Accept: application/vnd.github.raw']).catch(()=>null);source=`${project.repo} default branch`;location=`https://github.com/${project.repo}/blob/HEAD/${path}`;}
+      if(text==null)return json(res,404,{error:'Could not read this file from the checkout or GitHub.'});
+      const f=frontMatter(text);
+      return json(res,200,{title:f.name||path,subtitle:f.title,description:f.description,source,location,body:text.replace(/^---\n[\s\S]*?\n---\n?/,'').replace(/<!--[\s\S]*?-->\s*/g,'').slice(0,80000)});
     }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}

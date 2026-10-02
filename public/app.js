@@ -2097,11 +2097,11 @@ function prHarness(pr){
  const h=harnessLoad(p.id),d=h.data,run=state.runs.find(r=>r.kind==='command'&&r.agent&&!r.issueTask&&runCoversPR(r,pr));
  const agent=run?runAgentLabel(run)||AGENT_NAMES[run.agent]||'Agent':AGENT_NAMES[selectedAgent()];
  const agentNote=run?`${(ACTIONS[runAction(run)]?.label||'Run')} ${relative(run.startedAt)}`:'Next run';
- const doc=(x,kind)=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}${x.references?` · ${plural(x.references,'reference')}`:''}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
+ const doc=(x,kind)=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}${x.references?` · ${plural(x.references,'reference')}`:''}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
  const inh=d?.inherited,routed=inh?.skills.filter(s=>s.routed)||[],rest=inh?.skills.filter(s=>!s.routed)||[];
- const chip=s=>`<a class="jl-h-chip" href="${esc(s.url||'#')}" target="_blank" rel="noopener" title="${esc(s.description||s.path)}">${esc(s.name.replace(/^nemoclaw-/,''))}</a>`;
+ const chip=s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(s.description||s.path)}">${esc(s.name.replace(/^nemoclaw-/,''))}</button>`;
  const inherited=!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`
-  :`${inh.agents?`<a class="jl-h-chip agents" href="${esc(inh.agents.url||'#')}" target="_blank" rel="noopener" title="Repository-wide agent instructions">AGENTS.md</a>`:''}${routed.map(chip).join('')}${rest.length?`<span class="jl-h-more" title="${esc('Available, not routed by the adapter:\n'+rest.map(s=>s.name).join('\n'))}">+${rest.length} available</span>`:''}${!inh.agents&&!inh.skills.length?'<span class="muted">No repository skills found.</span>':''}`;
+  :`${inh.agents?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${routed.map(chip).join('')}${rest.length?`<span class="jl-h-more" title="${esc('Available, not routed by the adapter:\n'+rest.map(s=>s.name).join('\n'))}">+${rest.length} available</span>`:''}${!inh.agents&&!inh.skills.length?'<span class="muted">No repository skills found.</span>':''}`;
  return `<div class="jl-harness" data-project="${esc(p.id)}" data-pr="${esc(pr.id)}" aria-label="Harness">
   <span class="jl-h-kicker">${icon('layers')}Harness</span>
   <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(agentNote)}</small></div></div>
@@ -2184,8 +2184,10 @@ function journeyApply(animate,{from,history=false}={}){
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
   if(animate===undefined)animate=false;
  }
- const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
- const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay:isLive&&(from!=null||firstShow&&node>0)&&!reducedMotion()});
+ const replay=isLive&&(from!=null||firstShow&&f.station>0)&&!reducedMotion();
+ // A replay travels the whole way again, so reaching main is a fresh landing even when the PR was already there.
+ const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST||replay:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
+ const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay});
  root.querySelector('.jl-station:last-child small').textContent=isLive?(node===JL_LAST?'landed':''):`${jl.landed} landed`;
  const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/(JL_LAST+1)*100}%`:`${(jl.step+1)/frames.length*100}%`;
  if(!isLive){
@@ -2312,7 +2314,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  if(animate){
   restartAnimation(root.querySelector('.jl-ticket'),back?'hop-back':'hop');
   restartAnimation(cap,'swap');
-  if(landing&&landingNew){const burst=root.querySelector('.jl-burst');setTimeout(()=>journeyBurst(burst),flight);}
+  if(landing&&landingNew)burstOnLanding(root,lane,flight);
  }
  return total;
 }
@@ -2400,9 +2402,20 @@ function jlDwellBar(){
  chip.style.setProperty('--dwell-at',`-${Math.min(jl.rotateMs,Date.now()-jl.rotateAt)}ms`);
 }
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
+// Fires once the orb has settled on main after any replay or flight; a newer journey on this lane cancels it.
+function burstOnLanding(root,lane,flight){
+ const token=lane.burstToken=(lane.burstToken||0)+1,until=Date.now()+(flight||0)+60000;
+ const check=()=>{
+  const cur=root.isConnected?root:document.getElementById(root.id);
+  if(lane.burstToken!==token||!cur||Date.now()>until)return;
+  if(!lane.replay&&!lane.flight&&(lane.orbAt??JL_LAST)===JL_LAST)return journeyBurst(cur.querySelector('.jl-burst'));
+  setTimeout(check,150);
+ };
+ setTimeout(check,Math.max(0,(flight||0)*.9));
+}
 function journeyBurst(el){
  if(!el||reducedMotion())return;
- landingBurst(el.closest('.jl-station')?.querySelector('.jl-gem')||el,pageStyle());
+ landingBurst(el.closest('.jl-station')?.querySelector('.jl-gem')||el,pageStyle(),{rider:el.closest('.jl-journey')?.querySelector('.jl-orb')});
 }
 function journeyGo(step){
  const frames=journeyScenes[jl.mode];
@@ -2679,7 +2692,17 @@ const actions={
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
  skillDoc:t=>{ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
- harnessDoc:t=>{ui.page='skills';ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
+ harnessDoc:async t=>{
+  const {project:pid,id,path}=t.dataset,name=t.querySelector('b')?.textContent||t.textContent.trim();
+  const head=(title,sub='')=>`<header class="skill-head">${icon('book')}<h2 id="dialog-title">${esc(title)}</h2>${sub}</header>`;
+  openModal(`<div class="skill-dialog harness-doc">${head(name,'<span class="skill-src">Loading…</span>')}</div>`,{kind:'wide',label:'dialog-title'});
+  try{
+   const d=await api(`/api/harness/doc?project=${encodeURIComponent(pid)}&${id?`id=${encodeURIComponent(id)}`:`path=${encodeURIComponent(path)}`}`);
+   const web=/^https:\/\//.test(d.location),src=`<${web?`a href="${esc(d.location)}" target="_blank" rel="noopener noreferrer"`:'span'} class="skill-src" title="${esc(d.location)}">${esc(d.source)}${web?icon('external'):''}</${web?'a':'span'}>`;
+   const box=modal.querySelector('.harness-doc');if(!box)return;
+   box.innerHTML=`${head(d.title,src)}${d.subtitle&&d.subtitle!==d.title?`<p class="skill-sub">${esc(d.subtitle)}</p>`:''}${d.description?`<p class="skill-desc">${esc(d.description)}</p>`:''}<p class="skill-path"><code>${esc(d.location)}</code></p><div class="skill-body md">${markdown(d.body)}</div>`;
+  }catch(e){const box=modal.querySelector('.harness-doc');if(box)box.innerHTML=`${head(name)}<p class="error-text">${esc(e.message)}</p>`;}
+ },
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},

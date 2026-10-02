@@ -32,10 +32,35 @@ function stage(doc){
  doc.body.append(layer);return layer;
 }
 
-export function landingBurst(anchor,style='normal',{doc=document,win=window}={}){
+/* Halloween: the witch riding the orb rises off main, drops the pumpkins and bats, and flies away; the orb's own witch
+   fades back once she is gone. Returns where the pieces should start and how long to wait for the drop. */
+function witchFlight(rider,root,doc,win){
+ const own=rider?.querySelector('.jl-witch');if(!own)return null;
+ const r=own.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+ const fly=doc.createElement('span');
+ Object.assign(fly.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'0',height:'0'});
+ const witch=doc.createElement('div');witch.className='jl-witch';witch.innerHTML=own.innerHTML;
+ Object.assign(witch.style,{width:'96px',height:'74px',left:'-48px',top:'-37px',transformOrigin:'48px 52px'});
+ fly.append(witch);root.append(fly);
+ rider.classList.add('witch-away');
+ const dx=win.innerWidth-x+160,dy=-(y+160);
+ fly.animate([
+  {transform:'translate(0,0) rotate(0deg)'},
+  {transform:'translate(-6px,-34px) rotate(-6deg)',offset:.18},
+  {transform:'translate(4px,-46px) rotate(5deg)',offset:.32},
+  {transform:'translate(-2px,-40px) rotate(-3deg)',offset:.42},
+  {transform:`translate(${dx*.25}px,${-60+dy*.2}px) rotate(-12deg)`,offset:.6},
+  {transform:`translate(${dx}px,${dy}px) rotate(-18deg) scale(.7)`}],
+  {duration:3200,easing:'ease-in-out',fill:'both'}).onfinish=()=>{fly.remove();if(rider.isConnected)rider.classList.remove('witch-away');};
+ return {x,y:y-40,delay:520};
+}
+
+export function landingBurst(anchor,style='normal',{doc=document,win=window,rider=null}={}){
  if(!anchor?.isConnected)return;
- const box=anchor.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
- const root=stage(doc),list=pieces(style).map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(([,p])=>p),far=Math.hypot(win.innerWidth,win.innerHeight);
+ const box=anchor.getBoundingClientRect();let x=box.left+box.width/2,y=box.top+box.height/2,lead=0;
+ const root=stage(doc);
+ if(style==='halloween'){const w=witchFlight(rider,root,doc,win);if(w)({x,y,delay:lead}=w);}
+ const list=pieces(style).map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(([,p])=>p),far=Math.hypot(win.innerWidth,win.innerHeight);
  if(style!=='halloween'){
   const ring=doc.createElement('i');
   Object.assign(ring.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'14px',height:'14px',margin:'-7px 0 0 -7px',borderRadius:'50%',border:`3px solid ${style==='varsity'?'#facc15':'#34d399'}`});
@@ -61,6 +86,6 @@ export function landingBurst(anchor,style='normal',{doc=document,win=window}={})
    {transform:`translate(${sx}px,${sy}px) scale(1) rotate(${p.spin*.55}deg)`,opacity:1,offset:.5,easing:'cubic-bezier(.55,0,.85,.5)'},
    {transform:`translate(${sx+fx*.35}px,${sy+fy*.35}px) scale(${flap?flap[3]:.9},${p.kind==='bat'?1:.9}) rotate(${p.spin*.8}deg)`,opacity:1,offset:.75,easing:'linear'},
    {transform:`translate(${sx+fx}px,${sy+fy}px) scale(.5) rotate(${p.spin}deg)`,opacity:0}];
-  el.animate(frames,{duration:3400+Math.random()*700,delay:i*22,easing:'linear',fill:'both'}).onfinish=()=>el.remove();
+  el.animate(frames,{duration:3400+Math.random()*700,delay:lead+i*22,easing:'linear',fill:'both'}).onfinish=()=>el.remove();
  });
 }

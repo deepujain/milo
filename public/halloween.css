@@ -181,3 +181,5 @@
  [data-style="halloween"] .bottom-item.active{background:var(--pumpkin-soft)}
 }
 @media (forced-colors:active){[data-style="halloween"] :is(.bl-jack,.hw-spiders){display:none}}
+[data-style="halloween"] .jl-witch{transition:opacity .5s ease}
+[data-style="halloween"] .jl-orb.witch-away .jl-witch{opacity:0;transition:none}

@@ -1312,3 +1312,15 @@ dialog.drawer:has(.readiness){width:min(900px,100vw)}
 .jl-h-chip.agents{font-weight:600;color:var(--ink)}
 .jl-h-more{font-size:12px;color:var(--muted);cursor:help}
 @media (max-width:760px){.jl-h-arrow{display:none}}
+.skill-dialog.harness-doc{width:100%}
+.harness-doc .skill-body{max-height:min(68vh,760px);font-size:13.5px;line-height:1.6;padding:8px 18px 14px}
+.harness-doc .skill-sub{margin:-4px 0 0;font-weight:600;color:var(--ink-2)}
+.harness-doc .skill-path{margin:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jl-h-chip{font:inherit;font-size:12px;cursor:pointer}
+.jl-h-step>small{line-height:14px;height:14px}
+.jl-h-doc b{line-height:17px}
+.jl-h-doc small{line-height:14px}
+.jl-h-arrow{align-self:flex-start;margin-top:40px}
+.jl-h-kicker{align-self:flex-start;margin-top:33px}
+.jl-h-chips{padding-top:9px}
+dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
