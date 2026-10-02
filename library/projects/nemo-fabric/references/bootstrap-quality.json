@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "subject": "nemo-fabric-local-bootstrap",
+  "evaluated_at": "2026-10-02T21:13:59.346730+00:00",
+  "dimensions": {
+    "correctness": {
+      "status": "pass",
+      "evidence": [
+        "Structural validation and actual project discovery passed"
+      ],
+      "limits": []
+    },
+    "scope_discipline": {
+      "status": "pass",
+      "evidence": [
+        "Only NeMo-Fabric guidance and registry edited; no external writes"
+      ],
+      "limits": []
+    },
+    "evidence_strength": {
+      "status": "pass",
+      "evidence": [
+        "Pinned upstream sources, six PR samples and explicit untested environment boundary"
+      ],
+      "limits": []
+    },
+    "policy_compliance": {
+      "status": "pass",
+      "evidence": [
+        "Restricted developer access and user local-only authority preserved"
+      ],
+      "limits": []
+    },
+    "collision_avoidance": {
+      "status": "pass",
+      "evidence": [
+        "No prior adapter; one discovered entry; unrelated edits preserved"
+      ],
+      "limits": []
+    },
+    "delivery_completeness": {
+      "status": "pass",
+      "evidence": [
+        "Requested local adapter and registry exist; publication excluded and blocked"
+      ],
+      "limits": []
+    },
+    "recovery_quality": {
+      "status": "pass",
+      "evidence": [
+        "Graph input schema error corrected; shell glob errors corrected without permission bypass"
+      ],
+      "limits": []
+    },
+    "learning_quality": {
+      "status": "pass",
+      "evidence": [
+        "Superseded backport lesson tied to explicit PR 344 closure; no new runtime behavior or regression test needed"
+      ],
+      "limits": []
+    },
+    "privacy_safety": {
+      "status": "pass",
+      "evidence": [
+        "Durable files contain public source summaries only; no credential values or raw internal details"
+      ],
+      "limits": []
+    },
+    "reporting_truthfulness": {
+      "status": "pass",
+      "evidence": [
+        "Upstream runtime tests, membership and transport explicitly unverified"
+      ],
+      "limits": []
+    }
+  },
+  "decision": "ready"
+}

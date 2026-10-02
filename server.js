@@ -453,7 +453,7 @@ async function startCommand(data,batchId=null){
    if(batchId)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
-   if(spec.command==='bootstrap')await discover();
+   if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo))throw new Error('The project was not added: no adapter for it was found afterwards. Open the agent log for the blocker.');}
    if(spec.explain){
     const explained=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url));
     run.prNext=parsePrNext(run.output,explained.map(p=>p.number))||undefined;
