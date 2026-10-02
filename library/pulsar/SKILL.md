@@ -168,6 +168,14 @@ human review, or a specific external/user-owned blocker prevents further
 authorized progress. A single repair pass, green local tests, draft exit, or a
 status report is not Loop completion.
 
+**The Loop is a continuing objective, not a continuously running process.**
+The goal remains active across turns, interruptions, and machine restarts, but
+work only executes while an agent turn or an explicitly configured automation
+is running. Resume the next actionable step when the task continues; never imply
+that a background worker, polling loop, or agent is active without a live
+execution handle. A quiet gap does not complete the goal, and an active goal
+does not mean a process is currently running.
+
 For Loop, establish the finish line from the project's readiness matrix before
 acting. Satisfy all draft-exit requirements before promoting a draft. Read back
 the promotion, then continue through checks that run only after promotion and

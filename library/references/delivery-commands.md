@@ -36,8 +36,10 @@ Keep `repair` distinct: it is one bounded pass through current findings, not a
 promise to continue across feedback cycles until RFR. `loop` continues across
 turns/context continuations as an active goal; a completed one-shot delegate or
 an ended turn is not completion and must not require the user to reissue the
-same request. Do not claim that an agent is running between turns unless a live
-execution handle confirms it.
+same request. The goal is persistent, not a continuously running process: work
+executes during active agent turns or explicitly configured automations only.
+Do not claim that an agent, poller, or other worker is running between turns
+unless a live execution handle confirms it.
 
 For a draft, satisfy the project's draft-exit matrix before promoting it. After
 promotion, read back the new PR state/head and continue through all applicable
