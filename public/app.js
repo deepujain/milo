@@ -110,7 +110,7 @@ function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||
 /* ───────────────────────── Domain vocabulary ───────────────────────── */
 
 const ACTIONS={
- status:{label:'Fetch status',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
+ status:{label:'Reload',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
  repair:{label:'Repair',icon:'wrench',desc:'Fix review findings, CI failures and conflicts on the selected PRs.'},
  loop:{label:'Loop',icon:'loop',desc:'Review and repair each PR, again and again, until it is clear or blocked. Several PRs loop in parallel.'},
  autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
@@ -579,7 +579,7 @@ function prWorkspace(p){
    ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':p.historyObservedAt?'Reload closed':'Load closed PRs'}</button>`:''}
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
-  ${ui.prFilter==='closed'?'<p class="hint pad">Closed PRs can be used for Learn, Explain and Fetch status. Up to 30 most recent.</p>':''}
+  ${ui.prFilter==='closed'?'<p class="hint pad">Closed PRs can be used for Learn, Explain and Reload. Up to 30 most recent.</p>':''}
   <div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>
  </section>
  ${actionDock(p,selected)}`;
@@ -1790,9 +1790,16 @@ function readyRows(pr){
  const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,known={MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
  return (r?.rows||[]).map(x=>x.id==='merge'&&x.state==='pending'&&known?{...x,state:known,reason:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}:x);
 }
+// A gate's chip: the blocker count a failed gate reported, or how many of a workflow group passed, else its state.
+function gateWord(x){
+ const t=x.tally,word=(READY_STATE[x.state]||[x.state])[0];if(!t)return word;
+ if(t.blocking!=null)return `${t.blocking} blocking`;
+ if(x.id==='promotion'&&t.total)return t.waiting===t.total&&x.state==='pending'?`${t.total} start when ready`:`${t.passed}/${t.total} passed`;
+ return word;
+}
 function gateLanes(pr,station){
  return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail';
-  return {id:x.id,gate:true,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:(READY_STATE[x.state]||[x.state])[0],reason:x.reason,waiting:x.state==='pending',
+  return {id:x.id,gate:true,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
@@ -1813,7 +1820,7 @@ function readinessStations(pr,subs){
  const bad=review.find(x=>READY_BAD.includes(x.state)),busy=review.find(x=>x.state==='running');
  // Labels fit one line under the station; the hover summary keeps the full gate name.
  const word=x=>x.name.split(/\s+/)[0];
- const short=x=>x.id==='findings'?'open threads':x.id==='coderabbit'&&x.state==='failed'?'CodeRabbit changes':`${word(x)} ${x.state==='stale'?'stale':'failed'}`;
+ const short=x=>x.tally?.blocking!=null?`${x.tally.blocking} blocking`:x.id==='findings'?'open threads':x.id==='coderabbit'&&x.state==='failed'?'CodeRabbit changes':`${word(x)} ${x.state==='stale'?'stale':'failed'}`;
  if(bad){subs[JS.review]=short(bad);tones[JS.review]='fail';}
  else if(busy)subs[JS.review]=`${word(busy)} running`;
  else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){const human=row('human');if(!human||['passed','skipped'].includes(human.state)){subs[JS.review]='gates clear';tones[JS.review]='pass';}else subs[JS.review]=READY_BAD.includes(human.state)?'changes requested':'needs approval';}

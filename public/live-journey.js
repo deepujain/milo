@@ -41,7 +41,7 @@ export function failingChecks(pr){
     .map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||fallback}));
 }
 
-// Write-capable runs; read-only runs (Fetch status, Explain, Learn) cannot push, so they get no per-PR outcome.
+// Write-capable runs; read-only runs (Reload, Explain, Learn) cannot push, so they get no per-PR outcome.
 const WRITES=['repair','loop','autopilot','chain'];
 export const PR_OUTCOMES=['nothing-to-fix','local','blocked','tooling','upstream'];
 export const PR_NEXTS=['retry-repair','comment','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];

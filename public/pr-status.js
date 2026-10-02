@@ -116,7 +116,7 @@ const READINESS_STEPS={
  'blocked':r=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
   if(gate==='findings')return {owner:'You',label:'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};
-  if(gate==='coderabbit'||gate.startsWith('gate:'))return {owner:'You',label:'Fix review gate findings',detail:r.detail,action:'repair'};
+  if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
   return null;},
@@ -153,14 +153,14 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(ci.failed&&ci.linkedFailed?.length===ci.failed){const names=[...new Set(ci.linkedFailed.map(n=>n.split(/\s+(?:PR\s+)?#\d/)[0]))].join(', ');return {owner:'You',label:'Repair review gate findings',detail:`${names} failed on this head. Its findings must be repaired before the PR is ready for review.`,action:'repair'};}
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
  if(review==='actionable')return {owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'};
- if(review==='unknown')return {owner:'Unknown',label:'Fetch Status',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
+ if(review==='unknown')return {owner:'Unknown',label:'Reload',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
  if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Pulsar leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
  if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Check landing readiness',detail:'Approval is recorded; required checks and repository gates still apply.',action:'status'};
- return {owner:'Unknown',label:'Fetch Status',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
+ return {owner:'Unknown',label:'Reload',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
 }
 
 export function reviewActivity(pr){

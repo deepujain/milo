@@ -754,7 +754,7 @@ async function liveReadiness(pr,cached=true){
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
-  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason})=>({id,name,kind,state,reason}));
+  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows);
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
@@ -768,7 +768,9 @@ async function sweepReadiness(){
   try{
     // GitHub answers mergeability lazily, so a snapshot taken while it was computing is stale once the sync sees an answer.
     const settledMerge=pr=>['MERGEABLE','CONFLICTING'].includes(pr.mergeable)&&pr.readiness?.rows?.some(x=>x.id==='merge'&&x.state==='pending');
-    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
+    // Snapshots from before rows carried counts refresh once so the journey can show them.
+    const uncounted=pr=>pr.readiness?.rows?.some(x=>(x.id==='promotion'||x.kind==='gate'&&x.state==='failed')&&!x.tally);
+    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
     const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
     for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).slice(0,3)){
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;

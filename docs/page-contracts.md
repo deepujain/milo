@@ -42,7 +42,7 @@ retain its PR and issue workflows. With all projects selected, allow all eligibl
 projects or a checked subset. Show exclusions before execution and enforce them
 again on the server.
 
-- Pull Requests: Fetch Status, Repair and Learn for project batches; existing
+- Pull Requests: Reload, Repair and Learn for project batches; existing
   single-project PR actions remain available.
 - Launch: Launch and Train for project batches; discovery and selected-issue
   actions for a single project.

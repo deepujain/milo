@@ -21,25 +21,49 @@ access, state that limitation; do not pretend execution started.
 
 ## Review and Repair loop
 
-Review the current diff and relevant surrounding code. Capture actionable
-findings with locations and evidence. Repair contributor-owned issues, run
-appropriate tests, and re-review the resulting revision. Repeat when new
-findings remain. Every code change invalidates earlier review/check evidence.
-When local review is clear, push within existing user authorization and project
-publication rules, then inspect CI for that exact remote head. CI failure feeds
-back into Repair; re-review the repair before checking CI again.
+For `loop`, establish one persistent goal per selected PR and use its project's
+readiness matrix as the completion contract. Review the current diff and
+surrounding behavior; capture actionable findings with source locations and
+evidence. Repair contributor-owned issues, run appropriate tests, and re-review
+the resulting revision. Repeat through newly surfaced findings and failed
+checks. Every code change invalidates earlier review/check evidence. When local
+review is clear, push within existing user authorization and project publication
+rules, then inspect CI for that exact remote head. CI failure feeds back into
+Repair; re-review the repair and collect fresh exact-head evidence before
+advancing.
+
+Keep `repair` distinct: it is one bounded pass through current findings, not a
+promise to continue across feedback cycles until RFR. `loop` continues across
+turns/context continuations as an active goal; a completed one-shot delegate or
+an ended turn is not completion and must not require the user to reissue the
+same request. Do not claim that an agent is running between turns unless a live
+execution handle confirms it.
+
+For a draft, satisfy the project's draft-exit matrix before promoting it. After
+promotion, read back the new PR state/head and continue through all applicable
+post-promotion stations, including workflows that were intentionally deferred
+while draft, review bots and findings, required E2E, signatures and mergeability.
+RFR is reached only when the project's complete readiness matrix says the
+current exact head is actionable for human review. RFR is not human approval,
+merge readiness, or permission to merge. Stop Loop at verified RFR, or when a
+specific external/user-owned gate is the only remaining work and has a named
+owner and evidence. Continue any independent selected PR that is not blocked.
 
 Do not call an old review, skipped workflow, pending authorization, or an empty
 check list “all clear.” Maintainer review, `/ok-to-test`, CLA, merge holds and
 branch protection remain distinct gates. Follow the shared readiness receipt
 contract. Record actual stages and timestamps, not animation progress.
 
-Stop when the requested outcome is verified, a user-owned or external gate
-blocks progress, or two consecutive repair attempts make no progress on the
-same failure. Report the attempted fixes and concrete blocker in the latter
-case. Do not spin on unchanged feedback or repeatedly rerun CI. Wait for active
-checks within the current task when practical; long-term monitoring requires
-an explicitly requested schedule. Never claim to continue after the task ends.
+Stop when the requested outcome is verified or a user-owned/external gate is
+the only remaining work. A repeated failure with no new evidence is not itself
+permission to spin: inspect its primary logs, try another safe in-scope remedy
+or supported bounded retry when policy allows, and identify the exact next
+owner if no authorized action remains. Do not launch duplicate jobs while a
+specific required check is queued/running; wait/poll that live handle, then
+continue the loop. Keep the goal active across turns and resume from its durable
+plan/evidence after interruptions. A scheduled automation is needed only for
+unattended time-based monitoring after the RFR goal is otherwise complete; it
+is not a substitute for continuing an explicitly requested Loop.
 
 ## Mode-specific completion
 
@@ -50,11 +74,14 @@ using the supported merge queue or merge operation. Revalidate if the head
 changed. Without merge authority, stop at a verified handoff; do not infer
 permission from the command name. External holds mean Blocked, not Landed.
 
-**Loop:** the current coding agent performs reviews and repairs; integrate new
-user or reviewer feedback into the same task. Complete when the current revision
-has no remaining actionable findings and checks are verified, or report the
-external blocker. Do not auto-merge. This mode is not a one-pass review and does
-not ask the user to restart routine repair iterations.
+**Loop:** the current coding agent owns the selected PR's active RFR goal. Keep
+iterating through contributor-owned repairs and every project readiness station
+until one exact head is fully verified ready for human review, or only an
+evidence-backed external/user-owned blocker with a named next owner remains.
+Integrate new user/reviewer feedback into the same goal. Do not auto-merge, stop
+after a single pass, or ask the user to restart routine iterations. After RFR,
+hand off to the human reviewer; do not wait for approval unless approval was
+explicitly part of the requested goal.
 
 **Chain:** resolve explicit parent/base dependencies from supplied PRs and their
 branches. Require a declared chain if dependencies are ambiguous; do not assume

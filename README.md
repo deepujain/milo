@@ -38,10 +38,10 @@ from any page.
   limit, merged count, and how many PRs need you. Select a card to open its
   workspace.
 - **Workspace:** tick PRs and pick an action from the floating action bar:
-  Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. Each row says
+  Repair, Loop, Autopilot, Chain, Explain, Reload, or Learn. Each row says
   whose move it is next. The tabs are Pull requests, Live, Receipt and Launch;
   Launch finds, picks, and launches issue work. Choose **All projects** to run
-  Fetch status, Repair, or Learn (or Launch and Train from the Launch tab) across
+  Reload, Repair, or Learn (or Launch and Train from the Launch tab) across
   eligible projects.
 - **Receipt:** a receipt printer on the Workspace prints the PRs you merged today,
   yesterday, this week, or all time as a supermarket receipt: lines changed as
@@ -126,10 +126,10 @@ This sets up project skills; it does not launch a contribution.
 Open a project from **Projects**. Its Workspace is organized around three tabs:
 
 - **Pull requests:** tick PRs in the list and choose an action from the action
-  bar: Repair, Loop, Autopilot, Chain, Explain, Fetch status, or Learn. A dialog
+  bar: Repair, Loop, Autopilot, Chain, Explain, Reload, or Learn. A dialog
   confirms the PRs and permissions before anything starts. Loop and Autopilot
   take one PR; Chain takes two or more and lets you set the order, and the agent
-  verifies their dependencies before work. Learn and Fetch status also accept
+  verifies their dependencies before work. Learn and Reload also accept
   recently closed PRs.
 - **Launch:** choose **Find issues** to screen open issues read-only, tick
   the available ones, and **Launch** them.
@@ -152,7 +152,7 @@ existing repositories under `~/nvidia/oss`, `~/workspace`, and
 Only when no matching checkout is found does it prepare a managed clone.
 Repairs use isolated worktrees to preserve existing local changes.
 
-Fetch status and Explain are read-only. Other commands default to local
+Reload and Explain are read-only. Other commands default to local
 preparation. Switch on **Push verified repairs to your PR branches** for delivery
 work; drafts stay drafts. For projects whose adapter declares
 `Draft exit: eligible for opt-in automation after a clean repair`, Repair also

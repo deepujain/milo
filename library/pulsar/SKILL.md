@@ -101,7 +101,7 @@ aliases, scheduling and runtime mappings.
 Primary delivery commands (execute using the current coding agent):
 
 - `pulsar autopilot <project or PR>` owns review, repair, checks and authorized landing.
-- `pulsar loop <project or PR>` reviews and repairs in this task until clear or blocked, without auto-land.
+- `pulsar loop <project or PR>` owns a persistent readiness goal: keep reviewing, repairing, validating, publishing authorized fixes, and rechecking the project's readiness stations until the PR reaches verified human-review readiness (RFR) or a concrete blocker prevents further authorized progress. Never merge implicitly.
 - `pulsar chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
 
 Read [delivery execution](../references/delivery-commands.md) for these commands.
@@ -156,13 +156,41 @@ derive categories from that repository's live required workflows and persist
 the smallest adapter update during Learn. Every project then appends the shared
 status tail and `Next Action Item` required by the output contract.
 
-**Own the completion loop.** Finish every requested phase and verify delivery.
-Repair ends after existing-PR actions and exact external blockers are recorded.
-Launch and Train continue issue screening, implementation, validation, publication
-and remote verification until the live target/cap is reached or concrete
-evidence-backed blockers prevent every remaining slot. Do not
-return a partial queue and ask the user to remind, guide, or re-invoke Pulsar
-for routine next steps.
+**Own the completion loop.** `repair` is a one-pass command: inspect the current
+state, make one bounded repair attempt for each actionable contributor-owned
+finding, validate/publish that attempt when authorized, refresh evidence, and
+report what remains. Do not silently turn Repair into a persistent RFR goal.
+`loop` is different: it owns a persistent, iterative goal for the selected PR(s).
+Continue the review → repair → validate → guarded publish → exact-head recheck
+cycle across newly surfaced CI and review feedback until every applicable
+project readiness-matrix station is satisfied and the PR is verified ready for
+human review, or a specific external/user-owned blocker prevents further
+authorized progress. A single repair pass, green local tests, draft exit, or a
+status report is not Loop completion.
+
+For Loop, establish the finish line from the project's readiness matrix before
+acting. Satisfy all draft-exit requirements before promoting a draft. Read back
+the promotion, then continue through checks that run only after promotion and
+all required automated-review, E2E, signature, mergeability/base, and unresolved-
+finding stations. Keep station and substation evidence tied to the same exact
+head and applicable base. Every pushed head invalidates its prior CI/review
+evidence; recollect and continue the loop. End at RFR, not approval or merge.
+
+Keep the Loop goal active across agent turns and context continuations; do not
+treat turn boundaries, completed one-shot delegates, or an overnight gap as goal
+completion. The owning agent must resume the next actionable work automatically
+when execution continues. Do not claim background execution unless a live
+process/agent handle confirms it. If a required check is actually running, wait
+or poll that handle and then continue. If no action is currently authorized,
+name the exact blocking gate, evidence, and next owner; do not relabel the goal
+complete or ask the user to restart routine repair. Continue independent PR
+workstreams when one PR is externally blocked.
+
+Launch and Train continue issue screening, implementation, validation,
+publication and remote verification until the live target/cap is reached or
+concrete evidence-backed blockers prevent every remaining slot. Do not return
+a partial queue and ask the user to remind, guide, or re-invoke Pulsar for
+routine next steps.
 
 **Report active goals by workstream.** For a standup or status request, first
 re-read live state, state the exact goal and whether it is active, complete, or

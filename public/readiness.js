@@ -83,8 +83,10 @@ function gateRows(pr,facts){
   // A gate that skipped this head has not evaluated it, which is not a pass.
   const state=raw==='skipped'?'pending':raw;
   if(raw==='skipped')return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,reason:'Skipped this head, so it has not evaluated it yet. It usually runs once CI passes.',url:w.url,at:w.updatedAt||w.startedAt};
-  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:state==='failed'?'You':null,
-   reason:state==='failed'?'Reported blocking findings on this head.':state==='running'?'Evaluating this head.':state==='passed'?'Clear on this head.':`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
+  const b=w.blockers,n=b?.count,areas=b?.areas?.length?` (${b.areas.join(', ')})`:'';
+  const tally=state==='failed'&&n!=null?{blocking:n,areas:b.areas}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
+  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:state==='failed'?'You':null,tally,
+   reason:state==='failed'?(n!=null?`${n} blocking ${n===1?'finding':'findings'}${areas}.`:b?.message?`${b.message.replace(/\.?$/,'.')}`:'Reported blocking findings on this head.'):state==='running'?'Evaluating this head.':state==='passed'?'Clear on this head.':`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
  });
  for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:'This gate runs on other PRs in this repository.',draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
  return rows;
@@ -134,12 +136,13 @@ function promotionRow(pr,facts){
  if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so Pulsar cannot tell what starts on promotion.'};
  if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:'No workflow listens for the ready_for_review event.'};
  const names=wf.map(w=>w.name);
- if(pr.isDraft)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',applicabilityReason:'These workflows list ready_for_review in their triggers.',draft:'none',after:'required',state:'pending',reason:`Starts when marked ready: ${names.join(', ')}. Other workflows do not rerun on promotion.`};
+ if(pr.isDraft)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',applicabilityReason:'These workflows list ready_for_review in their triggers.',draft:'none',after:'required',state:'pending',tally:{passed:0,failed:0,total:names.length,waiting:names.length},reason:`Starts when marked ready: ${names.join(', ')}. Other workflows do not rerun on promotion.`};
  const runs=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[];
  const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
  const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
- return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,owner:state==='failed'?'You':null,
-  reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':'Finished.'};
+ const tally={passed:members.filter(m=>m.state==='passed').length,failed:members.filter(m=>m.state==='failed').length,total:members.length,waiting:missing.length};
+ return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,tally,owner:state==='failed'?'You':null,
+  reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'};
 }
 
 function humanRow(pr,facts){
@@ -165,7 +168,7 @@ export function readiness(pr,facts={}){
  const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
  let summary;
  if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No readiness work remains.'};
- else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id};
+ else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null};
  else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Draft · needs assessment':'Draft · checks still running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
  else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
  else{
