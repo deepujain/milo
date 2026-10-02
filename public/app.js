@@ -943,7 +943,13 @@ const RJ=[['inbox','Requested','asked'],['book','Skills','read'],['github','Chec
 const RJ_LAST=RJ.length-1,RJ_STEP=100/RJ_LAST,RJ_BEAT=1900;
 const RJ_CHECKOUT=/\bgit (clone|checkout|fetch|worktree)\b|\bgh pr (checkout|diff)\b/;
 const RJ_VALIDATE=/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|check|checks|lint|typecheck|build)[\w:-]*|\bnpx\s+(vitest|jest|tsc)\b|\b(vitest|jest|pytest)\s|\bmake\s+(test|check)\b|\b(go|cargo)\s+test\b/;
-/* Frames are [station, title, detail, station label, tone, link]. A station the agent never touched before its furthest one
+// The agent's progress note as one short line: its first sentence, without "I'm", cut at a word near max.
+function rjBrief(text,max=80){
+ let s=String(text||'').split(/(?<=[.!?])\s/)[0].replace(/^I[’']m\s+(\w)/,(_,c)=>c.toUpperCase()).replace(/^I\s+(\w)/,(_,c)=>c.toUpperCase());
+ if(s.length>max){s=s.slice(0,max);s=`${s.slice(0,Math.max(s.lastIndexOf(' '),max*.6)).replace(/[\s,;:]+$/,'')}…`;}
+ return s;
+}
+/* Frames are [station, title, detail, station label, tone, link, full detail]. A station the agent never touched before its furthest one
    stays dark; a running review ends on the station it is working toward, a broken one on the station where it stopped. */
 function rjFrames(r,requester){
  const run=r.run,x=r.result,n=r.number,cmds=(run.progress||[]).filter(s=>s.kind==='command').map(s=>String(s.text).split('\n')[0]);
@@ -961,8 +967,8 @@ function rjFrames(r,requester){
   else f[f.length-1][2]=`Draft ready for you to read and post. ${x.summary||''}`.trim();
  }else if(run.status==='completed')f.push([4,'No decision returned','The agent finished without a result for this PR','none','ruby']);
  else{
-  const at=Math.min(RJ_LAST,f.at(-1)[0]+1),said=(run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'';
-  f.push(run.status==='running'?[at,`${RJ[at][1]}…`,said.slice(0,200)||'The agent is working','now','amethyst']:[at,run.status==='stopped'?'Stopped':'Failed',run.error||'The run ended early','stopped','ruby']);
+  const at=Math.min(RJ_LAST,f.at(-1)[0]+1),said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
+  f.push(run.status==='running'?[at,`${RJ[at][1]}…`,rjBrief(said)||'The agent is working','now','amethyst',null,said]:[at,run.status==='stopped'?'Stopped':'Failed',run.error||'The run ended early','stopped','ruby']);
  }
  return f;
 }
@@ -1026,7 +1032,7 @@ function rjApply(root,from=null){
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':RJ[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
- root.querySelector('.jl-caption p').textContent=root.querySelector('.jl-caption p').title=fr[2]||'';
+ const cap=root.querySelector('.jl-caption p');cap.textContent=fr[2]||'';cap.title=fr[6]||fr[2]||'';
  root.querySelector('.jl-num').textContent=`#${e.num}`;root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
  root.querySelector('.rj-foot').textContent=e.foot||'';root.querySelector('.rj-source').textContent=e.source||'';
  const play=root.querySelector('.rj-play');play.innerHTML=`${icon(p?'stop':'play')}<span>${p?'Pause':'Replay'}</span>`;play.setAttribute('aria-pressed',String(Boolean(p)));
