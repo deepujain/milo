@@ -1897,6 +1897,24 @@ function prNext(pr){
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
+function jlReplayButton(entry){
+ const earlier=entry&&jlEarlierCommits(entry.pr);
+ const label=earlier?.length?`Replay last ${earlier.length+1} commits`:'Replay journey';
+ const title=earlier?.length?`Plays ${[...earlier,earlier.head].map(c=>c.oid.slice(0,7)).join(', then ')}: each earlier commit to where it turned back (failed CI, or a review left on it), then the current one in full.`:'Plays this commit from the start.';
+ return entry?`<button type="button" class="jl-replay" data-do="jlReplayCommits" title="${esc(title)}">${icon('refresh')}<span>${label}</span></button>`:'';
+}
+/* Earlier heads of the trail with where each turned back: a failed CI loops from CI; a review left on that commit
+   (GitHub records which commit a review saw) loops from Review; otherwise the next push replaced it at CI. The head rides along as .head. */
+function jlEarlierCommits(pr){
+ const list=pr.recentCommits?.list||[];if(list.length<2||list.at(-1).oid!==pr.headRefOid)return null;
+ const me=pr.author?.login,rank={CHANGES_REQUESTED:3,COMMENTED:2,APPROVED:1};
+ const out=list.slice(0,-1).map((c,k)=>{
+  const failed=COMMIT_CI[c.ci]?.[0]==='fail';
+  const review=failed?null:(pr.reviews||[]).filter(r=>r.commit?.oid===c.oid&&r.author?.login!==me&&rank[r.state]).sort((a,b)=>rank[b.state]-rank[a.state])[0]||null;
+  return {...c,k,review,stop:review?JS.review:JS.ci};
+ });
+ out.head={oid:pr.headRefOid,k:list.length-1};return out;
+}
 const COMMIT_CI={SUCCESS:['pass','CI passed'],FAILURE:['fail','CI failed'],ERROR:['fail','CI errored'],PENDING:['run','CI running'],EXPECTED:['run','CI waiting']};
 // The trail ends at the head the stations describe; earlier heads show how CI went on each push before it.
 function jlCommitFact({pr,run}){
@@ -1995,10 +2013,10 @@ function journeyLive({compact=false,project=null}={}){
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Live journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}">
-  <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?'':`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
+  <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
@@ -2039,10 +2057,10 @@ function explainView(pr,x){
  ${(share=>v.worth==='no'?`<h3 class="explain-h">Message to share</h3>${share}`:`<details class="explain-share-toggle"><summary>Message to share</summary>${share}</details>`)(`<div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>`)}
  <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
-function journeyApply(animate,{from}={}){
+function journeyApply(animate,{from,history=false}={}){
  const root=document.getElementById('journey-live');if(!root)return;
  const isLive=root.querySelector('.jl-stage').classList.contains('mode-live');
- let f,prevStation,frames=[],samePr=true,firstShow=false,origin;
+ let f,prevStation,frames=[],samePr=true,firstShow=false,origin,commits=null;
  if(isLive){
   const scoped=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}),entry=scoped.find(e=>e.pr.id===jl.livePr);
   if(!entry)return;
@@ -2052,7 +2070,8 @@ function journeyApply(animate,{from}={}){
    const fr=entry.frame,lane=jlRoot(root);
    origin=lane.flight?.at??lane.replay?.at??lane.orbAt??fr.station;
    if(from>Math.max(fr.station,fr.loop??fr.station)){jlPeek(root,origin,from,fr.station);return;}
-   if(from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(fr.islands?.[from]?.length)jlIsland(root,fr.islands[from],{num:fr.num,station:from});else jlPing(root,from);return;}
+   if(history)commits=jlEarlierCommits(entry.pr);
+   if(!commits?.length&&from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(fr.islands?.[from]?.length)jlIsland(root,fr.islands[from],{num:fr.num,station:from});else jlPing(root,from);return;}
   }
   f=entry.frame;firstShow=!jl.liveSeen.has(entry.pr.id);prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
   const moved=prevStation!==f.station||!samePr;
@@ -2077,7 +2096,7 @@ function journeyApply(animate,{from}={}){
   if(animate===undefined)animate=false;
  }
  const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
- const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,replay:isLive&&(from!=null||firstShow&&node>0)&&!reducedMotion()});
+ const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay:isLive&&(from!=null||firstShow&&node>0)&&!reducedMotion()});
  root.querySelector('.jl-station:last-child small').textContent=isLive?(node===JL_LAST?'landed':''):`${jl.landed} landed`;
  const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/(JL_LAST+1)*100}%`:`${(jl.step+1)/frames.length*100}%`;
  if(!isLive){
@@ -2089,7 +2108,7 @@ function journeyApply(animate,{from}={}){
  return flight;
 }
 /* Fly the orb and box, then mark stations and fill the ticket. */
-function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,replay=false,from:start=0,origin}){ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===JL_LAST;
+function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,replay=false,from:start=0,origin,commits=null}){ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===JL_LAST;
  // Refreshes during a replay of the same PR wait for it to finish, then apply the latest frame.
  if(!replay&&lane.replay?.num===f.num){const rp=lane.replay;rp.pending=f;if(rp.root!==root){rp.root=root;jlLayout(root);jlTicket(root,rp.f);rp.paint();}return 0;}
  lane.replay=null;
@@ -2129,33 +2148,61 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const R=()=>rp.root,stations=()=>[...R().querySelectorAll('.jl-station')],DWELL=1700,QUICK=.8,QUICK_DWELL=1300;
   const tone=t=>{rp.tone=t;R().querySelector('.jl-stage').dataset.tone=t;R().querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${t}`;};
   const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
-  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);};
+  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);if(rp.sha!=null)R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===rp.sha));};
   const FIRST=['issue researched','changed locally','checked locally','PR opened','through CI','reviewed','queued','landed'];
   const TROUBLE={[JS.pr]:'merge conflict',[JS.ci]:'CI failed',[JS.review]:'changes requested'};
   const LAP={[JS.change]:'repaired',[JS.local]:'green locally',[JS.pr]:'pushed',[JS.ci]:'through CI',[JS.review]:'back in review'};
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.pr?f.diff:rp.diff):i>=JS.pr?(sz?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_LAST;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
-  const legs=[];for(let i=1;i<=far;i++)legs.push([i-1,i,false,false]);
-  if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
-  legs.splice(0,start);
+  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_LAST;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
+  const legs=[];
+  if(commits?.length){
+   // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
+   const head=commits.head;
+   commits.forEach((c,j)=>{for(let i=j?JS.change+1:1;i<=c.stop;i++)legs.push([i-1,i,false,false,{c,j:c.k}]);const n=commits[j+1]||head;legs.push([c.stop,JS.change,true,false,{c,j:c.k,next:{oid:n.oid,j:n.k}}]);});
+   for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true,{c:head,j:head.k}]);
+  }else{
+   for(let i=1;i<=far;i++)legs.push([i-1,i,false,false]);
+   if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
+   legs.splice(0,start);
+  }
+  const shaOn=j=>{rp.sha=j;R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===j));};
+  const old=(b,{c,j,next})=>{
+   rp.at=b;rp.done.add(b);const el=stations()[b],sha=c.oid.slice(0,7),[t,word]=COMMIT_CI[c.ci]||['','CI not reported'];
+   if(next){
+    for(let i=JS.change+1;i<=JL_LAST;i++){rp.done.delete(i);rp.caps.delete(i);const s=stations()[i];if(s){s.classList.remove('done');caption(s,'',i);}}
+    rp.lit=0;R().dataset.litMin=0;jlSetLit(R(),JS.change/JL_LAST);
+    rp.caps.set(JS.change,`pushed ${next.oid.slice(0,7)}`);tone('amethyst');shaOn(next.j);say(`new push ${next.oid.slice(0,7)}`);
+   }else if(b===JS.ci){
+    const w=c.ci?word.replace(/^CI /,''):'no CI result',last=b===c.stop;
+    rp.caps.set(b,`${sha} · ${w}`);tone(t==='fail'?'ruby':!last&&t==='pass'?'emerald':last?'topaz':'amethyst');
+    say(last&&t!=='fail'?`${sha}: ${c.ci?word:'no CI result'}, replaced`:`${sha}: ${word}`);
+   }else if(b===JS.review&&c.review){
+    const login=(c.review.author?.login||'').replace(/\[bot\]$/,''),who=login==='coderabbitai'?'CodeRabbit':login||'a reviewer',ask=c.review.state==='CHANGES_REQUESTED'?'requested changes':c.review.state==='APPROVED'?'approved':'commented';
+    rp.caps.set(b,`${who} ${ask}`);tone(ask==='approved'?'emerald':ask==='requested changes'?'ruby':'topaz');say(`${sha}: ${who} ${ask}`);
+   }
+   else{rp.caps.set(b,'');tone('amethyst');say(`${sha}: ${FIRST[b]}`);}
+   if(el){el.classList.add('done');caption(el,rp.caps.get(b)||'',b);}
+  };
   let k=0;
   const next=()=>{
    if(lane.replay!==rp)return;
    const [a,b,orbit,lap]=legs[k++],last=k===legs.length,arc=orbit?[...R().querySelectorAll(`[data-arc="${b}-${a}"]`)]:[];
-   if(orbit){rp.lit=far/JL_LAST;R().dataset.litMin=rp.lit;}
+   if(orbit){rp.lit=(legs[k-1][4]?.c?.stop??far)/JL_LAST;R().dataset.litMin=rp.lit;}
    rp.arc=orbit?`${b}-${a}`:'';arc.forEach(el=>el.classList.add('live'));
-   const quick=!lap&&!orbit&&f.loop!=null,d=jlFly(R(),a,b,orbit,quick?QUICK:.8);
-   lane.markTimer=setTimeout(()=>{if(lane.replay!==rp)return;rp.arc='';R().querySelectorAll('[data-arc]').forEach(el=>el.classList.remove('live'));if(last){finish();visit(R(),b);return;}arrive(b,lap);const island=lap||f.loop==null?visit(R(),b):0;lane.replayTimer=setTimeout(next,(quick?QUICK_DWELL:DWELL)+island);},d);
+   const meta=legs[k-1][4],hist=meta&&!lap,quick=hist||!lap&&!orbit&&f.loop!=null,d=jlFly(R(),a,b,orbit,quick?QUICK:.8);
+   if(meta&&lap&&rp.sha!==meta.j)shaOn(meta.j);
+   lane.markTimer=setTimeout(()=>{if(lane.replay!==rp)return;rp.arc='';R().querySelectorAll('[data-arc]').forEach(el=>el.classList.remove('live'));if(last){finish();visit(R(),b);return;}if(hist){old(b,meta);lane.replayTimer=setTimeout(next,b===JS.ci||meta.next?DWELL:QUICK_DWELL);return;}arrive(b,lap);const island=lap||f.loop==null?visit(R(),b):0;lane.replayTimer=setTimeout(next,(quick?QUICK_DWELL:DWELL)+island);},d);
   };
   rp.paint();stations().forEach(el=>caption(el,''));arcs(false);
   const swift=origin!=null&&Math.abs(origin-start)>.01?jlFly(R(),origin,start,false,.45):0;
   const begin=()=>{
    if(lane.replay!==rp)return;
-   for(let i=1;i<=start;i++)arrive(i,false);
+   if(commits?.length){shaOn(commits[0].k);say(`${commits[0].oid.slice(0,7)}: ${FIRST[0]}`);}
+   else for(let i=1;i<=start;i++)arrive(i,false);
    if(!legs.length){finish();visit(R(),start);return;}
-   const lead=start&&f.loop==null?visit(R(),start):0;
+   const lead=start&&f.loop==null&&!commits?.length?visit(R(),start):0;
    lane.replayTimer=setTimeout(next,(swift?DWELL/3:DWELL/2)+lead);
   };
   setTimeout(()=>{if(lane.replay===rp)say(rp.statusText||FIRST[swift?start:0]);});
@@ -2234,7 +2281,7 @@ function journeyRerender(){
 }
 /* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
 const JL_ROTATE=16000,JL_ROTATE_IDLE=12000,JL_HOLD=6000;
-const jlRotating=live=>!jl.livePicked&&live.length>1&&!reducedMotion();
+const jlRotating=live=>!jl.livePicked&&!jl.rotateDone&&live.length>1&&!reducedMotion();
 const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
  const root=document.getElementById('journey-live');if(!root)return null;
@@ -2251,7 +2298,8 @@ function jlRotateSchedule(delay){
   const island=(jlRoots.get('guide')?.islandEnd||0)-Date.now();if(island>0){jlRotateSchedule(island+1200);return;}
   const root=document.getElementById('journey-live');
   if(document.hidden||!r||r.bottom<0||r.top>innerHeight||(root&&jlRoot(root).replay)){jlRotateSchedule();return;}
-  const i=live.findIndex(e=>e.pr.id===jl.livePr);jl.livePr=live[(i+1)%live.length].pr.id;journeyRerender();
+  // One pass through the PRs, then it stays on the last one rather than wrapping back to the first.
+  const i=live.findIndex(e=>e.pr.id===jl.livePr);if(i>=live.length-1){jl.rotateDone=true;journeyRerender();return;}jl.livePr=live[i+1].pr.id;journeyRerender();
  },jl.rotateMs=delay??jlDwell(now.find(e=>e.pr.id===jl.livePr)));
  jl.rotateAt=Date.now();
  jlDwellBar();
@@ -2497,6 +2545,7 @@ const actions={
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
  prDetail:t=>prDetail(t.dataset.id),
  reloadReadiness:t=>loadReadiness(t.dataset.id),
+ jlReplayCommits:()=>{jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:true});},
  jlStationGo:t=>{
   const root=t.closest('.jl'),s=Number(t.dataset.station);if(!root)return;
   if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});return;}

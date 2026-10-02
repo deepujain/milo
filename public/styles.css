@@ -674,6 +674,13 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-sha.tone-run code{color:var(--topaz-ink);background:var(--topaz-soft)}
 .jl-commit.moved i{background:var(--topaz)}
 .jl-level{font-size:12px;color:var(--muted)}
+.jl-replay{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.jl-replay:hover{color:var(--amethyst-ink);border-color:var(--amethyst);background:var(--amethyst-soft)}
+.jl-replay svg{width:14px;height:14px;transform:scaleX(-1)}
+.jl-stage.replaying .jl-replay svg{animation:jl-rewind 1.2s linear infinite}
+@keyframes jl-rewind{to{transform:scaleX(-1) rotate(-360deg)}}
+.jl-sha.playing{opacity:1}
+.jl-sha.playing code{box-shadow:inset 0 0 0 1.5px var(--amethyst),0 0 8px var(--amethyst)}
 .jl-track{padding:0 40px}
 /* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
 .jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom .55s cubic-bezier(.34,1.3,.5,1)}
