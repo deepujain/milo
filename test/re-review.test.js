@@ -30,8 +30,9 @@ test('the newest review run wins, and a draft that was never posted is reported 
 test('a re-review prompt carries the earlier review and asks for the status of each earlier finding', () => {
   const withComment={...posted,reviewResults:{reviews:[{...posted.reviewResults.reviews[0],comment:'1. [Blocking P2] exit code 0 on auth failure'}]}};
   const running={...withComment,id:'r9',status:'running',startedAt:'2026-10-02T21:00:00Z'};
-  const prev=previousReviews([withComment,running],[url,'https://github.com/NVIDIA/NemoClaw/pull/1']);
-  assert.deepEqual(prev,[{url,head:'2dbf625e7a',recommendation:'request-changes',posted:true,comment:'1. [Blocking P2] exit code 0 on auth failure'}]);
+  const draft={...withComment,id:'r5',startedAt:'2026-10-02T20:15:00Z',reviewResults:{reviews:[{number:12505,head:'2e1b632',recommendation:'request-changes',reviewUrl:null,comment:'1. rollback after ambiguous write'}]}};
+  const prev=previousReviews([withComment,draft,running],[url,'https://github.com/NVIDIA/NemoClaw/pull/1']);
+  assert.deepEqual(prev,[{url,head:'2dbf625e7a',recommendation:'request-changes',comment:'1. [Blocking P2] exit code 0 on auth failure'}]);
   assert.match(previousReviewText(prev),/Earlier findings:.*fixed at <short head SHA>.*still open/s);
   assert.equal(previousReviewText([]),'');
 });
