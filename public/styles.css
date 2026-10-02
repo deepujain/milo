@@ -666,44 +666,53 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-track{padding:0 40px}
 /* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
 .jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom .55s cubic-bezier(.34,1.3,.5,1)}
-.jl-track.island-open .jl-inner{margin-bottom:140px}
+.jl-track.island-open .jl-inner{margin-bottom:calc(72px + var(--n,5) * 44px)}
 .jl-station.go{cursor:pointer}
 .jl-station.go:hover .jl-gem{border-color:var(--tone);box-shadow:0 0 0 4px var(--tone-soft)}
 .jl-island{position:absolute;width:0;height:0;z-index:4;pointer-events:none}
 .jl-island-stem{position:absolute;left:0;top:6px;width:2px;height:0;border-radius:2px;transform:translateX(-50%);background:linear-gradient(var(--tone),color-mix(in srgb,var(--tone) 20%,transparent));transition:height .25s ease}
 .jl-island.open .jl-island-stem{height:8px}
-.jl-island-pill{position:absolute;left:0;top:14px;width:44px;height:12px;border-radius:999px;transform:translateX(-50%) scale(.6);opacity:0;overflow:hidden;
- background:transparent;border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);
- transition:width .6s cubic-bezier(.34,1.45,.5,1),height .6s cubic-bezier(.34,1.45,.5,1),border-radius .6s ease,transform .45s cubic-bezier(.34,1.45,.5,1),opacity .2s}
-.jl-island.open .jl-island-pill{width:min(calc(var(--n,5) * 132px + 40px),760px);height:112px;border-radius:34px;transform:translateX(-50%) scale(1);opacity:1}
-.jl-track.island-restore .jl-inner,.jl-track.island-restore .jl-island *,.jl-track.island-restore .jl-orb{transition:none!important}
-.jl-island-lane{position:absolute;left:66px;right:66px;top:0;bottom:0;opacity:0;transition:opacity .2s}
-.jl-island.ready .jl-island-lane{opacity:1;transition:opacity .3s .05s}
-.jl-island-lane::before{content:"";position:absolute;left:0;right:0;top:34px;height:2px;border-radius:2px;background:var(--line-strong)}
-.jl-island-row{list-style:none;margin:0;padding:0}
-.jl-sub{position:absolute;top:34px;width:0;height:0;z-index:2}
-.jl-sub .jl-gem{width:30px;height:30px;border-radius:7px}
-.jl-sub .jl-gem::before{inset:6px}
-.jl-sub .jl-gem .icon{width:14px;height:14px}
-.jl-sub b{position:absolute;left:0;top:24px;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
-.jl-sub small{position:absolute;left:0;top:44px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
-.jl-sub.on b{color:var(--ink-2)}
-.jl-sub.at b{color:var(--ink)}
-.jl-sub.is-pass .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
+/* Lanes stack off one fork under CI and run right to each category's gem, its finish line. Geometry matches ISLAND in app.js. */
+.jl-island-pill{position:absolute;left:-34px;top:14px;width:calc(214px + var(--tw,300px));height:calc(44px + var(--n,5) * 44px);border-radius:26px;
+ background:transparent;border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);transform-origin:34px 0;transform:scale(.08,.04);opacity:0;
+ transition:transform .6s cubic-bezier(.34,1.3,.5,1),opacity .2s}
+.jl-island.open .jl-island-pill{transform:none;opacity:1}
+.jl-island-spine{position:absolute;left:0;top:14px;width:2px;height:calc((var(--n,5) - 1) * 44px + 44px);transform:translateX(-50%) scaleY(0);transform-origin:top;border-radius:2px;
+ background:linear-gradient(color-mix(in srgb,var(--tone) 70%,transparent),var(--line-strong));transition:transform .35s ease}
+.jl-island.ready .jl-island-spine{transform:translateX(-50%)}
+.jl-island-lanes{list-style:none;margin:0;padding:0;opacity:0;transition:opacity .2s}
+.jl-island.ready .jl-island-lanes{opacity:1;transition:opacity .3s .1s}
+.jl-lane{position:absolute;left:0;width:0;height:0;z-index:2}
+.jl-lane .jl-gem{left:var(--tw,300px);width:26px;height:26px;border-radius:6px}
+.jl-lane .jl-gem::before{inset:5px}
+.jl-lane .jl-gem .icon{width:13px;height:13px}
+.jl-lane-label{position:absolute;left:calc(var(--tw,300px) + 22px);top:-18px;display:grid;justify-items:start;gap:2px;white-space:nowrap}
+.jl-lane-label b{font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
+.jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
+.jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
+.jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
+.jl-lane-label small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
+.jl-lane-track{position:absolute;left:8px;top:-1px;width:calc(var(--tw,300px) - 22px);height:2px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--line-strong) 0 3px,transparent 3px 8px)}
+.jl-lane-lit{position:absolute;left:0;top:0;height:2px;width:0;border-radius:2px;background:var(--tone);box-shadow:0 0 6px var(--tone)}
+.jl-lane.on b,.jl-lane.live b{color:var(--ink-2)}
+.jl-lane.is-pass .jl-lane-lit{background:var(--emerald);box-shadow:0 0 6px var(--emerald)}
+.jl-lane.is-fail .jl-lane-lit{background:var(--ruby);box-shadow:0 0 6px var(--ruby)}
+.jl-lane.on.is-pass .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
-.jl-sub.is-pass .jl-gem::before{border-color:color-mix(in srgb,var(--emerald) 45%,transparent)}
-.jl-sub.is-fail .jl-gem{border-color:var(--ruby);color:var(--ruby-ink);
+.jl-lane.on.is-fail .jl-gem{border-color:var(--ruby);color:var(--ruby-ink);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--ruby) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--ruby) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--ruby) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--ruby) 10%,var(--surface)) 0)}
-.jl-sub.is-fail .jl-gem::before{border-color:color-mix(in srgb,var(--ruby) 45%,transparent)}
-.jl-sub.is-run .jl-gem{border-color:var(--amethyst);color:var(--amethyst-ink)}
-.jl-sub.is-skip .jl-gem{border-style:dashed;background:var(--surface)}
-.jl-sub.at .jl-gem{transform:translate(-50%,-50%) rotate(45deg) scale(1.14);box-shadow:0 0 0 4px var(--tone-soft),0 0 22px color-mix(in srgb,var(--tone) 50%,transparent)}
-.jl-sub small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
-.jl-sub small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
-.jl-island-orb{position:absolute;left:0;top:34px;z-index:1;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);opacity:0;background:#fff;
- box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 40%,transparent),0 0 18px 5px color-mix(in srgb,var(--tone) 75%,transparent);transition:left .5s cubic-bezier(.4,0,.2,1),top .35s ease,opacity .25s}
-.jl-island.ready .jl-island-orb{opacity:1}
-.jl-island .jl-island-orb.home{top:-30px;opacity:0}
+.jl-lane.live .jl-gem,.jl-lane.on.is-run .jl-gem{border-color:var(--amethyst);color:var(--amethyst-ink)}
+.jl-lane.is-skip .jl-gem{border-style:dashed;background:var(--surface)}
+.jl-island-dots{position:absolute;left:0;top:0;z-index:3}
+.jl-lane-dot{position:absolute;left:0;top:30px;width:0;height:0;opacity:0;transition:left .45s cubic-bezier(.4,0,.2,1),top .45s cubic-bezier(.4,0,.2,1),opacity .25s}
+.jl-island.split .jl-lane-dot{opacity:1}
+.jl-island.split .jl-lane-dot.skip{opacity:0}
+.jl-island.racing .jl-lane-dot{transition:opacity .25s}
+.jl-lane-core{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 38% 34%,#fff 0 22%,var(--tone) 62%);box-shadow:0 0 12px 3px color-mix(in srgb,var(--tone) 60%,transparent)}
+.jl-lane-dot.rest .jl-lane-core{animation:jl-lane-rest 1.2s ease-in-out infinite alternate}
+@keyframes jl-lane-rest{to{transform:scale(.7);opacity:.75}}
+.jl-lane-bat,.jl-witch{display:none}
+.jl-orb.jl-diving.jl-split{opacity:0}
 @media (prefers-reduced-motion:reduce){.jl-island,.jl-track.island-open .jl-inner{display:none;margin-bottom:0}}
 .jl-sky{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .jl-wave{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:1 7;stroke-linecap:round;vector-effect:non-scaling-stroke}

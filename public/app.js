@@ -5,7 +5,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
-import {startHalloween,JACK_SVG} from './halloween.js';
+import {startHalloween,JACK_SVG,BAT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
@@ -1450,94 +1450,104 @@ function jlCountUp(sub,key,text){
  sub.textContent=`1/${total}${rest}`;requestAnimationFrame(tick);
  return true;
 }
-/* CI opens like a dynamic island: the outline grows out of the station, the journey orb drops down into it, visits each
-   check category, rises back into CI and the island folds away behind it. Page refreshes rebuild the journey markup, so every step repaints the island on the
-   current copy from its saved progress. The CI label counts up with the stops, so both show the same progress. Returns how
-   long the visit takes. */
-// Must match .jl-island-pill and .jl-island-lane in styles.css.
-const islandSpan=n=>(Math.min(n*132+40,760)-132)/2,ISLAND_LANE_Y=JL_Y+118;
-function islandOrb(st){
- const n=st.cats.length,half=islandSpan(n),x=k=>n===1?0:-half+k*2*half/(n-1);
- if(["open","home","closing"].includes(st.phase))return {x:0,y:JL_Y};
- if(st.phase==="drop"||st.phase==="return")return {x:0,y:ISLAND_LANE_Y};
- return {x:x(Math.max(0,st.orb)),y:ISLAND_LANE_Y};
-}
+/* CI opens like a dynamic island. Its check categories start together after a push, so they are stacked lanes off one
+   fork: the journey orb drops to the fork, one dot per lane races along that lane's real timeline (scaled to a few
+   seconds) and stops when the category finished, the dots gather back at the fork and the orb rises into CI. The lane
+   and CI counts rise as checks actually completed. Page refreshes rebuild the journey markup, so every step repaints the
+   island on the current copy from its saved progress. Returns how long the visit takes. */
+// Must match .jl-island-pill and .jl-lane in styles.css.
+const ISLAND={top:70,fork:30,lane:58,gap:44,label:180},islandLaneY=k=>ISLAND.lane+k*ISLAND.gap;
+const islandTimes=(s=1)=>{const t={drop:460,fan:900,race:1350,raceMs:4500};t.gather=t.race+t.raceMs+700;t.merge=t.gather+650;t.home=t.merge+250;t.closing=t.home+550;t.close=t.closing+250;t.total=t.close+500;
+ for(const k in t)t[k]=Math.round(t[k]*s);return t;};
+const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','merge'];
+function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
 const islandText=c=>c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
-const islandAt=(n,k)=>n===1?50:k*100/(n-1);
-const islandRow=st=>st.cats.map((c,k)=>`<li class="jl-sub ${k<=st.done?`on is-${c.state}`:""} ${k===st.at?"at":""}" style="left:${islandAt(st.cats.length,k)}%" title="${esc(`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}`)}"><span class="jl-gem">${icon(CI_ICON[c.id]||"check")}</span><b>${esc(c.label)}</b><small class="${st.counted?.[k]?(c.passed===c.ran?"jl-pass":"jl-fail"):""}">${esc(st.shown?.[k]||"")}</small></li>`).join("");
-const islandOpen=st=>Boolean(st&&st.phase!=="closed"),islandReady=st=>["drop","ready","return","home"].includes(st?.phase);
+const islandTitle=c=>`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}`;
+const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins?`<em>${esc(c.mins)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
+const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i><span class="jl-lane-bat">${BAT_SVG}</span></i>`).join("");
+const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 function islandCiLabel(cur,st,final=false){
  const el=cur.querySelectorAll(".jl-station")[JS.ci],sub=el?.querySelector(".jl-label small");if(!sub)return;
  delete sub.dataset.counting;sub.classList.remove("jl-pass","jl-fail");
  if(final){el.classList.toggle("where",Boolean(st.ciPrev));sub.textContent=st.ciPrev||sub.dataset.sub;if(!st.running&&/^\d+\/\d+ passed/.test(st.ciPrev))sub.classList.add(st.ciPassed===st.ciTotal?"jl-pass":"jl-fail");return;}
  el.classList.add("where");sub.textContent=`${st.ciCount}/${st.ciTotal} passed`;
- if(st.done===st.cats.length-1&&!st.counting&&!st.running)sub.classList.add(st.ciCount===st.ciTotal?"jl-pass":"jl-fail");
+ if(st.tau>=1&&!st.running)sub.classList.add(st.ciCount===st.ciTotal?"jl-pass":"jl-fail");
+}
+// Lane bars, dots, counts and the CI label at the island's current point in the timeline.
+function islandLanePaint(cur,st){
+ const isl=cur.querySelector(".jl-island");if(!isl)return;
+ const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=st.tw,phase=st.phase;
+ st.tau=phase==="race"?st.tau:SPLIT.indexOf(phase)>1||["merge","home","closing"].includes(phase)?1:0;
+ const tau=st.tau,racing=phase==="race"||tau>=1;let sum=0;
+ st.cats.forEach((c,k)=>{
+  // Each dot lands on its category's gem when that category finished; one still running stops short of it.
+  const reach=c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
+  sum+=p;
+  const li=lanes[k];if(li){
+   li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*tw-8)}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
+   const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
+   if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");
+  }
+  const d=dots[k];if(d){
+   const at=phase==="fan"?[0,islandLaneY(k)]:phase==="race"?[reach*tw,islandLaneY(k)]:[0,ISLAND.fork];
+   d.style.left=`${at[0]}px`;d.style.top=`${at[1]}px`;d.classList.toggle("rest",phase==="race"&&done);
+  }
+ });
+ st.ciCount=sum;islandCiLabel(cur,st);
 }
 function jlIslandPaint(root){
  const st=jlRoot(root).island,cur=document.getElementById(root.id)||root,isl=cur.querySelector(".jl-island");
  if(!st||!isl)return null;
- const {cats,num}=st,at=k=>cats.length===1?50:k*100/(cats.length-1),row=isl.querySelector(".jl-island-row"),orb=cur.querySelector(".jl-orb");
- if(isl.dataset.num!==num){
-  const fresh=Boolean(isl.dataset.built);isl.dataset.num=num;isl.dataset.built="1";
-  if(!fresh&&st.phase!=="open")cur.querySelector(".jl-track").classList.add("island-restore");
-  row.innerHTML=islandRow(st);
-  isl.style.setProperty("--n",cats.length);
+ const track=cur.querySelector(".jl-track"),orb=cur.querySelector(".jl-orb");
+ if(isl.dataset.num!==st.num){
+  const fresh=Boolean(isl.dataset.built);isl.dataset.num=st.num;isl.dataset.built="1";
+  if(!fresh&&st.phase!=="open")track.classList.add("island-restore");
+  isl.querySelector(".jl-island-lanes").innerHTML=islandLanes(st);isl.querySelector(".jl-island-dots").innerHTML=islandDots(st);
  }
- if(cur.querySelector(".jl-track.island-restore"))requestAnimationFrame(()=>requestAnimationFrame(()=>cur.querySelector(".jl-track")?.classList.remove("island-restore")));
- cur.querySelector(".jl-track").classList.toggle("island-open",st.phase!=="closed");
- isl.classList.toggle("open",islandOpen(st));isl.classList.toggle("ready",islandReady(st));
- islandCiLabel(cur,st);
- if(orb){const o=islandOrb(st);orb.classList.remove("flying");orb.classList.add("jl-diving");orb.style.opacity="";orb.style.left=`calc(${JS.ci*JL_STEP}% + ${o.x}px)`;orb.style.top=`${o.y}px`;}
- return {cur,isl,row};
+ for(const el of [isl,track]){el.style.setProperty("--n",st.cats.length);el.style.setProperty("--tw",`${st.tw}px`);}
+ if(track.classList.contains("island-restore"))requestAnimationFrame(()=>requestAnimationFrame(()=>cur.querySelector(".jl-track")?.classList.remove("island-restore")));
+ track.classList.toggle("island-open",st.phase!=="closed");
+ isl.classList.toggle("open",islandOpen(st));isl.classList.toggle("ready",LANES_SHOWN.includes(st.phase));
+ isl.classList.toggle("split",SPLIT.includes(st.phase));isl.classList.toggle("racing",st.phase==="race");
+ islandLanePaint(cur,st);
+ if(orb){const o=islandOrb(st);orb.classList.remove("flying","rev");orb.classList.add("jl-diving");orb.classList.toggle("jl-split",SPLIT.includes(st.phase));orb.style.opacity="";orb.style.left=`calc(${JS.ci*JL_STEP}% + ${o.x}px)`;orb.style.top=`${o.y}px`;}
+ return {cur,isl};
 }
 function jlIslandClose(root){
  const lane=jlRoot(root),cur=document.getElementById(root.id)||root,isl=cur.querySelector(".jl-island");
  const orb=cur.querySelector(".jl-orb.jl-diving");
- if(orb){orb.style.opacity="";orb.style.left=`${(lane.orbAt??JS.ci)*JL_STEP}%`;orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
+ if(orb){orb.classList.remove("jl-split");orb.style.opacity="";orb.style.left=`${(lane.orbAt??JS.ci)*JL_STEP}%`;orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
  const was=lane.island;if(was){cancelAnimationFrame(was.raf);islandCiLabel(cur,was,true);if(was.ciPrev)jlCounted.set(was.key,was.ciPrev);}
  (lane.islandTimers||[]).forEach(clearTimeout);lane.islandTimers=[];lane.island=null;lane.islandEnd=0;
- for(const k of lane.islandKeys||[])jlCounted.delete(k);lane.islandKeys=[];
  if(!isl)return;
- isl.classList.remove("open","ready");delete isl.dataset.num;cur.querySelector(".jl-track")?.classList.remove("island-open");
+ isl.classList.remove("open","ready","split","racing");delete isl.dataset.num;cur.querySelector(".jl-track")?.classList.remove("island-open");
 }
 const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&st.num===num&&st.phase!=="closed");};
 function jlIsland(root,cats,{speed=1,num=""}={}){
  jlIslandClose(root);
  if(!root.querySelector(".jl-island")||!cats?.length||reducedMotion())return 0;
- const lane=jlRoot(root),timers=lane.islandTimers,keys=lane.islandKeys;
+ const lane=jlRoot(root),timers=lane.islandTimers,T=islandTimes(speed);
  const label=root.querySelectorAll(".jl-station")[JS.ci]?.querySelector(".jl-label small"),running=cats.some(c=>c.state==="run");
  const ciTotal=cats.reduce((t,c)=>t+c.ran,0),ciPassed=cats.reduce((t,c)=>t+c.passed,0);
- const key=`${root.dataset.key||"guide"}:${num}:${JS.ci}`;
- const st=lane.island={running,cats,num:String(num),phase:"open",done:-1,at:-1,orb:0,shown:[],counted:[],ciCount:0,ciTotal,ciPassed,key,
+ // The lanes run right from CI to each category's gem, leaving room for its label after it.
+ const W=root.querySelector(".jl-inner")?.clientWidth||900,tw=Math.round(Math.max(120,Math.min(320,W*(1-JS.ci*JL_STEP/100)-170)));
+ const st=lane.island={running,cats,num:String(num),phase:"open",tau:0,tw,ciCount:0,ciTotal,ciPassed,key:`${root.dataset.key||"guide"}:${num}:${JS.ci}`,
   ciPrev:running?(label?.closest(".where")?label.textContent:""):`${ciPassed}/${ciTotal} passed`};
  const later=(ms,fn)=>timers.push(setTimeout(()=>{if(lane.island===st)fn();},ms));
- const step=Math.round(JL_ISLAND_STEP*speed),open=Math.round(460*speed),hold=Math.round(800*speed);
+ const phase=p=>()=>{st.phase=p;jlIslandPaint(root);};
  jlIslandPaint(root);
- // The orb drops into the open island, glides through every stop, returns to the centre and rises back into CI.
- const first=open+Math.round(450*speed);
- later(open,()=>{st.phase="drop";jlIslandPaint(root);});
- cats.forEach((c,k)=>later(first+k*step,()=>{
-  st.phase="ready";st.orb=k;st.at=-1;const p=jlIslandPaint(root);p?.row.children[k-1]?.classList.remove("at");
-  later(Math.round(500*speed),()=>{
-   st.done=k;st.at=k;const p=jlIslandPaint(root),li=p?.row.children[k];if(!li)return;li.classList.add("on","at",`is-${c.state}`);
-   const base=st.ciCount,to=c.state==="skip"?0:c.passed,ms=Math.min(1100,300+to*40)*speed,t0=performance.now();
-   if(!to){st.shown[k]=islandText(c);st.counted[k]=c.state!=="skip"&&c.state!=="run";const s=jlIslandPaint(root)?.row.children[k]?.querySelector("small");if(s)s.textContent=st.shown[k];return;}
-   st.counting=true;
-   const tick=now=>{if(lane.island!==st)return;const q=Math.min(1,(now-t0)/ms),n=Math.round(to*(1-Math.pow(1-q,2)));
-    st.shown[k]=`${n}/${c.ran} passed`;st.ciCount=base+n;
-    const cur=document.getElementById(root.id)||root,s=cur.querySelector(".jl-island-row")?.children[k]?.querySelector("small");if(s)s.textContent=st.shown[k];
-    if(q<1){islandCiLabel(cur,st);st.raf=requestAnimationFrame(tick);return;}
-    st.counting=false;st.shown[k]=islandText(c);if(s)s.textContent=st.shown[k];st.counted[k]=c.state!=="run";if(c.state!=="run")s?.classList.add(c.passed===c.ran?"jl-pass":"jl-fail");islandCiLabel(cur,st);};
-   st.raf=requestAnimationFrame(tick);
-  });
- }));
- const back=first+cats.length*step+hold;
- later(back,()=>{st.at=-1;st.phase="return";const p=jlIslandPaint(root);p?.row.lastElementChild?.classList.remove("at");});
- later(back+560,()=>{st.phase="home";const p=jlIslandPaint(root);const ci=p?.cur.querySelectorAll(".jl-station")[JS.ci];ci?.classList.remove("ping");void ci?.offsetWidth;ci?.classList.add("ping");});
- later(back+1000,()=>{st.phase="closing";jlIslandPaint(root);});
- later(back+1200,()=>jlIslandClose(root));
- lane.islandEnd=Date.now()+back+1700;
- return back+1700;
+ later(T.drop,phase("drop"));
+ later(T.fan,phase("fan"));
+ later(T.race,()=>{st.phase="race";st.tau=0;jlIslandPaint(root);const t0=performance.now();
+  const tick=now=>{if(lane.island!==st||st.phase!=="race")return;st.tau=Math.min(1,(now-t0)/T.raceMs);islandLanePaint(document.getElementById(root.id)||root,st);if(st.tau<1)st.raf=requestAnimationFrame(tick);};
+  st.raf=requestAnimationFrame(tick);});
+ later(T.gather,phase("gather"));
+ later(T.merge,phase("merge"));
+ later(T.home,()=>{phase("home")();const ci=(document.getElementById(root.id)||root).querySelectorAll(".jl-station")[JS.ci];ci?.classList.remove("ping");void ci?.offsetWidth;ci?.classList.add("ping");});
+ later(T.closing,phase("closing"));
+ later(T.close,()=>jlIslandClose(root));
+ lane.islandEnd=Date.now()+T.total;
+ return T.total;
 }
 function jlRoot(root){const key=root.dataset.key||'guide';if(!jlRoots.has(key))jlRoots.set(key,{orbAt:null,raf:0,markTimer:0,diffs:new Map()});return jlRoots.get(key);}
 function jlGeom(root){
@@ -1605,7 +1615,7 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
   if(t<.88)return {...bez((t-.1)/.78),u};
   return {...lerp(bez(1),{x:to*JL_STEP,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
  };
- E.orb?.classList.add('flying');E.trailBox?.classList.add('flying');
+ E.orb?.classList.add('flying');E.orb?.classList.toggle('rev',to<from);E.trailBox?.classList.add('flying');
  const fl=lane.flight={root,to,dur,t0:performance.now()};
  const hist=[];let passed=Math.floor(from);
  const frame=now=>{
@@ -1743,13 +1753,22 @@ const localCheckNote=c=>`${c.total-c.failed}/${c.total} passed`;
 /* CI sub-stations: the PR's own checks grouped the way the readiness table groups them. */
 const CI_SHORT={governance:'Governance',docs:'Docs',build:'Build and E2E',security:'Security',ci:'Tests'};
 const CI_ICON={governance:'file',docs:'book',build:'zap',security:'shield',ci:'check'};
-const JL_ISLAND_STEP=1500;
-function ciIsland(pr){
- const own=ownChecks(pr);
+/* Each category's timeline runs from the first check that started to the last one that finished (now while any runs).
+   ticks and fticks are where on it each pass and failure landed, end is where the category finished, all as 0 to 1. */
+const clockMins=ms=>ms<6e4?'<1m':`${Math.round(ms/6e4)}m`;
+function ciIsland(pr,now=Date.now()){
+ const own=ownChecks(pr).map(c=>({c,s:checkState(c),a:Date.parse(c.startedAt||c.createdAt||''),b:Date.parse(c.completedAt||'')}));
+ const ran=own.filter(x=>x.s!=='skipped'),busy=x=>['running','pending'].includes(x.s);
+ const t0=Math.min(...ran.map(x=>x.a).filter(Number.isFinite)),t1=ran.some(busy)?now:Math.max(...ran.map(x=>x.b).filter(Number.isFinite));
+ const at=t=>Number.isFinite(t)&&Number.isFinite(t0)&&t1>t0?Math.min(1,Math.max(0,(t-t0)/(t1-t0))):1;
  return CHECK_CATEGORIES.map(([id,name])=>{
-  const list=own.filter(c=>category(c)[0]===id);if(!list.length)return null;
-  const n=s=>list.filter(c=>checkState(c)===s).length,failed=n('failed')+n('blocked'),running=n('running')+n('pending'),skipped=n('skipped'),passed=n('passed');
-  return {id,name,label:CI_SHORT[id],passed,failed,running,skipped,ran:list.length-skipped,state:failed?'fail':running?'run':passed?'pass':'skip'};
+  const list=own.filter(x=>category(x.c)[0]===id);if(!list.length)return null;
+  const n=s=>list.filter(x=>x.s===s).length,failed=n('failed')+n('blocked'),running=n('running')+n('pending'),skipped=n('skipped'),passed=n('passed');
+  const mine=list.filter(x=>x.s!=='skipped'),ticks=mine.filter(x=>x.s==='passed').map(x=>at(x.b)),fticks=mine.filter(x=>['failed','blocked'].includes(x.s)).map(x=>at(x.b));
+  const end=running?1:mine.length?Math.max(0,...ticks,...fticks):0;
+  const a=Math.min(...mine.map(x=>x.a).filter(Number.isFinite)),b=running?now:Math.max(...mine.map(x=>x.b).filter(Number.isFinite));
+  return {id,name,label:CI_SHORT[id],passed,failed,running,skipped,ran:list.length-skipped,state:failed?'fail':running?'run':passed?'pass':'skip',
+   ticks:ticks.sort((x,y)=>x-y),fticks,end,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};
  }).filter(Boolean);
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
@@ -1833,7 +1852,7 @@ function liveFrame(pr,run,local,worktree=local){
   const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)).join(' and ')}${more} failed on the pushed head.${esc(still)}`:'';
   return {...base,...lap,station:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
- if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:`${checks.pending} of ${checks.total} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
+ if(checks.pending)return {...base,...lap,station:JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
   return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.pr:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
@@ -1874,8 +1893,9 @@ function runReason(run,pr){
  return a?.runId===run?.id&&a.head===pr.headRefOid&&a.reason?` Why it stopped: ${a.reason.replace(/\.?$/,'.')}`:'';
 }
 /* Simulation only: the check categories the Guide's CI island shows. */
-const DEMO_CI=failed=>[['governance',4],['docs',2],['build',12],['security',6],['ci',18]].map(([id,ran])=>{const bad=failed&&id==='ci'?3:0;
- return {id,name:CHECK_CATEGORIES.find(c=>c[0]===id)[1],label:CI_SHORT[id],passed:ran-bad,failed:bad,running:0,skipped:0,ran,state:bad?'fail':'pass'};});
+const DEMO_CI=failed=>[['governance',4,.08,'1m'],['docs',2,.1,'1m'],['build',12,.9,'13m'],['security',6,.7,'10m'],['ci',18,1,'15m']].map(([id,ran,end,mins])=>{const bad=failed&&id==='ci'?3:0,ok=ran-bad;
+ return {id,name:CHECK_CATEGORIES.find(c=>c[0]===id)[1],label:CI_SHORT[id],passed:ok,failed:bad,running:0,skipped:0,ran,state:bad?'fail':'pass',
+  ticks:Array.from({length:ok},(_,i)=>end*(i+1)/ok),fticks:Array.from({length:bad},(_,i)=>end*(.8+.2*(i+1)/bad)),end,mins};});
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));
  return {ci:f[0]===JS.ci?DEMO_CI(failed):null,loop:reached>f[0]?reached:null,station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===JL_LAST?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
@@ -1905,7 +1925,7 @@ function journeyResolve(){
 function jlTrack({key,arcs,at,chain=false}){
  const Y=JL_Y,H=JL_H,k=1,ist=jlRoots.get(key)?.island,io=islandOpen(ist)?islandOrb(ist):null;
  const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
- return `<div class="jl-track ${io?"island-open island-restore":""}"><div class="jl-inner">
+  return `<div class="jl-track ${io?"island-open island-restore":""}" ${io?`style="--n:${ist.cats.length}"`:""}><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
     <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${at/JL_LAST*1000}"/></clipPath>
     <path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${clip})"/>
@@ -1913,9 +1933,9 @@ function jlTrack({key,arcs,at,chain=false}){
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${i*JL_STEP}%;top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}</ol>
-   <div class="jl-island ${io?`open ${islandReady(ist)?"ready":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${JS.ci*JL_STEP}%;top:${Y+70}px;${io?`--n:${ist.cats.length}`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"><div class="jl-island-lane"><ol class="jl-island-row">${io?islandRow(ist):""}</ol><span class="jl-island-orb"></span></div></div></div>
+   <div class="jl-island ${io?`open ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${JS.ci*JL_STEP}%;top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb ${io?"jl-diving":""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${JS.ci*JL_STEP}% + ${io.x}px)`:`${at*JL_STEP}%`};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i></span>
+   <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${JS.ci*JL_STEP}% + ${io.x}px)`:`${at*JL_STEP}%`};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
    <i class="jl-pin" style="left:${at*JL_STEP}%" aria-hidden="true"></i>
    <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
@@ -2107,7 +2127,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   };
   setTimeout(()=>{if(lane.replay===rp)say(rp.statusText||FIRST[swift?start:0]);});
   if(swift)lane.replayTimer=setTimeout(begin,swift);else begin();
-  const islandMs=f.ci?.length?3410+f.ci.length*JL_ISLAND_STEP:0;
+  const islandMs=f.ci?.length?islandTimes().total:0;
   total=swift+DWELL/2+(start===JS.ci&&f.loop==null?islandMs:0)+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL)+(b===JS.ci&&(lap||f.loop==null)?islandMs:0);},0);
  }
  else{
@@ -2116,7 +2136,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const visit=!keep&&animate&&node===JS.ci&&f.ci?.length,speed=isLive?1:.8;
   if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(()=>{mark();if(visit)jlIsland(root,f.ci,{speed,num:f.num});},flight*.92);}
   else{mark();if(visit)jlIsland(root,f.ci,{speed,num:f.num});}
-  if(visit)lane.islandEnd=Date.now()+flight+1710*speed+f.ci.length*JL_ISLAND_STEP*speed+1700;
+  if(visit)lane.islandEnd=Date.now()+flight+islandTimes(speed).total;
  }
  if(!replay)arcs(true);
  const cap=jlTicket(root,f);
