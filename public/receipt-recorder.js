@@ -6,8 +6,8 @@ export const REC_CAP_MS=90000,REC_TAIL_MS=2000,REC_PRESS_MS=2000;
 // Chrome only accepts the MP4 pair with an explicit AAC profile (mp4a.40.2).
 export const REC_TYPES=['video/mp4;codecs=avc1,mp4a','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
 
-export function pickMime(isTypeSupported){
-  for(const type of REC_TYPES){try{if(isTypeSupported?.(type))return type;}catch{}}
+export function pickMime(isTypeSupported,types=REC_TYPES){
+  for(const type of types){try{if(isTypeSupported?.(type))return type;}catch{}}
   return '';
 }
 export const recordingExt=mime=>/^video\/mp4/.test(mime)?'mp4':'webm';
@@ -47,16 +47,17 @@ export function createRecorder({env,now=()=>Date.now(),timers=globalThis,onChang
   // video: the canvas track to record (the recorder stops it at the end). size: its pixel size, for the bitrate.
   // audio: a MediaStream with the machine's sound, or null. onPress: called REC_PRESS_MS after recording starts
   // unless printing already began. Returns true once recording, false when it could not start.
-  function start({video=null,size=null,title:name='MergeOMatic',audio=null,onPress=null}={}){
+  // types, bitrate, hint and capMs let other callers ask for a different codec list, quality and length.
+  function start({video=null,size=null,title:name='MergeOMatic',audio=null,onPress=null,types=REC_TYPES,bitrate=0,hint='detail',capMs=REC_CAP_MS}={}){
     if(state!=='idle')return false;
     if(!env.MediaRecorder||!env.MediaStream||!video){try{video?.stop();}catch{}return fail('unsupported','This browser cannot record video. Use a current Chrome, Edge, Firefox or Safari.');}
     title=name;reason='';
-    try{video.contentHint='detail';}catch{}
+    try{video.contentHint=hint;}catch{}
     const sound=(audio?.getAudioTracks?.()||[]).map(t=>t.clone?.()||t);
     tracks=[video,...sound];
-    mime=pickMime(t=>env.MediaRecorder.isTypeSupported?.(t));
+    mime=pickMime(t=>env.MediaRecorder.isTypeSupported?.(t),types);
     try{
-      recorder=new env.MediaRecorder(new env.MediaStream([video,...sound]),{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:recordingBitrate(size||{}),audioBitsPerSecond:REC_AUDIO_BPS});
+      recorder=new env.MediaRecorder(new env.MediaStream([video,...sound]),{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:bitrate||recordingBitrate(size||{}),audioBitsPerSecond:REC_AUDIO_BPS});
       mime=recorder.mimeType||mime;
       chunks=[];
       recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
@@ -64,7 +65,7 @@ export function createRecorder({env,now=()=>Date.now(),timers=globalThis,onChang
       recorder.start(1000);
     }catch(e){return fail('failed',`Could not start recording: ${e?.message||e}`);}
     video.addEventListener?.('ended',()=>stop('ended'),{once:true});
-    startedAt=now();cap=timers.setTimeout(()=>stop('cap'),REC_CAP_MS);
+    startedAt=now();cap=timers.setTimeout(()=>stop('cap'),capMs);
     if(onPress)press=timers.setTimeout(()=>{press=0;if(state==='armed')try{onPress();}catch{}},REC_PRESS_MS);
     set('armed');
     return true;

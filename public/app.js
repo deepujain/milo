@@ -2290,6 +2290,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const swift=origin!=null&&Math.abs(origin-start)>.01?jlFly(R(),origin,start,false,.45):0;
   const begin=()=>{
    if(lane.replay!==rp)return;
+   rp.begun=true;
    if(commits?.length){shaOn(commits[0].k);say(`${commits[0].oid.slice(0,7)}: ${FIRST[0]}`);}
    else for(let i=1;i<=start;i++)arrive(i,false);
    if(!legs.length){finish();visit(R(),start);return;}
@@ -2649,7 +2650,12 @@ const actions={
  jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
-  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=state.projects.find(q=>q.repo?.toLowerCase()===x?.repo?.toLowerCase());return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>jlPlayCommits(n),title:`${e?.pr.repo.split('/')[1]||'pr'}-${e?.pr.number||''}-${n===1?'latest':`last-${n}`}-commits`,
+  const projectOf=x=>state.projects.find(q=>q.repo?.toLowerCase()===x?.repo?.toLowerCase());
+  const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
+  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=projectOf(x);return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>jlPlayCommits(n),
+   title:`${slug(projectOf(e?.pr)?.name||e?.pr.repo.split('/')[1])}-pr-${e?.pr.number||''}`,
+   ready:()=>{const rp=jlRoots.get('guide')?.replay;return !rp||Boolean(rp.begun);},
+   audio:()=>{if(!music.on)return null;const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const d=ctx.createMediaStreamDestination();return {stream:d.stream,off:music.attach({context:ctx,destination:d})};},
    done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island);},onChange:jlRecUi,onError:m=>toast(m,'error')});
  },
  jlStationGo:t=>{

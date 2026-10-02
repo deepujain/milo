@@ -79,7 +79,7 @@ from any page.
   the fly for the page style: calm lo-fi keys for Normal, a stadium march for
   Varsity, and a haunted harpsichord with a theremin for Halloween. It
   crossfades when the style changes, keeps playing across pages, pauses while
-  the tab is hidden, and is mixed into Record & Print videos. It is off by
+  the tab is hidden, and is mixed into Record & Print and Live journey videos. It is off by
   default; a saved "on" starts with your first click.
 - **PR journeys:** Issue, then local Repair and Checks, then PR, CI, Review
   and Queue on GitHub, then main, with problems looping back to Repair.
@@ -87,7 +87,11 @@ from any page.
   so a landing can be replayed or recorded. Landing at main sprays out
   glowing jack-o-lanterns and bats in Halloween, footballs, stars and pennants
   in Varsity, and gems with a shockwave ring in Normal, which then fly off the
-  page.
+  page. Record on a Live journey starts the replay first and begins the file
+  once the orb is back at the first station, so whatever you were doing is
+  left out. It saves a 1440p, 60 fps video named like `nemoclaw-pr-12491.mp4`
+  with the page music when it is on; in Chrome and Edge the frames are
+  composed off the page's main thread so busy moments do not stall the video.
   Interactive previews of Autopilot, Loop, and Chain. Expanding a PR row
   shows its harness: the agent and model of its last run, then the Pulsar skill, the project
   adapter, and the repository skills the run inherits (`AGENTS.md` plus the

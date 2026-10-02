@@ -36,6 +36,16 @@ test('mime selection prefers MP4, then VP9, then VP8, and names the file to matc
   assert.equal(recordingClock(3400),'0:03');assert.equal(recordingClock(75000),'1:15');
 });
 
+test('a caller can ask for its own codec list, bitrate, hint and length cap',()=>{
+  const c=clock(),high='video/mp4;codecs=avc1.640033,mp4a.40.2',f=fakeEnv({supported:[high,...REC_TYPES]}),done=[];
+  const rec=createRecorder({env:f.env,now:c.now,timers:c.timers,onDone:d=>done.push(d)});
+  assert.equal(rec.start({video:f.video,size:{width:2560,height:1440},title:'nemoclaw-pr-12491',types:[high,...REC_TYPES],bitrate:24e6,hint:'motion',capMs:600000}),true);
+  const r=f.recorders[0];
+  assert.equal(r.opts.mimeType,high);assert.equal(r.opts.videoBitsPerSecond,24e6);assert.equal(f.video.contentHint,'motion');
+  c.advance(REC_CAP_MS);assert.equal(rec.state,'armed','the default 90 s cap does not apply');
+  c.advance(600000-REC_CAP_MS);assert.equal(done[0].name,'nemoclaw-pr-12491.mp4');assert.equal(done[0].reason,'cap');
+});
+
 test('the preview names the file, its length and its size',()=>{
   assert.equal(recordingSize(11570244),'11.6 MB');assert.equal(recordingSize(420),'1 KB');assert.equal(recordingSize(0),'0 KB');
   assert.equal(clipSummary({name:'NemoclawMergeOMatic.mp4',size:4.4e6,duration:19700}),'NemoclawMergeOMatic.mp4 · 0:19 · 4.4 MB');
