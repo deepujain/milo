@@ -668,11 +668,13 @@ function actionDialog(action,prefs={}){
  const why=actionAvailability(action,selected,p),blocked=writes&&cursorWriteBlocked();
  openModal(`<form id="action-form" data-action="${action}" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(meta.desc)}</p></div></header>
+  <div class="dialog-cols"><div class="dialog-col">
   <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
    <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title" title="${esc(pr.title)}">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
    ${action==='loop'&&selected.length>1?`<p class="hint">Pulsar starts ${selected.length} Loop agents in parallel, one per PR, each in its own worktree.</p>`:''}
   </section>
+  </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish??true,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
     :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
@@ -683,11 +685,12 @@ function actionDialog(action,prefs={}){
   </section>
   ${['repair','loop','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="3" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions above or overrides repository policy.</p></section>`:''}
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+  </div></div>
   ${agentLine()}
   ${blocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><button type="button" class="button small" data-do="useCodex">Use Codex</button></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||blocked||isBusy(undefined,selected.map(pr=>pr.id))?'disabled':''}>${icon('play')}${isBusy(undefined,selected.map(pr=>pr.id))?'Agent busy on this work':`Run ${meta.label}`}</button></footer>
- </form>`,{label:'dialog-title'});
+ </form>`,{kind:'wide',label:'dialog-title'});
 }
 function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
 function switchRow(name,checked,title,detail,disabled=false){
@@ -1911,15 +1914,8 @@ function jlReplayButton(entry){
  return `<div class="jl-acts">${replay}${record}</div>`;
 }
 function jlPlayCommits(n){jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:n>1?n:false});}
-// The title, the track with its ticket, and an open island: the picker and footer stay out of the shot.
-function jlRecBounds(){
- const root=document.getElementById('journey-live');if(!root)return null;
- const card=root.getBoundingClientRect(),island=root.querySelector('.jl-island.open .jl-island-pill');
- const rs=[root.querySelector('.jl-compact-head,.jl-intro'),root.querySelector('.jl-top'),root.querySelector('.jl-track'),root.querySelector('.jl-caption'),islandOpen(jlRoots.get('guide')?.island)&&island].filter(Boolean).map(el=>el.getBoundingClientRect()).filter(r=>r.height);
- if(!rs.length)return card;
- const top=Math.min(...rs.map(r=>r.top)),bottom=Math.max(...rs.map(r=>r.bottom));
- return {left:card.left,width:card.width,top,bottom,height:bottom-top};
-}
+// The whole card: its title, commit trail, track, any open island and the PR chips under it.
+const jlRecBounds=()=>document.getElementById('journey-live')?.getBoundingClientRect()||null;
 let jlRecTick=0;
 function jlRecUi(){
  clearInterval(jlRecTick);const rec=journeyRecording();
@@ -2571,7 +2567,7 @@ const actions={
  jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
-  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,play:()=>jlPlayCommits(n),title:`${e?.pr.repo.split('/')[1]||'pr'}-${e?.pr.number||''}-${n===1?'latest':`last-${n}`}-commits`,
+  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=state.projects.find(q=>q.repo?.toLowerCase()===x?.repo?.toLowerCase());return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>jlPlayCommits(n),title:`${e?.pr.repo.split('/')[1]||'pr'}-${e?.pr.number||''}-${n===1?'latest':`last-${n}`}-commits`,
    done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island);},onChange:jlRecUi,onError:m=>toast(m,'error')});
  },
  jlStationGo:t=>{
