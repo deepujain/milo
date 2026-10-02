@@ -891,29 +891,35 @@ function reviewDetected(p){
 }
 function reviewButton(p){const n=reviewLinks(ui.reviewText,p).mine.length;return `${icon('eye')}${n?`Review ${plural(n,'PR')}`:'Review PRs'}`;}
 function refreshReviewForm(){const p=project(),box=document.getElementById('review-found'),btn=document.querySelector('[data-do="startReview"]');if(!p||!box||!btn)return;const n=reviewLinks(ui.reviewText,p).mine.length;box.innerHTML=reviewDetected(p);btn.innerHTML=reviewButton(p);btn.disabled=!n||n>10||isBusy();}
+const RE_DID={'request-changes':'requested changes','approve':'approved','comment':'commented'};
+const reReviewSince=i=>{const r=i.reReview;return `${r.posted?`You ${RE_DID[r.recommendation]||'reviewed'}${r.head?` on ${r.head.slice(0,7)}`:''} ${relative(r.at)}`:`Your last review${r.head?` of ${r.head.slice(0,7)}`:''} was drafted ${relative(r.at)} but not posted`}. Re-requested ${relative(i.requestedAt)}.`;};
+// Review requests arrive on their own now, so pasting a link is the exception: hidden until asked for, then remembered.
+const reviewLinkOpen=()=>{try{return localStorage.getItem('pulsar-review-link')==='open';}catch{return false;}};
+const reReviewBadge=i=>i.reReview?` <span class="re-review-tag" title="${esc(reReviewSince(i))}">${icon('refresh')}Re-review</span>`:'';
 function reviewWorkspace(p){
  const runs=reviewRuns(p),n=reviewLinks(ui.reviewText,p).mine.length,busy=isBusy(),asked=reviewRequestsFor(p),synced=state.reviewRequests?.at;
+ const linkOpen=reviewLinkOpen()||Boolean(ui.reviewText?.trim());
  const covering=url=>runs.find(r=>(r.reviewUrls||[]).includes(url));
  const row=i=>{const r=covering(i.url),running=r?.status==='running';
   const by=i.requestedBy?`<span title="${esc(`Requested ${i.requestedAt?relative(i.requestedAt):''}${i.team?` through ${i.team}`:''}`)}">@${esc(i.requestedBy)}</span>${i.team?`<small class="review-via">via ${esc(i.team)}</small>`:''}`:`<span class="muted">${i.direct?'You':'Your team'}</span>`;
-  return `<tr><td><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${i.number}</a></td><td>${esc(i.title)}${i.isDraft?' '+badge('Draft','muted'):''}</td><td>@${esc(i.author)}</td><td>${by}</td><td>${esc(relative(i.updatedAt))}</td><td class="issue-run-actions">${running?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>Reviewing</span>':`<button class="button ${r?'ghost':'primary'} compact" data-do="reviewRequested" data-url="${esc(i.url)}" ${busy?'disabled':''}>${r?'Review again':'Review'}</button>`}</td></tr>`;};
- return `<div class="review-top"><section class="panel review-inbox">
-  <header class="panel-head"><h3>Review requests</h3><span class="count">${asked.length}</span></header>
+  return `<tr><td><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${i.number}</a></td><td>${esc(i.title)}${i.isDraft?' '+badge('Draft','muted'):''}${reReviewBadge(i)}</td><td>@${esc(i.author)}</td><td>${by}</td><td>${esc(relative(i.updatedAt))}</td><td class="issue-run-actions">${running?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>Reviewing</span>':`<button class="button ${r&&!i.reReview?'ghost':'primary'} compact" data-do="reviewRequested" data-url="${esc(i.url)}" ${busy?'disabled':''}>${i.reReview?'Re-review':r?'Review again':'Review'}</button>`}</td></tr>`;};
+ return `<div class="review-top ${linkOpen?'':'solo'}"><section class="panel review-inbox">
+  <header class="panel-head"><h3>Review requests</h3><span class="count">${asked.length}</span>${linkOpen?'':`<button type="button" class="button ghost compact review-link-open" data-do="toggleReviewLink" aria-expanded="false" title="Review any PR in ${esc(p.repo)} by pasting its link">${icon('link')}Review by link</button>`}</header>
   ${asked.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>PR</th><th>Title</th><th>Author</th><th>Requested by</th><th>Updated</th><th>Action</th></tr></thead><tbody>${asked.map(row).join('')}</tbody></table></div>`:`<p class="hint">${icon('check')}${synced?`No open ${esc(p.name)} PR is asking for your review. Checked ${esc(relative(synced))}.`:'Checking GitHub for review requests.'}</p>`}
   <div class="review-body">
    <div class="review-mode">${segmented('reviewMode',[['autopilot','Autopilot'],['copilot','Copilot'],['off','Off']],reviewMode(p))}<p class="hint">${esc(REVIEW_MODE_TEXT[reviewMode(p)])} It never merges and never approves your own PRs.</p></div>
    ${busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
   </div>
  </section>
- <aside class="panel review-input">
-  <header class="panel-head"><h3>Review by link</h3></header>
+ ${linkOpen?`<aside class="panel review-input">
+  <header class="panel-head"><h3>Review by link</h3><button type="button" class="icon-button review-link-close" data-do="toggleReviewLink" aria-expanded="true" aria-label="Hide Review by link" title="Hide">${icon('x')}</button></header>
   <div class="review-body">
    <label for="review-text">PR link</label>
    <textarea id="review-text" data-input="reviewText" rows="2" placeholder="https://github.com/${esc(p.repo)}/pull/123 or 123">${esc(ui.reviewText||'')}</textarea>
    <div id="review-found">${reviewDetected(p)}</div>
    <div class="issue-actions"><button class="button primary" data-do="startReview" ${!n||n>10||busy?'disabled':''}>${reviewButton(p)}</button></div>
   </div>
- </aside></div>
+ </aside>`:''}</div>
  ${reviewRunHistory(runs,p)}`;
 }
 const reviewEdits=new Map();
@@ -936,7 +942,7 @@ function reviewDecision(r){
    name skills they do not load), plus any the agent reported for this PR. */
 function runSkills(run){
  const seen=new Set();
- for(const s of run.progress||[])if(s.kind==='command')for(const m of String(s.text).split('\n')[0].matchAll(/skills\/([\w.-]+)\/(?:SKILL|[\w-]+)\.md/g))if(m[1]!=='_shared')seen.add(m[1]);
+ for(const s of run.progress||[])if(s.kind==='command')for(const m of String(s.text).split('\n')[0].matchAll(/skills\/([\w.-]+)\/[\w.-]+(?:\/[\w.-]+)*\.(?:md|sh|js|ts|py|json)\b/g))if(m[1]!=='_shared')seen.add(m[1]);
  return seen;
 }
 /* ── Review journey: the Live constellation for one PR review, built from what the run recorded ── */
@@ -986,7 +992,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false}){
  const sel=entries.find(e=>e.id===rj.sel[key])||entries[0],running=entries.some(e=>e.running),H=JL_H,Y=JL_Y,wave=`M0 ${Y} L1000 ${Y}`,clip=`rj-lit-${key}`;
  const chips=entries.map(e=>`<button class="jl-pick tone-${e.tone} ${e.id===sel.id?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" aria-pressed="${e.id===sel.id}">${gemDot(e.tone,e.running?'pulse':'')}<b>${demo?esc(e.chip):`#${e.num}`}</b><span>${esc(demo?e.kicker:e.chip)}</span></button>`).join('');
  return `<section class="jl jl-journey panel compact rj" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="Review journey">
- <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong><span class="muted">${esc(text)}</span></header>
+ <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong>${text?`<span class="muted">${esc(text)}</span>`:''}</header>
  <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}">
   <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><button class="jl-play rj-play" data-do="rjPlay" data-key="${esc(key)}"></button></div></div>
   <div class="jl-track"><div class="jl-inner">
@@ -1091,15 +1097,24 @@ function reviewHarness(r){
  return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}`;
 }
 function reviewRunHistory(runs,p){
- const rows=reviewRows(runs);if(!rows.length)return '';
- const showOlder=olderIssueRuns.has('review:'+p.id),shown=showOlder?rows:rows.slice(0,REVIEW_ROWS_SHOWN),older=rows.length-shown.length;
+ const rows=reviewRows(runs).sort((a,b)=>String(b.run.startedAt).localeCompare(String(a.run.startedAt)));if(!rows.length)return '';
+ // One row per PR for its latest review; earlier reviews sit under it as sub-rows, newest first.
+ const groups=[...rows.reduce((m,r)=>m.set(r.url,[...(m.get(r.url)||[]),r]),new Map()).values()];
+ const showOlder=olderIssueRuns.has('review:'+p.id),shownGroups=showOlder?groups:groups.slice(0,REVIEW_ROWS_SHOWN),older=groups.length-shownGroups.length,shown=shownGroups.flat();
  const title=url=>state.prs.find(x=>x.url===url)?.title||reviewRequestsFor(null).find(i=>i.url===url)?.title||runs.find(r=>r.prTitles?.[url])?.prTitles[url]||'';
  const author=r=>r.run.prAuthors?.[r.url]||state.prs.find(x=>x.url===r.url)?.author?.login||reviewRequestsFor(null).find(i=>i.url===r.url)?.author||'';
  const requester=r=>r.run.requestedBy?.[r.url]?.login||author(r);
- const journey=rjMarkup(`review-${p.id}`,reviewJourneyEntries(shown,title,requester),{title:'Review journey',text:'Each review replays from what its run recorded: who asked, the skills read, the checkout, the checks run, the decision and what was posted.',level:`${p.repo} · real stages`});
- return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${rows.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${shown.map(r=>{
-  const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url];
-  return `<tr><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button> `:''}<button class="link-button" data-do="rjPick" data-key="${esc(`review-${p.id}`)}" data-id="${esc(key)}" data-scroll="1" title="Replay this review's journey">${icon('play')}Play</button> <button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older review')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ // Rounds count every review of a PR, oldest first; only the newest one is current.
+ const rounds=new Map(),byPr=new Map();
+ for(const r of [...rows].sort((a,b)=>String(a.run.startedAt).localeCompare(String(b.run.startedAt)))){const n=(byPr.get(r.url)||0)+1;byPr.set(r.url,n);rounds.set(`${r.run.id}:${r.number}`,n);}
+ const round=r=>{const k=`${r.run.id}:${r.number}`,n=rounds.get(k),of=byPr.get(r.url),head=r.result?.posted?.head||r.result?.head;
+  if(of<2)return '';
+  return `<small class="review-round">Review ${n} of ${of}${head?` · <code>${esc(head.slice(0,7))}</code>`:''}${n<of?' · <em>Superseded</em>':''}</small>`;};
+ const journey=rjMarkup(`review-${p.id}`,reviewJourneyEntries(shown,title,requester),{title:'Review journey',text:'',level:`${p.repo} · real stages`});
+ return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${groups.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${shown.map(r=>{
+  const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url],old=rounds.get(key)<byPr.get(r.url);
+  const pr=old?`<span class="review-sub-mark" aria-hidden="true">↳</span>${round(r)}`:`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}${round(r)}`;
+  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button> `:''}<button class="link-button" data-do="rjPick" data-key="${esc(`review-${p.id}`)}" data-id="${esc(key)}" data-scroll="1" title="Replay this review's journey">${icon('play')}Play</button> <button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
@@ -1345,7 +1360,7 @@ function activityPage(){
  let lastDay='';
  const timeline=shown.map(e=>{const day=dayLabel(e.at);const head=day!==lastDay?`<h4 class="day">${esc(day)}</h4>`:'';lastDay=day;return head+(e.batch?batchEntry(e.batch):runEntry(e.run));}).join('');
  const ids=new Set(state.prs.filter(pr=>!p||pr.repo.toLowerCase()===p.repo.toLowerCase()).map(pr=>pr.id));
- const events=state.events.filter(ev=>!p||ids.has(ev.prId)||(ev.type==='sync'&&ev.message.startsWith(p.name+':'))).slice(0,40);
+ const events=state.events.filter(ev=>!p||ids.has(ev.prId)||ev.projectId===p.id||(ev.type==='sync'&&ev.message.startsWith(p.name+':'))).slice(0,40);
  return `${pageHeader('Activity','Every run, what it did and what it found.',projectSelect('activity-project'))}
  <div class="toolbar">${segmented('activityFilter',[['all','All runs',counts.all],['running','Running',counts.running||''],['attention','Needs a look',counts.attention||'']],ui.activityFilter)}</div>
  <div class="activity-layout">
@@ -2621,16 +2636,23 @@ function celebrate(message){
 // One toast per new review request, remembered across reloads; the first sync only records what already waits.
 function notifyReviewRequests(){
  const items=state.reviewRequests?.items;if(!items)return;
+ // A re-review is keyed by when it was asked, so asking again after a review notifies again.
+ const id=i=>i.reReview?`${i.url}@${i.requestedAt}`:i.url;
  const raw=localStorage.getItem('pulsar-review-seen'),seen=new Set(JSON.parse(raw||'[]'));
- const fresh=raw?items.filter(i=>!seen.has(i.url)):[];
- for(const i of fresh.slice(0,3))toast(`${i.requestedBy?'@'+i.requestedBy:'Someone'} asked ${i.team?`your team ${i.team}`:'you'} to review #${i.number}: ${i.title}. Open the Review tab to start.`);
+ const fresh=raw?items.filter(i=>!seen.has(id(i))):[];
+ for(const i of fresh.slice(0,3)){
+  const who=i.requestedBy?'@'+i.requestedBy:'Someone',whom=i.team?`your team ${i.team}`:'you';
+  const text=i.reReview?`${who} asked ${whom} to re-review #${i.number}: ${i.title}. ${reReviewSince(i)}`:`${who} asked ${whom} to review #${i.number}: ${i.title}. Open the Review tab to start.`;
+  toast(text);
+  if(document.hidden&&'Notification' in window&&Notification.permission==='granted'){try{const n=new Notification(i.reReview?`Re-review #${i.number}`:`Review #${i.number}`,{body:text,tag:id(i)});n.onclick=()=>{window.focus();n.close();};}catch{}}
+ }
  if(fresh.length>3)toast(`${fresh.length-3} more review requests are waiting in the Review tab.`);
- localStorage.setItem('pulsar-review-seen',JSON.stringify(items.map(i=>i.url).slice(0,200)));
+ localStorage.setItem('pulsar-review-seen',JSON.stringify([...new Set([...items.map(id),...seen])].slice(0,200)));
 }
 const reviewMode=p=>['copilot','autopilot'].includes(p?.reviewMode)?p.reviewMode:'off';
 const REVIEW_MODE_TEXT={
- autopilot:'Autopilot: each new request is reviewed and the agent posts its decision on GitHub. It approves only when every approval gate passes, otherwise it comments or requests changes.',
- copilot:'Copilot: each new request is reviewed and the agent drafts the review here. You read it, then approve or comment.',
+ autopilot:'Autopilot: each new request, and each re-request after a review, is reviewed and the agent posts its decision on GitHub. It approves only when every approval gate passes, otherwise it comments or requests changes.',
+ copilot:'Copilot: each new request, and each re-request after a review, is reviewed and the agent drafts the review here. You read it, then approve or comment.',
  off:'Off: Pulsar only notifies you. Hit Review on a PR to get a draft.'};
 async function setReviewMode(p,mode){
  if(!state.capabilities?.reviewMode)return toast('Server update pending. Pulsar reloads after the running agent finishes; then choose the mode again.','error');
@@ -2772,6 +2794,8 @@ const actions={
  startReview:async t=>{const p=project();if(!p)return;const urls=reviewLinks(ui.reviewText,p).mine.map(x=>x.url);if(!urls.length)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:urls.join(' '),postReviews:reviewMode(p)==='autopilot'},reviewMode(p)==='autopilot'?'Review started. Autopilot posts each review on GitHub.':'Review started. Drafts appear below when the agent finishes.');ui.reviewText='';render();}catch(e){toast(e.message,'error');t.disabled=false;}},
  reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:reviewMode(p)==='autopilot'},reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
+  // Choosing a review mode is the user gesture browsers require before asking to notify.
+  if(mode!=='off'&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
   if(mode!=='autopilot')return setReviewMode(p,mode);
   const waiting=reviewRequestsFor(p).filter(i=>!i.isDraft).length;
   openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Turn on review Autopilot for ${esc(p.name)}?</h2><p>The agent reviews every PR that asks for your review and posts the result on GitHub as you: an approval only when every approval gate passes, otherwise a comment or a request for changes. It never merges and never approves your own PRs.${waiting?` ${plural(waiting,'PR')} waiting now ${waiting===1?'is':'are'} reviewed first.`:''}</p></div></header><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmReviewMode" data-value="autopilot">Turn on Autopilot</button></footer></div>`);},
@@ -2794,6 +2818,8 @@ const actions={
  rjPlay:t=>{const key=t.dataset.key;if(rj.play[key]){rjStop(key);const root=document.querySelector(`[data-rj="${key}"]`);if(root)rjApply(root);}else rjStart(key);},
  confirmReviewMode:t=>{const p=project();modal.close();if(p)setReviewMode(p,t.dataset.value);},
  toggleReviewRun:t=>{const key=t.dataset.id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
+ toggleReviewLink:()=>{const open=!reviewLinkOpen();try{localStorage.setItem('pulsar-review-link',open?'open':'closed');}catch{}if(!open)ui.reviewText='';render();
+  if(open)document.getElementById('review-text')?.focus();else document.querySelector('.review-link-open')?.focus();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
  postReview:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
