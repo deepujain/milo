@@ -245,6 +245,41 @@ async function connections() {
   codex = codexState;
   return { github, codex, cursor };
 }
+// Codex does not report its model in the event stream; the run uses the top-level model of the user's Codex config.
+async function codexConfiguredModel(){
+  const text=await readFile(join(homedir(),'.codex','config.toml'),'utf8').catch(()=>'');
+  const top=text.split(/^\s*\[/m)[0],model=/^\s*model\s*=\s*"([^"\n]{1,80})"/m.exec(top)?.[1],effort=/^\s*model_reasoning_effort\s*=\s*"([\w-]{1,20})"/m.exec(top)?.[1];
+  return model?`${model}${effort?` (${effort})`:''}`:'';
+}
+/* A skill by directory name: the user's own skills first, then the project's skills from its default branch on GitHub,
+   which is what reviews are told to trust, then the local checkout. */
+async function findSkillByName(name,project){
+  if(!/^[\w.-]{1,80}$/.test(name)||name.startsWith('.'))return null;
+  const describe=(text,source,location)=>{
+    const front=/^---\n([\s\S]*?)\n---\n?/.exec(text),meta=front?.[1]||'';
+    const field=k=>new RegExp(`^${k}:\\s*(.+)$`,'m').exec(meta)?.[1]?.trim().replace(/^["']|["']$/g,'')||'';
+    return {name:field('name')||name,description:field('description'),source,location,body:(front?text.slice(front[0].length):text).slice(0,40000)};
+  };
+  for(const [dir,source] of [[join(homedir(),'.codex','skills'),'Your Codex skills'],[join(homedir(),'.cursor','skills'),'Your Cursor skills'],[join(root,'library','skills'),'Pulsar library']]){
+    const file=join(dir,name,'SKILL.md'),text=await readFile(file,'utf8').catch(()=>null);
+    if(text!=null)return describe(text,source,file);
+  }
+  if(project?.provider==='github'){
+    const path=`.agents/skills/${name}/SKILL.md`;
+    const text=await gh(['api',`repos/${project.repo}/contents/${path}`,'-H','Accept: application/vnd.github.raw']).catch(()=>null);
+    if(text)return describe(text,`${project.repo} default branch`,`https://github.com/${project.repo}/blob/HEAD/${path}`);
+    const checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
+    const local=checkout?await readFile(join(checkout,path),'utf8').catch(()=>null):null;
+    if(local!=null)return describe(local,'Local checkout',join(checkout,path));
+  }
+  return null;
+}
+// The PR author, kept on the review run so the history can name who asked when GitHub recorded no review request.
+async function recordReviewAuthors(run){
+  const missing=(run.reviewUrls||[]).filter(u=>!run.prAuthors?.[u]);if(!missing.length)return;
+  const found=await Promise.all(missing.map(u=>gh(['pr','view',u,'--json','author']).then(t=>[u,JSON.parse(t).author?.login||'']).catch(()=>[u,''])));
+  run.prAuthors={...run.prAuthors,...Object.fromEntries(found.filter(([,l])=>/^[\w-]{1,39}$/.test(l)))};store.save();broadcast();
+}
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most MAX_AGENTS run at
@@ -342,7 +377,7 @@ async function startCommand(data,batchId=null){
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.evidence?'evidence':undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -375,6 +410,8 @@ async function startCommand(data,batchId=null){
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const runtime=await agentRuntime(worker.agent,exec);
    run.agent=worker.agent;run.model=worker.model;run.phase=`Starting ${worker.label}`;
+   if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel();if(m)run.agentModel=m;}
+   if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
@@ -441,7 +478,7 @@ const server = http.createServer(async(req,res)=>{
     if(dev && url.pathname==='/api/dev/busy' && req.method==='GET')return json(res,200,devBusy());
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
-    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true}});
+    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,reviewMode:true}});
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
@@ -457,6 +494,21 @@ const server = http.createServer(async(req,res)=>{
       // Loading historical merges must never produce merge celebrations.
       project.historyObservedAt=observedAt;project.historyIncomplete=rows.length>=1000;
       store.save();broadcast();return json(res,200,{count:rows.length,incomplete:project.historyIncomplete});
+    }
+    const skillMatch=/^\/api\/skills\/([\w.-]{1,80})$/.exec(url.pathname);
+    if(skillMatch && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      const found=await findSkillByName(skillMatch[1],project);
+      return found?json(res,200,found):json(res,404,{error:`No skill named ${skillMatch[1]} was found in your skills or ${project?.repo||'the project'}.`});
+    }
+    const reviewModeMatch=/^\/api\/projects\/([\w.-]+)\/review-mode$/.exec(url.pathname);
+    if(reviewModeMatch && req.method==='POST'){
+      const {mode}=await body(req),project=store.state.projects.find(p=>p.id===reviewModeMatch[1]);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(!REVIEW_MODES.includes(mode))return json(res,400,{error:'Choose Autopilot, Copilot or Off.'});
+      project.reviewMode=mode;store.save();broadcast();
+      if(mode!=='off')void syncReviewRequests();
+      return json(res,200,{mode});
     }
     const projectMatch=/^\/api\/projects\/([\w.-]+)\/sync$/.exec(url.pathname);
     if(projectMatch && req.method==='POST'){await body(req);const project=store.state.projects.find(p=>p.id===projectMatch[1]);if(!project)return json(res,404,{error:'Project not found.'});return json(res,200,await syncProject(project));}
@@ -720,6 +772,75 @@ async function sweepReadiness(){
   }finally{readinessSweeping=false;}
 }
 setInterval(()=>{void sweepReadiness();},60000).unref();
+/* Open PRs in tracked projects that ask the signed-in user for review, directly or through a team. GitHub drops a request
+   once the user reviews, so the list is exactly what still waits on them. New requests raise one notification each. */
+let reviewRequestsSyncing=false;
+async function syncReviewRequests(){
+  if(reviewRequestsSyncing||Date.parse(store.state.syncStatus?.retryAt)>Date.now())return;
+  reviewRequestsSyncing=true;
+  try{
+    const tracked=new Map(store.state.projects.filter(p=>p.provider==='github').map(p=>[p.repo.toLowerCase(),p]));
+    if(!tracked.size)return;
+    const me=await githubIdentity().catch(()=>'');
+    const search=q=>gh(['search','prs',...q,'--state','open','--limit','100','--json','repository,number,title,url,author,updatedAt,isDraft']).then(JSON.parse);
+    const [all,direct]=await Promise.all([search(['--review-requested','@me']),search(['--user-review-requested','@me']).catch(()=>[])]);
+    const mine=new Set(direct.map(p=>p.url));
+    const items=all.filter(p=>tracked.has(String(p.repository?.nameWithOwner||'').toLowerCase())&&p.author?.login!==me)
+      .map(p=>({url:p.url,number:p.number,title:p.title,repo:p.repository.nameWithOwner,projectId:tracked.get(p.repository.nameWithOwner.toLowerCase()).id,author:p.author?.login||'',updatedAt:p.updatedAt,isDraft:Boolean(p.isDraft),direct:mine.has(p.url)}))
+      .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const prior=new Map((store.state.reviewRequests?.items||[]).map(i=>[i.url,i]));
+    await addRequesters(items,me,prior);
+    const before=new Set(prior.keys()),first=!store.state.reviewRequests;
+    store.state.reviewRequests={items,at:new Date().toISOString()};
+    store.save();
+    const fresh=first?[]:items.filter(i=>!before.has(i.url));
+    for(const i of fresh)event('review-request',`${i.requestedBy||i.author||'Someone'} asked ${i.team?`${i.team}, your team,`:'you'} to review ${i.repo}#${i.number}: ${i.title}`);
+    if(!fresh.length)broadcast();
+    await autoReview(items);
+  }catch{}finally{reviewRequestsSyncing=false;}
+}
+/* Who asked: the latest review-requested event naming the user, else the latest naming one of their teams. A PR whose
+   updatedAt has not moved keeps the requester found last time, so steady state costs no GraphQL call. */
+async function addRequesters(items,me,prior){
+  const need=[];
+  for(const i of items){const old=prior.get(i.url);if(old?.requestedBy&&old.updatedAt===i.updatedAt)Object.assign(i,{requestedBy:old.requestedBy,requestedAt:old.requestedAt,team:old.team});else need.push(i);}
+  for(let k=0;k<need.length;k+=25){
+    const part=need.slice(k,k+25);
+    const query=`query{${part.map((i,n)=>{const [owner,name]=i.repo.split('/');return `p${n}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(i.number)}){timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT],last:30){nodes{...on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}}}}`;}).join(' ')}}`;
+    const data=await gh(['api','graphql','-f',`query=${query}`]).then(t=>JSON.parse(t).data).catch(()=>null);
+    if(!data)continue;
+    part.forEach((i,n)=>{
+      const nodes=(data[`p${n}`]?.pullRequest?.timelineItems?.nodes||[]).filter(e=>e?.actor?.login);
+      const own=nodes.filter(e=>e.requestedReviewer?.login===me),teams=nodes.filter(e=>e.requestedReviewer?.__typename==='Team');
+      const hit=(i.direct?own:[]).at(-1)||teams.at(-1)||own.at(-1);
+      if(hit)Object.assign(i,{requestedBy:hit.actor.login,requestedAt:hit.createdAt,team:hit.requestedReviewer?.__typename==='Team'?hit.requestedReviewer.slug:''});
+    });
+  }
+}
+// Recorded on the run at start, since GitHub drops the request once the review is posted.
+function requestersFor(prs){
+  const asked=new Map((store.state.reviewRequests?.items||[]).map(i=>[i.url,i]));
+  const out=Object.fromEntries(prs.map(p=>asked.get(p.url)).filter(i=>i?.requestedBy).map(i=>[i.url,{login:i.requestedBy,team:i.team||''}]));
+  return Object.keys(out).length?out:undefined;
+}
+const REVIEW_MODES=['off','copilot','autopilot'];
+/* Copilot drafts a review for each request; Autopilot also posts it, with the decision the review prompt allows (approve only
+   when every gate passes). A request is picked up once: any review run that already covers it, whatever its outcome, leaves
+   the next step to the user. A busy agent slot just defers the batch to the next sync. */
+async function autoReview(items){
+  for(const project of store.state.projects){
+    const mode=project.reviewMode;if(mode!=='copilot'&&mode!=='autopilot')continue;
+    const covered=new Set(store.state.runs.filter(r=>r.kind==='review').flatMap(r=>r.reviewUrls||[]));
+    const urls=items.filter(i=>i.projectId===project.id&&!i.isDraft&&!covered.has(i.url)).map(i=>i.url).slice(0,10);
+    if(!urls.length)continue;
+    try{
+      await startCommand({command:'status',target:project.id,reviewTask:'review',prUrls:urls.join(' '),postReviews:mode==='autopilot',auto:mode});
+      event('review-auto',`${mode==='autopilot'?'Autopilot':'Copilot'} started reviewing ${urls.map(u=>'#'+u.split('/').pop()).join(' ')} in ${project.name}.${mode==='autopilot'?' It posts each review on GitHub.':' Drafts appear in the Review tab.'}`);
+    }catch{}
+  }
+}
+setInterval(()=>{void syncReviewRequests();},180000).unref();
+setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter(r=>r.kind==='review').slice(0,30))void recordReviewAuthors(r);},5000).unref();
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 

@@ -1098,9 +1098,73 @@ body:has(.action-dock) #toast{bottom:96px}
 .jl-stage.replaying .jl-diff{transition:opacity .3s}
 
 /* Review tab */
-.review-input .review-body{display:grid;gap:12px;padding:16px 18px 18px}
+.review-input .review-body,.review-inbox .review-body{display:grid;gap:12px;padding:16px 18px 18px}
+.review-top{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:stretch;margin-bottom:16px}
+.review-history .review-logs{text-align:left;white-space:nowrap}
+.review-history .review-model{display:block;color:var(--muted);font-size:12px}
+.review-top>.panel{margin:0}
+@media (max-width:980px){.review-top{grid-template-columns:1fr}}
+.review-inbox .review-via{display:block;color:var(--muted);font-size:12px}
+.review-mode{display:grid;gap:8px;justify-items:start}
+.review-history .review-date{white-space:nowrap;color:var(--muted)}
+.review-history .review-pr-title{color:var(--muted);margin-left:4px}
+.review-history .review-posted-tag{margin-left:8px;color:var(--muted);font-size:12px}
+.review-history .review-via{display:block;color:var(--muted);font-size:12px}
+.review-history .review-agent{display:block;font-size:13px}
+.review-history .review-skills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.skill-tag{border:0;cursor:pointer;font-family:inherit}
+.skill-tag:hover,.skill-tag:focus-visible{color:var(--ink);outline:none;box-shadow:var(--focus)}
+.skill-dialog{width:min(640px,86vw);display:grid;gap:10px}
+.skill-head{display:flex;align-items:center;gap:10px;padding-right:36px}
+.skill-head>svg{width:18px;height:18px;color:var(--amethyst);flex:none}
+.skill-head h2{margin:0;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skill-head .skill-src{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;text-decoration:none}
+.skill-head a.skill-src:hover{color:var(--ink)}
+.skill-head .skill-src svg{width:12px;height:12px}
+.skill-desc{margin:0;font-size:13px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.skill-body{max-height:min(46vh,420px);overflow:auto;padding:4px 14px 10px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
+.skill-body h2{font-size:14.5px;margin:12px 0 4px}
+.skill-body h3,.skill-body h4,.skill-body h5{font-size:13.5px;margin:10px 0 4px}
+.skill-body p{margin:4px 0}
+.skill-body ul,.skill-body ol{margin:4px 0;padding-left:20px}
+.skill-body li{margin:2px 0}
+.skill-body code{font-size:12px;word-break:break-word}
+/* Review stations: gems on a line; the line fills up to the last station reached. */
+.rv-track{--rv-gap:22px;position:relative;display:flex;justify-content:space-between;align-items:center;width:calc(var(--rv-gap) * 6 + 40px);max-width:100%;padding:2px 0}
+.rv-track::before,.rv-track::after{content:'';position:absolute;left:9px;right:9px;top:50%;height:2px;border-radius:2px;transform:translateY(-50%)}
+.rv-track::before{background:var(--line)}
+.rv-track::after{right:auto;width:calc((100% - 18px) * var(--rv-fill,0));background:linear-gradient(90deg,var(--amethyst),var(--emerald));transition:width .6s ease}
+.rv-st{position:relative;z-index:1;display:grid;justify-items:center;gap:4px}
+.rv-st>i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--surface);border:1.5px solid var(--line);color:var(--muted);transition:background .3s,border-color .3s,color .3s,transform .3s}
+.rv-st>i svg{width:10px;height:10px}
+.rv-st.is-done>i{background:var(--emerald-soft);border-color:var(--emerald);color:var(--emerald-ink)}
+.rv-st.is-skip>i{border-style:dashed;opacity:.55}
+.rv-st.is-now>i{border-color:var(--amethyst);color:var(--amethyst-ink);background:var(--amethyst-soft);animation:rv-pulse 1.4s ease-in-out infinite}
+.rv-st.is-fail>i{border-color:var(--ruby);color:var(--ruby-ink);background:var(--ruby-soft)}
+@keyframes rv-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--amethyst) 55%,transparent);transform:scale(1)}50%{box-shadow:0 0 0 6px transparent;transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.rv-st.is-now>i{animation:none}.rv-track::after{transition:none}}
+.rv-cell{min-width:170px}
+.rv-cap{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+.rv-labels{--rv-gap:64px;width:100%;padding-bottom:20px}
+.rv-labels::before,.rv-labels::after{top:calc(50% - 10px);left:16px;right:16px}
+.rv-labels::after{right:auto;width:calc((100% - 32px) * var(--rv-fill,0))}
+.rv-labels .rv-st>i{width:32px;height:32px}
+.rv-labels .rv-st>i svg{width:15px;height:15px}
+.rv-labels .rv-st small{position:absolute;top:38px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.rv-labels .rv-st.is-now small,.rv-labels .rv-st.is-done small{color:var(--ink)}
+.rv-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:28px}
+.rv-demo-card{display:grid;gap:14px;align-content:start;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.rv-demo-card header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rv-demo-card h3{margin:0;font-size:15px}
+.rv-demo-card p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
+.rv-demo-cap{min-height:2.9em}
+.review-detail{display:grid;gap:10px}
+.review-detail .issue-why{margin:0}
+.review-mode .hint{margin:0}
+.review-inbox>.hint{padding:14px 18px 0;margin:0}
 .review-input label[for="review-text"]{font-weight:600;font-size:13.5px}
-.review-input textarea{width:100%;min-height:110px;resize:vertical;font:inherit;font-size:13.5px;line-height:1.5;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit}
+#review-found:empty{display:none}
+.review-input textarea{width:100%;min-height:64px;resize:vertical;font:inherit;font-size:13.5px;line-height:1.5;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit}
 .review-input textarea:focus-visible{outline:none;box-shadow:var(--focus)}
 .review-found{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none;font-size:13px}
 .review-found li{display:inline-flex;align-items:center;gap:6px}

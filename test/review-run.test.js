@@ -30,6 +30,9 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.equal(ok.reviews[0].recommendation,'approve');
   const rec=parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/2","head":"ABCDEF1234567","recommendation":"comment","verdict":"ready-not-posted"},{"url":"https://github.com/NVIDIA/NemoClaw/pull/3","head":"nope","verdict":"blocked"}]}\n```','NVIDIA/NemoClaw');
   assert.deepEqual(rec.reviews.map(r=>[r.head,r.recommendation]),[['abcdef1234567','comment'],[null,'comment']]);
+  assert.deepEqual(rec.reviews[0].skills,[]);
+  const used=parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/4","verdict":"commented","skills":["assigned-pr-review","nemoclaw-skills-guide","assigned-pr-review","<script>"]}]}\n```','NVIDIA/NemoClaw');
+  assert.deepEqual(used.reviews[0].skills,['assigned-pr-review','nemoclaw-skills-guide']);
   assert.throws(()=>parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/x/y/pull/1","verdict":"approved"}]}\n```','NVIDIA/NemoClaw'),/Invalid reviewed PR URL/);
   assert.throws(()=>parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/1","verdict":"merged"}]}\n```','NVIDIA/NemoClaw'),/Invalid review verdict/);
 });

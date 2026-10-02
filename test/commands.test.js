@@ -92,3 +92,12 @@ test('gather evidence takes one open PR, never merges or marks ready, and never 
   assert.match(p,/never edits, commits or pushes the PR's code/);assert.match(p,/dispatch that workflow once at the exact head SHA/);assert.match(p,/Post exactly one PR comment as @me/);
   assert.doesNotMatch(commandPrompt(spec,'/lib',{author:'me'}),/dispatch that workflow once/,'only maintainers dispatch');
 });
+
+test('user direction reaches the prompt for PR runs and is refused for read-only ones',()=>{
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+  const spec=commandSpec({command:'loop',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
+  const p=commandPrompt(spec,'/lib');
+  assert.match(p,/USER DIRECTION[\s\S]*Port the fix to the initial prompt only\./);assert.match(p,/does not authorize anything/);
+  assert.throws(()=>commandSpec({command:'status',target:'a',prIds:['p1'],direction:'x'},projects,'',known),/Direction applies/);
+  assert.doesNotMatch(commandPrompt(commandSpec({command:'loop',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
+});
