@@ -6,7 +6,7 @@ import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,mainta
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
-import {landingBurst} from './landing-burst.js';
+import {landingBurst,thanksBurst,bursting} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
@@ -611,6 +611,7 @@ function ciBadge(pr){
  if(ci.label==='Passed')return `<span title="${ci.passed} of ${ci.total-ci.skipped} passed${ci.skipped?` · ${ci.skipped} skipped`:''}">${badge('Checks passed','green')}</span>`;
  return badge(ci.label==='Not reported'?'No checks':ci.label==='Unavailable'?'Checks unavailable':`Checks ${ci.label.toLowerCase()}`,'muted');
 }
+const epicTag=e=>e?`<a class="epic-tag" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(`Part of epic #${e.number}: ${e.title}`)}">${icon('layers')}Epic #${esc(e.number)}</a>`:'';
 function workspaceRow(pr){
  const st=currentPRStatus(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
  const issues=(pr.closingIssuesReferences||[]).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||'Linked issue')}">fixes #${esc(i.number)}</a>`).join(' ');
@@ -619,7 +620,7 @@ function workspaceRow(pr){
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
@@ -811,7 +812,7 @@ function issuePickPanel(p,busy,block){
  const owner=i?i.mine?badge('Assigned to you','green'):i.assignees.length?badge(`Assigned to ${i.assignees.join(', ')}`,'amber'):badge('Unassigned','muted'):'';
  const card=i?`<div class="issue-pick-card">
    <div class="issue-pick-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><strong>${esc(i.title)}</strong></div>
-   <div class="issue-pick-meta">${i.state==='open'?'':badge('Closed','muted')}${owner}${i.gates.map(g=>badge(g,'amber')).join('')}${i.labels.filter(l=>!i.gates.includes(l)).slice(0,6).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}</div>
+   <div class="issue-pick-meta">${i.state==='open'?'':badge('Closed','muted')}${owner}${epicTag(i.epic)}${i.gates.map(g=>badge(g,'amber')).join('')}${i.labels.filter(l=>!i.gates.includes(l)).slice(0,6).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}</div>
    ${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:`<p class="hint">Launch rechecks linked PRs, overlap and the project’s rules before any code changes, and stops with the reason if one fails.</p>`}
    <div class="issue-pick-actions">${!i.mine&&!i.assignees.length&&i.state==='open'&&!block?`<button class="button ghost" data-do="assignIssue" data-number="${esc(i.number)}" ${pick.assigning?'disabled':''}>${icon('user')}${pick.assigning?'Assigning…':'Assign to me'}</button>`:''}<button class="button primary" data-do="launchIssues" data-url="${esc(i.url)}" ${why||busy?'disabled':''} title="${esc(busy?busyText():why||'')}">${icon('rocket')}Launch #${esc(i.number)}</button></div>
   </div>`:'';
@@ -1542,6 +1543,7 @@ function islandLanePaint(cur,st){
   const li=lanes[k];if(li){
    li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*tw-8)}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
    const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
+   if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
   const d=dots[k];if(d){
@@ -1858,7 +1860,7 @@ function gateWord(x){
 }
 function gateLanes(pr,station){
  return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail';
-  return {id:x.id,gate:true,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
+  return {id:x.id,gate:true,who:x.id==='human'&&ok?reviewActivity(pr).filter(r=>r.state==='APPROVED'&&!r.bot).map(r=>r.login):[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
@@ -1898,7 +1900,7 @@ function liveFrame(pr,run,local,worktree=local){
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:prIslands(pr),draft:Boolean(pr.isDraft)};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:prIslands(pr),draft:Boolean(pr.isDraft)};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
@@ -2356,7 +2358,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
 }
 function jlTicket(root,f){
  root.querySelector('.jl-stage').dataset.tone=f.tone;
- root.querySelector('.jl-num').textContent=f.num;
+ const num=root.querySelector('.jl-num');num.textContent=f.num;
+ let ep=root.querySelector('.jl-epic');
+ if(f.epic){if(!ep){ep=document.createElement('small');ep.className='jl-epic';num.after(ep);}ep.textContent=`Epic #${f.epic.number}`;ep.title=`Part of epic #${f.epic.number}: ${f.epic.title}`;}else ep?.remove();
  root.querySelector('.jl-status').textContent=f.status;
  root.querySelector('.jl-title').textContent=f.title;
  root.querySelector('.jl-findings').innerHTML=f.marks.map(k=>`<i class="${k}"></i>`).join('');
@@ -2441,10 +2445,12 @@ function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-b
 // Fires once the orb has settled on main after any replay or flight; a newer journey on this lane cancels it.
 function burstOnLanding(root,lane,flight){
  const token=lane.burstToken=(lane.burstToken||0)+1,until=Date.now()+(flight||0)+60000;
+ lane.burstWait=true;
  const check=()=>{
   const cur=root.isConnected?root:document.getElementById(root.id);
-  if(lane.burstToken!==token||!cur||Date.now()>until)return;
-  if(!lane.replay&&!lane.flight&&(lane.orbAt??JL_LAST)===JL_LAST)return journeyBurst(cur.querySelector('.jl-burst'));
+  if(lane.burstToken!==token)return;
+  if(!cur||Date.now()>until){lane.burstWait=false;return;}
+  if(!lane.replay&&!lane.flight&&(lane.orbAt??JL_LAST)===JL_LAST){lane.burstWait=false;return journeyBurst(cur.querySelector('.jl-burst'));}
   setTimeout(check,150);
  };
  setTimeout(check,Math.max(0,(flight||0)*.9));
@@ -2691,7 +2697,7 @@ const actions={
    title:`${slug(projectOf(e?.pr)?.name||e?.pr.repo.split('/')[1])}-pr-${e?.pr.number||''}`,
    ready:()=>{const rp=jlRoots.get('guide')?.replay;return !rp||Boolean(rp.begun);},
    audio:()=>{if(!music.on)return null;const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const d=ctx.createMediaStreamDestination();return {stream:d.stream,off:music.attach({context:ctx,destination:d})};},
-   done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island);},onChange:jlRecUi,onError:m=>toast(m,'error')});
+   done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting();},onChange:jlRecUi,onError:m=>toast(m,'error')});
  },
  jlStationGo:t=>{
   const root=t.closest('.jl'),s=Number(t.dataset.station);if(!root)return;

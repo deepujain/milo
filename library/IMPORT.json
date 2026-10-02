@@ -580,14 +580,6 @@
       "sha256": "11a2a4422b425fa9512622667c0496b227388fee8e47d93d8546ec24dfe4d918"
     },
     {
-      "path": "projects/nemoclaw/review/nemoclaw-maintainer-security-code-review/SKILL.md",
-      "sha256": "a36abc05d0f5fb3dfe3570eca25eb314e61ab0acb42f6b1dbb421b6a2a8433e7"
-    },
-    {
-      "path": "projects/nemoclaw/review/_shared/security-rubric.md",
-      "sha256": "91362d3a455462b1ea987052697d8701187275423c8438a79829d87ad7a13178"
-    },
-    {
       "path": "projects/superset/references/learning-log.md",
       "sha256": "d910550941e7fe5c6cd959433d5de2a662196c15dfa62300b1185fa4be5cd385"
     },

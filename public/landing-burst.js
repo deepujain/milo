@@ -24,7 +24,13 @@ function pieces(style){
  return Array.from({length:20},(_,i)=>({html:GEM(GEMS[i%GEMS.length]),size:16+Math.random()*14,spin:Math.random()*360-180,kind:'gem'}));
 }
 
+const HEART=c=>`<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21s-9-5.6-9-12.2C3 5.3 5.6 3 8.5 3c1.6 0 2.8.7 3.5 1.9C12.7 3.7 13.9 3 15.5 3 18.4 3 21 5.3 21 8.8 21 15.4 12 21 12 21z" fill="${c}" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.4 7.2c.6-1 1.6-1.5 2.6-1.4" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`;
+const CANDY=c=>`<svg viewBox="0 0 40 20" aria-hidden="true"><path d="M11 10L2 3.5v13zM29 10l9-6.5v13z" fill="${c}" stroke="#1c0a02" stroke-width="1.1" stroke-linejoin="round"/><circle cx="20" cy="10" r="8.5" fill="${c}" stroke="#1c0a02" stroke-width="1.2"/><path d="M14 6.5c3 1.4 9 1.4 12 0M13.2 11c3.6 1.8 10 1.8 13.6 0M15 15c2.8 1 7.2 1 10 0" stroke="#fff7ed" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".85"/></svg>`;
+const HEARTS=['#f43f5e','#ec4899','#fb7185','#f472b6','#e11d48'];
+const CANDIES=['#f97316','#a855f7','#84cc16','#facc15','#ef4444'];
+
 let layer=null;
+export const bursting=()=>Boolean(layer?.isConnected&&layer.childElementCount);
 function stage(doc){
  if(layer?.isConnected)return layer;
  layer=doc.createElement('div');layer.className='landing-burst';layer.setAttribute('aria-hidden','true');
@@ -53,6 +59,35 @@ function witchFlight(rider,root,doc,win){
   {transform:`translate(${dx}px,${dy}px) rotate(-18deg) scale(.7)`}],
   {duration:3200,easing:'ease-in-out',fill:'both'}).onfinish=()=>{fly.remove();if(rider.isConnected)rider.classList.remove('witch-away');};
  return {x,y:y-40,delay:520};
+}
+
+/* A human approval: a thank-you note to the approvers rises off the gate while hearts (candies at Halloween) float up
+   around it. It shares the landing layer, so screen recordings wait for it to finish. */
+export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
+ if(!anchor?.isConnected||!names.length)return;
+ const box=anchor.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2,root=stage(doc);
+ const candy=style==='halloween',who=names.map(n=>`@${n}`),text=`Thank you, ${who.length>2?`${who.slice(0,2).join(', ')} and ${who.length-2} more`:who.join(' and ')}`;
+ const note=doc.createElement('span');note.className='thanks-note';note.textContent=text;
+ Object.assign(note.style,{position:'absolute',left:`${x}px`,top:`${y}px`});
+ root.append(note);
+ note.animate([
+  {transform:'translate(-50%,-30%) scale(.6)',opacity:0},
+  {transform:'translate(-50%,-150%) scale(1.04)',opacity:1,offset:.16},
+  {transform:'translate(-50%,-160%) scale(1)',opacity:1,offset:.8},
+  {transform:'translate(-50%,-220%) scale(.96)',opacity:0}],{duration:3600,easing:'ease-out',fill:'both'}).onfinish=()=>note.remove();
+ Array.from({length:16},(_,i)=>{
+  const el=doc.createElement('span'),size=candy?26+Math.random()*12:16+Math.random()*12,c=(candy?CANDIES:HEARTS)[i%5];
+  el.innerHTML=candy?CANDY(c):HEART(c);el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
+  Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${size}px`,height:`${size*(candy?.5:.92)}px`,margin:`${-size/2}px 0 0 ${-size/2}px`,display:'block',willChange:'transform,opacity'});
+  root.append(el);
+  const dx=(Math.random()-.5)*260,rise=120+Math.random()*130,sway=(Math.random()-.5)*50,spin=candy?Math.random()*300-150:Math.random()*30-15;
+  el.animate([
+   {transform:'translate(0,0) scale(.3) rotate(0deg)',opacity:0},
+   {transform:`translate(${dx*.45}px,${-rise*.4}px) scale(1) rotate(${spin*.3}deg)`,opacity:1,offset:.22},
+   {transform:`translate(${dx*.8+sway}px,${-rise*.8}px) scale(1) rotate(${spin*.7}deg)`,opacity:1,offset:.7},
+   {transform:`translate(${dx+sway*.5}px,${-rise}px) scale(.8) rotate(${spin}deg)`,opacity:0}],
+   {duration:2600+Math.random()*900,delay:120+i*55,easing:'ease-out',fill:'both'}).onfinish=()=>el.remove();
+ });
 }
 
 export function landingBurst(anchor,style='normal',{doc=document,win=window,rider=null}={}){
