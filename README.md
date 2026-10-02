@@ -83,7 +83,15 @@ from any page.
   default; a saved "on" starts with your first click.
 - **PR journeys:** Issue, then local Repair and Checks, then PR, CI, Review
   and Queue on GitHub, then main, with problems looping back to Repair.
-  Interactive previews of Autopilot, Loop, and Chain. Real merge celebrations
+  PRs you merged in the last week follow the open and draft PRs in Live,
+  so a landing can be replayed or recorded. Landing at main sprays out
+  glowing jack-o-lanterns and bats in Halloween, footballs, stars and pennants
+  in Varsity, and gems with a shockwave ring in Normal, which then fly off the
+  page.
+  Interactive previews of Autopilot, Loop, and Chain. Expanding a PR row
+  shows its harness: the agent and model of its last run, then the Pulsar skill, the project
+  adapter, and the repository skills the run inherits (`AGENTS.md` plus the
+  `.agents/skills` the adapter routes to). Real merge celebrations
   require a newly confirmed GitHub merge.
 
 ### Start the web interface

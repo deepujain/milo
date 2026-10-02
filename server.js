@@ -17,6 +17,8 @@ import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
+import { projectHarness } from './lib/harness.js';
+const harnessCache=new Map();
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -477,24 +479,39 @@ const server = http.createServer(async(req,res)=>{
       const keep=setInterval(()=>res.write(': pulse\n\n'),15000); req.on('close',()=>{clearInterval(keep);clients.delete(res);});return;
     }
     if(dev && url.pathname==='/api/dev/busy' && req.method==='GET')return json(res,200,devBusy());
+    if(url.pathname==='/api/harness' && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      if(!project)return json(res,404,{error:'Project not found.'});
+      const hit=harnessCache.get(project.id);
+      if(hit&&Date.now()-hit.at<5*60*1000)return json(res,200,hit.data);
+      const data=await projectHarness({library:join(root,'library'),project,checkout:store.state.settings.workspaces?.[project.repo.toLowerCase()],gh});
+      harnessCache.set(project.id,{at:Date.now(),data});return json(res,200,data);
+    }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
     if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,reviewMode:true}});
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
-      await body(req);const project=store.state.projects.find(p=>p.id===historyMatch[1]);
+      const want=await body(req);const project=store.state.projects.find(p=>p.id===historyMatch[1]);
       if(!project)return json(res,404,{error:'Project not found.'});
       if(project.provider!=='github')return json(res,400,{error:'GitLab history is not connected.'});
       const login=await githubIdentity();
       if(creditRepos.has(project.repo.toLowerCase())){await refreshCredit(project,login);project.mergedObservedAt=new Date().toISOString();delete project.mergedError;store.save();broadcast();return json(res,200,{incomplete:false});}
-      const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','closed','--limit','1000','--json',fields.split(',').filter(f=>!['statusCheckRollup','body','mergeable'].includes(f)).join(',')]));
+      const day=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:null,since=day(want.since),until=day(want.until);
+      // A week of closed PRs is a small search; the full history skips review fields, which time GitHub out at this size.
+      const heavy=['statusCheckRollup','body','mergeable',...(since?[]:['reviews','reviewRequests','closingIssuesReferences'])];
+      const args=['pr','list','-R',project.repo,'--author',login,'--state','closed','--limit',since?'200':'1000','--json',[...fields.split(',').filter(f=>!heavy.includes(f)),'closedAt'].join(',')];
+      if(since)args.push('--search',`closed:${since}..${until||new Date().toISOString().slice(0,10)}`);
+      const rows=JSON.parse(await gh(args));
       if(!Array.isArray(rows))throw new Error('Invalid GitHub history response');
       const observedAt=new Date().toISOString();
       for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'loop',summary:summarizePR(row),observedAt,error:null};if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);}
       // Loading historical merges must never produce merge celebrations.
-      project.historyObservedAt=observedAt;project.historyIncomplete=rows.length>=1000;
-      store.save();broadcast();return json(res,200,{count:rows.length,incomplete:project.historyIncomplete});
+      project.historyObservedAt=observedAt;
+      if(since)project.historySince=[project.historySince,since].filter(Boolean).sort()[0];
+      else{project.historyFull=true;project.historyIncomplete=rows.length>=1000;}
+      store.save();broadcast();return json(res,200,{count:rows.length,incomplete:Boolean(project.historyIncomplete),since:project.historySince||null});
     }
     const skillMatch=/^\/api\/skills\/([\w.-]{1,80})$/.exec(url.pathname);
     if(skillMatch && req.method==='GET'){
@@ -710,7 +727,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);

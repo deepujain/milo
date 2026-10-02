@@ -1292,3 +1292,23 @@ dialog.drawer:has(.readiness){width:min(900px,100vw)}
 .research-brief p{font-size:13px}
 .research-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end}
 .research-actions .hint{margin-right:auto}
+.jl-harness{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:12px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.jl-h-kicker{display:flex;align-items:center;gap:6px;align-self:center;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.jl-h-kicker svg{width:14px;height:14px}
+.jl-h-step{display:flex;flex-direction:column;gap:4px;min-width:0}
+.jl-h-step>small{font-size:11px;color:var(--muted);white-space:nowrap}
+.jl-h-step.inherited{flex:1 1 280px}
+.jl-h-doc{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;max-width:340px}
+.jl-h-doc.static{cursor:default}
+.jl-h-doc.missing{opacity:.6;cursor:default}
+.jl-h-doc:not(.static):not(.missing):hover{border-color:var(--amethyst,#8b5cf6)}
+.jl-h-doc b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.jl-h-doc small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.jl-h-arrow{align-self:center;width:14px;height:2px;margin-top:14px;background:var(--line-strong);position:relative}
+.jl-h-arrow::after{content:"";position:absolute;right:-1px;top:-3px;border:4px solid transparent;border-left:5px solid var(--line-strong);border-right:0}
+.jl-h-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.jl-h-chip{padding:3px 8px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:12px;text-decoration:none;white-space:nowrap}
+.jl-h-chip:hover{border-color:var(--amethyst,#8b5cf6);color:var(--ink)}
+.jl-h-chip.agents{font-weight:600;color:var(--ink)}
+.jl-h-more{font-size:12px;color:var(--muted);cursor:help}
+@media (max-width:760px){.jl-h-arrow{display:none}}

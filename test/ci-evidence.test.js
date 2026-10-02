@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestWorkflows,fetchEvidence,gateBlockers} from '../lib/ci-evidence.js';
+import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince} from '../lib/ci-evidence.js';
 test('latest workflow attempts replace historic failure and preserve other workflows',()=>{
  const base={workflow_id:1,event:'pull_request',head_sha:'head',html_url:'https://github.com/a/b/actions/runs/1'};
  const rows=latestWorkflows([{...base,id:1,run_started_at:'2026-09-20',conclusion:'failure'},{...base,id:2,run_attempt:3,run_started_at:'2026-09-22',conclusion:'success'},{...base,id:3,workflow_id:2,run_started_at:'2026-09-21',conclusion:'failure'},{...base,id:4,head_sha:'old',run_started_at:'2026-09-23'}],'head');
@@ -19,4 +19,21 @@ test('a failed gate run reports its blocker count and areas from the failing job
   assert.deepEqual(gateBlockers([msg]),{count:3,areas:['customer-value-behavior','delivery-flow','security-built-in-quality'],message:msg});
   assert.deepEqual(gateBlockers(['Something else broke']),{count:null,areas:[],message:'Something else broke'},'without a count the message still explains the failure');
   assert.equal(gateBlockers([]),null);
+});
+
+test('a gate that ran for the head wins over its later skipped gate-off run', () => {
+  const head = 'a'.repeat(40), pr = {number: 7, headRefOid: head};
+  const run = (id, conclusion, created_at, gate) => ({id, workflow_id: 9, event: 'workflow_run', head_sha: 'main', name: `Advisor after CI PR #7 head ${head} gate ${gate}`, status: 'completed', conclusion, created_at, html_url: `u/${id}`});
+  const [w] = linkedWorkflows([run(1, 'success', '2026-01-01T00:10:00Z', true), run(2, 'skipped', '2026-01-01T00:20:00Z', false)], pr);
+  assert.equal(w.id, 1);
+  assert.equal(w.conclusion, 'success');
+});
+
+test('workflow_run lookup pages back past the first hundred runs', async () => {
+  const asked = [];
+  const gh = async args => { asked.push(args[1]); const page = Number(/&page=(\d+)/.exec(args[1])[1]); return JSON.stringify({workflow_runs: Array.from({length: page < 3 ? 100 : 4}, (_, i) => ({id: page * 1000 + i}))}); };
+  const runs = await workflowRunsSince('repos/o/r', '2026-01-01T00:00:00Z', gh);
+  assert.equal(runs.length, 204);
+  assert.equal(asked.length, 3);
+  assert.match(asked[0], /created=2026-01-01T00:00:00Z\.\.2026-01-02T00:00:00Z/);
 });

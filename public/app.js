@@ -6,6 +6,7 @@ import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,mainta
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
+import {landingBurst} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
@@ -171,7 +172,7 @@ const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'today',
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
- prFilter:'open',selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
+ prFilter:'open',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'all',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,
  activityFilter:'all',activityLimit:25,
@@ -281,6 +282,8 @@ async function load(background=false){
   else render();
   if(modal.open&&modalRender)refreshModal();
   celebrateNew();notifyReviewRequests();
+  const p=ui.page==='workspace'&&project();
+  if(p&&!closedLoaded(p)&&!closedTried.has(p.id)){closedTried.add(p.id);loadClosedWeeks();}
  }catch{if(!background)toast('The local Pulsar service is unavailable. Reconnect to resume.','error');}
 }
 let deferred=false;
@@ -470,9 +473,9 @@ function workspacePage(){
  return p?projectWorkspace(p):allProjectsWorkspace();
 }
 function workspaceTabs(prCount,p=null){
- const shown=liveEntries(p,{all:true}),live=shown.filter(e=>e.motion).length;
+ const shown=liveEntries(p,{all:true}),live=shown.filter(e=>e.motion&&!e.landing).length,landed=shown.filter(e=>e.landing).length;
  const tabs=[['prs','pr','Pull requests',prCount]];
- if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',live?`${live} in motion`:'']);
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  const merged=mergedTodayCount(p);
  const launching=p&&issueRuns(p).find(r=>r.status==='running'),launchNow=launching?(launching.issueTask==='discover'?'triaging':'launching'):'';
  const reviewing=p&&reviewRuns(p).some(r=>r.status==='running');
@@ -561,7 +564,8 @@ function projectWorkspace(p){
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
 function prWorkspace(p){
  const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
- const closed=all.filter(pr=>pr.state!=='OPEN').sort(byUpdated).slice(0,30);
+ const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
+ const closedReady=closedLoaded(p);
  const waiting=open.filter(pr=>['Maintainer','Reviewer / maintainer','CI'].includes(nextAction(pr).owner));
  const rows=ui.prFilter==='you'?open.filter(needsYou):ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:open;
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
@@ -573,14 +577,15 @@ function prWorkspace(p){
  <section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
-   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',open.filter(needsYou).length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',p.historyObservedAt?closed.length:'']],ui.prFilter)}
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',open.filter(needsYou).length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair, loop or explain them</span>`:''}
-   ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':p.historyObservedAt?'Reload closed':'Load closed PRs'}</button>`:''}
+   ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':'Reload closed'}</button>`:''}
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
-  ${ui.prFilter==='closed'?'<p class="hint pad">Closed PRs can be used for Learn, Explain and Reload. Up to 30 most recent.</p>':''}
+  ${ui.prFilter==='closed'?`<p class="hint pad">Last ${plural(ui.closedWeeks,'week')}, since ${esc(shortDay(closedSince()))}. Closed PRs can be used for Learn, Explain and Reload.</p>`:''}
   <div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>
+  ${ui.prFilter==='closed'&&closedReady?`<button class="load-more" data-do="olderClosed" ${ui.historyLoading?'disabled':''}>${ui.historyLoading?'Loading…':`Show last ${plural(ui.closedWeeks+1,'week')} · since ${esc(shortDay(closedSince(ui.closedWeeks+1)))}`}</button>`:''}
  </section>
  ${actionDock(p,selected)}`;
 }
@@ -591,7 +596,7 @@ function runStrip(run,pr){
  return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
 }
 function prListEmpty(p){
- if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':'No closed PRs loaded',p.historyObservedAt?'GitHub returned no closed PRs authored by you.':'Load your recent closed PRs to learn from them.');
+ if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':closedLoaded(p)?`Nothing closed since ${shortDay(closedSince())}`:'No closed PRs loaded',closedLoaded(p)?`Show last ${plural(ui.closedWeeks+1,'week')} to look further back.`:'Load your recent closed PRs to learn from them.');
  if(ui.prFilter==='you')return emptyState('check','Nothing needs you','Every open PR is waiting on someone else, or on checks.');
  if(ui.prFilter==='waiting')return emptyState('clock','Nothing waiting on others','Every open PR has a next step for you.');
  return emptyState('pr',p.observedAt?'No open pull requests':'Not synced yet',p.observedAt?'GitHub reports no open PRs authored by you here. Find a new issue to work on.':'Refresh to read this project’s PRs from GitHub.',p.observedAt&&!p.repairOnly?'<button class="button ghost" data-do="tab" data-value="issues">'+icon('rocket')+'Find new issues</button>':'');
@@ -620,7 +625,7 @@ function workspaceRow(pr){
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
   <div class="pr-progress">${prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
- </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}</div>`:''}`;
+ </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}${prHarness(pr)}</div>`:''}`;
 }
 function readinessChip(pr){
  const open=ui.readyOpen.has(pr.id),r=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
@@ -1177,6 +1182,21 @@ function prsRow(pr){
   ${icon('right','row-chevron')}
  </button>`;
 }
+/* Recently closed shows the last week, and each Show last N weeks reaches one more week back. Each week is one small GitHub search. */
+const dayKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function closedSince(weeks=ui.closedWeeks){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-7*weeks);return dayKey(d);}
+const shortDay=day=>new Date(day+'T00:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const closedAt=pr=>pr.closedAt||pr.mergedAt||pr.updatedAt||'';
+const closedTried=new Set();
+const closedLoaded=p=>Boolean(p?.historyFull||p?.historySince&&p.historySince<=closedSince());
+async function loadClosedWeeks(force=false){
+ const p=project();if(!p||ui.historyLoading||p.provider!=='github')return;
+ const since=closedSince();if(!force&&closedLoaded(p))return;
+ ui.historyLoading=true;ui.historyError='';render();
+ try{await api(`/api/projects/${p.id}/history`,{since,until:force||!p.historySince?dayKey(new Date()):p.historySince});await load();}
+ catch(e){ui.historyError=e.message;}
+ finally{ui.historyLoading=false;render();}
+}
 async function loadHistory(force=false){
  if(ui.historyLoading)return;
  const p=project(),targets=(p?[p]:state.projects.filter(q=>q.provider==='github'&&q.observedAt)).filter(q=>force||!q.historyObservedAt);
@@ -1198,6 +1218,7 @@ function prDetail(id){
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
+  ${prHarness(pr)}
   ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
@@ -1650,6 +1671,11 @@ const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 /* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
 function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&prRunActivity(r,pr)&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
+// PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
+function landedThisWeek(pr){
+ if(pr.state!=='MERGED'||!(Date.parse(pr.mergedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
+ const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
+}
 function liveEntries(p,{all=false}={}){
  const out=[];
  for(const pr of state.prs){
@@ -1657,6 +1683,7 @@ function liveEntries(p,{all=false}={}){
   if(p?pr.repo.toLowerCase()!==p.repo.toLowerCase():!owner)continue;
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
+  if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:pr.mergedAt});}continue;}
   const localLive=pr.state==='OPEN'&&localInMotion(local);
   if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')withStep(frame,liveStep(pr));out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
   if(!all||pr.state!=='OPEN'||(!p&&owner.queueTracked===false))continue;
@@ -2054,6 +2081,38 @@ function journeyLive({compact=false,project=null}={}){
  </div>
 </section>`;
 }
+const harnessCache=new Map();
+const harnessProject=pr=>state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase());
+function harnessLoad(id){
+ const hit=harnessCache.get(id);if(hit&&(hit.loading||Date.now()-hit.at<5*60*1000))return hit;
+ const next={loading:true,at:Date.now(),data:hit?.data||null};harnessCache.set(id,next);
+ api('/api/harness?project='+encodeURIComponent(id)).then(d=>{harnessCache.set(id,{at:Date.now(),data:d});},()=>{harnessCache.set(id,{at:Date.now(),data:hit?.data||null,error:true});}).finally(()=>{
+  for(const el of document.querySelectorAll(`.jl-harness[data-project="${CSS.escape(id)}"]`)){const pr=state.prs.find(x=>x.id===el.dataset.pr);if(pr)el.outerHTML=prHarness(pr);}
+ });
+ return next;
+}
+// The run's agent, then the three skill layers it reads: Pulsar, the project adapter, and the repository's own guidance.
+function prHarness(pr){
+ const p=harnessProject(pr);if(!p)return '';
+ const h=harnessLoad(p.id),d=h.data,run=state.runs.find(r=>r.kind==='command'&&r.agent&&!r.issueTask&&runCoversPR(r,pr));
+ const agent=run?runAgentLabel(run)||AGENT_NAMES[run.agent]||'Agent':AGENT_NAMES[selectedAgent()];
+ const agentNote=run?`${(ACTIONS[runAction(run)]?.label||'Run')} ${relative(run.startedAt)}`:'Next run';
+ const doc=(x,kind)=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}${x.references?` · ${plural(x.references,'reference')}`:''}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
+ const inh=d?.inherited,routed=inh?.skills.filter(s=>s.routed)||[],rest=inh?.skills.filter(s=>!s.routed)||[];
+ const chip=s=>`<a class="jl-h-chip" href="${esc(s.url||'#')}" target="_blank" rel="noopener" title="${esc(s.description||s.path)}">${esc(s.name.replace(/^nemoclaw-/,''))}</a>`;
+ const inherited=!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`
+  :`${inh.agents?`<a class="jl-h-chip agents" href="${esc(inh.agents.url||'#')}" target="_blank" rel="noopener" title="Repository-wide agent instructions">AGENTS.md</a>`:''}${routed.map(chip).join('')}${rest.length?`<span class="jl-h-more" title="${esc('Available, not routed by the adapter:\n'+rest.map(s=>s.name).join('\n'))}">+${rest.length} available</span>`:''}${!inh.agents&&!inh.skills.length?'<span class="muted">No repository skills found.</span>':''}`;
+ return `<div class="jl-harness" data-project="${esc(p.id)}" data-pr="${esc(pr.id)}" aria-label="Harness">
+  <span class="jl-h-kicker">${icon('layers')}Harness</span>
+  <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(agentNote)}</small></div></div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step"><small>Pulsar skill</small>${d?doc(d.pulsar,'Pulsar skill'):'<span class="muted">…</span>'}</div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter'):'<span class="muted">…</span>'}</div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step inherited"><small>Inherited from ${esc(p.repo)}${inh?.source?` · ${esc(inh.source)}`:''}</small><div class="jl-h-chips">${inherited}</div></div>
+ </div>`;
+}
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
@@ -2343,9 +2402,7 @@ function jlDwellBar(){
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
 function journeyBurst(el){
  if(!el||reducedMotion())return;
- const colors=['#34d399','#a78bfa','#fbbf24','#60a5fa','#f472b6'];
- el.innerHTML=Array.from({length:22},(_,i)=>`<i style="--a:${i*16.4+Math.random()*10}deg;--d:${36+Math.random()*46}px;--c:${colors[i%colors.length]};--t:${.7+Math.random()*.5}s"></i>`).join('');
- setTimeout(()=>{if(el.isConnected)el.innerHTML='';},1400);
+ landingBurst(el.closest('.jl-station')?.querySelector('.jl-gem')||el,pageStyle());
 }
 function journeyGo(step){
  const frames=journeyScenes[jl.mode];
@@ -2568,8 +2625,9 @@ const actions={
  onboardingClose:()=>{ui.onboardingOpen=false;render();},
  syncProject:()=>{const p=project();if(p)syncProject(p);},
  projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
- prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed'&&!project()?.historyObservedAt)loadHistory();},
- loadHistory:()=>loadHistory(true),
+ prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed')loadClosedWeeks();},
+ olderClosed:()=>{ui.closedWeeks++;render();loadClosedWeeks();},
+ loadHistory:()=>project()?loadClosedWeeks(true):loadHistory(true),
  clearSelection:()=>{ui.selectedPRs=[];render();},
  openAction:t=>actionDialog(t.dataset.action),
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
@@ -2621,6 +2679,7 @@ const actions={
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
  skillDoc:t=>{ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
+ harnessDoc:t=>{ui.page='skills';ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await navigator.clipboard.writeText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
