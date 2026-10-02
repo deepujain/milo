@@ -662,6 +662,17 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-fact.live i{background:var(--emerald);animation:jl-live 1.6s ease-out infinite}
 .jl-fact.live.quiet{color:var(--muted)}
 .jl-fact.live.quiet i{background:var(--topaz);animation:none}
+.jl-commit{gap:6px}
+.jl-commit small{font-size:11.5px;color:var(--muted)}
+.jl-commit b{font-weight:400;color:var(--muted)}
+.jl-sha{text-decoration:none;opacity:.72}
+.jl-sha:hover,.jl-sha.head{opacity:1}
+.jl-sha code{font-size:12px;padding:1px 6px;border-radius:5px;background:var(--line-soft,#8881);color:var(--ink);box-shadow:inset 0 0 0 1px transparent}
+.jl-sha.head code{font-weight:650;box-shadow:inset 0 0 0 1px var(--ink-2)}
+.jl-sha.tone-pass code{color:var(--emerald-ink);background:var(--emerald-soft)}
+.jl-sha.tone-fail code{color:var(--ruby-ink);background:var(--ruby-soft)}
+.jl-sha.tone-run code{color:var(--topaz-ink);background:var(--topaz-soft)}
+.jl-commit.moved i{background:var(--topaz)}
 .jl-level{font-size:12px;color:var(--muted)}
 .jl-track{padding:0 40px}
 /* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
@@ -703,6 +714,15 @@ input[type="radio"]{accent-color:var(--amethyst)}
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--ruby) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--ruby) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--ruby) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--ruby) 10%,var(--surface)) 0)}
 .jl-lane.live .jl-gem,.jl-lane.on.is-run .jl-gem{border-color:var(--amethyst);color:var(--amethyst-ink)}
 .jl-lane.is-skip .jl-gem{border-style:dashed;background:var(--surface)}
+.jl-lane-label small.jl-warn{color:var(--topaz-ink);background:var(--topaz-soft)}
+.jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
+.jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
+/* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
+.jl-island.flip .jl-island-pill{left:calc(-180px - var(--tw,300px));transform-origin:calc(180px + var(--tw,300px)) 0}
+.jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
+.jl-island.flip .jl-lane-label{left:auto;right:calc(var(--tw,300px) + 22px);justify-items:end}
+.jl-island.flip .jl-lane-track{left:calc(14px - var(--tw,300px))}
+.jl-island.flip .jl-lane-lit{left:auto;right:0}
 .jl-island-dots{position:absolute;left:0;top:0;z-index:3}
 .jl-lane-dot{position:absolute;left:0;top:30px;width:0;height:0;opacity:0;transition:left .45s cubic-bezier(.4,0,.2,1),top .45s cubic-bezier(.4,0,.2,1),opacity .25s}
 .jl-island.split .jl-lane-dot{opacity:1}

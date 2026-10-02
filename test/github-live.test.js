@@ -44,6 +44,13 @@ test('the same query reads requested reviewers and check links', ()=>{
   assert.equal('reviewRequests' in parseLiveStatus([pr(1)],{p0:node()}).get('id1'),false,'absent field leaves saved reviewers alone');
 });
 
+test('the same query reads the last few heads and their CI result', ()=>{
+  assert.match(liveStatusQuery([pr(1)]),/recent:commits\(last:3\)\{totalCount nodes\{commit\{oid messageHeadline committedDate statusCheckRollup\{state\}\}\}\}/);
+  const data={p0:{pullRequest:{state:'OPEN',recent:{totalCount:7,nodes:[{commit:{oid:'a'.repeat(40),messageHeadline:'first try',committedDate:'2026-10-01T01:00:00Z',statusCheckRollup:{state:'FAILURE'}}},{commit:{oid:'b'.repeat(40),messageHeadline:'fix',committedDate:'2026-10-01T02:00:00Z',statusCheckRollup:null}}]},commits:{nodes:[]}}}};
+  assert.deepEqual(parseLiveStatus([pr(1)],data).get('id1').recentCommits,{total:7,list:[{oid:'a'.repeat(40),title:'first try',at:'2026-10-01T01:00:00Z',ci:'FAILURE'},{oid:'b'.repeat(40),title:'fix',at:'2026-10-01T02:00:00Z',ci:null}]});
+  assert.equal('recentCommits' in parseLiveStatus([pr(1)],{p0:node()}).get('id1'),false,'absent field leaves saved commits alone');
+});
+
 test('live status is cached, batched and shared across callers', async()=>{
   let t=0;const {gh,calls}=fakeGh();
   const live=createLiveStatus({gh,now:()=>t,ttl:60000});

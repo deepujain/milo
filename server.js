@@ -58,7 +58,7 @@ function applyLiveStatus(items){
   for(const [id,patch] of items){
     const i=store.state.prs.findIndex(p=>p.id===id);if(i<0)continue;
     const old=store.state.prs[i],next={...old,...patch};next.summary=summarizePR(next);
-    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next))continue;
+    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
     next.observedAt=new Date().toISOString();store.state.prs[i]=next;changed=true;
     if(canCelebrate(old,next)&&!store.state.celebrations.some(c=>c.prId===id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:id,title:next.title,at:next.mergedAt});store.event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,id);}
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
@@ -766,7 +766,9 @@ async function sweepReadiness(){
   if(readinessSweeping||Date.parse(store.state.syncStatus?.retryAt)>Date.now())return;
   readinessSweeping=true;
   try{
-    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
+    // GitHub answers mergeability lazily, so a snapshot taken while it was computing is stale once the sync sees an answer.
+    const settledMerge=pr=>['MERGEABLE','CONFLICTING'].includes(pr.mergeable)&&pr.readiness?.rows?.some(x=>x.id==='merge'&&x.state==='pending');
+    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
     const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
     for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).slice(0,3)){
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;

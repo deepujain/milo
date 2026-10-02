@@ -5,7 +5,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
-import {startHalloween,JACK_SVG,BAT_SVG,WITCH_SVG} from './halloween.js';
+import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
@@ -1424,7 +1424,7 @@ const JOURNEY_MODES={
  chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,5]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
 /* Issue, repair and checks happen locally; the PR, CI, review and queue on GitHub. Problems loop back to Repair. */
-const JOURNEY_STATIONS=[['search','Issue','research'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI',''],['eye','Review','maintainers'],['layers','Queue','merge gates'],['merge','main','']];
+const JOURNEY_STATIONS=[['search','Issue','research'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI',''],['eye','Review','bots and people'],['layers','Queue','merge gates'],['merge','main','']];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_STEP=100/JL_LAST;
 const JS={issue:0,change:1,local:2,pr:3,ci:4,review:5,queue:6,main:7};
 const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
@@ -1450,89 +1450,96 @@ function jlCountUp(sub,key,text){
  sub.textContent=`1/${total}${rest}`;requestAnimationFrame(tick);
  return true;
 }
-/* CI opens like a dynamic island. Its check categories start together after a push, so they are stacked lanes off one
-   fork: the journey orb drops to the fork, one dot per lane races along that lane's real timeline (scaled to a few
-   seconds) and stops when the category finished, the dots gather back at the fork and the orb rises into CI. The lane
-   and CI counts rise as checks actually completed. Page refreshes rebuild the journey markup, so every step repaints the
-   island on the current copy from its saved progress. Returns how long the visit takes. */
+/* PR, CI and Review open like a dynamic island. Their gates or check categories run side by side, so they are stacked
+   lanes off one fork under the station: the journey orb drops to the fork, one dot per lane races to that lane's gem, the
+   dots gather back at the fork and the orb rises into the station. CI lanes follow their checks' real timeline (scaled to
+   a few seconds) and its count rises as checks actually completed; readiness gates carry no timing, so they arrive
+   together. Stations near the right edge open their lanes to the left. Page refreshes rebuild the journey markup, so every
+   step repaints the island on the current copy from its saved progress. Returns how long the visit takes. */
 // Must match .jl-island-pill and .jl-lane in styles.css.
-const ISLAND={top:70,fork:30,lane:58,gap:44,label:180},islandLaneY=k=>ISLAND.lane+k*ISLAND.gap;
-const islandTimes=(s=1)=>{const t={drop:460,fan:900,race:1350,raceMs:4500};t.gather=t.race+t.raceMs+700;t.merge=t.gather+650;t.home=t.merge+250;t.closing=t.home+550;t.close=t.closing+250;t.total=t.close+500;
+const ISLAND={top:70,fork:30,lane:58,gap:44},islandLaneY=k=>ISLAND.lane+k*ISLAND.gap;
+const islandTimes=(s=1,gates=false)=>{const t={drop:460,fan:900,race:1350,raceMs:gates?2200:4500};t.gather=t.race+t.raceMs+700;t.merge=t.gather+650;t.home=t.merge+250;t.closing=t.home+550;t.close=t.closing+250;t.total=t.close+500;
  for(const k in t)t[k]=Math.round(t[k]*s);return t;};
+const islandMsFor=(cats,s=1)=>cats?.length?islandTimes(s,cats.every(c=>c.gate)).total:0;
 const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','merge'];
+const stationX=i=>`${i*JL_STEP}%`;
 function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
-const islandText=c=>c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
-const islandTitle=c=>`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}`;
-const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins?`<em>${esc(c.mins)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
-const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i><span class="jl-lane-bat">${BAT_SVG}</span></i>`).join("");
+const islandText=c=>c.gate?c.word:c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
+const islandTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}`;
+const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins?`<em>${esc(c.mins)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
+const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}</i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
-function islandCiLabel(cur,st,final=false){
- const el=cur.querySelectorAll(".jl-station")[JS.ci],sub=el?.querySelector(".jl-label small");if(!sub)return;
+const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
+function islandLabel(cur,st,final=false){
+ const {el,sub}=stationLabel(cur,st.station);if(!sub)return;
  delete sub.dataset.counting;sub.classList.remove("jl-pass","jl-fail");
- if(final){el.classList.toggle("where",Boolean(st.ciPrev));sub.textContent=st.ciPrev||sub.dataset.sub;if(!st.running&&/^\d+\/\d+ passed/.test(st.ciPrev))sub.classList.add(st.ciPassed===st.ciTotal?"jl-pass":"jl-fail");return;}
- el.classList.add("where");sub.textContent=`${st.ciCount}/${st.ciTotal} passed`;
- if(st.tau>=1&&!st.running)sub.classList.add(st.ciCount===st.ciTotal?"jl-pass":"jl-fail");
+ if(final){const p=st.prev;el.classList.toggle("where",p.where);sub.textContent=p.text;sub.className=p.cls;return;}
+ el.classList.add("where");sub.textContent=`${st.count}/${st.total} ${st.unit}`;
+ if(st.tau>=1&&!st.running)sub.classList.add(st.count===st.total?"jl-pass":"jl-fail");
 }
-// Lane bars, dots, counts and the CI label at the island's current point in the timeline.
+// Lane bars, dots, counts and the station label at the island's current point in the timeline.
 function islandLanePaint(cur,st){
  const isl=cur.querySelector(".jl-island");if(!isl)return;
- const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=st.tw,phase=st.phase;
+ const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=st.tw,dir=st.flip?-1:1,phase=st.phase;
  st.tau=phase==="race"?st.tau:SPLIT.indexOf(phase)>1||["merge","home","closing"].includes(phase)?1:0;
  const tau=st.tau,racing=phase==="race"||tau>=1;let sum=0;
  st.cats.forEach((c,k)=>{
-  // Each dot lands on its category's gem when that category finished; one still running stops short of it.
-  const reach=c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
-  sum+=p;
+  // Each dot lands on its lane's gem when that lane finished; one still running stops short of it, and one waiting on someone stays at the fork.
+  const reach=c.waiting?0:c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
+  if(st.counts(c))sum+=p;
   const li=lanes[k];if(li){
    li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*tw-8)}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
-   const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
-   if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");
+   const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
+   if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
   const d=dots[k];if(d){
-   const at=phase==="fan"?[0,islandLaneY(k)]:phase==="race"?[reach*tw,islandLaneY(k)]:[0,ISLAND.fork];
+   const at=phase==="fan"?[0,islandLaneY(k)]:phase==="race"?[dir*reach*tw,islandLaneY(k)]:[0,ISLAND.fork];
    d.style.left=`${at[0]}px`;d.style.top=`${at[1]}px`;d.classList.toggle("rest",phase==="race"&&done);
   }
  });
- st.ciCount=sum;islandCiLabel(cur,st);
+ st.count=sum;islandLabel(cur,st);
 }
 function jlIslandPaint(root){
  const st=jlRoot(root).island,cur=document.getElementById(root.id)||root,isl=cur.querySelector(".jl-island");
  if(!st||!isl)return null;
  const track=cur.querySelector(".jl-track"),orb=cur.querySelector(".jl-orb");
- if(isl.dataset.num!==st.num){
-  const fresh=Boolean(isl.dataset.built);isl.dataset.num=st.num;isl.dataset.built="1";
+ if(isl.dataset.num!==st.id){
+  const fresh=Boolean(isl.dataset.built);isl.dataset.num=st.id;isl.dataset.built="1";
   if(!fresh&&st.phase!=="open")track.classList.add("island-restore");
   isl.querySelector(".jl-island-lanes").innerHTML=islandLanes(st);isl.querySelector(".jl-island-dots").innerHTML=islandDots(st);
  }
+ isl.style.left=stationX(st.station);isl.classList.toggle("flip",st.flip);
  for(const el of [isl,track]){el.style.setProperty("--n",st.cats.length);el.style.setProperty("--tw",`${st.tw}px`);}
  if(track.classList.contains("island-restore"))requestAnimationFrame(()=>requestAnimationFrame(()=>cur.querySelector(".jl-track")?.classList.remove("island-restore")));
  track.classList.toggle("island-open",st.phase!=="closed");
  isl.classList.toggle("open",islandOpen(st));isl.classList.toggle("ready",LANES_SHOWN.includes(st.phase));
  isl.classList.toggle("split",SPLIT.includes(st.phase));isl.classList.toggle("racing",st.phase==="race");
  islandLanePaint(cur,st);
- if(orb){const o=islandOrb(st);orb.classList.remove("flying","rev");orb.classList.add("jl-diving");orb.classList.toggle("jl-split",SPLIT.includes(st.phase));orb.style.opacity="";orb.style.left=`calc(${JS.ci*JL_STEP}% + ${o.x}px)`;orb.style.top=`${o.y}px`;}
+ if(orb){const o=islandOrb(st);orb.classList.remove("flying","rev");orb.classList.add("jl-diving");orb.classList.toggle("jl-split",SPLIT.includes(st.phase));orb.style.opacity="";orb.style.left=`calc(${stationX(st.station)} + ${o.x}px)`;orb.style.top=`${o.y}px`;}
  return {cur,isl};
 }
 function jlIslandClose(root){
  const lane=jlRoot(root),cur=document.getElementById(root.id)||root,isl=cur.querySelector(".jl-island");
- const orb=cur.querySelector(".jl-orb.jl-diving");
- if(orb){orb.classList.remove("jl-split");orb.style.opacity="";orb.style.left=`${(lane.orbAt??JS.ci)*JL_STEP}%`;orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
- const was=lane.island;if(was){cancelAnimationFrame(was.raf);islandCiLabel(cur,was,true);if(was.ciPrev)jlCounted.set(was.key,was.ciPrev);}
+ const orb=cur.querySelector(".jl-orb.jl-diving"),was=lane.island;
+ if(orb){orb.classList.remove("jl-split");orb.style.opacity="";orb.style.left=stationX(lane.orbAt??was?.station??JS.ci);orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
+ if(was){cancelAnimationFrame(was.raf);islandLabel(cur,was,true);if(was.prev.text)jlCounted.set(was.key,was.prev.text);}
  (lane.islandTimers||[]).forEach(clearTimeout);lane.islandTimers=[];lane.island=null;lane.islandEnd=0;
  if(!isl)return;
  isl.classList.remove("open","ready","split","racing");delete isl.dataset.num;cur.querySelector(".jl-track")?.classList.remove("island-open");
 }
 const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&st.num===num&&st.phase!=="closed");};
-function jlIsland(root,cats,{speed=1,num=""}={}){
+function jlIsland(root,cats,{speed=1,num="",station=JS.ci}={}){
  jlIslandClose(root);
  if(!root.querySelector(".jl-island")||!cats?.length||reducedMotion())return 0;
- const lane=jlRoot(root),timers=lane.islandTimers,T=islandTimes(speed);
- const label=root.querySelectorAll(".jl-station")[JS.ci]?.querySelector(".jl-label small"),running=cats.some(c=>c.state==="run");
- const ciTotal=cats.reduce((t,c)=>t+c.ran,0),ciPassed=cats.reduce((t,c)=>t+c.passed,0);
- // The lanes run right from CI to each category's gem, leaving room for its label after it.
- const W=root.querySelector(".jl-inner")?.clientWidth||900,tw=Math.round(Math.max(120,Math.min(320,W*(1-JS.ci*JL_STEP/100)-170)));
- const st=lane.island={running,cats,num:String(num),phase:"open",tau:0,tw,ciCount:0,ciTotal,ciPassed,key:`${root.dataset.key||"guide"}:${num}:${JS.ci}`,
-  ciPrev:running?(label?.closest(".where")?label.textContent:""):`${ciPassed}/${ciTotal} passed`};
+ const lane=jlRoot(root),timers=lane.islandTimers,gates=cats.every(c=>c.gate),T=islandTimes(speed,gates);
+ const {el,sub}=stationLabel(root,station),counts=c=>gates||!c.gate,counted=cats.filter(counts);
+ // The lanes run from the station to each gem, leaving room for its label after it; near the right edge they run left.
+ const W=root.querySelector(".jl-inner")?.clientWidth||900,frac=station*JL_STEP/100,right=W*(1-frac)-170,left=W*frac-170,flip=right<200&&left>right;
+ const tw=Math.round(Math.max(120,Math.min(320,flip?left:right)));
+ const running=cats.some(c=>c.state==="run"),done=!gates&&!running&&station===JS.ci?`${counted.reduce((t,c)=>t+c.passed,0)}/${counted.reduce((t,c)=>t+c.ran,0)} passed`:"";
+ const st=lane.island={running,cats,num:String(num),id:`${num}:${station}`,station,flip,phase:"open",tau:0,tw,count:0,counts,
+  total:counted.reduce((t,c)=>t+c.ran,0),unit:gates?"clear":"passed",key:`${root.dataset.key||"guide"}:${num}:${station}`,
+  prev:done?{text:done,where:true,cls:counted.every(c=>c.passed===c.ran)?"jl-pass":"jl-fail"}:{text:sub?.textContent||"",where:Boolean(el?.classList.contains("where")),cls:sub?.className||""}};
  const later=(ms,fn)=>timers.push(setTimeout(()=>{if(lane.island===st)fn();},ms));
  const phase=p=>()=>{st.phase=p;jlIslandPaint(root);};
  jlIslandPaint(root);
@@ -1543,7 +1550,7 @@ function jlIsland(root,cats,{speed=1,num=""}={}){
   st.raf=requestAnimationFrame(tick);});
  later(T.gather,phase("gather"));
  later(T.merge,phase("merge"));
- later(T.home,()=>{phase("home")();const ci=(document.getElementById(root.id)||root).querySelectorAll(".jl-station")[JS.ci];ci?.classList.remove("ping");void ci?.offsetWidth;ci?.classList.add("ping");});
+ later(T.home,()=>{phase("home")();jlPing(document.getElementById(root.id)||root,station);});
  later(T.closing,phase("closing"));
  later(T.close,()=>jlIslandClose(root));
  lane.islandEnd=Date.now()+T.total;
@@ -1771,11 +1778,25 @@ function ciIsland(pr,now=Date.now()){
    ticks:ticks.sort((x,y)=>x-y),fticks,end,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};
  }).filter(Boolean);
 }
+/* Readiness gates that are not CI check categories, as island lanes on the station they belong to. */
+const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message',human:'user',promotion:'rocket'};
+const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
+// Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
+function readyRows(pr){
+ const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,known={MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
+ return (r?.rows||[]).map(x=>x.id==='merge'&&x.state==='pending'&&known?{...x,state:known,reason:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}:x);
+}
+function gateLanes(pr,station){
+ return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail';
+  return {id:x.id,gate:true,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:(READY_STATE[x.state]||[x.state])[0],reason:x.reason,waiting:x.state==='pending',
+   passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
+}
+const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
 const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
 const READY_BAD=['failed','blocked','missing','stale'];
 function readinessStations(pr,subs){
- const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,rows=r?.rows||[],tones={},titles={};
+ const rows=readyRows(pr),tones={},titles={};
  for(const st of [JS.pr,JS.ci,JS.review]){const mine=rows.filter(x=>STATION_OF(x)===st);if(mine.length)titles[st]=mine.map(x=>`${x.name}: ${(READY_STATE[x.state]||[x.state])[0]}. ${x.reason}`).join('\n');}
  if(!titles[JS.ci]&&ownChecks(pr).length)titles[JS.ci]=ciIsland(pr).map(c=>`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:''}${c.running?`, ${c.running} running`:''}${c.skipped?`, ${c.skipped} skipped`:''}`).join('\n');
  if(titles[JS.ci])titles[JS.ci]+='\nClick CI to open its check categories.';
@@ -1791,7 +1812,7 @@ function readinessStations(pr,subs){
  const short=x=>x.id==='findings'?'open threads':x.id==='coderabbit'&&x.state==='failed'?'CodeRabbit changes':`${word(x)} ${x.state==='stale'?'stale':'failed'}`;
  if(bad){subs[JS.review]=short(bad);tones[JS.review]='fail';}
  else if(busy)subs[JS.review]=`${word(busy)} running`;
- else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){subs[JS.review]='gates clear';tones[JS.review]='pass';}
+ else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){const human=row('human');if(!human||['passed','skipped'].includes(human.state)){subs[JS.review]='gates clear';tones[JS.review]='pass';}else subs[JS.review]=READY_BAD.includes(human.state)?'changes requested':'needs approval';}
  return {tones,titles};
 }
 function liveFrame(pr,run,local,worktree=local){
@@ -1807,7 +1828,7 @@ function liveFrame(pr,run,local,worktree=local){
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,ci:ciIsland(pr),draft:Boolean(pr.isDraft)};
+ const base={num:`#${pr.number}`,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:prIslands(pr),draft:Boolean(pr.isDraft)};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
@@ -1876,6 +1897,17 @@ function prNext(pr){
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
+const COMMIT_CI={SUCCESS:['pass','CI passed'],FAILURE:['fail','CI failed'],ERROR:['fail','CI errored'],PENDING:['run','CI running'],EXPECTED:['run','CI waiting']};
+// The trail ends at the head the stations describe; earlier heads show how CI went on each push before it.
+function jlCommitFact({pr,run}){
+ const from=run?.prHeads?.[pr.id]||run?.head,moved=from&&from!==pr.headRefOid;
+ const note=!moved?'':runPushedPR(run,pr)?` · pushed by this run from ${from.slice(0,7)}`:` · run started on ${from.slice(0,7)}`;
+ const rc=pr.recentCommits,list=rc?.list?.at(-1)?.oid===pr.headRefOid?rc.list:[{oid:pr.headRefOid}],earlier=Math.max(0,(rc?.total||list.length)-list.length);
+ const sha=(c,i)=>{const head=i===list.length-1,[tone,word]=COMMIT_CI[c.ci]||['','CI not reported'];
+  const title=`${c.oid.slice(0,7)}${c.title?` ${c.title}`:''}\n${word}${c.at?` · committed ${relative(c.at)}`:''}${head?'\nThe stations show this head. A new push restarts them.':''}`;
+  return `<a class="jl-sha ${tone?`tone-${tone}`:''} ${head?'head':''}" href="${esc(pr.url)}/commits/${esc(c.oid)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}"><code>${esc(c.oid.slice(0,7))}</code></a>`;};
+ return `<span class="jl-fact jl-commit ${moved?'moved':''}"><i></i>${list.length>1?'Commits':'Commit'}${earlier?`<small>${earlier} earlier</small>`:''}${list.map(sha).join('<b aria-hidden="true">→</b>')}${esc(note)}</span>`;
+}
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
 const nextLabel=next=>next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
@@ -1898,7 +1930,7 @@ const DEMO_CI=failed=>[['governance',4,.08,'1m'],['docs',2,.1,'1m'],['build',12,
   ticks:Array.from({length:ok},(_,i)=>end*(i+1)/ok),fticks:Array.from({length:bad},(_,i)=>end*(.8+.2*(i+1)/bad)),end,mins};});
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));
- return {ci:f[0]===JS.ci?DEMO_CI(failed):null,loop:reached>f[0]?reached:null,station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===JL_LAST?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
+ return {islands:f[0]===JS.ci?{[JS.ci]:DEMO_CI(failed)}:{},loop:reached>f[0]?reached:null,station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===JL_LAST?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
   num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length]};
 }
 async function loadLiveActivity(force=false){
@@ -1933,9 +1965,9 @@ function jlTrack({key,arcs,at,chain=false}){
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${i*JL_STEP}%;top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}</ol>
-   <div class="jl-island ${io?`open ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${JS.ci*JL_STEP}%;top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
+   <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${JS.ci*JL_STEP}% + ${io.x}px)`:`${at*JL_STEP}%`};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
+   <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:`${at*JL_STEP}%`};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
    <i class="jl-pin" style="left:${at*JL_STEP}%" aria-hidden="true"></i>
    <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
@@ -1950,7 +1982,7 @@ function journeyLive({compact=false,project=null}={}){
  const conflict=entry&&(entry.frame.loop===JS.pr||entry.frame.station===JS.pr&&entry.frame.tone==='ruby');
  const arcs=isLive?[...(conflict?[[JS.change,JS.pr]]:[]),[JS.change,JS.ci],[JS.change,JS.review]]:m.arcs;
  const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Local worktree':'GitHub status';
- const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
+ const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
@@ -1966,7 +1998,7 @@ function journeyLive({compact=false,project=null}={}){
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Live journey</strong><span class="muted">${plural(live.length,'open PR')}${project?` in ${esc(project.name)}`:' across your projects'}, ${moving?`${moving} in motion`:liveLocal.at?'none in motion':'checking which are in motion'}. Stages come from Pulsar runs, your local worktrees and GitHub.</span></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}">
-  <div class="jl-top"><div class="jl-facts">${facts.join('')}</div><span class="jl-level">${isLive?`${esc(entry?.pr.repo||'')} · real stage`:`${m.kicker} · simulation`}</span></div>
+  <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?'':`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
@@ -2020,7 +2052,7 @@ function journeyApply(animate,{from}={}){
    const fr=entry.frame,lane=jlRoot(root);
    origin=lane.flight?.at??lane.replay?.at??lane.orbAt??fr.station;
    if(from>Math.max(fr.station,fr.loop??fr.station)){jlPeek(root,origin,from,fr.station);return;}
-   if(from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(from===JS.ci&&fr.ci?.length)jlIsland(root,fr.ci,{num:fr.num});else jlPing(root,from);return;}
+   if(from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(fr.islands?.[from]?.length)jlIsland(root,fr.islands[from],{num:fr.num,station:from});else jlPing(root,from);return;}
   }
   f=entry.frame;firstShow=!jl.liveSeen.has(entry.pr.id);prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
   const moved=prevStation!==f.station||!samePr;
@@ -2071,8 +2103,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const flight=replay||lane.peek?0:jlFly(root,from,node,back);
  if(!flight&&!replay)jlSetLit(root,node/JL_LAST);
  const fact=i=>i<=litTo&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
+ const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
- const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===JS.ci&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
+ const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t)){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
  const mark=(r=root)=>r.querySelectorAll('.jl-station').forEach((el,i)=>{
   el.classList.toggle('done',i!==node&&i<=litTo&&(i<node||f.loop!=null));el.classList.toggle('active',i===node);
@@ -2114,29 +2147,28 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
    if(orbit){rp.lit=far/JL_LAST;R().dataset.litMin=rp.lit;}
    rp.arc=orbit?`${b}-${a}`:'';arc.forEach(el=>el.classList.add('live'));
    const quick=!lap&&!orbit&&f.loop!=null,d=jlFly(R(),a,b,orbit,quick?QUICK:.8);
-   lane.markTimer=setTimeout(()=>{if(lane.replay!==rp)return;rp.arc='';R().querySelectorAll('[data-arc]').forEach(el=>el.classList.remove('live'));if(last){finish();if(b===JS.ci)jlIsland(R(),f.ci,{num:f.num});return;}arrive(b,lap);const island=b===JS.ci&&(lap||f.loop==null)?jlIsland(R(),f.ci,{num:f.num}):0;lane.replayTimer=setTimeout(next,(quick?QUICK_DWELL:DWELL)+island);},d);
+   lane.markTimer=setTimeout(()=>{if(lane.replay!==rp)return;rp.arc='';R().querySelectorAll('[data-arc]').forEach(el=>el.classList.remove('live'));if(last){finish();visit(R(),b);return;}arrive(b,lap);const island=lap||f.loop==null?visit(R(),b):0;lane.replayTimer=setTimeout(next,(quick?QUICK_DWELL:DWELL)+island);},d);
   };
   rp.paint();stations().forEach(el=>caption(el,''));arcs(false);
   const swift=origin!=null&&Math.abs(origin-start)>.01?jlFly(R(),origin,start,false,.45):0;
   const begin=()=>{
    if(lane.replay!==rp)return;
    for(let i=1;i<=start;i++)arrive(i,false);
-   if(!legs.length){finish();if(start===JS.ci)jlIsland(R(),f.ci,{num:f.num});return;}
-   const lead=start===JS.ci&&f.loop==null?jlIsland(R(),f.ci,{num:f.num}):0;
+   if(!legs.length){finish();visit(R(),start);return;}
+   const lead=start&&f.loop==null?visit(R(),start):0;
    lane.replayTimer=setTimeout(next,(swift?DWELL/3:DWELL/2)+lead);
   };
   setTimeout(()=>{if(lane.replay===rp)say(rp.statusText||FIRST[swift?start:0]);});
   if(swift)lane.replayTimer=setTimeout(begin,swift);else begin();
-  const islandMs=f.ci?.length?islandTimes().total:0;
-  total=swift+DWELL/2+(start===JS.ci&&f.loop==null?islandMs:0)+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL)+(b===JS.ci&&(lap||f.loop==null)?islandMs:0);},0);
+  total=swift+DWELL/2+(start&&f.loop==null?visitMs(start):0)+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL)+(lap||f.loop==null?visitMs(b):0);},0);
  }
  else{
   const keep=jlIslandBusy(root,f.num);
   if(keep)jlIslandPaint(root);else jlIslandClose(root);
-  const visit=!keep&&animate&&node===JS.ci&&f.ci?.length,speed=isLive?1:.8;
-  if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(()=>{mark();if(visit)jlIsland(root,f.ci,{speed,num:f.num});},flight*.92);}
-  else{mark();if(visit)jlIsland(root,f.ci,{speed,num:f.num});}
-  if(visit)lane.islandEnd=Date.now()+flight+islandTimes(speed).total;
+  const arrive=!keep&&animate&&f.islands?.[node]?.length,speed=isLive?1:.8;
+  if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(()=>{mark();if(arrive)visit(root,node,{speed});},flight*.92);}
+  else{mark();if(arrive)visit(root,node,{speed});}
+  if(arrive)lane.islandEnd=Date.now()+flight+islandMsFor(f.islands[node],speed);
  }
  if(!replay)arcs(true);
  const cap=jlTicket(root,f);
