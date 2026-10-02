@@ -987,7 +987,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false}){
  return `<section class="jl jl-journey panel compact rj" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="Review journey">
  <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong><span class="muted">${esc(text)}</span></header>
  <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}">
-  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><span class="jl-level">${esc(level)}</span></div>
+  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><button class="jl-play rj-play" data-do="rjPlay" data-key="${esc(key)}"></button></div></div>
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true"></svg>
@@ -998,7 +998,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false}){
    <div class="jl-rider" style="--x:0"><article class="jl-ticket"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="rj-foot"></span></footer></div></article></div>
   </div></div>
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  <div class="jl-controls live"><div class="jl-picker" role="group" aria-label="Reviews">${chips}</div><button class="jl-play rj-play" data-do="rjPlay" data-key="${esc(key)}"></button></div>
+  <div class="jl-controls live"><div class="jl-picker" role="group" aria-label="Reviews">${chips}</div></div>
  </div>
 </section>`;
 }
@@ -1032,7 +1032,7 @@ function rjApply(root,from=null){
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':RJ[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
- const cap=root.querySelector('.jl-caption p');cap.textContent=fr[2]||'';cap.title=fr[6]||fr[2]||'';
+ const cap=root.querySelector('.jl-caption p');cap.textContent=rjBrief(fr[2],100);cap.title=fr[6]||fr[2]||'';
  root.querySelector('.jl-num').textContent=`#${e.num}`;root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
  root.querySelector('.rj-foot').textContent=e.foot||'';root.querySelector('.rj-source').textContent=e.source||'';
  const play=root.querySelector('.rj-play');play.innerHTML=`${icon(p?'stop':'play')}<span>${p?'Pause':'Replay'}</span>`;play.setAttribute('aria-pressed',String(Boolean(p)));
@@ -1070,11 +1070,24 @@ function reviewDemoJourney(){
  const entries=Object.entries(RJ_DEMO).map(([k,d])=>({id:k,num:d.num,title:d.title,chip:d.label,kicker:d.kicker,tone:k==='autopilot'?'emerald':'sapphire',running:false,frames:d.frames,foot:d.kicker,source:'Example review'}));
  return rjMarkup('guide-review',entries,{title:'Review journey',text:'Autopilot reviews and posts its decision. Copilot reviews and leaves the decision to you. Off only notifies you.',level:'Review · simulation',demo:true});
 }
+// Where a skill comes from for a project: the repository (inherited), Pulsar's adapter (added, or Pulsar's own copy of a
+// repository skill), or the user's own skill folders. Null until the project's harness has loaded.
+const SKILL_ORIGIN_ORDER={project:0,pulsar:1,personal:2};
+function skillOrigin(d,name){
+ if(!d)return null;
+ const a=d.added?.find(s=>s.name===name),i=d.inherited?.skills.find(s=>s.name===name),me=d.personal?.find(s=>s.name===name);
+ if(a)return {kind:'pulsar',label:a.copyOfProject?'Pulsar copy':'Pulsar',tip:a.copyOfProject?`Pulsar's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by Pulsar\'s project adapter'};
+ if(i)return {kind:'project',label:'Project',tip:`Inherited from ${d.inherited.repo}`};
+ if(me)return {kind:'personal',label:'Yours',tip:`Your own skill, ${me.path}`};
+ return null;
+}
+const skillSrc=o=>o?`<i class="skill-src src-${o.kind}">${esc(o.label)}</i>`:'';
 function reviewHarness(r){
  const agent=AGENT_NAMES[r.run.agent]||r.run.agent||'',model=r.run.agentModel||(r.run.model&&modelLabel(r.run.model))||'';
- const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])];
+ const p=harnessProject({repo:r.run.scope?.[0]||r.url?.split('/').slice(3,5).join('/')}),h=p?harnessLoad(p.id):null;
+ const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(s=>({s,o:skillOrigin(h?.data,s)})).sort((a,b)=>(SKILL_ORIGIN_ORDER[a.o?.kind]??3)-(SKILL_ORIGIN_ORDER[b.o?.kind]??3));
  if(!agent&&!skills.length)return '<span class="muted">Not recorded</span>';
- return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${skills.length?`<span class="review-skills">${skills.map(s=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="Show skill details">${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}`;
+ return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}`;
 }
 function reviewRunHistory(runs,p){
  const rows=reviewRows(runs);if(!rows.length)return '';
@@ -1085,14 +1098,22 @@ function reviewRunHistory(runs,p){
  const journey=rjMarkup(`review-${p.id}`,reviewJourneyEntries(shown,title,requester),{title:'Review journey',text:'Each review replays from what its run recorded: who asked, the skills read, the checkout, the checks run, the decision and what was posted.',level:`${p.repo} · real stages`});
  return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${rows.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${shown.map(r=>{
   const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url];
-  return `<tr><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button> `:''}<button class="link-button" data-do="rjPick" data-key="${esc(`review-${p.id}`)}" data-id="${esc(key)}" data-scroll="1" title="Replay this review's journey">${icon('play')}Play</button> <button class="link-button" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older review')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button> `:''}<button class="link-button" data-do="rjPick" data-key="${esc(`review-${p.id}`)}" data-id="${esc(key)}" data-scroll="1" title="Replay this review's journey">${icon('play')}Play</button> <button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older review')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
   const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`
-   :x.comment?`<div class="review-actions"><button class="button ${rec==='approve'?'green':'ghost'} small" data-do="postReview" data-event="APPROVE" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('check')}Approve with comment</button><button class="button ${rec==='approve'?'ghost':'amber'} small" data-do="postReview" data-event="COMMENT" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('message')}Comment only</button></div>`:'';
-  return `<div class="review-detail"><p class="issue-why">${esc(x.summary)}</p>${x.comment?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':'Proposed comment · edit before posting'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??x.comment)}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
+   :x.comment?(()=>{
+    const ok=rec==='approve',mark='<em class="review-rec-mark">Recommended</em>';
+    const approve=`<button class="button ${ok?'green':'ghost'} small" data-do="postReview" data-event="APPROVE" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('check')}Approve with comment${ok?mark:''}</button>`;
+    const comment=`<button class="button ${ok?'ghost':'amber'} small" data-do="postReview" data-event="COMMENT" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('message')}${rec==='request-changes'?'Comment with requested changes':'Comment only'}${ok?'':mark}</button>`;
+    return `<div class="review-actions">${ok?approve+comment:comment+approve}</div>`;})():'';
+  const findings=String(x.comment||'').match(/^\s*\d+\.\s*\[[^\]]+\]/gm)||[],blocking=findings.filter(f=>/blocking/i.test(f)).length;
+  const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
+  const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
+  const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p></div>`;
+  return `<div class="review-detail">${recCard}${x.comment?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':'Proposed comment · edit before posting'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??x.comment)}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
@@ -1820,8 +1841,13 @@ const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit
 const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
 // Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
 function readyRows(pr){
- const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,known={MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
- return (r?.rows||[]).map(x=>x.id==='merge'&&x.state==='pending'&&known?{...x,state:known,reason:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}:x);
+ const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,merged=pr.state==='MERGED';
+ const known=merged?'passed':{MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
+ const human=merged||pr.reviewDecision==='APPROVED'?'passed':pr.reviewDecision==='CHANGES_REQUESTED'?'failed':null;
+ // Readiness is cached per head, but the base and reviews keep moving: a clean head can conflict later, and approval
+ // usually arrives after the last readiness pass on that head.
+ return (r?.rows||[]).map(x=>x.id==='merge'&&known&&x.state!==known?{...x,state:known,owner:known==='failed'?'You':null,reason:merged?`Merged into ${pr.baseRefName||'the base branch'}.`:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}
+  :x.id==='human'&&human&&x.state!==human?{...x,state:human,suggested:[],reason:pr.reviewDecision==='APPROVED'?'Approved.':human==='passed'?'Merged without a recorded approval.':'Changes requested.'}:x);
 }
 // A gate's chip: the blocker count a failed gate reported, or how many of a workflow group passed, else its state.
 function gateWord(x){
@@ -2094,6 +2120,7 @@ function harnessLoad(id){
  const next={loading:true,at:Date.now(),data:hit?.data||null};harnessCache.set(id,next);
  api('/api/harness?project='+encodeURIComponent(id)).then(d=>{harnessCache.set(id,{at:Date.now(),data:d});},()=>{harnessCache.set(id,{at:Date.now(),data:hit?.data||null,error:true});}).finally(()=>{
   for(const el of document.querySelectorAll(`.jl-harness[data-project="${CSS.escape(id)}"]`)){const pr=state.prs.find(x=>x.id===el.dataset.pr);if(pr)el.outerHTML=prHarness(pr);}
+  if(document.querySelector(`[data-harness-wait="${CSS.escape(id)}"]`))render();
  });
  return next;
 }
@@ -2105,7 +2132,9 @@ function prHarness(pr){
  const agentNote=run?`${(ACTIONS[runAction(run)]?.label||'Run')} ${relative(run.startedAt)}`:'Next run';
  const doc=(x,kind)=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}${x.references?` · ${plural(x.references,'reference')}`:''}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
  const inh=d?.inherited,routed=inh?.skills.filter(s=>s.routed)||[],rest=inh?.skills.filter(s=>!s.routed)||[];
- const chip=s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(s.description||s.path)}">${esc(s.name.replace(/^nemoclaw-/,''))}</button>`;
+ const copied=new Set((d?.added||[]).filter(s=>s.copyOfProject).map(s=>s.name));
+ const chip=s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(`Inherited from ${p.repo}${copied.has(s.name)?'. Pulsar\'s adapter also keeps its own copy.':''}\n\n${s.description||s.path}`)}">${skillSrc({kind:'project',label:'Project'})}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`;
+ const addedChips=(d?.added||[]).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(s.id)}" title="${esc(`${skillOrigin(d,s.name).tip}\n\n${s.description||s.id}`)}">${skillSrc(skillOrigin(d,s.name))}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('');
  const inherited=!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`
   :`${inh.agents?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${routed.map(chip).join('')}${rest.length?`<span class="jl-h-more" title="${esc('Available, not routed by the adapter:\n'+rest.map(s=>s.name).join('\n'))}">+${rest.length} available</span>`:''}${!inh.agents&&!inh.skills.length?'<span class="muted">No repository skills found.</span>':''}`;
  return `<div class="jl-harness" data-project="${esc(p.id)}" data-pr="${esc(pr.id)}" aria-label="Harness">
@@ -2114,7 +2143,7 @@ function prHarness(pr){
   <i class="jl-h-arrow" aria-hidden="true"></i>
   <div class="jl-h-step"><small>Pulsar skill</small>${d?doc(d.pulsar,'Pulsar skill'):'<span class="muted">…</span>'}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter'):'<span class="muted">…</span>'}</div>
+  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter'):'<span class="muted">…</span>'}${addedChips?`<div class="jl-h-chips added">${addedChips}</div>`:''}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
   <div class="jl-h-step inherited"><small>Inherited from ${esc(p.repo)}${inh?.source?` · ${esc(inh.source)}`:''}</small><div class="jl-h-chips">${inherited}</div></div>
  </div>`;
@@ -2743,7 +2772,7 @@ const actions={
  showSkill:async t=>{
   const name=t.dataset.name,p=project();if(!name)return;
   const head=(sub='')=>`<header class="skill-head">${icon('book')}<h2 id="dialog-title">${esc(name)}</h2>${sub}</header>`;
-  openModal(`<div class="skill-dialog">${head('<span class="skill-src">Loading…</span>')}</div>`);
+  openModal(`<div class="skill-dialog">${head('<span class="skill-src">Loading…</span>')}</div>`,{kind:'wide',label:'dialog-title'});
   try{
    const s=await api(`/api/skills/${encodeURIComponent(name)}${p?`?project=${encodeURIComponent(p.id)}`:''}`);
    const web=/^https:\/\//.test(s.location),src=`<${web?`a href="${esc(s.location)}" target="_blank" rel="noopener noreferrer"`:'span'} class="skill-src" title="${esc(s.location)}">${esc(s.source)}${web?icon('external'):''}</${web?'a':'span'}>`;

@@ -679,9 +679,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-replay svg{width:14px;height:14px;transform:scaleX(-1)}
 .jl-stage.replaying .jl-replay svg{animation:jl-rewind 1.2s linear infinite}
 @keyframes jl-rewind{to{transform:scaleX(-1) rotate(-360deg)}}
-.jl-acts{display:flex;gap:8px}
+.jl-acts{position:relative;z-index:20;display:flex;gap:8px}
 .jl-menu{position:relative}
-.jl-menu-list{position:absolute;right:0;top:100%;z-index:30;display:none;flex-direction:column;min-width:168px;padding:4px;margin-top:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px #0003}
+.jl-menu-list{position:absolute;right:0;top:100%;z-index:30;display:none;flex-direction:column;min-width:168px;padding:4px;margin-top:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 32px #0006}
 .jl-menu-list::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}
 .jl-menu:hover .jl-menu-list,.jl-menu:focus-within .jl-menu-list{display:flex}
 .jl-menu-list button{padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--ink-2);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
@@ -1211,8 +1211,12 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-history .review-agent{display:block;font-size:13px}
 .review-history .review-skills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .skill-tag{border:0;cursor:pointer;font-family:inherit}
+.skill-src{--sc:var(--muted);display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:15px;vertical-align:1px;color:var(--sc);background:color-mix(in srgb,var(--sc) 16%,transparent)}
+.skill-src.src-project{--sc:var(--emerald)}.skill-src.src-pulsar{--sc:#a78bfa}.skill-src.src-personal{--sc:var(--topaz)}
+.jl-h-chips.added{padding-top:8px}
 .skill-tag:hover,.skill-tag:focus-visible{color:var(--ink);outline:none;box-shadow:var(--focus)}
-.skill-dialog{width:min(640px,86vw);display:grid;gap:10px}
+.skill-dialog{width:100%;min-width:0;display:grid;gap:10px}
+.skill-body code{overflow-wrap:anywhere}
 .skill-head{display:flex;align-items:center;gap:10px;padding-right:36px}
 .skill-head>svg{width:18px;height:18px;color:var(--amethyst);flex:none}
 .skill-head h2{margin:0;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1220,7 +1224,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .skill-head a.skill-src:hover{color:var(--ink)}
 .skill-head .skill-src svg{width:12px;height:12px}
 .skill-desc{margin:0;font-size:13px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.skill-body{max-height:min(46vh,420px);overflow:auto;padding:4px 14px 10px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
+.skill-body{max-height:min(62vh,640px);overflow:auto;padding:4px 14px 10px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
 .skill-body h2{font-size:14.5px;margin:12px 0 4px}
 .skill-body h3,.skill-body h4,.skill-body h5{font-size:13.5px;margin:10px 0 4px}
 .skill-body p{margin:4px 0}
@@ -1248,7 +1252,15 @@ body:has(.action-dock) #toast{bottom:96px}
 .explain-share-toggle{margin-top:16px}
 .explain-share-toggle>summary{cursor:pointer;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .explain-share-toggle>summary:hover{color:var(--text)}
-.review-rec{margin-top:6px}
+.review-rec{--rc:var(--topaz);margin:2px 0 10px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--rc) 45%,transparent);border-left:3px solid var(--rc);border-radius:10px;background:color-mix(in srgb,var(--rc) 9%,transparent)}
+.review-rec.tone-emerald{--rc:var(--emerald)}.review-rec.tone-ruby{--rc:var(--ruby)}
+.review-rec-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.review-rec-head .icon{width:16px;height:16px;color:var(--rc)}
+.review-rec-head strong{font-size:14px;color:var(--rc)}
+.review-rec-head small{font-size:12px;color:var(--muted)}
+.review-rec p{margin:6px 0 0;font-size:13px;line-height:1.5}
+.review-rec-mark{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;background:color-mix(in srgb,currentColor 18%,transparent)}
+.rj-corner{display:flex;align-items:center;gap:12px;margin-left:auto}
 .review-comment textarea{width:100%;margin:8px 0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font:inherit;font-size:12.5px;line-height:1.5;resize:vertical}
 .review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .review-posted{display:flex;align-items:center;gap:6px;margin:10px 0 0;font-size:12.5px;color:var(--muted)}

@@ -484,7 +484,7 @@ const server = http.createServer(async(req,res)=>{
       if(!project)return json(res,404,{error:'Project not found.'});
       const hit=harnessCache.get(project.id);
       if(hit&&Date.now()-hit.at<5*60*1000)return json(res,200,hit.data);
-      const data=await projectHarness({library:join(root,'library'),project,checkout:store.state.settings.workspaces?.[project.repo.toLowerCase()],gh});
+      const data=await projectHarness({library:join(root,'library'),project,checkout:store.state.settings.workspaces?.[project.repo.toLowerCase()],gh,home:homedir()});
       harnessCache.set(project.id,{at:Date.now(),data});return json(res,200,data);
     }
     if(url.pathname==='/api/harness/doc' && req.method==='GET'){
