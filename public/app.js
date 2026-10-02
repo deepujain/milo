@@ -1914,8 +1914,12 @@ function jlReplayButton(entry){
  return `<div class="jl-acts">${replay}${record}</div>`;
 }
 function jlPlayCommits(n){jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:n>1?n:false});}
-// The whole card: its title, commit trail, track, any open island and the PR chips under it.
-const jlRecBounds=()=>document.getElementById('journey-live')?.getBoundingClientRect()||null;
+// From the top of the page (app bar, project header and tabs) down to the bottom of the journey card.
+function jlRecBounds(){
+ const card=document.getElementById('journey-live')?.getBoundingClientRect();if(!card)return null;
+ const top=document.body.getBoundingClientRect().top;
+ return {left:0,width:innerWidth,top,bottom:card.bottom,height:card.bottom-top};
+}
 let jlRecTick=0;
 function jlRecUi(){
  clearInterval(jlRecTick);const rec=journeyRecording();
