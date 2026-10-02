@@ -162,7 +162,8 @@ async function refresh() {
 const syncingProjects = new Set();
 let identityCache=null;
 function issueNumber(value,repo){
- const v=String(value||'').trim().replace(/^#/,'');
+ // Pasted references often carry the title after the number or link, such as "#12589 — Slice 2: …".
+ const v=String(value||'').trim().replace(/^#/,'').split(/\s/)[0];
  if(/^\d{1,7}$/.test(v))return Number(v);
  try{const u=new URL(v),m=/^\/([^/]+\/[^/]+)\/issues\/(\d+)\/?$/.exec(u.pathname);return u.origin==='https://github.com'&&m&&m[1].toLowerCase()===repo.toLowerCase()?Number(m[2]):0;}catch{return 0;}
 }
