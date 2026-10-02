@@ -679,6 +679,17 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-replay svg{width:14px;height:14px;transform:scaleX(-1)}
 .jl-stage.replaying .jl-replay svg{animation:jl-rewind 1.2s linear infinite}
 @keyframes jl-rewind{to{transform:scaleX(-1) rotate(-360deg)}}
+.jl-acts{display:flex;gap:8px}
+.jl-menu{position:relative}
+.jl-menu-list{position:absolute;right:0;top:100%;z-index:30;display:none;flex-direction:column;min-width:168px;padding:4px;margin-top:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px #0003}
+.jl-menu-list::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}
+.jl-menu:hover .jl-menu-list,.jl-menu:focus-within .jl-menu-list{display:flex}
+.jl-menu-list button{padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--ink-2);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.jl-menu-list button:hover,.jl-menu-list button:focus-visible{background:var(--amethyst-soft);color:var(--amethyst-ink)}
+.jl-rec-dot{width:9px;height:9px;border-radius:50%;background:var(--ruby)}
+.jl-record.on{color:var(--ruby-ink);border-color:var(--ruby);background:var(--ruby-soft)}
+.jl-record.on .jl-rec-dot{animation:jl-live 1.2s ease-out infinite}
+.jl-record time{font-variant-numeric:tabular-nums}
 .jl-sha.playing{opacity:1}
 .jl-sha.playing code{box-shadow:inset 0 0 0 1.5px var(--amethyst),0 0 8px var(--amethyst)}
 .jl-track{padding:0 40px}

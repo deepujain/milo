@@ -5,6 +5,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
+import {recordJourney,journeyRecording} from './journey-record.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
@@ -1897,15 +1898,37 @@ function prNext(pr){
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
+// Replay and Record share one choice on hover: the latest commit alone, or the last two or three.
 function jlReplayButton(entry){
- const earlier=entry&&jlEarlierCommits(entry.pr);
- const label=earlier?.length?`Replay last ${earlier.length+1} commits`:'Replay journey';
- const title=earlier?.length?`Plays ${[...earlier,earlier.head].map(c=>c.oid.slice(0,7)).join(', then ')}: each earlier commit to where it turned back (failed CI, or a review left on it), then the current one in full.`:'Plays this commit from the start.';
- return entry?`<button type="button" class="jl-replay" data-do="jlReplayCommits" title="${esc(title)}">${icon('refresh')}<span>${label}</span></button>`:'';
+ if(!entry)return '';
+ const all=jlEarlierCommits(entry.pr),most=all?all.length+1:1,rec=journeyRecording();
+ const what=n=>n===1?'Latest commit':`Last ${n} commits`;
+ const tip=n=>n===1?'Plays the current commit from the start.':`Plays ${[...all.slice(-(n-1)),all.head].map(c=>c.oid.slice(0,7)).join(', then ')}: each earlier commit to where it turned back (failed CI, or a review left on it), then the current one in full.`;
+ const menu=act=>most>1?`<div class="jl-menu-list" role="menu">${Array.from({length:most},(_,i)=>most-i).map(n=>`<button type="button" role="menuitem" data-do="${act}" data-n="${n}" title="${esc(tip(n))}">${what(n)}</button>`).join('')}</div>`:'';
+ const replay=`<div class="jl-menu"><button type="button" class="jl-replay" data-do="jlReplayCommits" data-n="${most}" title="${esc(tip(most))}">${icon('refresh')}<span>Replay</span></button>${menu('jlReplayCommits')}</div>`;
+ const record=rec?`<div class="jl-menu"><button type="button" class="jl-replay jl-record on" data-do="jlRecord" title="Stop and save the recording"><i class="jl-rec-dot"></i><span>Stop <time>${rec.clock}</time></span></button></div>`
+  :`<div class="jl-menu"><button type="button" class="jl-replay jl-record" data-do="jlRecord" data-n="${most}" title="Records this card while it replays, then saves a video. The browser asks to share this tab.">${'<i class="jl-rec-dot"></i>'}<span>Record</span></button>${menu('jlRecord')}</div>`;
+ return `<div class="jl-acts">${replay}${record}</div>`;
+}
+function jlPlayCommits(n){jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:n>1?n:false});}
+// The title, the track with its ticket, and an open island: the picker and footer stay out of the shot.
+function jlRecBounds(){
+ const root=document.getElementById('journey-live');if(!root)return null;
+ const card=root.getBoundingClientRect(),island=root.querySelector('.jl-island.open .jl-island-pill');
+ const rs=[root.querySelector('.jl-compact-head,.jl-intro'),root.querySelector('.jl-top'),root.querySelector('.jl-track'),root.querySelector('.jl-caption'),islandOpen(jlRoots.get('guide')?.island)&&island].filter(Boolean).map(el=>el.getBoundingClientRect()).filter(r=>r.height);
+ if(!rs.length)return card;
+ const top=Math.min(...rs.map(r=>r.top)),bottom=Math.max(...rs.map(r=>r.bottom));
+ return {left:card.left,width:card.width,top,bottom,height:bottom-top};
+}
+let jlRecTick=0;
+function jlRecUi(){
+ clearInterval(jlRecTick);const rec=journeyRecording();
+ const paint=()=>{const acts=document.querySelector('#journey-live .jl-acts');const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(acts&&e)acts.outerHTML=jlReplayButton(e);};
+ paint();if(rec)jlRecTick=setInterval(paint,1000);
 }
 /* Earlier heads of the trail with where each turned back: a failed CI loops from CI; a review left on that commit
    (GitHub records which commit a review saw) loops from Review; otherwise the next push replaced it at CI. The head rides along as .head. */
-function jlEarlierCommits(pr){
+function jlEarlierCommits(pr,n=3){
  const list=pr.recentCommits?.list||[];if(list.length<2||list.at(-1).oid!==pr.headRefOid)return null;
  const me=pr.author?.login,rank={CHANGES_REQUESTED:3,COMMENTED:2,APPROVED:1};
  const out=list.slice(0,-1).map((c,k)=>{
@@ -1913,7 +1936,7 @@ function jlEarlierCommits(pr){
   const review=failed?null:(pr.reviews||[]).filter(r=>r.commit?.oid===c.oid&&r.author?.login!==me&&rank[r.state]).sort((a,b)=>rank[b.state]-rank[a.state])[0]||null;
   return {...c,k,review,stop:review?JS.review:JS.ci};
  });
- out.head={oid:pr.headRefOid,k:list.length-1};return out;
+ const head={oid:pr.headRefOid,k:list.length-1},kept=out.slice(-Math.max(1,n-1));kept.head=head;return kept;
 }
 const COMMIT_CI={SUCCESS:['pass','CI passed'],FAILURE:['fail','CI failed'],ERROR:['fail','CI errored'],PENDING:['run','CI running'],EXPECTED:['run','CI waiting']};
 // The trail ends at the head the stations describe; earlier heads show how CI went on each push before it.
@@ -2070,7 +2093,7 @@ function journeyApply(animate,{from,history=false}={}){
    const fr=entry.frame,lane=jlRoot(root);
    origin=lane.flight?.at??lane.replay?.at??lane.orbAt??fr.station;
    if(from>Math.max(fr.station,fr.loop??fr.station)){jlPeek(root,origin,from,fr.station);return;}
-   if(history)commits=jlEarlierCommits(entry.pr);
+   if(history)commits=jlEarlierCommits(entry.pr,history);
    if(!commits?.length&&from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(fr.islands?.[from]?.length)jlIsland(root,fr.islands[from],{num:fr.num,station:from});else jlPing(root,from);return;}
   }
   f=entry.frame;firstShow=!jl.liveSeen.has(entry.pr.id);prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
@@ -2545,7 +2568,12 @@ const actions={
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
  prDetail:t=>prDetail(t.dataset.id),
  reloadReadiness:t=>loadReadiness(t.dataset.id),
- jlReplayCommits:()=>{jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:true});},
+ jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
+ jlRecord:t=>{
+  const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
+  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,play:()=>jlPlayCommits(n),title:`${e?.pr.repo.split('/')[1]||'pr'}-${e?.pr.number||''}-${n===1?'latest':`last-${n}`}-commits`,
+   done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island);},onChange:jlRecUi,onError:m=>toast(m,'error')});
+ },
  jlStationGo:t=>{
   const root=t.closest('.jl'),s=Number(t.dataset.station);if(!root)return;
   if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});return;}
