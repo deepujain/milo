@@ -65,7 +65,11 @@ function labelOnlyFailure(pr){const failing=failingNames(pr);return failing.leng
 export const ASK_QUIET=3*864e5;
 export function maintainerAsk(pr,now=Date.now()){
  if(pr?.state!=='OPEN'||pr.error)return null;
- const agentStep=nextAction(pr);
+ const agentStep=nextAction(pr),closing=currentAgentNext(pr);
+ if(agentStep.fromRun&&closing?.next==='close'){
+  const key=`close:${String(pr.headRefOid||'').slice(0,12)}`,text=closing.comment||`Closing this in favor of ${closing.by?`#${closing.by}`:'the change that already landed'}, which covers the same fix. Thanks for the reviews.`;
+  return pr.asks?.[key]?null:{key,title:agentStep.label,text,close:true};
+ }
  if(agentStep.fromRun&&!['Maintainer','Reviewer / maintainer'].includes(agentStep.owner))return null;
  const next=nextAction(pr,{agent:false}),head=String(pr.headRefOid||'').slice(0,12);
  const users=[...new Set((pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean))].map(l=>`@${l}`);
@@ -99,6 +103,7 @@ const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  'comment':(a,pr)=>pr?.maintainer?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
+ 'close':a=>({owner:'You',label:a.by?`Close as duplicate of #${a.by}`:'Close this PR',detail:a.reason||'An equivalent change already landed.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
  'wait-maintainer':(a,pr)=>pr?.maintainer?{owner:'You',label:'Act as maintainer',detail:`${a.reason||'Only a maintainer can take the next step.'} You maintain this repository, so this step is yours.`,action:null}
   :{owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null},
@@ -139,8 +144,9 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent0=useAgent&&currentAgentNext(pr);
- // A verdict to wait while GitHub reports a conflict missed it; only a local resolution or a repair retry still applies.
- const agent=agent0&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||agent0.next==='retry-repair')?agent0:null,step=agent&&AGENT_STEPS[agent.next];
+ // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close
+ // (a superseded PR conflicts with the change that replaced it) still applies.
+ const agent=agent0&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
  const ready=currentReadiness(pr),readyStep=ready&&READINESS_STEPS[ready.state]?.(ready);
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.

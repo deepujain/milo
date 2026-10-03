@@ -44,7 +44,7 @@ export function failingChecks(pr){
 // Write-capable runs; read-only runs (Reload, Explain, Learn) cannot push, so they get no per-PR outcome.
 const WRITES=['repair','loop','autopilot','chain'];
 export const PR_OUTCOMES=['nothing-to-fix','local','blocked','tooling','upstream'];
-export const PR_NEXTS=['retry-repair','comment','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];
+export const PR_NEXTS=['retry-repair','comment','close','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];
 const OWNERS=['you','maintainer','reviewer','upstream'];
 const OUTCOME_TEXT={'nothing-to-fix':'nothing to fix','local':'fixed locally, not pushed','blocked':'blocked, nothing pushed','tooling':'blocked by Pulsar, nothing pushed','upstream':'blocked upstream, nothing pushed'};
 
@@ -101,7 +101,8 @@ export function parsePrNext(output,numbers=[]){
     if(PR_NEXTS.includes(item.next))e.next=item.next;
     if(OWNERS.includes(item.owner))e.owner=item.owner;
     if(item.reason)e.reason=clip(item.reason,300);
-    if(e.next==='comment'&&item.comment)e.comment=clip(item.comment,1500);
+    if(['comment','close'].includes(e.next)&&item.comment)e.comment=clip(item.comment,1500);
+    if(e.next==='close'&&Number.isInteger(Number(item.by))&&Number(item.by)>0)e.by=Number(item.by);
     if(e.outcome||e.next)out[n]=e;
   }
   return Object.keys(out).length?out:null;

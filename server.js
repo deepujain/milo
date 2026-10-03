@@ -7,7 +7,7 @@ import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
@@ -714,11 +714,15 @@ const server = http.createServer(async(req,res)=>{
       if(!text||text.length>4000)return json(res,400,{error:'Write a comment of up to 4000 characters.'});
       if(typeof data.key!=='string'||!/^[\w:.-]{1,80}$/.test(data.key))return json(res,400,{error:'Invalid request.'});
       if(pr.state!=='OPEN')return json(res,409,{error:'This PR is no longer open.'});
-      let posted;try{posted=(await rawGh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',text])).trim();}
-      catch(e){return json(res,502,{error:`GitHub did not accept the comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-      const commentUrl=/^https:\/\/\S+$/.test(posted)?posted:pr.url;
+      const close=data.close===true;
+      if(close&&(currentAgentNext(pr)?.next!=='close'||!data.key.startsWith('close:')))return json(res,409,{error:'The latest run no longer recommends closing this PR. Reload it first.'});
+      if(close&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
+      let posted;try{posted=(await rawGh(['pr',close?'close':'comment',String(pr.number),'-R',pr.repo,close?'--comment':'--body',text])).trim();}
+      catch(e){return json(res,502,{error:`GitHub did not accept the ${close?'close':'comment'}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      const commentUrl=/https:\/\/\S+/.exec(posted)?.[0]||pr.url;
       pr.asks={...pr.asks,[data.key]:{at:new Date().toISOString(),url:commentUrl}};
-      event('comment',`Posted a comment on #${pr.number}.`,pr.id);
+      if(close)pr.state='CLOSED';
+      event('comment',close?`Commented on and closed #${pr.number}.`:`Posted a comment on #${pr.number}.`,pr.id);
       return json(res,200,{number:pr.number,url:commentUrl});
     }
     if(url.pathname==='/api/reviews/post'&&req.method==='POST'){

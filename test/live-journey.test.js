@@ -87,6 +87,8 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   const next=parsePrNext(block,[7,8,5]);
   assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
+  const dup=parsePrNext('```pulsar-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
+  assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
   const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
   assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
   const run={action:'repair',output:report,prIds:['a','b']};

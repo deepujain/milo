@@ -23,7 +23,7 @@ test('status cannot grant writes; landing requires explicit publication and mode
 test('selected-PR runs ask for a per-PR pulsar-prs result with a next step; project-wide runs do not',()=>{
  const pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
  const repair=commandPrompt(commandSpec({command:'repair',target:'a',prIds:['x']},projects,'',[pr]),'/root');
- assert.match(repair,/fenced pulsar-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|wait-upstream/);
+ assert.match(repair,/fenced pulsar-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|close\|wait-upstream/);assert.match(repair,/close when this PR is superseded[\s\S]*never close the PR yourself/);
  const status=commandPrompt(commandSpec({command:'status',target:'a',prIds:['x']},projects,'',[pr]),'/root');
  assert.match(status,/pulsar-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
  assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/pulsar-prs/);

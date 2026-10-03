@@ -1759,7 +1759,7 @@ function liveEntries(p,{all=false}={}){
    that the PR waits on a fix elsewhere. */
 function liveStep(pr){
  const ask=maintainerAsk(pr);
- if(ask)return {kind:'comment',title:ask.title,label:'Add comment'};
+ if(ask)return {kind:'comment',title:ask.close?`${ask.title}. ${nextAction(pr).detail}`:ask.title,label:ask.close?'Close with comment':'Add comment'};
  const n=nextAction(pr);
  if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
  if(!n.fromRun)return null;
@@ -2187,7 +2187,7 @@ function prHarness(pr){
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
-const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
+const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','close':'superseded and ready to close','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
 // A short note the author can paste to maintainers or a channel: the PR, what blocks it, and whether others see it.
 function explainMessage(pr,x){
  const base=x.base.ref,names=list=>list.map(c=>c.name).join(', '),verb=(list,one,many)=>list.length===1?one:many;
@@ -2800,7 +2800,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  askComment:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),ask=pr&&maintainerAsk(pr);
   if(!ask){toast('Nothing to ask on this PR right now.');return;}
-  openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>Pulsar posts this comment on <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.repo)} #${pr.number}</a> as you. Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('message')}Post comment</button></footer></form>`,{label:'dialog-title'});
+  const link=`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.repo)} #${pr.number}</a>`;
+  openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}" data-close="${ask.close?'1':''}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>${ask.close?`Pulsar posts this comment on ${link} as you, then closes the PR. ${esc(nextAction(pr).detail)}`:`Pulsar posts this comment on ${link} as you.`} Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ask.close?'amber':'primary'}" type="submit">${icon('message')}${ask.close?'Comment and close':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
  },
  shareDashboard:async t=>{
   if(sharing)return;sharing=true;const label=t.innerHTML;t.disabled=true;t.innerHTML=`<span class="spinner" aria-hidden="true"></span>Preparing…`;
@@ -2976,8 +2977,8 @@ const submits={
   modal.close();toast(form.dataset.event==='APPROVE'?'Approved on GitHub.':'Comment posted on GitHub.');await load();
  }),
  'ask-form':form=>submitForm(form,async()=>{
-  const r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body')});
-  modal.close();toast(`Comment posted on #${r.number}.`);await load();
+  const close=form.dataset.close==='1',r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body'),close});
+  modal.close();toast(close?`Commented on and closed #${r.number}.`:`Comment posted on #${r.number}.`);await load();
  }),
  'import-form':form=>submitForm(form,async()=>{
   const pr=await api('/api/prs',{url:new FormData(form).get('url'),mode:'loop'});

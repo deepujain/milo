@@ -25,6 +25,17 @@ test('a conflict the last Repair resolved locally shows that Repair step, not a 
  assert.equal(nextAction(pr).label,'Retry Repair');assert.match(nextAction(pr).detail,/Saved locally/);
  assert.equal(nextAction({...pr,mergeable:'MERGEABLE'}).fromRun,undefined,'a different conflict state invalidates the step');
 });
+test('a PR superseded by a landed duplicate is offered for closing, even though it now conflicts',()=>{
+ const pr={state:'OPEN',headRefOid:'h',mergeable:'CONFLICTING',reviewDecision:'APPROVED'};
+ pr.agentNext={next:'close',owner:'you',by:637,reason:'Main contains the equivalent fix from merged #637.',comment:'Closing as a duplicate of #637.',head:'h',key:agentStateKey(pr),runId:'r'};
+ const step=nextAction(pr);
+ assert.equal(step.label,'Close as duplicate of #637');assert.equal(step.owner,'You');assert.equal(step.action,null);
+ const ask=maintainerAsk(pr);
+ assert.equal(ask.close,true);assert.equal(ask.key,'close:h');assert.equal(ask.text,'Closing as a duplicate of #637.');
+ assert.equal(maintainerAsk({...pr,asks:{'close:h':{at:'x'}}}),null,'not offered again once posted');
+ pr.agentNext={...pr.agentNext,next:'wait-upstream'};
+ assert.equal(nextAction(pr).label,'Repair conflicts','a wait verdict still yields to a conflict');
+});
 test('review required belongs to reviewer; unverified requested changes retain uncertainty',()=>{
  assert.equal(nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED'}).owner,'Reviewer / maintainer');
  assert.equal(nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'}).action,'status');
