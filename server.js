@@ -16,6 +16,7 @@ import { readiness, gateName } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
+import { executeTopUp, freeSlots, topUpSkip } from './lib/top-up.js';
 import { issueParents, prEpic } from './lib/epics.js';
 import { reReviewOf, reReviewMessage, previousReviews } from './lib/re-review.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
@@ -298,11 +299,12 @@ function runAgent(){const agent=selectedAgent(store.state.settings);return {agen
 const MAX_AGENTS=3;
 const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
-function assertAgentSlot(repos,prIds=[]){
+// Issue Launches each work in their own worktree, so two of them in one repository only clash on the same issue.
+function assertAgentSlot(repos,prIds=[],issueUrls=[]){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
- const clash=store.state.runs.find(r=>{if(!processes.has(r.id)||r.readOnly||!(r.scope||[]).some(s=>want.has(s.toLowerCase())))return false;const held=runPRIds(r);return !prIds.length||!held.length||held.some(id=>prIds.includes(id));});
+ const clash=store.state.runs.find(r=>{if(!processes.has(r.id)||r.readOnly||!(r.scope||[]).some(s=>want.has(s.toLowerCase())))return false;if(issueUrls.length&&r.issueTask==='implement'&&r.issueUrls?.length)return r.issueUrls.some(u=>issueUrls.includes(u));const held=runPRIds(r);return !prIds.length||!held.length||held.some(id=>prIds.includes(id));});
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
  if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw new Error(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
@@ -389,7 +391,7 @@ async function startCommand(data,batchId=null){
  if(data.planRunId&&(!plan||!spec.issueUrls.every(u=>plan.issueUrls?.includes(u))))throw new Error('Choose a finished research run for these issues.');
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
- if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
  const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
@@ -644,6 +646,23 @@ const server = http.createServer(async(req,res)=>{
      void executeBatch(batch,{start:async item=>{const run=await startCommand({command:batch.command,target:item.projectId,publish:batch.publish,next:batch.next},batch.id);if(item.stopRequested||batch.status!=='running'){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}return run;},wait:async run=>{while(!run.finishedAt&&!shuttingDown)await new Promise(r=>setTimeout(r,200));},save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
      return json(res,202,batch);
     }
+    if(url.pathname==='/api/top-up'&&req.method==='POST'){
+     if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
+     const data=await body(req),ids=Array.isArray(data.projectIds)?data.projectIds:[];
+     const chosen=ids.map(id=>store.state.projects.find(p=>p.id===id&&p.queueTracked!==false));
+     if(!ids.length||new Set(ids).size!==ids.length||chosen.some(p=>!p))throw new Error('Choose valid projects.');
+     const batch={id:crypto.randomUUID(),command:'topup',publish:data.publish===true,next:false,status:'running',startedAt:new Date().toISOString(),
+      projects:chosen.map(p=>{const skip=topUpSkip(p,store.state.prs);return {projectId:p.id,repo:p.repo,name:p.name,status:skip?'skipped':'queued',reason:skip};})};
+     activeBatch=batch;store.state.batches||=[];store.state.batches.unshift(batch);store.save();broadcast();
+     const until=async done=>{while(!done()&&!shuttingDown)await new Promise(r=>setTimeout(r,500));};
+     void executeTopUp(batch,{
+      free:item=>freeSlots(store.state.projects.find(p=>p.id===item.projectId),store.state.prs),
+      triage:item=>startCommand({command:'status',target:item.projectId,issueTask:'discover',issueUrls:[]}),
+      launch:(item,url)=>startCommand({command:'launch',target:item.projectId,issueTask:'implement',issueUrls:[url],publish:batch.publish,merge:false}),
+      wait:run=>until(()=>run.finishedAt),waitSlot:()=>until(()=>processes.size<MAX_AGENTS),
+      save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
+     return json(res,202,batch);
+    }
     const batchStop=/^\/api\/project-runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(batchStop&&req.method==='POST'){
      const data=await body(req),batch=activeBatch;
@@ -653,7 +672,7 @@ const server = http.createServer(async(req,res)=>{
      for(const item of batch.projects.filter(p=>!data.projectId||p.projectId===data.projectId)){
       if(item.status==='queued')item.status='stopped';
       if(item.status==='running')item.stopRequested=true;
-      if(item.status==='running'&&item.runId){const run=store.state.runs.find(r=>r.id===item.runId);if(run){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}}
+      if(item.status==='running')for(const id of new Set([item.runId,...(item.launches||[]).map(l=>l.runId)].filter(Boolean))){const run=store.state.runs.find(r=>r.id===id);if(run&&processes.has(run.id)){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}}
      }
      store.save();broadcast();return json(res,200,{ok:true});
     }

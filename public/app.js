@@ -119,6 +119,7 @@ const ACTIONS={
  review:{label:'Review PRs',icon:'eye',desc:'Review pasted PRs with the project’s own review skills. Drafts only unless posting is allowed.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
+ topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
  learn:{label:'Learn',icon:'bulb',desc:'Improve project guidance from PR outcomes. The PRs themselves are not changed.',readOnly:true},
  launch:{label:'Launch',icon:'rocket',desc:'Repair the queue first, then implement eligible issues within each project’s limit.'},
  train:{label:'Train',icon:'cap',desc:'One full Repair → Learn → Launch cycle.'},
@@ -173,7 +174,7 @@ const ui={
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
- batch:{command:'repair',mode:'all',ids:new Set(),publish:false,next:true},
+ batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,
  activityFilter:'all',activityLimit:25,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
@@ -333,7 +334,7 @@ function render(){
  app.innerHTML=shell();
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
- const all=document.getElementById('select-all-prs');if(all)all.indeterminate=all.dataset.partial==='true';
+ for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects')])if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();rjMount();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
@@ -841,7 +842,7 @@ function issueRunResult(run){
 function issueRunHistory(runs,p){
  if(!runs.length)return '';
  const showOlder=olderIssueRuns.has(p.id),shown=showOlder?runs:runs.slice(0,1),older=runs.length-1;
- return `<section class="panel issue-run-history"><header class="panel-head"><h3>Triage and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Action</th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="4"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" aria-expanded="${showOlder}">${showOlder?'Hide older runs':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>Triage and launches</h3><span class="count">${runs.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th>Action</th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));return `<tr><td>${esc(exactTime(r.startedAt))}</td><td>${r.issueTask==='implement'?'Launch':r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':esc(ACTIONS[r.action]?.label||r.action)}</td><td>${r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r))}</td><td>${runHarness(r,p.repo,r.issueShortlist?.skills)}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:`<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide details':'View details'} ${icon(expanded?'down':'right')}</button>`}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="5"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" aria-expanded="${showOlder}">${showOlder?'Hide older runs':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* The research station's output: what the issue is, a checklist and open questions. Nothing changes until the user
    moves forward, and the implement run re-verifies the brief before following it. */
@@ -1089,10 +1090,12 @@ function skillOrigin(d,name){
  return null;
 }
 const skillSrc=o=>o?`<i class="skill-src src-${o.kind}">${esc(o.label)}</i>`:'';
-function reviewHarness(r){
- const agent=AGENT_NAMES[r.run.agent]||r.run.agent||'',model=r.run.agentModel||(r.run.model&&modelLabel(r.run.model))||'';
- const p=harnessProject({repo:r.run.scope?.[0]||r.url?.split('/').slice(3,5).join('/')}),h=p?harnessLoad(p.id):null;
- const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(s=>({s,o:skillOrigin(h?.data,s)})).sort((a,b)=>(SKILL_ORIGIN_ORDER[a.o?.kind]??3)-(SKILL_ORIGIN_ORDER[b.o?.kind]??3));
+function reviewHarness(r){return runHarness(r.run,r.run.scope?.[0]||r.url?.split('/').slice(3,5).join('/'),r.result?.skills);}
+// Agent, model and the skills a run read, each tagged by origin: the project's own, Pulsar's adapter, or the user's.
+function runHarness(run,repo,reported=[]){
+ const agent=AGENT_NAMES[run.agent]||run.agent||'',model=run.agentModel||(run.model&&modelLabel(run.model))||'';
+ const p=harnessProject({repo}),h=p?harnessLoad(p.id):null;
+ const skills=[...new Set([...runSkills(run),...(reported||[])])].map(s=>({s,o:skillOrigin(h?.data,s)})).sort((a,b)=>(SKILL_ORIGIN_ORDER[a.o?.kind]??3)-(SKILL_ORIGIN_ORDER[b.o?.kind]??3));
  if(!agent&&!skills.length)return '<span class="muted">Not recorded</span>';
  return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}`;
 }
@@ -1139,48 +1142,60 @@ function reviewRunDetails(run,number){
 }
 
 /* All projects: one action across the queue */
-const BATCH_ACTIONS={prs:['status','repair','learn'],issues:['launch','train']};
-function batchSkip(p,command){return p.contributionPaused&&command!=='status'?'Paused':['launch','train'].includes(command)&&p.repairOnly?'Repair only':'';}
+const BATCH_ACTIONS={prs:['status','repair','learn'],issues:['topup','launch','train']};
+const openPRCount=p=>state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN').length;
+const freeSlots=p=>Math.max(0,(p.contributionLimit||1)-openPRCount(p));
+function batchSkip(p,command){return p.contributionPaused&&command!=='status'?'Paused':['launch','train','topup'].includes(command)&&p.repairOnly?'Repair only':command==='topup'&&!freeSlots(p)?'Full':'';}
 function allProjectsWorkspace(){
  const eligible=state.projects.filter(p=>p.queueTracked!==false);
- const head=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Run one action across your contribution queue, or pick a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
+ const head=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Tick projects to run one action across them, or open a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
  ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}`;
  if(ui.tab==='live')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-live">${liveWorkspace()}</div>`;
  if(ui.tab==='receipt')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-receipt">${receiptWorkspace()}</div>`;
- const actions=BATCH_ACTIONS[ui.tab];
- const d=ui.batch;if(!actions.includes(d.command))d.command=actions[ui.tab==='prs'?1:0];
- const batch=(state.batches||[]).find(b=>actions.includes(b.command));
- const chosen=d.mode==='all'?eligible:eligible.filter(p=>d.ids.has(p.id));
- const runnable=chosen.filter(p=>!batchSkip(p,d.command));
- const running=batch?.status==='running',busy=isBusy();
- const openCount=p=>state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN').length;
+ const actions=BATCH_ACTIONS[ui.tab],d=ui.batch;
+ const batch=(state.batches||[]).find(b=>actions.includes(b.command)),running=batch?.status==='running';
+ const chosen=eligible.filter(p=>d.ids.has(p.id)),all=eligible.length&&chosen.length===eligible.length;
  return `${head}
  <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">
- <form id="batch-form" class="panel batch-form">
-  <div class="batch-step"><span class="step-num">1</span><div class="batch-step-body"><h3>What should the agent do?</h3>
-   <div class="choice-grid">${actions.map(a=>`<label class="choice ${d.command===a?'chosen':''}"><input type="radio" name="batch-command" value="${a}" data-change="batchCommand" ${d.command===a?'checked':''}><span class="choice-icon">${icon(ACTIONS[a].icon)}</span><span><strong>${ACTIONS[a].label}</strong><small>${a==='status'?'Refresh PRs, checks and reviews. Read-only.':a==='repair'?'Fix existing PRs and validate the repairs. No new PRs.':a==='learn'?'Study PR outcomes and improve project guidance.':esc(ACTIONS[a].desc)}</small></span></label>`).join('')}</div>
-  </div></div>
-  <div class="batch-step"><span class="step-num">2</span><div class="batch-step-body"><h3>Which projects?</h3>
-   ${segmented('batchMode',[['all',`All eligible`,eligible.length],['selected','Choose',d.ids.size||'']],d.mode)}
-   <p class="hint">${runnable.length===chosen.length?`${plural(runnable.length,'project')} will run, one at a time.`:`${plural(runnable.length,'project')} will run. ${chosen.length-runnable.length} skipped by project rules (shown below).`}</p>
-  </div></div>
-  ${['repair','launch','train'].includes(d.command)?`<div class="batch-step"><span class="step-num">3</span><div class="batch-step-body"><h3>Permissions</h3>
-   <label class="switch-row"><input type="checkbox" data-change="batchPublish" role="switch" ${d.publish?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>${d.command==='repair'?'Push verified repairs':'Push changes and publish eligible PRs'}</strong><small>Off: everything stays local. Project limits and pauses always apply.</small></span></label>
-   ${d.command==='launch'?segmented('batchNext',[['true','At most one new PR per project'],['false','Fill available slots']],String(d.next)):''}
-  </div></div>`:''}
-  <div class="batch-run"><button class="button primary large" type="submit" ${busy||!runnable.length?'disabled':''}>${icon('play')}${busy?'An agent is running':`Run ${ACTIONS[d.command].label} on ${plural(runnable.length,'project')}`}</button>${running?`<button type="button" class="button ghost" data-do="stopBatch" data-id="${esc(batch.id)}">${icon('stop')}Stop all</button>`:''}</div>
- </form>
- <section class="panel"><header class="panel-head"><h3>${batch?`${ACTIONS[batch.command]?.label} · ${esc(exactTime(batch.startedAt))}`:'Projects'}</h3>${batch?badge(runStatus(batch.status)[0],runStatus(batch.status)[1]):''}${batch&&!running?'<span class="toolbar-spacer"></span><button class="link-button" data-do="nav" data-page="activity">All runs in Activity '+icon('arrow')+'</button>':''}</header>
- <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><span class="sr-only">Include</span></th><th>Project</th><th>Open / limit</th><th>Status</th><th>Result</th></tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,d)).join('')}</tbody></table></div></section>
+ <section class="panel"><header class="panel-head"><h3>${batch?`${ACTIONS[batch.command]?.label} · ${esc(exactTime(batch.startedAt))}`:'Projects'}</h3>${batch?badge(runStatus(batch.status)[0],runStatus(batch.status)[1]):''}<span class="toolbar-spacer"></span>${running?`<button type="button" class="button ghost small" data-do="stopBatch" data-id="${esc(batch.id)}">${icon('stop')}Stop all</button>`:batch?'<button class="link-button" data-do="nav" data-page="activity">All runs in Activity '+icon('arrow')+'</button>':''}${!chosen.length&&eligible.length?`<span class="hint select-hint">${icon('check')}Tick projects to ${ui.tab==='prs'?'repair, reload or learn from':'launch or train'} them</span>`:''}</header>
+ <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><input type="checkbox" id="select-all-projects" data-change="batchAll" aria-label="Select all projects" ${all?'checked':''} ${eligible.length?'':'disabled'} data-partial="${Boolean(chosen.length&&!all)}"></th><th>Project</th><th>Open / limit</th><th>Status</th><th>Result</th></tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,{...d,command:actions[ui.tab==='prs'?1:0]})).join('')}</tbody></table></div></section>
+ </div>
+ ${batchDock(chosen,actions)}`;
+}
+function batchDock(chosen,actions){
+ if(!chosen.length)return '';
+ const busy=isBusy();
+ return `<div class="action-dock" role="toolbar" aria-label="Actions for selected projects">
+  <div class="dock-count"><strong>${chosen.length}</strong><span>${chosen.length===1?'project':'projects'}</span><button class="link-button" data-do="batchClear">Clear</button></div>
+  <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===actions[ui.tab==='prs'?1:0]?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
+}
+function batchDialog(action){
+ const d=ui.batch;d.command=action;
+ const chosen=state.projects.filter(p=>p.queueTracked!==false&&d.ids.has(p.id)),runnable=chosen.filter(p=>!batchSkip(p,action)),meta=ACTIONS[action],writes=['repair','launch','train','topup'].includes(action);
+ openModal(`<form id="batch-form" class="dialog-form">
+  <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(action==='status'?'Refresh PRs, checks and reviews. Read-only.':action==='repair'?'Fix existing PRs and validate the repairs. No new PRs.':action==='learn'?'Study PR outcomes and improve project guidance.':meta.desc)}</p></div></header>
+  <div class="dialog-cols"><div class="dialog-col">
+   <section class="dialog-section"><h3>${plural(runnable.length,'project')}, ${action==='topup'?'triaged ':''}one at a time</h3>
+    <ol class="picked-list">${chosen.map(p=>{const skip=batchSkip(p,action);return `<li class="${skip?'excluded':''}"><span class="title">${esc(p.name)}</span>${skip?`<span class="tag tone-muted">${esc(skip)} · skipped</span>`:action==='topup'?`<span class="tag tone-emerald">${plural(freeSlots(p),'free slot')}</span>`:''}</li>`;}).join('')}</ol>
+   </section>
+  </div><div class="dialog-col">
+   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
+    ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most three agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
+    ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
+   </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+  </div></div>
+  ${agentLine()}
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
+ </form>`,{label:'dialog-title'});
 }
 function batchRow(p,batch,d){
  const item=batch?.projects.find(x=>x.projectId===p.id),run=item?.runId&&state.runs.find(r=>r.id===item.runId),key=(batch?.id||'')+p.id,expanded=expandedBatchRows.has(key);
- const skip=batchSkip(p,d.command),included=d.mode==='all'||d.ids.has(p.id);
+ const skip=batchSkip(p,d.command),included=d.ids.has(p.id);
  const open=state.prs.filter(r=>r.repo.toLowerCase()===p.repo.toLowerCase()&&r.state==='OPEN');
  const [label,tone]=item?runStatus(item.status):['',''];
- return `<tr class="${included?'':'excluded'}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
-  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip&&included?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}</td>
+ return `<tr class="${included?'selected':''}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
+  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}</td>
   <td>${p.observedAt?open.length:'-'}${p.contributionLimit?` / ${p.contributionLimit}`:''}${p.contributionLimit&&open.length>=p.contributionLimit?' <span class="tag tone-topaz">Full</span>':''}</td>
   <td>${item?`${item.status==='running'?'<span class="spinner tiny" aria-hidden="true"></span>':''}${badge(label,tone)}${['running','queued'].includes(item.status)?`<button class="link-button" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}`:'<span class="muted">-</span>'}</td>
   <td class="result-cell">${item?`<span>${esc(item.reason||(item.status==='completed'?'Finished · see report':item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':'-'))}</span>${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}`:'<span class="muted">-</span>'}</td></tr>
@@ -1546,9 +1561,11 @@ function islandLabel(cur,st,final=false){
  if(st.tau>=1&&!st.running)sub.classList.add(st.count===st.total?"jl-pass":"jl-fail");
 }
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
+// A finished dot parks with its edge on the gem's tip, and the lit lane runs under it to that tip.
+const LANE_STOP=17,LANE_DOT_R=8;
 function islandLanePaint(cur,st){
  const isl=cur.querySelector(".jl-island");if(!isl)return;
- const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=st.tw,dir=st.flip?-1:1,phase=st.phase;
+ const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=Math.max(0,st.tw-LANE_STOP),dir=st.flip?-1:1,phase=st.phase;
  st.tau=phase==="race"?st.tau:SPLIT.indexOf(phase)>1||["merge","home","closing"].includes(phase)?1:0;
  const tau=st.tau,racing=phase==="race"||tau>=1;let sum=0;
  st.cats.forEach((c,k)=>{
@@ -1556,7 +1573,7 @@ function islandLanePaint(cur,st){
   const reach=c.waiting?0:c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
   if(st.counts(c))sum+=p;
   const li=lanes[k];if(li){
-   li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*tw-8)}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
+   li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*(tw+LANE_DOT_R))}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
    const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
@@ -2749,6 +2766,8 @@ const actions={
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleOlderIssueRuns:()=>{const id=ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,latest=issueRuns(project())[0]?.id===id,key=latest?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
+batchClear:()=>{ui.batch.ids=new Set();render();},
+ batchAction:t=>batchDialog(t.dataset.action),
  batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
  toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
@@ -2884,7 +2903,8 @@ const changes={
  selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
  selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
- batchProject:t=>{const b=ui.batch;if(b.mode==='all'){b.mode='selected';b.ids=new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id));}t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
+ batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
+ batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  agentModel:t=>saveAgent({model:t.value})
 };
@@ -2941,8 +2961,10 @@ const submits={
  }),
  'issue-publish-form':form=>submitForm(form,async()=>{const run=await startCommand({target:ui.projectId,resumeRunId:form.dataset.run},'Resuming your contribution.');expandedIssueRuns.add(run.id);modal.close();render();}),
  'batch-form':form=>submitForm(form,async()=>{
-  const d=ui.batch;
-  const batch=await api('/api/project-runs',{command:d.command,...(d.mode==='selected'?{projectIds:[...d.ids]}:{}),next:d.next,publish:['repair','launch','train'].includes(d.command)&&d.publish});
+  const d=ui.batch,data=new FormData(form);d.publish=data.has('publish');if(data.has('next'))d.next=data.get('next')==='true';
+  const projectIds=state.projects.filter(p=>p.queueTracked!==false&&d.ids.has(p.id)&&!batchSkip(p,d.command)).map(p=>p.id);
+  const batch=d.command==='topup'?await api('/api/top-up',{projectIds,publish:d.publish}):await api('/api/project-runs',{command:d.command,projectIds,next:d.next,publish:['repair','launch','train'].includes(d.command)&&d.publish});
+  d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),
  'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),

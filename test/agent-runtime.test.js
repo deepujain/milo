@@ -57,7 +57,8 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/!processes\.has\(r\.id\)\|\|r\.readOnly\|\|!\(r\.scope\|\|\[\]\)\.some/,'only running write runs hold work');
  assert.match(server,/return !prIds\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'PR runs clash only on shared PRs or with repository-wide runs');
  assert.match(app,/return !prIds\?\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'the UI mirrors the server lock');
- assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\]\)/,'unresolved PRs fall back to a repository lock');
+ assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask==='implement'\?spec\.issueUrls\|\|\[\]:\[\]\)/,'unresolved PRs fall back to a repository lock');
+ assert.match(server,/if\(issueUrls\.length&&r\.issueTask==='implement'&&r\.issueUrls\?\.length\)return r\.issueUrls\.some\(u=>issueUrls\.includes\(u\)\)/,'issue Launches clash only on the same issue');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
  assert.match(server,/Parallel agents: other Pulsar agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');

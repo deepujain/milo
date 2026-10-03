@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 
 test('issue runs use one result status, an agent report and a collapsed agent log',()=>{
- assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Action<\/th>/);
+ assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th>Action<\/th>/);
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
  assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
  assert.match(source,/<h4>Agent report<\/h4>/);

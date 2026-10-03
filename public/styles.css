@@ -1357,3 +1357,6 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .review-history tr:has(+tr.review-superseded)>td{border-bottom-color:transparent}
 .review-history tr.review-superseded>td{border-top-color:transparent;padding-top:4px;padding-bottom:10px}
 .review-history tr.review-superseded>td:nth-child(2){padding-left:22px}
+.radio-row{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13.5px;cursor:pointer}
+.picked-list li.excluded{opacity:.6}
+.project-table tr.selected>td{background:color-mix(in srgb,var(--amethyst) 8%,transparent)}
