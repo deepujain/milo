@@ -331,9 +331,10 @@ function setProject(id){
 function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
- const hadDock=!!app.querySelector('.action-dock');
+ const hadDock=!!app.querySelector('.action-dock'),hadPick=app.querySelector('.pick-menu'),pickScroll=hadPick?.scrollTop||0;
  app.innerHTML=shell();
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
+ const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects')])if(all)all.indeterminate=all.dataset.partial==='true';
@@ -380,7 +381,14 @@ function pageHeader(title,subtitle,actions=''){return `<header class="page-heade
 function loadingBlock(text){return `<div class="loading-block" role="status"><span class="spinner" aria-hidden="true"></span><p>${esc(text)}</p></div>`;}
 function emptyState(ic,title,text,action=''){return `<div class="empty-state">${icon(ic)}<h3>${esc(title)}</h3><p>${text}</p>${action}</div>`;}
 function projectSelect(id,allLabel='All projects'){
- return `<label class="select-pill">${icon('layers')}<select id="${id}" data-change="project" aria-label="Project"><option value="all">${esc(allLabel)}</option>${[...state.projects].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}" ${p.id===ui.projectId?'selected':''}>${esc(p.name)}</option>`).join('')}</select>${icon('down','select-caret')}</label>`;
+ const options=[['all',allLabel],...[...state.projects].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.id,p.name])];
+ const current=options.find(([v])=>v===ui.projectId)||options[0],open=ui.projectMenu===id;
+ const menu=open?`<div class="pick-menu" role="listbox" id="${id}-menu" aria-label="Project">${options.map(([v,name],i)=>`<button type="button" role="option" class="pick-option" id="${id}-opt-${i}" data-do="pickProject" data-value="${esc(v)}" aria-selected="${v===current[0]}">${icon('check','pick-check')}<span>${esc(name)}</span></button>`).join('')}</div>`:'';
+ return `<div class="select-pill project-pick${open?' is-open':''}"><button type="button" class="pick-button" id="${id}" data-do="projectMenu" data-menu="${id}" aria-haspopup="listbox" aria-expanded="${open}" aria-controls="${id}-menu" aria-label="Project: ${esc(current[1])}">${icon('layers')}<span class="pick-label">${esc(current[1])}</span>${icon('down','select-caret')}</button>${menu}</div>`;
+}
+function closeProjectMenu(focus=false){
+ const id=ui.projectMenu;if(!id)return false;
+ ui.projectMenu=null;render();if(focus)document.getElementById(id)?.focus();return true;
 }
 function segmented(name,options,value){
  return `<div class="segmented" role="group">${options.map(([key,label,count])=>`<button type="button" data-do="${name}" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${count!=null&&count!==''?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
@@ -2908,9 +2916,17 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  cursorRecheck:async()=>{try{state.settings=await api('/api/settings',{cursorWriteBlocked:false});render();toast('Pulsar will try Cursor for the next write run.');}catch(e){toast(e.message,'error');}},
  agentSettings:()=>{modal.close();go('settings');},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Pulsar. Check that the local server is running.','error');}finally{t.disabled=false;}},
- closeModal:()=>modal.close()
+ closeModal:()=>modal.close(),
+ projectMenu:t=>{
+  const id=t.dataset.menu;if(ui.projectMenu===id){closeProjectMenu(true);return;}
+  ui.projectMenu=id;render();
+  const menu=document.getElementById(id+'-menu');
+  (menu?.querySelector('[aria-selected="true"]')||menu?.querySelector('.pick-option'))?.focus();
+ },
+ pickProject:t=>{const id=ui.projectMenu;ui.projectMenu=null;setProject(t.dataset.value);writeRoute();render();document.getElementById(id)?.focus();}
 };
 document.addEventListener('click',async e=>{
+ if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
  const t=e.target.closest('[data-do]');
  if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();await actions[t.dataset.do](t,e);return;}
  const stop=e.target.closest('[data-command-stop]');
@@ -2943,6 +2959,13 @@ document.addEventListener('input',e=>{
  if(key!=='onboardingRepository')render();
 });
 document.addEventListener('keydown',e=>{
+ const pick=ui.projectMenu&&e.target.closest?.('.project-pick');
+ if(pick){
+  const items=[...pick.querySelectorAll('.pick-option')],i=items.indexOf(document.activeElement);
+  if(e.key==='Escape'||e.key==='Tab'){if(e.key==='Escape')e.preventDefault();closeProjectMenu(e.key==='Escape');return;}
+  const to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:items.length-1}[e.key];
+  if(to!=null&&items.length){e.preventDefault();items[(to+items.length)%items.length].focus();return;}
+ }
  if(e.key==='/'&&!e.target.closest('input,textarea,select')&&!modal.open){const s=app.querySelector('.search input');if(s){e.preventDefault();s.focus();}}
  const tab=e.target.closest?.('[role="tab"][data-do="tab"]');
  if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const keys=[...tab.parentElement.querySelectorAll('[data-do="tab"]')].map(b=>b.dataset.value),i=keys.indexOf(ui.tab);ui.tab=e.key==='Home'?keys[0]:e.key==='End'?keys.at(-1):keys[(i+(e.key==='ArrowRight'?1:keys.length-1))%keys.length];writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();}
