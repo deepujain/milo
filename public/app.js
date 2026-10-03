@@ -1187,7 +1187,7 @@ function batchDialog(action){
   </div></div>
   ${agentLine()}
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
- </form>`,{label:'dialog-title'});
+ </form>`,{kind:'wide',label:'dialog-title'});
 }
 function batchRow(p,batch,d){
  const item=batch?.projects.find(x=>x.projectId===p.id),run=item?.runId&&state.runs.find(r=>r.id===item.runId),key=(batch?.id||'')+p.id,expanded=expandedBatchRows.has(key);
