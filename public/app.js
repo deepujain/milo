@@ -1550,7 +1550,7 @@ const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','m
 const stationX=i=>`${i*JL_STEP}%`;
 function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
 const islandText=c=>c.gate?c.word:c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
-const islandTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}`;
+const islandTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
 const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins?`<em>${esc(c.mins)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}</i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
@@ -1735,6 +1735,12 @@ const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
 function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&prRunActivity(r,pr)&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
 // PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
+// PRs closed without merging follow those, over the same week.
+function closedThisWeek(pr){
+ // Records read before closedAt was fetched fall back to the last update, which a close always bumps.
+ if(pr.state!=='CLOSED'||pr.mergedAt||!(Date.parse(pr.closedAt||pr.updatedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
+ const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
+}
 function landedThisWeek(pr){
  if(pr.state!=='MERGED'||!(Date.parse(pr.mergedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
  const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
@@ -1747,6 +1753,7 @@ function liveEntries(p,{all=false}={}){
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
   if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:pr.mergedAt});}continue;}
+  if(pr.state==='CLOSED'&&run?.status!=='running'){if(all&&closedThisWeek(pr))out.push({pr,run:null,local:null,frame:liveFrame(pr,null,null,local),motion:false,closed:true,running:false,at:pr.closedAt});continue;}
   const localLive=pr.state==='OPEN'&&localInMotion(local);
   if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')withStep(frame,liveStep(pr));out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
   if(!all||pr.state!=='OPEN'||(!p&&owner.queueTracked===false))continue;
@@ -1892,14 +1899,24 @@ function gateWord(x){
  if(x.id==='promotion'&&t.total)return t.waiting===t.total&&x.state==='pending'?`${t.total} start when ready`:`${t.passed}/${t.total} passed`;
  return word;
 }
+// A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
+function gateRun(pr,x){
+ const linked=pr.evidence?.head===pr.headRefOid?pr.evidence.linked||[]:[];
+ return x.kind==='gate'?linked.find(w=>String(w.name||'').startsWith(x.name)&&w.jobs?.total):null;
+}
 function gateLanes(pr,station){
- return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail';
+ return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x);
+  if(run){const j=run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
+   const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
+   return {id:x.id,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||'sparkles',state,reason:why,waiting:x.state==='pending',
+    passed:good,failed:fail,running:state==='run'?rest:0,skipped:state==='run'?0:rest,ran:good+fail+(state==='run'?rest:0),
+    ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,good+fail)),fticks:Array.from({length:fail},(_,i)=>.8+.2*(i+1)/fail),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};}
   return {id:x.id,gate:true,who:x.id==='human'&&ok?reviewActivity(pr).filter(r=>r.state==='APPROVED'&&!r.bot).map(r=>r.login):[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
-const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
+const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'||r.kind==='gate'&&/ after CI$/.test(r.name||'')?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
 const READY_BAD=['failed','blocked','missing','stale'];
 function readinessStations(pr,subs){
  const rows=readyRows(pr),tones={},titles={};
@@ -1935,6 +1952,7 @@ function liveFrame(pr,run,local,worktree=local){
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:prIslands(pr),draft:Boolean(pr.isDraft)};
+ if(pr.state==='CLOSED'&&!pr.mergedAt&&run?.status!=='running')return {...base,station:JS.pr,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);

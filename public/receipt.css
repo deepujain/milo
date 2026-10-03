@@ -53,6 +53,11 @@ html:has(#modal[open] .rc-clip-dialog){overflow:hidden}
 /* Dynamic island: PRINT gathers the toolbar into a pill that keeps the toolbar's space, and the finished print bubbles
    it back out. --rc-isl is ms since the last change, so re-renders resume the motion. */
 .rc-island{position:relative;display:grid;width:min(100%,760px)}
+/* While the toolbar is gathered, the island holds only the pill's height and sits closer to the printer. */
+.receipt-stage{transition:row-gap .45s cubic-bezier(.4,0,.2,1)}
+.receipt-stage:has(.rc-island.is-gathered){row-gap:8px}
+.rc-island.is-gathered{height:34px}
+.rc-island.is-gathered>.receipt-controls{position:absolute;inset:0 0 auto}
 .rc-island>.receipt-controls{width:100%}
 .rc-island.is-gathered>.receipt-controls{pointer-events:none;animation:rc-isl-gather .5s cubic-bezier(.45,-.35,.3,1) both;animation-delay:calc(0ms - var(--rc-isl,0ms))}
 .rc-island.is-bubbled>.receipt-controls{animation:rc-isl-bubble .7s ease-in-out both;animation-delay:calc(60ms - var(--rc-isl,0ms))}

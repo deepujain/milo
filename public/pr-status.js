@@ -159,7 +159,8 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(ci.failed&&ci.linkedFailed?.length===ci.failed){const names=[...new Set(ci.linkedFailed.map(n=>n.split(/\s+(?:PR\s+)?#\d/)[0]))].join(', ');return {owner:'You',label:'Repair review gate findings',detail:`${names} failed on this head. Its findings must be repaired before the PR is ready for review.`,action:'repair'};}
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
  if(review==='actionable')return {owner:'You',label:'Repair review findings',detail:'Review feedback remains actionable.',action:'repair'};
- if(review==='unknown')return {owner:'Unknown',label:'Reload',detail:'Earlier changes were requested; current repair needs have not been verified.',action:'status'};
+ // Reload only re-reads GitHub, so it cannot settle this; a Repair checks each finding on the current head and records it.
+ if(review==='unknown')return {owner:'You',label:'Check fixes against the review',detail:'A reviewer requested changes on an earlier commit. Newer commits were pushed, but nothing confirms they address each finding. Repair checks every finding on the current head and fixes what remains.',action:'repair'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
  if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
@@ -193,7 +194,7 @@ export function currentPRStatus(pr){
  const review=reviewDisposition(pr);
  if(review==='addressed')return {label:'Awaiting re-review',tone:'muted',detail:'Fixes pushed'};
  if(review==='actionable')return {label:'Changes requested',tone:'amber',detail:'Review findings need attention'};
- if(review==='unknown')return {label:'Review needs assessment',tone:'muted',detail:'Earlier requested changes · repair status unverified'};
+ if(review==='unknown')return {label:'Changes requested',tone:'amber',detail:'Requested on an earlier commit · newer commits not yet checked against it'};
  if(ci.pending)return {label:'Checks running',tone:'purple'};
  if(pr.reviewDecision==='APPROVED')return {label:'Approved',tone:'green'};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {label:'Awaiting review',tone:'purple'};

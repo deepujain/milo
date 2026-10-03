@@ -31,15 +31,15 @@ test('the same classification applies to arbitrary repositories, not example PRs
   const f=fixture();f.pr.repo=repo;f.pr.number=918;f.receipt.repo=repo;f.receipt.number=918;
   const reviewRepair={...assessRepair(f.pr,f.reviews,f.comments,f.receipt),head:'new'};
   assert.equal(currentPRStatus({...f.pr,evidence:{head:'new',reviewRepair}}).label,'Awaiting re-review');
-  assert.equal(currentPRStatus(f.pr).label,'Review needs assessment');
-  assert.equal(nextAction(f.pr).owner,'Unknown');
+  assert.match(currentPRStatus(f.pr).detail,/not yet checked/);
+  assert.equal(nextAction(f.pr).label,'Check fixes against the review');
   const actionable={...f.pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'reviewer'},commit:{oid:'new'}}]};
   assert.equal(currentPRStatus(actionable).label,'Changes requested');
   assert.equal(nextAction(actionable).action,'repair');
-  assert.equal(currentPRStatus({...f.pr,evidence:{head:'old',reviewRepair}}).label,'Review needs assessment');
+  assert.match(currentPRStatus({...f.pr,evidence:{head:'old',reviewRepair}}).detail,/not yet checked/);
  }
 });
 test('missing review commit cannot assert current-head actionable feedback',()=>{
  const f=fixture();f.pr.reviews=[{state:'CHANGES_REQUESTED',author:{login:'reviewer'}}];
- assert.equal(currentPRStatus(f.pr).label,'Review needs assessment');
+ assert.match(currentPRStatus(f.pr).detail,/not yet checked/);
 });

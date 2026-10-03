@@ -38,7 +38,8 @@ test('a PR superseded by a landed duplicate is offered for closing, even though 
 });
 test('review required belongs to reviewer; unverified requested changes retain uncertainty',()=>{
  assert.equal(nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED'}).owner,'Reviewer / maintainer');
- assert.equal(nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'}).action,'status');
+ const unverified=nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'});
+ assert.equal(unverified.action,'repair','Reload cannot verify fixes, so it is not offered as the way forward');assert.equal(unverified.label,'Check fixes against the review');
 });
 test('failed CI still needs investigation while waiting for review',()=>{const advice=nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'tests',status:'COMPLETED',conclusion:'FAILURE'}]});assert.equal(advice.owner,'You');assert.equal(advice.label,'Investigate CI failures');});
 test('a label-only check failure belongs to a maintainer, not a repair',()=>{

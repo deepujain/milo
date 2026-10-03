@@ -86,6 +86,19 @@ export function itemStats(i,room=0){
   return {segs:inline||tries[0],inline:!!inline||!room};
 }
 
+// PRs closed without merging: listed after the sale with their real size and close time, never added to any total.
+function returnRows(list,grouped){
+  if(!list?.length)return [];
+  const out=[center('** RETURNED UNMERGED **',{cls:'dept'})];
+  for(const i of list){
+    const name=[seg(itemType(i.title)+' ','item'),seg('PR#'),seg(String(i.number),'link',i.url)];
+    if(grouped)name.push(seg(' '+String(i.repoLabel||'').toUpperCase()));
+    out.push(...pair(name,[seg(`+${i.additions}`,'add'),seg('/'),seg(`-${i.deletions}`,'del')]).map(r=>({...r,title:i.title})));
+    out.push(...pair('CLOSED UNMERGED',i.time||'',{cls:'fine'}));
+  }
+  return out;
+}
+
 // Every printed number comes from GitHub or the local clock. Store names and slogans are decoration.
 // model: {store,contributor,shift,date,time,items,grouped,empty,void,notes}
 // items: {repoLabel,number,title,url,time,additions,deletions,changedFiles,commits,checks,reviewers,approvals,fixes,ci,changesRequested,testLines,docLines}
@@ -101,6 +114,7 @@ export function receiptRows(m){
     add(blank(),center(m.void.title,{size:2,cls:'stamp'}),...m.void.lines.flatMap(t=>wrap(t,WIDTH).map(l=>center(l))),blank());
   }else if(!items.length){
     add(blank(),center('*** NO SALE ***',{size:2,cls:'stamp'}),...m.empty.flatMap(t=>wrap(t,WIDTH).map(l=>center(l))),blank(),
+      returnRows(m.returned,m.grouped),m.returned?.length?blank():[],
       total('','SUBTOTAL','0'),total('','TOTAL','0'),blank());
   }else{
     let dept='';
@@ -130,6 +144,7 @@ export function receiptRows(m){
         add((withWho?pair(segs,i.time,{cls:'fine'}):[row(segs,{cls:'fine'})]).map(r=>({...r,sr})));
       }
     }
+    add(m.returned?.length?[blank(),...returnRows(m.returned,m.grouped)]:[]);
     const sum=k=>items.reduce((n,i)=>n+(i[k]||0),0);
     const plus=sum('additions'),minus=sum('deletions'),changed=plus+minus;
     // Tax covers only items whose complete file list is known; a partial base is printed as such.
@@ -159,7 +174,7 @@ export function receiptRows(m){
       last.mergeSha||last.headSha?blank():[]);
   }
   for(const n of m.notes||[])add(wrap(n,WIDTH).map(l=>center(l,{cls:'fine'})));
-  add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),blank());
+  add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),m.returned?.length&&!m.void?center(`# ITEMS RETURNED ${m.returned.length}`):[],blank());
   if(!m.void&&items.length){
     const numbers=items.slice(0,BARCODE_ITEMS).map(i=>'#'+i.number).join(' ');
     add(row('',{kind:'barcode',size:4,seed:numbers}),center(items.length>BARCODE_ITEMS?numbers+' ...':numbers,{cls:'fine'}),blank());
