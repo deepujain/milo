@@ -331,7 +331,9 @@ function setProject(id){
 function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
+ const hadDock=!!app.querySelector('.action-dock');
  app.innerHTML=shell();
+ if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects')])if(all)all.indeterminate=all.dataset.partial==='true';
