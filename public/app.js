@@ -1197,7 +1197,7 @@ function batchRow(p,batch,d){
  return `<tr class="${included?'selected':''}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
   <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}</td>
   <td>${p.observedAt?open.length:'-'}${p.contributionLimit?` / ${p.contributionLimit}`:''}${p.contributionLimit&&open.length>=p.contributionLimit?' <span class="tag tone-topaz">Full</span>':''}</td>
-  <td>${item?`${item.status==='running'?'<span class="spinner tiny" aria-hidden="true"></span>':''}${badge(label,tone)}${['running','queued'].includes(item.status)?`<button class="link-button" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}`:'<span class="muted">-</span>'}</td>
+  <td>${item?`<span class="batch-status">${badge(label,tone)}${['running','queued'].includes(item.status)?`<button class="button amber compact" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}</span>`:'<span class="muted">-</span>'}</td>
   <td class="result-cell">${item?`<span>${esc(item.reason||(item.status==='completed'?'Finished · see report':item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':'-'))}</span>${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}`:'<span class="muted">-</span>'}</td></tr>
   ${expanded?`<tr class="expanded-row"><td colspan="5">${run?runBody(run):`<p class="hint">${esc(item?.reason||'No project activity recorded yet.')}</p>`}</td></tr>`:''}`;
 }
@@ -1561,11 +1561,11 @@ function islandLabel(cur,st,final=false){
  if(st.tau>=1&&!st.running)sub.classList.add(st.count===st.total?"jl-pass":"jl-fail");
 }
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
-// A finished dot parks with its edge on the gem's tip, and the lit lane runs under it to that tip.
-const LANE_STOP=17,LANE_DOT_R=8;
+// The lane gem's rounded tip sits LANE_TIP px from its centre; lanes end there and a finished dot parks with its edge on it.
+const LANE_TIP=16,LANE_DOT_R=6,LANE_START=8;
 function islandLanePaint(cur,st){
  const isl=cur.querySelector(".jl-island");if(!isl)return;
- const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=Math.max(0,st.tw-LANE_STOP),dir=st.flip?-1:1,phase=st.phase;
+ const lanes=isl.querySelectorAll(".jl-lane"),dots=isl.querySelectorAll(".jl-lane-dot"),tw=Math.max(0,st.tw-LANE_TIP-LANE_DOT_R),lit=Math.max(0,st.tw-LANE_TIP-LANE_START),dir=st.flip?-1:1,phase=st.phase;
  st.tau=phase==="race"?st.tau:SPLIT.indexOf(phase)>1||["merge","home","closing"].includes(phase)?1:0;
  const tau=st.tau,racing=phase==="race"||tau>=1;let sum=0;
  st.cats.forEach((c,k)=>{
@@ -1573,7 +1573,7 @@ function islandLanePaint(cur,st){
   const reach=c.waiting?0:c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
   if(st.counts(c))sum+=p;
   const li=lanes[k];if(li){
-   li.querySelector(".jl-lane-lit").style.width=`${Math.max(0,reach*(tw+LANE_DOT_R))}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
+   li.querySelector(".jl-lane-lit").style.width=`${reach*lit}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
    const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");

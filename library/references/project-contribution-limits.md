@@ -18,10 +18,11 @@ repository-specific live cap overrides this registry when lower.
 | Hermes Agent | NousResearch/hermes-agent | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no per-author cap |
 | Inspect AI | UKGovernmentBEIS/inspect_ai | 4 | None stated | Upstream removed its former cap; accepted-issue policy still applies |
 | Inspect Petri | meridianlabs-ai/inspect_petri | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
+| Inspect Evals | UKGovernmentBEIS/inspect_evals | untracked | Unknown | No contributions; hidden from Pulsar by user decision 2026-10-02 |
 | Leaflet | Leaflet/Leaflet | 5 | Unknown | No lower public cap found |
 | Megatron-LM | NVIDIA/Megatron-LM | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | NAT | NVIDIA/NeMo-Agent-Toolkit | 5 | Unknown | `docs/source/resources/contributing/index.md` and `AGENTS.md` have no numeric cap; checked 2026-09-17 |
-| NeMo Fabric | NVIDIA/NeMo-Fabric | 5 | Unknown | Provisional Pulsar default; CONTRIBUTING.md restricts PR creation to approved developers; external work needs maintainer adoption; checked 2026-10-02. Bootstrap only, no publication authority. |
+| NeMo Fabric | NVIDIA/NeMo-Fabric | untracked | Unknown | No contributions; hidden from Pulsar by user decision 2026-10-02. CONTRIBUTING.md restricts PR creation to approved developers; external work needs maintainer adoption. |
 | NemoClaw | NVIDIA/NemoClaw | 5 | Recheck live contributor policy before publication | Contributions resumed by user request 2026-09-29. Launch selected eligible issues and repair existing PRs; honor live author limits and repository gates. |
 | OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault, user decision 2026-09-25: excluded from Train/Launch; repair existing active PRs only. |
 | PyTorch | pytorch/pytorch | 20 | Unknown | Pulsar PyTorch adapter sets 20; live contribution guide has no numeric author cap |
