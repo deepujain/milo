@@ -41,7 +41,7 @@ from any page.
   Repair, Loop, Autopilot, Chain, Explain, Reload, or Learn. Each row says
   whose move it is next. The tabs are Pull requests, Live, Receipt and Launch;
   Launch finds, picks, and launches issue work. Choose **All projects** to run
-  Reload, Repair, or Learn (or Launch and Train from the Launch tab) across
+  Reload, Repair, or Learn (or Launch and Train from the Issues tab) across
   eligible projects.
 - **Receipt:** a receipt printer on the Workspace prints the PRs you merged today,
   yesterday, this week, or all time as a supermarket receipt: lines changed as

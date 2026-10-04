@@ -510,13 +510,13 @@ function workspaceTabs(prCount,p=null){
  const launching=p&&issueRuns(p).find(r=>r.status==='running'),launchNow=launching?(launching.issueTask==='discover'?'triaging':'launching'):'';
  const reviewing=p&&reviewRuns(p).some(r=>r.status==='running');
  const asked=p?reviewRequestsFor(p).length:0;
- const tabs=[['issues','rocket','Launch',launchNow]];
+ const tabs=[['issues','rocket','Issues',launchNow]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
- tabs.push(['receipt','receipt','Receipt',merged||'']);
+ tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow} issues" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged in the last 7 days</span>':''}</button>`).join('')}</div>`;
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow} issues" aria-label="Issues, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
@@ -673,7 +673,7 @@ function prRowProgress(pr){
  if(!run){const from=launchedFrom(pr),launch=from&&state.runs.find(r=>r.issueTask==='implement'&&r.issueUrls?.includes(from.url));
   if(!launch)return '<span class="muted">No runs yet</span>';
   const [label,tone]=launch.status==='running'?['Running','purple']:runState(launch);
-  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Launch tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
+  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Issues tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
  if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
@@ -2094,7 +2094,7 @@ function liveEntries(p,{all=false}={}){
   const frame=withStep(idleFrame(pr,local),liveStep(pr));
   out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
- // Triage and research stay in the Launch tab; a launch rides Live from Repair until its PR takes over the track.
+ // Triage and research stay in the Issues tab; a launch rides Live from Repair until its PR takes over the track.
  for(const run of state.runs){
   if(run.status!=='running'||run.issueTask!=='implement')continue;
   const repo=run.scope?.[0]||'';if(p?repo.toLowerCase()!==p.repo.toLowerCase():!projectByRepo(repo))continue;
@@ -2115,7 +2115,7 @@ function issueLiveEntry(run,url,repo){
  const caption=stripStage(said).split(/(?<=[.!?])\s/)[0].slice(0,160)||STAGE_SENTENCE[stage]||'Preparing the checkout';
  const label=research?'Research':'Launch';
  const frame={num:`#${number}`,epic:null,title,marks:[],note:'',layers:0,at:run.lastActivityAt||run.startedAt,diff:null,sizes:null,
-  subs:{[JS.issue]:research?'research':`#${number} brief`},subTones:{},stationTitles:research?{}:{[JS.issue]:`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Launch tab.`},islands:null,draft:false,station,loop:null,status:verb,tone:'amethyst',
+  subs:{[JS.issue]:research?'research':`#${number} brief`},subTones:{},stationTitles:research?{}:{[JS.issue]:`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Issues tab.`},islands:null,draft:false,station,loop:null,status:verb,tone:'amethyst',
   caption,detail:`${label} run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,fresh:true};
  const pr={id:`issue:${run.id}:${number}`,number,title,repo,url,state:'OPEN',issue:true,statusCheckRollup:[],headRefOid:''};
  return {pr,run,local:null,frame,motion:true,running:true,issue:true,at:frame.at};
@@ -2296,7 +2296,7 @@ function readinessStations(pr,subs){
  else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){const human=row('human');if(!human||['passed','skipped'].includes(human.state)){subs[JS.review]='gates clear';tones[JS.review]='pass';}else subs[JS.review]=READY_BAD.includes(human.state)?'changes requested':'needs approval';}
  return {tones,titles};
 }
-// The issue whose Pulsar launch opened this PR, the point where the Launch tab's issue journey handed it to Live.
+// The issue whose Pulsar launch opened this PR, the point where the Issues tab's issue journey handed it to Live.
 function launchedFrom(pr){
  const urls=(pr.closingIssuesReferences||[]).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
  const url=urls.find(u=>state.runs.some(r=>r.issueTask==='implement'&&r.issueUrls?.includes(u)));
@@ -2312,7 +2312,7 @@ function liveFrame(pr,run,local,worktree=local){
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
  const {tones:subTones,titles:stationTitles}=readinessStations(pr,subs);
  const lc=localChecks(last,pr);if(lc.total)subs[JS.local]=localCheckNote(lc);
- const from=launchedFrom(pr);if(from){subs[JS.issue]=`#${from.number} launch`;stationTitles[JS.issue]=`Launched from issue #${from.number}. Its triage, research brief and your go-ahead are in the Launch tab.`;}
+ const from=launchedFrom(pr);if(from){subs[JS.issue]=`#${from.number} launch`;stationTitles[JS.issue]=`Launched from issue #${from.number}. Its triage, research brief and your go-ahead are in the Issues tab.`;}
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;

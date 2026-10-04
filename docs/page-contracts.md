@@ -28,7 +28,7 @@ page without removing one.
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
 | Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. Share downloads a full-page PNG of the dashboard (logos inlined through a fixed host allowlist; toasts and the Share button left out). No bulk run form or execution table. |
-| Workspace | Execute work in one project or across eligible projects | Scope selector, Pull Requests, Live, Receipt and Launch tabs, relevant actions, selection, current run progress and Stop. |
+| Workspace | Execute work in one project or across eligible projects | Scope selector, Issues, Live and Pull Requests tabs, then Review and Receipts, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
 | Skills | Inspect guidance | Project and shared skills and references. |
