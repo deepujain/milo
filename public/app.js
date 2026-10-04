@@ -1015,7 +1015,7 @@ function rjChecks(run){
  return [...lanes.values()].slice(0,8).map(l=>{
   if(!l.ran)return {...l,gate:true,state:'warn',word:'no exit code',reason:`Ran ${plural(l.seen,'time')}; the run did not record how it ended.`};
   const ok=l.last===0,again=l.ran>1;
-  return {...l,label:again?`${l.name} · ${ok?'passed on rerun':'failed on rerun'}`:l.name,ran:1,passed:ok?1:0,failed:ok?0:1,state:ok?'pass':'fail',ticks:ok?[l.lastAt]:[],fticks:ok?[]:[l.lastAt],end:l.lastAt,
+  return {...l,note:again?'rerun':'',ran:1,passed:ok?1:0,failed:ok?0:1,state:ok?'pass':'fail',ticks:ok?[l.lastAt]:[],fticks:ok?[]:[l.lastAt],end:l.lastAt,
    reason:again?`Ran ${l.ran} times: ${l.passed} passed, ${l.failed} failed. The last run ${ok?'passed':'failed'}.`:''};});
 }
 const rjDemoCheck=(name,ends,fails=[])=>({id:name,name,label:name,icon:rjCheckIcon(name),passed:ends.length,failed:fails.length,running:0,skipped:0,ran:ends.length+fails.length,state:'pass',ticks:ends,fticks:fails,end:Math.max(...ends,...fails)});
@@ -1639,7 +1639,7 @@ const stationX=i=>`${i*JL_STEP}%`;
 function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
 const islandText=c=>c.gate?c.word:c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
 const islandTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
-const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins?`<em>${esc(c.mins)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
+const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins||c.note?`<em>${esc(c.mins||c.note)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}</i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
