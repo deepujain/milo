@@ -28,7 +28,18 @@ documented checks. Keep the change inside the issue's scope.
 ## The PR
 
 Publish only when the run allows it, within repository policy. Follow the PR
-template, link the issue, and apply the project's AI policy: disclosure when it
+template and link the issue.
+
+Write the description with the
+[explain-product-impact skill](../explain-product-impact/SKILL.md): inside the
+template's sections, the user problem, what changes, a concrete before and
+after, the validation run and what remains unverified, in plain words for a
+reviewer who has not read the issue. Then run the description, the commit
+message body and every PR comment or reply through the
+[humanizer skill](../humanizer/SKILL.md). Keep issue and PR numbers, commands,
+test results and exact claims unchanged.
+
+Apply the project's AI policy: disclosure when it
 asks for one, no AI co-author or assisted-by trailers when it forbids them, and
 no AI-written descriptions or replies where it requires human text; leave those
 for the user. Never merge, never approve your own PR, never change labels or

@@ -398,7 +398,7 @@ When behavior changes are intentional, flag them directly instead of hiding them
 
 For salvages, follow the maintainer pattern: name the old PR and contributor, state what was preserved, explain why the current-main integration changed, keep authorship when possible, and mention competing or superseded PRs only to clarify overlap.
 
-Review final PR prose and reviewer replies for concise, natural wording while preserving issue numbers, commands, evidence, and exact claims. Use `humanizer-zh` when installed; if it is unavailable after a bounded skill lookup, perform this writing pass directly. This optional prose helper is not an upstream publication gate.
+Review final PR prose and reviewer replies for concise, natural wording while preserving issue numbers, commands, evidence, and exact claims. Use the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 
 ## Existing PR loop
 

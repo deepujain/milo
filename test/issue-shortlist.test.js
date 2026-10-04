@@ -17,6 +17,15 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
 });
+test('runs that write PR text use the explain and humanizer skills; read-only runs do not',()=>{
+ const implement=commandPrompt(commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url],publish:true},projects),'/root');
+ assert.match(implement,/explain-product-impact skill at \/root\/library\/skills\/explain-product-impact\/SKILL\.md/);
+ assert.match(implement,/humanizer skill at \/root\/library\/skills\/humanizer\/SKILL\.md/);
+ assert.match(commandPrompt(commandSpec({command:'repair',target:'p',publish:true},projects),'/root'),/humanizer skill/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'p'},projects),'/root'),/humanizer skill/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/humanizer skill/);
+ assert.match(readFileSync('library/skills/humanizer/SKILL.md','utf8'),/^---\nname: humanizer\n/);
+});
 test('a user-picked issue counts as the user\'s own claim but waives no gate',()=>{
  const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
  const prompt=commandPrompt(implement,'/root',{author:'me'});

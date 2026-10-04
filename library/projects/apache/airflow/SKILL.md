@@ -262,7 +262,7 @@ uv run --project <PROJECT> pytest <test-file>::<TestClass>::<test_method> -xvs
   - **Evidence it works** -- For environment-sensitive fixes, include the concrete environment or reproducer you used (for example docker-compose Celery worker + Redis broker, Breeze integration test, Helm test, or the exact smoke test).
   - **AI disclosure** -- If Gen-AI assisted the PR, include the checked checkbox and `Generated-by:` line from `.github/PULL_REQUEST_TEMPLATE.md`. Never omit this from Airflow PRs opened or updated by an agent.
   - **Fixes #NNNNN** -- So GitHub auto-links and can close the issue.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR reply/comment text, run the final prose through the local `humanizer-zh` skill at `/Users/dejain/nvidia/oss/.agents/skills/humanizer-zh/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR reply/comment text, run the final prose through the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
 - **Apache projects tracked in JIRA (Spark, Hadoop, HDFS, etc.):** In the PR description, include the contributor's **JIRA id for credit** (e.g. `**JIRA assignee for credit:** deepujain`). Issues are tracked in JIRA; committers use this to assign the JIRA to the contributor when the PR is merged.
 
 ## 9. During review (after the PR is created)
@@ -402,7 +402,7 @@ Extracted from real contribution experience. Update this section as new patterns
 - If review comments are empty, check failing statuses before concluding the PR is idle.
 - PR comments should be 2-4 sentences max. Sound like a human, not a changelog. A touch of humor is fine.
 - If maintainers say the PR feels agentic or disregards feedback, respond with concrete repair, better validation, or silence. Do not post identity/personhood reassurance as a substitute for addressing the code/review issue.
-- Before posting a PR comment or review reply, run the final text through `humanizer-zh` and keep the same facts, commands, and test results.
+- Before posting a PR comment or review reply, run the final text through the Pulsar `humanizer` skill and keep the same facts, commands, and test results.
 - Never use the em dash character in comments.
 - Example: *Rebased on main. Fixed the test to use `@pytest.mark.enable_redact` so masking actually kicks in. All green locally. Should be good to go!*
 

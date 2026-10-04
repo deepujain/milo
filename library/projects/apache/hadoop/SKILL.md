@@ -223,7 +223,7 @@ Use the **actual JIRA key** in the branch name (e.g. `HADOOP-12345-fix-move-to-t
   - **JIRA**  - Line: `Fixes HADOOP-12345` (or HDFS-xxxx).
 - **Call out test-only or workflow-only PRs explicitly.** If the branch only changes tests or GitHub workflow files, say that in the title/body instead of describing it like a production-code bug fix. Reviewers accept narrowly scoped test-only and workflow-only PRs when the description is honest.
 - **For environment-sensitive bugs, include sanitized evidence.** If the issue depends on real config, hostnames, classloaders, storage backends, or distributed behavior, include the smallest useful log/config snippet or repro steps in the PR body instead of vague prose.
-- **Writing pass:** Before handing off `PR_HADOOP-12345_body.md` or any PR comment/review reply, run the final prose through the local `humanizer-zh` skill at `/Users/dejain/nvidia/oss/.agents/skills/humanizer-zh/SKILL.md`. Keep the JIRA key, commands, evidence, and exact claims unchanged.
+- **Writing pass:** Before handing off `PR_HADOOP-12345_body.md` or any PR comment/review reply, run the final prose through the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep the JIRA key, commands, evidence, and exact claims unchanged.
 - Optionally create a local `PR_HADOOP-12345_body.md` for copy-paste only; do not commit it.
 
 ### 6a. Evidence gate before PR
@@ -422,7 +422,7 @@ Before posting, sanity-check that the PR title/body still matches the branch. If
 
 **Style rules for PR comments:**
 - 2-4 sentences max. Sound like a human, not a changelog. A touch of humor is fine.
-- Before posting a PR comment or review reply, run the final text through `humanizer-zh` and preserve the same JIRA key, commands, and test results.
+- Before posting a PR comment or review reply, run the final text through the Pulsar `humanizer` skill and preserve the same JIRA key, commands, and test results.
 - Never use the em dash character.
 - Only mention tests that were actually run.
 

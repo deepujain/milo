@@ -397,7 +397,7 @@ successful result or silently scheduling a new recurring task.
 - **DGX Station evidence is a real section.** For Station/platform changes, include tested commit, profile/scenario, result, and supporting evidence links. For non-Station changes, explicitly mark the fields not applicable instead of deleting the section.
 - **Use `npm run check:diff` when hooks are skipped or unavailable.** Recent merged PRs cite this as the broad gate substitute for normal `pre-commit`, `commit-msg`, and `pre-push` hooks. Pair it with targeted tests for the changed behavior.
 - **Before/after evidence is preferred.** For runtime bugs, health probes, installer failures, and workflow behavior changes, include a short pre-fix failure and post-fix success signal when feasible. If live repro is unavailable, say what environment was missing and which focused tests exercise the failing contract.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the local `humanizer-zh` skill at `/Users/dejain/nvidia/oss/.agents/skills/humanizer-zh/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
 - **Do not open PRs based on AI alone.** If you only have code inspection and no meaningful validation, stop and gather evidence before opening the PR.
 - After implementing and testing, the agent runs commit and push directly, then creates the PR with `gh` when auth is available. If PR creation fails because of auth or repo permissions, say that explicitly and provide the deep link plus the local PR body path.
 
@@ -703,7 +703,7 @@ Use an allowed completion comment to tell reviewers only the material final resu
 **Style rules for PR comments:**
 - 2-4 sentences max. No walls of text.
 - Sound like a human, not a changelog.
-- Before posting a PR comment or review reply, run the final text through `humanizer-zh` and preserve the same issue number, commands, and test evidence.
+- Before posting a PR comment or review reply, run the final text through the Pulsar `humanizer` skill and preserve the same issue number, commands, and test evidence.
 - Never use the em dash character.
 - A little humor is fine ("should be good to go", "back in business", etc.)
 - Keep the comment reviewer-facing: summarize only the material final change, the relevant passing validation, and the precise human action now possible. Save intermediate progress and unrelated local failures for the private task receipt or chat handoff, not the GitHub comment.

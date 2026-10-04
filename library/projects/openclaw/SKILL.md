@@ -218,7 +218,7 @@ If there are uncommitted changes on the current branch: `git stash push -m "desc
   - proof limitations or environment constraints when relevant
 - In `Risk`, name the compatibility/security/runtime risk plainly and explain why the fix is still narrow enough to accept.
 - If there is an unrelated or pre-existing failing check, say so explicitly and identify it precisely. Recent merged PRs are honest about unchanged red lanes instead of pretending the branch is fully green.
-- Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use `humanizer-zh` when installed; if it is unavailable after a bounded skill lookup, perform this writing pass directly. This optional prose helper is not an upstream publication gate.
+- Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 - **In the same response as the implement + commit steps**, tell the user: (1) Commit command (only fix files). (2) Push command. (3) "PR description is in `PR_NNNNN_body.md`  - open it, Select All, Copy, paste into the GitHub PR description when you open the PR." So the user gets everything in one go without asking again.
 
 ## 7. Open the PR
