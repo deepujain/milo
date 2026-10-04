@@ -49,6 +49,8 @@ export function reviewDisposition(pr){
  const evidence=pr.headRefOid&&pr.evidence?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.head===pr.headRefOid?pr.evidence.reviewRepair:null;
  if(evidence?.state==='addressed')return 'addressed';
  if(evidence?.state==='new-feedback'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current))return 'actionable';
+ // A verdict judged on this head and review state that leaves the next move to reviewers has checked the old findings.
+ if(['wait-review','wait-maintainer'].includes(currentAgentNext(pr)?.next))return 'addressed';
  return 'unknown';
 }
 
@@ -92,9 +94,14 @@ export function agentStateKey(pr){
  const {ci}=prSignals(pr);
  return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
 }
+// CI that was running when the step was judged and has since finished without a new failure keeps the step.
 export function currentAgentNext(pr){
  const a=pr?.agentNext;
- return a&&a.head===pr.headRefOid&&a.key===agentStateKey(pr)?a:null;
+ if(!a||a.head!==pr.headRefOid)return null;
+ const now=agentStateKey(pr);if(a.key===now)return a;
+ const was=String(a.key||'').split('|'),is=now.split('|'),PENDING=5;
+ const same=was.length===is.length&&was.every((v,i)=>i===PENDING||v===is[i]);
+ return same&&Number(is[PENDING])<Number(was[PENDING])?a:null;
 }
 // GitHub or Git refused the agent: SSO, credentials, scopes or permissions. The user fixes these, not a rerun.
 const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]|bad credentials|authentication (?:failed|required|error)|authori[sz]ation (?:error|required|failed)|access (?:error|denied|problem)|permission denied|lacks? (?:the )?[\w:]+ scope|requires? (?:the )?[\w:]+ scope)/i;

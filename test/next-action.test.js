@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction,maintainerAsk,ASK_QUIET,agentStateKey,prSignals,journeyTrouble} from '../public/pr-status.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {nextAction,maintainerAsk,ASK_QUIET,agentStateKey,prSignals,journeyTrouble,reviewDisposition,currentPRStatus} from '../public/pr-status.js';
 import {summarizePR} from '../lib/domain.js';
 test('an agent step applies only while the head and GitHub state it was judged on are unchanged',()=>{
  const pr={state:'OPEN',headRefOid:'h1',isDraft:true,reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'audit',conclusion:'FAILURE'}]};
@@ -40,6 +40,22 @@ test('review required belongs to reviewer; unverified requested changes retain u
  assert.equal(nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED'}).owner,'Reviewer / maintainer');
  const unverified=nextAction({state:'OPEN',reviewDecision:'CHANGES_REQUESTED'});
  assert.equal(unverified.action,'repair','Reload cannot verify fixes, so it is not offered as the way forward');assert.equal(unverified.label,'Check fixes against the review');
+});
+test('a current-head wait-review verdict answers an earlier change request in status and next step alike',()=>{
+ const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED'};
+ assert.equal(reviewDisposition(pr),'unknown');assert.equal(currentPRStatus(pr).label,'Changes requested');
+ pr.agentNext={next:'wait-review',owner:'reviewer',reason:'Head h2 addresses the reviewed blockers.',head:'h2',key:agentStateKey(pr),runId:'r'};
+ assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');assert.equal(nextAction(pr).label,'Await required review');
+ pr.headRefOid='h3';
+ assert.equal(reviewDisposition(pr),'unknown','a verdict on an older head no longer counts');
+});
+test('a verdict judged while CI ran survives CI finishing green, not a new failure',()=>{
+ const pr={state:'OPEN',headRefOid:'h',reviewDecision:'CHANGES_REQUESTED',statusCheckRollup:[{name:'lint',status:'COMPLETED',conclusion:'SUCCESS'},{name:'test-unit',status:'IN_PROGRESS'}]};
+ pr.agentNext={next:'wait-review',owner:'reviewer',reason:'Answers rng1995 review; unit CI running.',head:'h',key:agentStateKey(pr),runId:'r'};
+ pr.statusCheckRollup=[pr.statusCheckRollup[0],{name:'test-unit',status:'COMPLETED',conclusion:'SUCCESS'}];
+ assert.equal(nextAction(pr).label,'Await required review');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
+ pr.statusCheckRollup=[pr.statusCheckRollup[0],{name:'test-unit',status:'COMPLETED',conclusion:'FAILURE'}];
+ assert.equal(nextAction(pr).label,'Investigate CI failures');
 });
 test('failed CI still needs investigation while waiting for review',()=>{const advice=nextAction({state:'OPEN',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'tests',status:'COMPLETED',conclusion:'FAILURE'}]});assert.equal(advice.owner,'You');assert.equal(advice.label,'Investigate CI failures');});
 test('a label-only check failure belongs to a maintainer, not a repair',()=>{

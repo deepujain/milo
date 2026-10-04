@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
+import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
@@ -2011,11 +2011,13 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.pr:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  if(readyNow?.state==='review-running')return {...base,...lap,station:JS.review,status:'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
- const reReview=pushed&&reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.earlier)&&!reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current);
- if(pr.reviewDecision==='CHANGES_REQUESTED'&&reReview){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&r.earlier).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Repaired and checks are green. Waiting for ${nameList(who)} to re-review.`,detail:since,marks:['good'],fresh};}
- if(pr.reviewDecision==='CHANGES_REQUESTED')return {...base,station:JS.review,status:'changes requested',tone:'ruby',caption:'A reviewer requested changes.',detail:since+finished,marks:['bad'],note:checkNote,fresh};
+ // The PR tab's rule decides whether a change request is answered, so both tabs agree.
+ const review=reviewDisposition(pr);
+ if(review==='addressed'){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Fixes confirmed on the current head and checks are green. Waiting for ${who.length?nameList([...new Set(who)]):'the reviewer'} to re-review.`,detail:since,marks:['good'],fresh};}
+ if(review!=='none'){const n=nextAction(pr);return {...base,station:JS.review,status:'changes requested',tone:'ruby',caption:review==='unknown'?`Changes were requested on an earlier commit. Nothing has checked the newer commits against them yet. Next: ${n.label}.`:`A reviewer requested changes. Next: ${n.label}.`,detail:since+finished,marks:['bad'],note:checkNote,fresh};}
  if(pr.reviewDecision==='APPROVED')return {...base,...lap,station:JS.queue,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],fresh};
- const reviewers=requestedReviewers(pr);
+ const reviewers=requestedReviewers(pr),judged=nextAction(pr);
+ if(judged.fromRun&&judged.owner==='Maintainer')return {...base,...lap,station:JS.review,status:judged.label.toLowerCase(),tone:'amethyst',caption:`${judged.label}. ${judged.detail}`,detail:since+finished,marks:['good'],fresh};
  return {...base,...lap,station:JS.review,status:reviewers.length?`awaiting ${nameList(reviewers)}`:'awaiting review',tone:'amethyst',caption:`Waiting for ${reviewers.length?`review from ${nameList(reviewers)}`:'maintainer review'}.`,detail:since+finished,marks:['good'],fresh};
 }
 /* "Last Repair 4m ago: nothing pushed." when the run's result for this PR is known (runOutcome), else the run's status. */
