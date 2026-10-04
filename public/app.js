@@ -6,7 +6,7 @@ import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,pr
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
-import {landingBurst,thanksBurst,bursting} from './landing-burst.js';
+import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
@@ -18,6 +18,7 @@ const ICONS={
  pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/>',
  merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+ compass:'<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
  help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
  settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -26,6 +27,7 @@ const ICONS={
  type:'<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
  check:'<path d="M20 6 9 17l-5-5"/>',
  right:'<path d="m9 18 6-6-6-6"/>',
  down:'<path d="m6 9 6 6 6-6"/>',
@@ -117,6 +119,7 @@ const ACTIONS={
  autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
  chain:{label:'Chain',icon:'link',desc:'Work through dependent PRs in parent-to-child order.'},
  review:{label:'Review PRs',icon:'eye',desc:'Review pasted PRs with the project’s own review skills. Drafts only unless posting is allowed.',readOnly:true},
+ decide:{label:'Decide',icon:'compass',desc:'For a PR that has stopped making progress: read its whole history, name what holds it, and choose one next move with the findings a reviewer needs. Read-only.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
  topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
@@ -229,8 +232,17 @@ function busyShort(repos,prIds){
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
 const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
+// Issue Launches each work in their own worktree, so as on the server they only clash on the same issue.
+function issueBlocker(repo,url){
+ if(activeBatch())return 'A project run is active. Actions unlock when it finishes.';
+ const runs=activeRuns(),want=String(repo).toLowerCase();
+ if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
+ const r=runs.find(r=>!r.readOnly&&runRepos(r).some(x=>x.toLowerCase()===want)&&(r.issueTask==='implement'&&r.issueUrls?.length?r.issueUrls.includes(url):true));
+ if(!r)return '';
+ return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
+}
 const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
-function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='evidence'?'evidence':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
+function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runScopeName(run){
  if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?`${projectNameByRepo(pr.repo)} #${pr.number}`:'Pull request';}
@@ -244,7 +256,7 @@ const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScope
 /* ───────────────────────── Data ───────────────────────── */
 
 async function api(path,data){
- if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Pulsar.');
+ if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Pulsar.');
  const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
  if(!r.ok)throw new Error(json.error||'Something went wrong.');
@@ -636,7 +648,7 @@ function workspaceRow(pr){
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:''}</div>
@@ -804,24 +816,28 @@ function laterVerdicts(p){const head=issueRuns(p).find(r=>r.issueTask==='discove
  for(const r of issueRuns(p))if(r.issueTask!=='discover'&&Date.parse(r.startedAt)>=since)for(const i of r.issueShortlist?.issues||[])if(!out.has(i.url))out.set(i.url,i.status);
  return out;}
 function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!seen.has(i.url)&&seen.add(i.url));}
+function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
+function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
 function policyChips(p,list=p.policy){
- const scope=[p.contributionPaused&&{label:'Contributions paused'},p.repairOnly&&{label:'Repair only'}].filter(Boolean);
+ const scope=[p.contributionPaused&&{label:'Contributions paused',meaning:'You paused new contributions here. Pulsar keeps repairing open PRs but starts no new work.'},p.repairOnly&&{label:'Repair only',meaning:'Pulsar only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
  const all=[...scope,...(list||[])];if(!all.length)return '';
- return `<ul class="policy-chips" aria-label="Project policy">${all.map(l=>`<li class="policy-chip ${l.ai?'ai':''}" ${l.evidence?`title="${esc(l.evidence)}"`:''}>${esc(l.label)}</li>`).join('')}</ul>`;
+ return `<ul class="policy-chips" aria-label="Project policy">${all.map(l=>`<li><button type="button" class="policy-chip ${l.ai?'ai':''}" data-do="policyInfo" data-label="${esc(l.label)}" data-meaning="${esc(l.meaning||'')}" data-evidence="${esc(l.evidence||'')}" data-ai="${l.ai?'1':''}">${esc(l.label)}</button></li>`).join('')}</ul>`;
 }
-function issueHeroLine(run,ready,selected){
- if(selected.length)return `${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
+function issueHeroLine(run,ready,selected,unsure=[]){
+ if(selected.length)return unsure.length?`${plural(selected.length,'issue')} selected. Research rechecks each one on current main and pauses with a brief before anything changes.`:`${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
  if(ready.length)return `${plural(ready.length,'issue')} ready to work on. Select them in the results below, then Launch.`;
+ if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
  return `Pulsar skips issues assigned to others and checks up to ${TRIAGE_BATCH} open issues for ownership, overlap and readiness. Read-only.`;
 }
 function issueWorkspace(p){
- const runs=issueRuns(p),run=runs[0],ready=eligibleIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
+ const runs=issueRuns(p),run=runs[0],ready=eligibleIssues(p),unsure=researchableIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
  const lastTriage=runs.find(r=>r.issueTask==='discover'),more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null;
- const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url));issueSelections.set(p.id,selected);
+ const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url)||unsure.some(i=>i.url===url));issueSelections.set(p.id,selected);
+ const researchOnly=selected.some(url=>unsure.some(i=>i.url===url));
  const pickOpen=issuePickOpen(p);
  return `<div class="review-top issue-top ${pickOpen?'':'solo'}"><section class="issue-hero panel">
-  <header class="issue-hero-head"><p class="issue-hero-line">${issueHeroLine(run,ready,selected)}</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
-  <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Check the next ${Math.min(TRIAGE_BATCH,triageLeft(more))} of the ${triageLeft(more)} issues the last triage did not reach">${icon('search')}Triage ${Math.min(TRIAGE_BATCH,triageLeft(more))} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}</button></div>
+  <header class="issue-hero-head"><p class="issue-hero-line">${issueHeroLine(run,ready,selected,researchOnly?selected:unsure)}</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
+  <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Check the next ${Math.min(TRIAGE_BATCH,triageLeft(more))} of the ${triageLeft(more)} issues the last triage did not reach">${icon('search')}Triage ${Math.min(TRIAGE_BATCH,triageLeft(more))} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section>
  ${pickOpen?issuePickPanel(p,busy,block):''}</div>
@@ -834,6 +850,9 @@ const issuePicks=new Map();
 // Kubernetes-org repositories assign through Prow, so the claim starts with /assign there.
 const prowRepo=repo=>/^kubernetes(-sigs|-csi|-client)?\//i.test(repo||'');
 function claimSection(p,issue){
+ return `${switchRow('assign',false,'Assign the issue to me','On: Pulsar assigns #'+esc(issue.number)+' to you on GitHub before work starts. Needs triage access to the repository; GitHub otherwise refuses and nothing starts. Off: the assignees stay as they are.')}${claimComment(p,issue)}`;
+}
+function claimComment(p,issue){
  if(p.policy?.some(l=>l.id==='ai-no-replies'))return `${switchRow('claim',false,'Post a claim comment first','On: Pulsar posts the comment you write below on #'+esc(issue.number)+' as you before work starts. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000" placeholder="${prowRepo(p.repo)?'/assign':''}"></textarea><small class="muted">This project does not allow AI-written community comments, so write this one yourself.${prowRepo(p.repo)?' /assign on its own line assigns the issue to you.':''}</small></label>`;
  const text=`${prowRepo(p.repo)?'/assign\n\n':''}I'd like to work on this. I'll open a PR with a test that covers the fix and link it here.`;
  return `${switchRow('claim',false,'Post a claim comment first','On: Pulsar posts the comment below on #'+esc(issue.number)+' as you before work starts, so others can see it is taken. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000">${esc(text)}</textarea></label>`;
@@ -863,7 +882,6 @@ function issuePickPanel(p,busy,block){
   ${card}
  </aside>`;
 }
-const ISSUE_CRITERIA=['Issues assigned to others are skipped; up to 25 of the rest are checked in the project’s rank order, stopping once 3 are available','Ownership: unassigned, with no one claiming it in the discussion','No open, merged or closed PR already covering the issue','Scope fits one focused contribution','Design is settled enough to implement without maintainer decisions','The project’s contribution rules and limits'];
 const TRIAGE_BATCH=25;
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
@@ -878,7 +896,7 @@ function issueRunResult(run){
  if(run.issueTask==='assess')return issues.some(i=>i.brief)?`Brief ready · ${ready?'waiting for you':'blocked'}`:'Researched · no brief returned';
  if(run.issueTask==='implement'&&issues.length&&issues.every(i=>i.status==='blocked'))return `Blocked · ${plural(issues.length,'issue')}`;
  const pool=run.issuePool,rest=triageLeft(run);
- return [`${ready} available`,`${issues.length-ready} ruled out`,pool?.assigned&&`${pool.assigned} assigned, skipped`,pool?.checkedBefore&&`${pool.checkedBefore} checked before`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
+ return [`${ready} available`,`${issues.length-ready} ruled out`,pool?.assigned&&`${pool.assigned} assigned, skipped`,pool?.hasPR&&`${pool.hasPR} with an open PR, skipped`,pool?.checkedBefore&&`${pool.checkedBefore} checked before`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
 }
 function issueRunHistory(runs,p){
  if(!runs.length)return '';
@@ -895,7 +913,7 @@ function researchBriefs(run,p){
   ${i.brief.explain?`<p>${esc(i.brief.explain)}</p>`:''}
   ${i.brief.checklist.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}
   ${i.brief.questions.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}
-  <div class="research-actions">${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:''}<button class="button primary small" data-do="launchIssues" data-plan="${esc(run.id)}" data-url="${esc(i.url)}" ${why||isBusy()?'disabled':''}>${icon('rocket')}Move forward</button></div></section>`;}).join('');
+  <div class="research-actions">${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:''}${!why&&issueBlocker(p.repo,i.url)?`<p class="hint">${esc(issueBlocker(p.repo,i.url))}</p>`:''}<button class="button primary small" data-do="launchIssues" data-plan="${esc(run.id)}" data-url="${esc(i.url)}" ${why||issueBlocker(p.repo,i.url)?'disabled':''}>${icon('rocket')}Move forward</button></div></section>`;}).join('');
 }
 function issueRunDetails(run,p){
  const selected=new Set(issueSelections.get(p.id)||[]),latest=currentIssueRuns(p).some(r=>r.id===run.id),block=issueLaunchBlock(p);
@@ -903,15 +921,15 @@ function issueRunDetails(run,p){
  const chain=new Set(run.triageChain||[]),carried=state.runs.filter(r=>chain.has(r.id)).flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&!ownUrls.has(i.url)&&ownUrls.add(i.url)).map(i=>({...i,carried:true}));
  const issues=[...carried,...own].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
  const STATUS={ready:['Available','green'],blocked:['Blocked','amber']};
- const row=i=>{const pickable=i.status==='ready'&&!block&&latest,[label,tone]=i.carried?['Available · earlier triage','green']:STATUS[i.status]||['Needs assessment','muted'];
+ const unsure=new Set(researchableIssues(p).map(i=>i.url));
+ const row=i=>{const pickable=(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=i.carried?['Available · earlier triage','green']:STATUS[i.status]||['Needs assessment','muted'];
   return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'}"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td><td>${badge(label,tone)}</td><td class="issue-why">${esc(i.reason||'Eligibility has not been verified yet.')}</td></tr>`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const results=run.issueShortlist?`${access}<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th><th>Status</th><th>Why</th></tr></thead><tbody>${issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
  const running=run.status==='running',out=run.output||'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
- const rules=p.issueCriteria,source=rules?`Criteria from the ${p.name} project skill · ${rules.section}`:'Criteria used · Pulsar defaults, since this project skill has no issue-selection section';
- const criteria=running&&run.issueTask==='discover'?`<div class="issue-progress"><strong>${icon('search')}Triage in progress</strong><span>${esc(source)}</span><ul>${(rules?.items||ISSUE_CRITERIA).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`:'';
+ const criteria=issueHarness(run,p);
  const report=running||!run.issueShortlist?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
  const log=out||running?`<details class="report issue-agent-log" data-key="ilog-${esc(run.id)}" ${isOpen('ilog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  const nothingStarted=run.issueShortlist?.issues?.length&&run.issueShortlist.issues.every(i=>i.status==='blocked')&&!run.savedWork;
@@ -990,7 +1008,8 @@ function runSkills(run){
  return seen;
 }
 /* ── Review journey: the Live constellation for one PR review, built from what the run recorded ── */
-const RJ=[['inbox','Requested','asked'],['book','Skills','read'],['github','Checkout','head'],['terminal','Validate','checks'],['eye','Decision','verdict'],['message','Posted','GitHub']];
+const RJ=[['inbox','Requested','asked'],['book','Skills','read'],['github','Checkout','head'],['terminal','Validate','checks'],['eye','Decision','verdict'],['user','You','read and post'],['message','Posted','GitHub']];
+const RJ_YOU=5;
 const RJ_LAST=RJ.length-1,RJ_STEP=100/RJ_LAST,RJ_BEAT=1900,RJ_CHECKS=3;
 const RJ_CHECKOUT=/\bgit (clone|checkout|fetch|worktree)\b|\bgh pr (checkout|diff)\b/;
 const RJ_VALIDATE=/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|check|checks|lint|typecheck|build)[\w:-]*|\bnpx\s+(vitest|jest|tsc)\b|\b(vitest|jest|pytest)\s|\bmake\s+(test|check)\b|\b(go|cargo)\s+test\b/;
@@ -1015,8 +1034,12 @@ function rjFrames(r,requester){
  if(tests.length)f.push([3,`Ran ${scripts.slice(0,3).join(', ')||plural(tests.length,'check')}`,`${plural(tests.length,'validation command')}${scripts.length>3?` · ${scripts.length-3} more`:''}`,known.length?`${known.filter(c=>c.passed).length}/${known.length} passed`:plural(tests.length,'run')]);
  if(run.status==='completed'&&x){
   f.push([4,approved?'Approved':'Not approved',x.summary||'',approved?'approved':'not approved',tone]);
-  if(posted)f.push([5,`${x.posted.event==='COMMENT'||!approved?'Commented':'Approved'} on GitHub`,`Posted by you ${relative(x.posted.at)}`,'posted',tone,x.posted.url||x.reviewUrl||r.url]);
-  else f[f.length-1][2]=`Draft ready for you to read and post. ${x.summary||''}`.trim();
+  // Autopilot posts on its own; every other review waits for you to read the draft and post it.
+  const auto=posted&&Boolean(run.permissions?.postReviews);
+  if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
+  else if(posted)f.push([RJ_YOU,`You ${x.posted.event==='APPROVE'?'approved':'commented'}`,'You read the draft, could edit it, and confirmed posting','you posted',tone]);
+  else f.push([RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn','topaz']);
+  if(posted)f.push([RJ_YOU+1,`${x.posted.event==='COMMENT'||!approved?'Commented':'Approved'} on GitHub`,`Posted ${auto?'by Autopilot as you':'by you'} ${relative(x.posted.at)}`,'posted',tone,x.posted.url||x.reviewUrl||r.url]);
  }else if(run.status==='completed')f.push([4,'No decision returned','The agent finished without a result for this PR','none','ruby']);
  else{
   const at=Math.min(RJ_LAST,f.at(-1)[0]+1),said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
@@ -1048,8 +1071,8 @@ function rjChecks(run){
 }
 const rjDemoCheck=(name,ends,fails=[])=>({id:name,name,label:name,icon:rjCheckIcon(name),passed:ends.length,failed:fails.length,running:0,skipped:0,ran:ends.length+fails.length,state:'pass',ticks:ends,fticks:fails,end:Math.max(...ends,...fails)});
 const RJ_DEMO={
- autopilot:{label:'Autopilot',kicker:'Review and decide',num:4821,title:'Retry webhook delivery on 5xx',frames:[[0,'@teammate asked you to review #4821','Autopilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 9f2c1ab','In a scratch clone, never your checkout','9f2c1ab'],[3,'Ran test, lint, typecheck','Every check the review skills call for','3 runs'],[4,'Approved','Every approval gate passed on this exact head','approved','emerald'],[5,'Approved on GitHub','Posted as you, tied to the reviewed commit','posted','emerald']],checks:[rjDemoCheck('test',[.7]),rjDemoCheck('lint',[.35]),rjDemoCheck('typecheck',[1])]},
- copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[3,'Ran test, lint','Every check the review skills call for','2 runs'],[4,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[5,'You posted the review','You read the draft, edited it and posted it','posted','ruby']],checks:[rjDemoCheck('test',[.8]),rjDemoCheck('lint',[.4])]}
+ autopilot:{label:'Autopilot',kicker:'Review and decide',num:4821,title:'Retry webhook delivery on 5xx',frames:[[0,'@teammate asked you to review #4821','Autopilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 9f2c1ab','In a scratch clone, never your checkout','9f2c1ab'],[3,'Ran test, lint, typecheck','Every check the review skills call for','3 runs'],[4,'Approved','Every approval gate passed on this exact head','approved','emerald'],[5,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot','emerald'],[6,'Approved on GitHub','Posted as you, tied to the reviewed commit','posted','emerald']],checks:[rjDemoCheck('test',[.7]),rjDemoCheck('lint',[.35]),rjDemoCheck('typecheck',[1])]},
+ copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[3,'Ran test, lint','Every check the review skills call for','2 runs'],[4,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[5,'You commented','You read the draft, edited it and confirmed posting','you posted','ruby'],[6,'Commented on GitHub','Posted by you, tied to the reviewed commit','posted','ruby']],checks:[rjDemoCheck('test',[.8]),rjDemoCheck('lint',[.4])]}
 };
 // Entries per journey: {id, num, title, chip, tone, running, foot, frames}. Filled while rendering, read when applying.
 const rjRegistry=new Map(),rj={sel:{},play:{},seen:new Set(),lanes:new Map()};
@@ -1083,7 +1106,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false}){
    <ol class="jl-stations">${RJ.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===RJ_LAST?'crown':''} ${i===RJ_CHECKS?'has-island':''}" style="left:${i*RJ_STEP}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span></li>`).join('')}</ol>
    <div class="jl-island" style="left:${RJ_CHECKS*RJ_STEP}%;top:${Y+ISLAND.top}px" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes"></ol><span class="jl-island-dots"></span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i></span>
+   <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
    <i class="jl-pin" style="left:0%" aria-hidden="true"></i>
    <div class="jl-rider" style="--x:0"><article class="jl-ticket"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="rj-foot"></span></footer></div></article></div>
   </div></div>
@@ -1118,7 +1141,7 @@ function rjApply(root,from=null){
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
   el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
-  const broken=i===node&&tone==='ruby'&&!['not approved','posted'].includes(fr[3]);
+  const broken=i===node&&tone==='ruby'&&!['not approved','you posted','autopilot','posted'].includes(fr[3]);
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':RJ[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
@@ -1133,6 +1156,18 @@ function rjApply(root,from=null){
  root.querySelector('.rj-menu').innerHTML=`<button type="button" class="jl-replay rj-play" data-do="rjPlay" data-key="${esc(key)}" aria-pressed="${Boolean(p)}" title="${p?'Pause':n>1?`Plays the last ${n} reviews of this PR, oldest first`:'Plays this review from the start'}">${icon(p?'stop':'refresh')}<span>${p?'Pause':'Replay'}</span></button>${list}`;
  if(jlRoot(root).island){const u=node/RJ_LAST;root.querySelector('.jl-rider')?.style.setProperty('--x',u*100);const pin=root.querySelector('.jl-pin');if(pin)pin.style.left=u*100+'%';jlSetLit(root,u);jlIslandPaint(root);return;}
  if(from!=null&&from!==node)rjFly(root,key,from,node);else if(!rj.lanes.get(key)?.flying)rjPlace(root,node/RJ_LAST);
+ if(p&&p.id===e.id)rjCelebrate(root,key,e,step,from);
+ if(!rjRegistry.get(key)?.demo&&(p&&p.id===e.id||reducedMotion()))setTimeout(()=>rjDockAt(e,step),rjFlyMs(from,node));
+}
+// Playing a review onto its outcome: an approval sprays treats off its last station, a rejection breaks a heart at Decision.
+function rjCelebrate(root,key,e,step,from){
+ const p=rj.play[key],fr=e.frames[step];if(!p||reducedMotion()||rjRegistry.get(key)?.demo)return;
+ const posted=e.frames.some(f=>f[3]==='posted');
+ const kind=fr[3]==='not approved'?'rejected':(fr[3]==='approved'&&!posted)||(fr[3]==='posted'&&fr[4]==='emerald')?'approved':null;
+ if(!kind||(p.fired||=new Set()).has(step))return;
+ p.fired.add(step);
+ setTimeout(()=>{const cur=document.querySelector(`[data-rj="${key}"]`),gem=cur?.querySelectorAll('.jl-station')[fr[0]]?.querySelector('.jl-gem');if(!gem||rj.play[key]!==p&&rj.sel[key]!==e.id)return;
+  kind==='approved'?approvedBurst(gem,pageStyle(),{rider:cur.querySelector('.jl-orb')}):rejectedBurst(gem,pageStyle());},rjFlyMs(from,fr[0])+120);
 }
 const rjFlyMs=(from,to)=>from==null||from===to||reducedMotion()?0:Math.min(1500,520+Math.abs(to-from)*280);
 // At Validate, a review that ran two or more checks opens their lanes once the pointer lands; returns how long that holds the frame.
@@ -1235,17 +1270,38 @@ function reviewRunHistory(runs,p){
  return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${groups.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${listed.map(r=>{
   const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url],old=rounds.get(key)<byPr.get(r.url);
   const pr=old?`<span class="review-sub-mark" aria-hidden="true">↳</span>${round(r)}`:`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}${round(r)}${earlier(r.url)}`;
-  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button> `:''}<button class="button ghost compact" data-do="rjPick" data-key="${esc(`review-${p.id}`)}" data-id="${esc(key)}" data-scroll="1" title="Replay this review's journey">${icon('play')}Play</button> <button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs"><div class="review-log-actions">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button>`:''}<button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></div></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>${reviewDock()}`;
+}
+/* The journey reaching an unposted review's Decision raises its posting actions; id is "<run id>:<PR number>". Only a
+   PR's latest review qualifies, and it goes away once posted or dismissed. */
+const reviewDockDismissed=new Set();let reviewDockId=null;
+function reviewDockReview(id){
+ if(!id||reviewDockDismissed.has(id))return null;
+ const at=id.lastIndexOf(':'),run=state.runs.find(r=>r.id===id.slice(0,at)),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===id.slice(at+1));
+ if(!x?.comment||x.posted||run.status==='running')return null;
+ const url=run.reviewUrls?.find(u=>u.endsWith(`/${x.number}`)),newer=state.runs.some(r=>r.reviewUrls?.includes(url)&&String(r.startedAt)>String(run.startedAt));
+ return newer?null:{run,x};
+}
+function reviewDock(id=reviewDockId){
+ const hit=reviewDockReview(id);if(!hit)return '';
+ const {run,x}=hit,rec=reviewRec(x),ok=rec==='approve';
+ const post=(event,tone,label)=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon(event==='APPROVE'?'check':'message')}<span>${label}</span></button>`;
+ const actions=ok?post('APPROVE','success','Approved with comment'):post('COMMENT','danger','Not approved with comment')+post('APPROVE','','Approve with comment');
+ return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
+  <div class="dock-count"><strong>#${esc(x.number)}</strong><span>${ok?'Approved':'Not approved'}</span></div>
+  <div class="dock-actions">${actions}<button class="dock-action" data-do="editReview" data-id="${esc(id)}" title="Open the proposed comment">${icon('edit')}<span>Edit comment</span></button></div>
+  <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
+ </div>`;
+}
+function rjDockAt(e,step){
+ if(e.frames[step][0]<4||reviewDockId===e.id||!reviewDockReview(e.id))return;
+ reviewDockId=e.id;document.querySelector('.review-dock')?.remove();
+ document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',reviewDock());
 }
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
-  const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`
-   :x.comment?(()=>{
-    const ok=rec==='approve',mark='<em class="review-rec-mark">Recommended</em>';
-    const approve=`<button class="button ${ok?'green':'ghost'} small" data-do="postReview" data-event="APPROVE" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('check')}Approve with comment${ok?mark:''}</button>`;
-    const comment=`<button class="button ${ok?'ghost':'amber'} small" data-do="postReview" data-event="COMMENT" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('message')}${rec==='request-changes'?'Comment with requested changes':'Comment only'}${ok?'':mark}</button>`;
-    return `<div class="review-actions">${ok?approve+comment:comment+approve}</div>`;})():'';
+  const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`:'';
   const findings=String(x.comment||'').match(/^\s*\d+\.\s*\[[^\]]+\]/gm)||[],blocking=findings.filter(f=>/blocking/i.test(f)).length;
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
@@ -1393,6 +1449,7 @@ function prDetail(id){
   <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
+  ${pr.state==='OPEN'?decisionPanel(pr,p):''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
   ${prHarness(pr)}
   ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
@@ -1451,19 +1508,52 @@ function handoffComment(pr,x){
  }
  return lines.join('\n');
 }
-function requestReviewDialog(id){
+// A PR is stalled when Pulsar's work on it stopped changing anything: repeated runs without a push, or many runs
+// overall. Returns the reason, or null.
+const PUSHING=['repair','loop','autopilot','chain'];
+function prStall(pr){
+ if(pr.state!=='OPEN')return null;
+ const runs=state.runs.filter(r=>(r.prIds||[]).includes(pr.id)&&PUSHING.includes(r.action)&&r.status!=='running');
+ const idle=[];for(const r of runs){if(r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0))break;idle.push(r);}
+ if(idle.length>=2)return `The last ${idle.length} Pulsar runs on it pushed nothing.`;
+ if(runs.length>=4)return `${runs.length} Pulsar runs so far and it is still not merge-ready.`;
+ return null;
+}
+function latestDecision(pr){return state.runs.find(r=>r.intent==='decide'&&(r.prIds||[]).includes(pr.id));}
+const DECISION_LABEL={'handoff-review':'Hand off for review','run-evidence':'Produce the missing evidence','repair':'Repair once more','wait-dependency':'Wait for a dependency','escalate-decision':'Escalate a maintainer decision','close':'Close as obsolete'};
+const CONSTRAINT_LABEL={'code-defect':'Code defect','missing-evidence':'Missing evidence','tooling-gap':'Tooling or process gap','dependency':'Dependency','maintainer-decision':'Maintainer decision','review-bandwidth':'Waiting for a reviewer','obsolete':'Obsolete'};
+function decisionPanel(pr,p){
+ const run=latestDecision(pr),stall=prStall(pr),busy=isBusy([pr.repo],[pr.id]);
+ const decideBtn=(label,tone='primary')=>`<button class="button ${tone} small" data-do="decidePR" data-id="${esc(pr.id)}" ${busy||!p?'disabled':''} title="Read-only. Reads the PR's whole history and proposes one next move; nothing is posted until you confirm.">${icon('compass')}${label}</button>`;
+ if(run?.status==='running')return `<section class="drawer-section decision"><h3>Decision</h3><p class="hint">${icon('refresh','spin')}Reading the PR's history, checks, reviews and dependencies…</p></section>`;
+ const d=run?.status==='completed'?run.decision:null;
+ if(!d)return stall||run?`<section class="drawer-section decision"><div class="callout topaz">${icon('alert')}<div><strong>${stall?'Stalled':'No decision returned'}</strong><p>${esc(stall||run?.error||'The last Decide run returned no decision.')} Pulsar can read its whole history and decide the next move for you.</p>${decideBtn('Decide for me')}</div></div></section>`:'';
+ const stale=run.decisionHead&&run.decisionHead!==pr.headRefOid;
+ const list=(title,xs)=>xs?.length?`<h4>${title}</h4><ul class="decision-list">${xs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+ const actions=d.actions?.length?`<h4>Next steps</h4><ol class="decision-list">${d.actions.map(a=>`<li><b>${esc(a.kind.replace(/-/g,' '))}</b> ${/\n|^gh |--|-f /.test(a.detail)?`<pre class="log">${esc(a.detail)}</pre>`:esc(a.detail)}</li>`).join('')}</ol>`:'';
+ const who=d.reviewers?.length?`<h4>Suggested reviewers</h4><ul class="decision-list">${d.reviewers.map(r=>`<li><b>@${esc(r.login)}</b> ${esc(r.why)}</li>`).join('')}</ul>`:'';
+ const go=d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review')?`<button class="button primary small" data-do="decisionHandoff" data-id="${esc(pr.id)}" ${busy?'disabled':''}>${icon('eye')}Request review with these findings</button>`
+  :d.decision==='repair'?`<button class="button primary small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('wrench')}Repair in workspace</button>`:'';
+ return `<section class="drawer-section decision"><header class="row-between"><h3>Decision</h3><small>${esc(relative(run.finishedAt||run.startedAt))}${run.decisionHead?` · on <code>${esc(run.decisionHead.slice(0,7))}</code>`:''}</small></header>
+  <div class="decision-card tone-${d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
+  ${stale?`<p class="hint">${icon('alert')}The PR has a new commit since this decision.</p>`:''}
+  <div class="row-actions">${go}${decideBtn(stale?'Decide again':'Re-decide','ghost')}</div></div>
+  <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
+ </section>`;
+}
+function requestReviewDialog(id,prefill=null){
  const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.rows)return;
- const human=x.rows.find(r=>r.id==='human'),suggested=human?.suggested||[],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
+ const human=x.rows.find(r=>r.id==='human'),picked=(prefill?.reviewers||[]).map(r=>r.login),suggested=[...new Set([...picked,...(human?.suggested||[])])],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Pulsar requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
-   ${suggested.length?`<ul class="ready-list">${suggested.map((l,i)=>`<li><label><input type="checkbox" name="reviewer" value="${esc(l)}" ${i<2&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}> ${esc(l)}${asked.has(l)?' <small>already requested</small>':''}</label></li>`).join('')}</ul><p class="hint">Most active approvers on PRs merged in the last 7 days.</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
+   ${suggested.length?`<ul class="ready-list">${suggested.map((l,i)=>`<li><label><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}> ${esc(l)}${asked.has(l)?' <small>already requested</small>':''}</label></li>`).join('')}</ul><p class="hint">${picked.length?'Checked: suggested by the decision. Others: most active approvers on PRs merged in the last 7 days.':'Most active approvers on PRs merged in the last 7 days.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
   </section>
   <section class="dialog-section"><h3>Handoff comment</h3>
    <label class="switch-inline"><input type="checkbox" name="post" checked> Post this comment with the request</label>
-   <textarea class="field" name="comment" rows="12" aria-label="Handoff comment">${esc(handoffComment(pr,x))}</textarea>
-   <p class="hint">Replace every [reason] with your decision, or delete that line. Pulsar will not post a comment that still contains [reason].</p>
+   <textarea class="field" name="comment" rows="12" aria-label="Handoff comment">${esc(prefill?.comment&&prefill.aiCommentsAllowed?prefill.comment:handoffComment(pr,x))}</textarea>
+   <p class="hint">${prefill?.comment&&!prefill.aiCommentsAllowed?'This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings. ':''}Replace every [reason] and placeholder with your decision, or delete that line. Pulsar will not post a comment that still contains [reason].</p>
   </section>
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}">${icon('eye')}Request review</button></footer>
@@ -2349,6 +2439,35 @@ function prHarness(pr){
   <div class="jl-h-step inherited"><small>Inherited from ${esc(p.repo)}${inh?.source?` · ${esc(inh.source)}`:''}</small><div class="jl-h-chips">${inherited}</div></div>
  </div>`;
 }
+const ISSUE_RUN_STAGE={discover:['triage','issue-triage','Triage'],assess:['research','issue-research','Research'],implement:['launch','issue-launch','Launch']};
+// An issue run's harness for its stage: the agent, Pulsar with the stage skill, the project adapter, then the
+// repository's own skills for that stage. Once the run finishes, chips show what it actually read.
+function issueHarness(run,p){
+ const st=ISSUE_RUN_STAGE[run.issueTask];if(!st||!p)return '';
+ const [stage,stageSkill,stageLabel]=st,h=harnessLoad(p.id),d=h.data,running=run.status==='running';
+ const used=new Set([...runSkills(run),...(run.issueShortlist?.skills||[])].map(s=>String(s).toLowerCase()));
+ const read=n=>used.has(n.toLowerCase());
+ const agent=AGENT_NAMES[run.agent]||run.agent||'Agent',model=run.agentModel||(run.model&&modelLabel(run.model))||'';
+ const skill=(name,{kind,label,tip,short=name})=>{const done=!running&&used.size?read(name):null;
+  return `<button type="button" class="jl-h-chip ${done===false?'unread':''}" data-do="showSkill" data-name="${esc(name)}" title="${esc(`${tip}${done===false?'. Not read in this run':done?'. Read in this run':''}. Show the skill`)}">${skillSrc({kind,label})}${esc(short)}${done?icon('check'):''}</button>`;};
+ const doc=(x,kind,extra='')=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description||''}\n\n${x.path}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(extra||kind)}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
+ const mapped=p.issueSkills?.[stage]||[],short=n=>n.replace(/^nemoclaw-/,'');
+ const own=mapped.map(s=>skill(s.name,{kind:'project',label:'Project',tip:`${p.repo} · ${s.use}`,short:short(s.name)})).join('');
+ const known=new Set(['pulsar',stageSkill,...mapped.map(s=>s.name),d?.adapter?.name].filter(Boolean).map(s=>s.toLowerCase()));
+ const extra=!running?[...used].filter(s=>!known.has(s)):[];
+ const extraChips=extra.map(n=>{const o=skillOrigin(d,n)||{kind:'personal',label:'Other',tip:'Read by the agent'};return skill(n,{...o,tip:`${o.tip}. Not mapped to ${stageLabel}`,short:short(n)});}).join('');
+ const section=stage==='triage'&&p.issueCriteria?.section?`Rules · ${p.issueCriteria.section}`:'Project adapter';
+ return `<div class="jl-harness issue-harness" data-project="${esc(p.id)}" ${d?'':`data-harness-wait="${esc(p.id)}"`} aria-label="Harness">
+  <span class="jl-h-kicker">${icon('layers')}Harness</span>
+  <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(model||stageLabel)}</small></div></div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step"><small>Pulsar skill</small>${d?doc(d.pulsar,'Pulsar skill'):'<span class="muted">…</span>'}<div class="jl-h-chips added">${skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})}</div></div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter',section):'<span class="muted">…</span>'}</div>
+  <i class="jl-h-arrow" aria-hidden="true"></i>
+  <div class="jl-h-step inherited"><small>${esc(p.repo)} ${stageLabel} skills</small><div class="jl-h-chips">${own||`<span class="muted">This project ships no ${stageLabel.toLowerCase()} skills; Pulsar's apply.</span>`}</div>${extraChips?`<small>Also read</small><div class="jl-h-chips">${extraChips}</div>`:''}</div>
+ </div>`;
+}
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
@@ -2934,8 +3053,8 @@ const actions={
  assignIssue:async t=>{const p=project();if(!p)return;const pick=issuePicks.get(p.id)||{};pick.assigning=true;issuePicks.set(p.id,pick);render();
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
- launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:eligibleIssues(p);
-  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':'Launch'} ${one?`#${esc(one.number)}`:plural(urls.length,'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':'Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?'':switchRow('researchFirst',true,'Research first, then pause','On: the agent explains the issue and writes a checklist without changing anything. You read it and choose to move forward. Off: it implements straight away.')}${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}${plan&&one?claimSection(p,one):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${icon('rocket')}${plan?'Move forward':'Run Launch'}</button></footer></form>`,{label:'dialog-title'});},
+ launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:pickableIssues(p),mustResearch=!one&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
+  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?`#${esc(one.number)}`:plural(urls.length,'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?'':(mustResearch?switchRow('researchFirst',true,'Research first, then pause','Triage could not confirm every selected issue is ready, so Research rechecks them on current main first. Nothing changes until you read the brief and move forward.',true):switchRow('researchFirst',true,'Research first, then pause','On: the agent explains the issue and writes a checklist without changing anything. You read it and choose to move forward. Off: it implements straight away.'))}${mustResearch?'':switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}${plan&&one?claimSection(p,one):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?activeBatch()||activeRuns().length>=MAX_AGENTS:urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Review &amp; publish PR</h2><p>Pulsar checks your saved work and publishes or updates the PR once it’s ready. The PR stays open for maintainer review.</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Pulsar can restart.</p>':''}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>Review &amp; publish PR</button></footer></form>`,{label:'dialog-title'}),
  toggleOlderIssueRuns:()=>{const id=ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,latest=issueRuns(project())[0]?.id===id,key=latest?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
@@ -2992,6 +3111,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   if(mode!=='autopilot')return setReviewMode(p,mode);
   const waiting=reviewRequestsFor(p).filter(i=>!i.isDraft).length;
   openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Turn on review Autopilot for ${esc(p.name)}?</h2><p>The agent reviews every PR that asks for your review and posts the result on GitHub as you: an approval only when every approval gate passes, otherwise a comment or a request for changes. It never merges and never approves your own PRs.${waiting?` ${plural(waiting,'PR')} waiting now ${waiting===1?'is':'are'} reviewed first.`:''}</p></div></header><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmReviewMode" data-value="autopilot">Turn on Autopilot</button></footer></div>`);},
+ policyInfo:t=>{const {label,meaning,evidence,ai}=t.dataset,p=project();
+  openModal(`<div class="dialog-form policy-dialog"><header class="dialog-head"><span class="dialog-icon">${icon(ai?'shield':'book')}</span><div><h2 id="dialog-title">${esc(label)}</h2>${meaning?`<p>${esc(meaning)}</p>`:''}</div></header>${evidence?`<p class="field-label">From the ${esc(p?.name||'project')} adapter</p><blockquote class="policy-evidence">${esc(evidence)}</blockquote>`:''}<footer class="dialog-actions"><button type="button" class="button primary" data-do="closeModal">Got it</button></footer></div>`,{label:'dialog-title'});},
  showSkill:async t=>{
   const name=t.dataset.name,p=project();if(!name)return;
   const head=(sub='')=>`<header class="skill-head">${icon('book')}<h2 id="dialog-title">${esc(name)}</h2>${sub}</header>`;
@@ -3002,7 +3123,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    modal.querySelector('.skill-dialog').innerHTML=`${head(src)}${s.description?`<p class="skill-desc">${esc(s.description)}</p>`:''}${s.policy?.length?policyChips({},s.policy):''}<div class="skill-body md">${markdown(s.body)}</div>`;
   }catch(e){const box=modal.querySelector('.skill-dialog');if(box)box.innerHTML=`${head()}<p class="error-text">${esc(e.message)}</p>`;}
  },
- rjPick:t=>{const key=t.dataset.key,id=t.dataset.id;if(!rjRegistry.has(key))return;rj.sel[key]=id;rjStop(key);
+ rjPick:t=>{const key=t.dataset.key,id=t.dataset.id;if(!rjRegistry.has(key))return;rj.sel[key]=id;rjStop(key);reviewDockDismissed.delete(id);if(reviewDockId===id)reviewDockId=null;
   const root=document.querySelector(`[data-rj="${key}"]`);if(!root)return;
   rjMarkChips(root,key);
   const e=rjEntry(key);if(e)root.querySelector('.jl-stage').dataset.tone=e.tone;
@@ -3018,6 +3139,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   rjStart(key,rj.play[key]?.queue||[],{at,from:now<0?null:now});},
  confirmReviewMode:t=>{const p=project();modal.close();if(p)setReviewMode(p,t.dataset.value);},
  toggleReviewRun:t=>{const key=t.dataset.id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
+ editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
+  const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
+ dismissReviewDock:t=>{reviewDockDismissed.add(t.dataset.id);render();},
  toggleIssuePick:()=>{const p=project();if(!p)return;const open=!issuePickOpen(p);try{localStorage.setItem('pulsar-issue-pick',open?'open':'closed');}catch{}if(!open)issuePicks.delete(p.id);render();(open?document.querySelector('#issue-pick-form .field'):document.querySelector('.issue-pick-open'))?.focus();},
  toggleReviewLink:()=>{const open=!reviewLinkOpen();try{localStorage.setItem('pulsar-review-link',open?'open':'closed');}catch{}if(!open)ui.reviewText='';render();
   if(open)document.getElementById('review-text')?.focus();else document.querySelector('.review-link-open')?.focus();},
@@ -3043,6 +3167,12 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  gatherEvidence:t=>{actions.workOnPR(t);if(ui.selectedPRs.includes(t.dataset.id))actionDialog('evidence');},
  requestReview:t=>requestReviewDialog(t.dataset.id),
+ decidePR:async t=>{const pr=state.prs.find(x=>x.id===t.dataset.id),p=pr&&projectByRepo(pr.repo);if(!p)return;t.disabled=true;
+  try{await startCommand({command:'status',intent:'decide',target:p.id,prIds:[pr.id]},'Deciding. Pulsar reads the PR\'s history and proposes one next move; nothing is posted.');refreshModal();}catch(e){toast(e.message,'error');t.disabled=false;}},
+ decisionHandoff:async t=>{const id=t.dataset.id,pr=state.prs.find(x=>x.id===id),d=pr&&latestDecision(pr)?.decision;if(!d)return;
+  if(!readinessCache.get(id)?.rows){t.disabled=true;await loadReadiness(id).catch(()=>{});}
+  if(!readinessCache.get(id)?.rows){toast('Readiness could not be read, so the review request cannot be prepared.','error');return;}
+  requestReviewDialog(id,d);},
  confirmRequestReview:async t=>{
   const id=t.dataset.id,f=document.getElementById('request-review-form'),err=document.querySelector('[data-form-error]');if(!f)return;
   const reviewers=[...f.querySelectorAll('input[name="reviewer"]:checked')].map(i=>i.value).concat(String(f.elements.extra.value||'').split(/[\s,]+/).filter(Boolean));
@@ -3151,10 +3281,12 @@ const submits={
   pick.loading=false;render();
  },
  'issue-launch-form':form=>submitForm(form,async()=>{
-  const p=project(),picked=form.dataset.url,urls=picked?[picked]:(issueSelections.get(p.id)||[]).filter(u=>eligibleIssues(p).some(i=>i.url===u));
+  const p=project(),picked=form.dataset.url,urls=picked?[picked]:(issueSelections.get(p.id)||[]).filter(u=>pickableIssues(p).some(i=>i.url===u));
   if(!urls.length)throw new Error('Select an available issue first.');
-  const research=form.elements.researchFirst?.checked;
-  if(form.elements.claim?.checked){const n=Number(form.dataset.number);await api('/api/issues/claim',{project:p.id,number:n,body:form.elements.claimText.value});toast(`Claim comment posted on #${n}.`);}
+  const research=form.elements.researchFirst?.checked||!picked&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
+  const comment=Boolean(form.elements.claim?.checked),assign=Boolean(form.elements.assign?.checked);
+  if(comment||assign){const n=Number(form.dataset.number);await api('/api/issues/claim',{project:p.id,number:n,body:form.elements.claimText?.value||'',comment,assign});
+   toast(assign&&comment?`Assigned #${n} to you and posted the claim comment.`:assign?`Assigned #${n} to you.`:`Claim comment posted on #${n}.`);}
   const run=research?await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},'Researching. Pulsar pauses with a brief and checklist for you.'):await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:form.elements.publish.checked,...(form.dataset.plan?{planRunId:form.dataset.plan}:{})},'Launch started. Follow it below or in Activity.');
   expandedIssueRuns.add(run.id);if(picked)issuePicks.delete(p.id);else issueSelections.set(p.id,[]);modal.close();render();
  }),

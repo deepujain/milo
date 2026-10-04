@@ -10,6 +10,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_REC
 import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
+import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool} from './lib/issue-pool.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
@@ -188,9 +189,12 @@ async function liveIssue(repo,n){
  const me=await githubIdentity(),epic=await issueParents(gh,repo,[raw.number]).then(p=>p[raw.number],()=>null);
  return {number:raw.number,title:raw.title,state:raw.state,url:raw.url,assignees:raw.assignees,labels:raw.labels,gates:raw.labels.filter(l=>ISSUE_GATE.test(l)),me,mine:raw.assignees.some(a=>a.toLowerCase()===me.toLowerCase()),epic};
 }
-// Triage reads the open issues itself so assigned ones never take a screening slot. Failure leaves the listing to the agent.
+// Triage reads the open issues itself so assigned or PR-covered ones never take a screening slot. Failure leaves the
+// listing to the agent; a failed PR listing only loses the PR pre-check.
 async function triagePool(repo,checked=[]){
- try{const list=JSON.parse(await gh(['issue','list','-R',repo,'--state','open','--limit','1000','--json','number,assignees,closedByPullRequestsReferences']));return Array.isArray(list)?issuePool(list,await githubIdentity().catch(()=>''),repo,checked):null;}
+ try{const list=JSON.parse(await gh(['issue','list','-R',repo,'--state','open','--limit','1000','--json','number,createdAt,assignees,closedByPullRequestsReferences']));if(!Array.isArray(list))return null;
+  const prs=await gh(['pr','list','-R',repo,'--state','open','--limit','1000','--json','number,author,closingIssuesReferences']).then(JSON.parse,()=>[]);
+  return issuePool(list,await githubIdentity().catch(()=>''),repo,checked,Array.isArray(prs)?prs:[]);}
  catch{return null;}
 }
 async function githubIdentity(){if(!identityCache||Date.now()-identityCache.at>60000)identityCache={login:JSON.parse(await gh(['api','user'])).login,at:Date.now()};return identityCache.login;}
@@ -419,14 +423,14 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,'prepare','Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
-   if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.reviewTask){
+   if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
     if(batchId)for(const p of spec.scope){const synced=await syncProject(p);if(synced.error)throw new Error(synced.error);}
     const targets=store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
     run.prIds=targets.map(p=>p.id);run.prResults=[];
@@ -456,14 +460,16 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';
+   const decisionSkill=spec.decide?await readFile(join(root,decisionSkillPath),'utf8').catch(()=>''):'';
+   const decidePR=spec.decide?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
-   const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
+   const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
-   const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,checkedBefore):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,candidates:pool.candidates.length,checkedBefore:pool.checkedBefore};store.save();}
-   const prompt=commandPrompt(spec,root,{pool,explainSkill,reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,checkedBefore):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length,checkedBefore:pool.checkedBefore};store.save();}
+   const prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
@@ -487,6 +493,12 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo))throw new Error('The project was not added: no adapter for it was found afterwards. Open the agent log for the blocker.');}
+   if(spec.decide){
+    run.decision=parseDecision(run.output,spec.prs[0].url);
+    if(!run.decision)throw new Error('The agent did not return a decision. Open the report for details.');
+    run.decisionHead=decidePR?.headRefOid||null;
+    store.save();broadcast();return;
+   }
    if(spec.explain){
     const explained=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url));
     run.prNext=parsePrNext(run.output,explained.map(p=>p.number))||undefined;
@@ -544,7 +556,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
-    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,reviewMode:true}});
+    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true}});
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
@@ -802,17 +814,30 @@ const server = http.createServer(async(req,res)=>{
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
       if(!p)return json(res,404,{error:'Project not found.'});
       if(p.contributionPaused||p.repairOnly)return json(res,409,{error:p.contributionPaused?'Contributions are paused for this project.':'This project allows repairs only.'});
-      const n=Number(data.number),text=String(data.body||'').trim();
+      const n=Number(data.number),text=String(data.body||'').trim(),comment=data.comment!==false,assign=data.assign===true;
       if(!Number.isInteger(n)||n<1)return json(res,400,{error:'Choose an issue.'});
-      if(!text||text.length>2000)return json(res,400,{error:'Write a claim comment of up to 2000 characters.'});
+      if(!comment&&!assign)return json(res,400,{error:'Choose a claim comment, assigning yourself, or both.'});
+      if(comment&&(!text||text.length>2000))return json(res,400,{error:'Write a claim comment of up to 2000 characters.'});
       const issue=await liveIssue(p.repo,n);
       if(issue.state!=='open')return json(res,409,{error:`#${n} is closed.`});
       const others=issue.assignees.filter(a=>a.toLowerCase()!==issue.me.toLowerCase());
       if(others.length)return json(res,409,{error:`#${n} is already assigned to ${others.join(', ')}. Pulsar does not claim someone else's issue.`});
-      try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/comments`,'-f',`body=${text}`]);}
-      catch(e){return json(res,502,{error:`GitHub did not accept the claim comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-      event('comment',`Claimed #${n} in ${p.repo} with a comment.`);store.save();
-      return json(res,200,await liveIssue(p.repo,n));
+      const done=[];
+      if(assign&&!issue.assignees.some(a=>a.toLowerCase()===issue.me.toLowerCase())){
+        try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/assignees`,'-f',`assignees[]=${issue.me}`]);}
+        catch(e){return json(res,502,{error:`GitHub did not assign #${n} to you. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+        // GitHub answers success but skips assignees who lack triage access to the repository.
+        if(!(await liveIssue(p.repo,n)).assignees.some(a=>a.toLowerCase()===issue.me.toLowerCase()))
+          return json(res,409,{error:`GitHub did not assign #${n} to you: assigning needs triage access to ${p.repo}. Use a claim comment instead.`});
+        done.push('assigned');
+      }
+      if(comment){
+        try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/comments`,'-f',`body=${text}`]);}
+        catch(e){return json(res,502,{error:`${done.length?`#${n} is assigned to you, but `:''}GitHub did not accept the claim comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+        done.push('commented');
+      }
+      event('comment',`Claimed #${n} in ${p.repo}${done.includes('assigned')?' by assigning yourself':''}${done.length>1?' and':''}${done.includes('commented')?' with a comment':''}.`);store.save();
+      return json(res,200,{...await liveIssue(p.repo,n),done});
     }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}

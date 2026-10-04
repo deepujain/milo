@@ -90,21 +90,66 @@ export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
  });
 }
 
-export function landingBurst(anchor,style='normal',{doc=document,win=window,rider=null}={}){
+const BONBON=c=>`<svg viewBox="0 0 44 22" aria-hidden="true"><path d="M12 11L2 3v16zM32 11l10-8v16z" fill="${c}" stroke="#3b1d0a" stroke-width="1.1" stroke-linejoin="round"/><ellipse cx="22" cy="11" rx="11" ry="9" fill="#5b2c12" stroke="#2a1205" stroke-width="1.2"/><path d="M15.5 8.5c2.6-2.4 10.4-2.4 13 0" stroke="#a16207" stroke-width="1.6" fill="none" stroke-linecap="round"/><ellipse cx="18.5" cy="7.6" rx="2.4" ry="1.2" fill="#ffffff" fill-opacity=".35"/></svg>`;
+const BAR=`<svg viewBox="0 0 30 24" aria-hidden="true"><rect x="1" y="1" width="28" height="22" rx="3" fill="#6b3416" stroke="#2a1205" stroke-width="1.3"/><path d="M10.3 1v22M19.7 1v22M1 12h28" stroke="#3b1a08" stroke-width="1.4"/><path d="M3.5 4h4.5M12.8 4h4.5M22.2 4h4.5M3.5 14.5h4.5M12.8 14.5h4.5M22.2 14.5h4.5" stroke="#a0522d" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const WRAPS=['#e11d48','#f59e0b','#7c3aed','#0ea5e9','#16a34a'];
+const chocolates=()=>[
+ ...Array.from({length:12},(_,i)=>({html:BONBON(WRAPS[i%WRAPS.length]),size:34+Math.random()*12,spin:Math.random()*200-100,kind:'bonbon'})),
+ ...Array.from({length:6},()=>({html:BAR,size:24+Math.random()*8,spin:Math.random()*120-60,kind:'bar'}))];
+
+/* An approved review: pumpkins and the witch at Halloween, chocolates otherwise, spraying off the station. */
+export function approvedBurst(anchor,style='normal',opts={}){
+ return style==='halloween'?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:chocolates(),ring:'#a0522d'});
+}
+
+const HALF=(side,c)=>`<svg viewBox="0 0 24 22" aria-hidden="true"><path d="${side==='l'?'M12 4.9C11.3 3.7 10.1 3 8.5 3 5.6 3 3 5.3 3 8.8 3 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z':'M12 4.9C12.7 3.7 13.9 3 15.5 3 18.4 3 21 5.3 21 8.8 21 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z'}" fill="${c}" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+const GHOST=`<svg viewBox="0 0 30 34" aria-hidden="true"><path d="M3 32V14C3 7 8.4 2 15 2s12 5 12 12v18l-4-3-4 3-4-3-4 3-4-3z" fill="#f5f3ff" stroke="#6b21a8" stroke-width="1.3" stroke-linejoin="round"/><ellipse cx="10.5" cy="14" rx="2" ry="2.8" fill="#1c0a02"/><ellipse cx="19.5" cy="14" rx="2" ry="2.8" fill="#1c0a02"/><path d="M11 22.5c2.4-2 5.6-2 8 0" stroke="#1c0a02" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`;
+function piece(root,doc,html,x,y,w,h){
+ const el=doc.createElement('span');el.innerHTML=html;el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
+ Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${w}px`,height:`${h}px`,margin:`${-h/2}px 0 0 ${-w/2}px`,display:'block',willChange:'transform,opacity'});
+ root.append(el);return el;
+}
+/* A review that did not approve: a heart rises off the station, cracks in two and the halves fall, with small broken
+   hearts drifting down. At Halloween, sad ghosts rise out of it and fade instead. */
+export function rejectedBurst(anchor,style='normal',{doc=document}={}){
+ if(!anchor?.isConnected)return;
+ const box=anchor.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2,root=stage(doc);
+ if(style==='halloween'){
+  Array.from({length:7},(_,i)=>{const s=30+Math.random()*14,el=piece(root,doc,GHOST,x,y,s,s*1.13);el.style.filter='drop-shadow(0 0 6px rgba(192,132,252,.75))';
+   const dx=(i-3)*38+(Math.random()-.5)*20,rise=110+Math.random()*90,w=8+Math.random()*10;
+   el.animate([{transform:'translate(0,0) scale(.3)',opacity:0},{transform:`translate(${dx*.4}px,${-rise*.35}px) scale(1)`,opacity:.95,offset:.2},
+    {transform:`translate(${dx*.7+w}px,${-rise*.65}px) rotate(6deg)`,opacity:.9,offset:.5},{transform:`translate(${dx*.85-w}px,${-rise*.85}px) rotate(-6deg)`,opacity:.7,offset:.75},
+    {transform:`translate(${dx}px,${-rise}px) scale(.9)`,opacity:0}],{duration:3000+Math.random()*600,delay:i*90,easing:'ease-out',fill:'both'}).onfinish=()=>el.remove();});
+  return;
+ }
+ const big=34,lift=-70;
+ for(const side of ['l','r']){
+  const el=piece(root,doc,HALF(side,'#e11d48'),x,y,big,big*.92),out=side==='l'?-1:1;
+  el.animate([{transform:'translate(0,0) scale(.3)',opacity:0},{transform:`translate(0,${lift}px) scale(1.15)`,opacity:1,offset:.2},
+   {transform:`translate(0,${lift}px) scale(1.1)`,opacity:1,offset:.38},{transform:`translate(${out*6}px,${lift+2}px) rotate(${out*8}deg) scale(1.1)`,opacity:1,offset:.46},
+   {transform:`translate(${out*34}px,${lift+150}px) rotate(${out*55}deg) scale(1)`,opacity:0}],{duration:2600,easing:'ease-in',fill:'both'}).onfinish=()=>el.remove();
+ }
+ Array.from({length:8},(_,i)=>{const s=12+Math.random()*8,c=HEARTS[i%HEARTS.length],el=piece(root,doc,HALF(i%2?'l':'r',c),x,y,s,s*.92);
+  const dx=(Math.random()-.5)*220,top=-40-Math.random()*60,spin=Math.random()*160-80;
+  el.animate([{transform:'translate(0,0) scale(.3)',opacity:0},{transform:`translate(${dx*.5}px,${top}px) scale(1)`,opacity:.9,offset:.3},
+   {transform:`translate(${dx}px,${top+140}px) rotate(${spin}deg) scale(.8)`,opacity:0}],{duration:2200+Math.random()*600,delay:900+i*60,easing:'ease-in',fill:'both'}).onfinish=()=>el.remove();});
+}
+
+export function landingBurst(anchor,style='normal',{doc=document,win=window,rider=null,list:given=null,ring:ringColor=null}={}){
  if(!anchor?.isConnected)return;
  const box=anchor.getBoundingClientRect();let x=box.left+box.width/2,y=box.top+box.height/2,lead=0;
  const root=stage(doc);
- if(style==='halloween'){const w=witchFlight(rider,root,doc,win);if(w)({x,y,delay:lead}=w);}
- const list=pieces(style).map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(([,p])=>p),far=Math.hypot(win.innerWidth,win.innerHeight);
- if(style!=='halloween'){
+ if(style==='halloween'&&!given){const w=witchFlight(rider,root,doc,win);if(w)({x,y,delay:lead}=w);}
+ const list=(given||pieces(style)).map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(([,p])=>p),far=Math.hypot(win.innerWidth,win.innerHeight);
+ if(style!=='halloween'||given){
   const ring=doc.createElement('i');
-  Object.assign(ring.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'14px',height:'14px',margin:'-7px 0 0 -7px',borderRadius:'50%',border:`3px solid ${style==='varsity'?'#facc15':'#34d399'}`});
+  Object.assign(ring.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'14px',height:'14px',margin:'-7px 0 0 -7px',borderRadius:'50%',border:`3px solid ${ringColor||(style==='varsity'?'#facc15':'#34d399')}`});
   root.append(ring);ring.animate([{transform:'scale(.4)',opacity:1},{transform:'scale(9)',opacity:0}],{duration:900,easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>ring.remove();
  }
  list.forEach((p,i)=>{
   const el=doc.createElement('span');el.innerHTML=p.html;
   Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${p.size}px`,height:`${p.size}px`,margin:`${-p.size/2}px 0 0 ${-p.size/2}px`,display:'block',willChange:'transform,opacity'});
-  if(style==='halloween')el.style.filter=p.kind==='bat'?'drop-shadow(0 0 5px rgba(192,132,252,.8))':'drop-shadow(0 0 6px rgba(251,146,60,.85))';
+  if(style==='halloween'&&!given)el.style.filter=p.kind==='bat'?'drop-shadow(0 0 5px rgba(192,132,252,.8))':'drop-shadow(0 0 6px rgba(251,146,60,.85))';
   if(p.kind==='bat')el.firstElementChild.animate([{transform:'scaleY(1)'},{transform:'scaleY(.35)'},{transform:'scaleY(1)'}],{duration:220,iterations:Infinity});
   el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
   root.append(el);

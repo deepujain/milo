@@ -12,9 +12,12 @@ comments, even when a project's maintainer triage skill would.
 ## Pool
 
 Start from the live open-issue list Pulsar supplies. Issues assigned to other
-contributors are skipped without screening, and issues checked in earlier rounds
-stay out. When no list is supplied, list open issues with `gh issue list` and skip
-assigned ones yourself.
+contributors or closed by another contributor's open PR are skipped without
+screening, and issues checked in earlier rounds stay out. Screen in the order
+supplied, newest first: unassigned issues are usually taken within days of
+filing, so an older one is more likely already covered. When no list is
+supplied, list open issues with `gh issue list`, skip assigned ones yourself and
+screen newest first.
 
 ## Gates
 
@@ -29,8 +32,11 @@ An issue is ready only when every gate passes:
    frozen or an equivalent means not accepted.
 4. Not a design proposal: an enhancement proposal or RFC-style item goes through
    its design process, not a PR.
-5. Still reproduces on the current default branch, and no merged change already
-   covers it.
+5. Not already fixed: no merged change covers it, and the code the issue names
+   still has the reported shape on the current default branch. Triage reads code;
+   it does not run it. When only a live reproduction could settle it, the issue
+   is still ready: begin the reason with "Reproduce first:" and name what to run.
+   Research runs it before any code changes.
 6. Fits the contributing guide and the project's open-PR limit.
 7. A test can prove the fix: name it.
 
@@ -41,6 +47,7 @@ need the project's own agreement process.
 
 ## Ranking
 
+Ranking orders the issues marked ready; it never changes the screening order.
 After the project's rules: maintainer priority labels and milestones, then
 accepted status, then recent maintainer activity, then clear scope. Newcomer
 labels such as good first issue only break ties.

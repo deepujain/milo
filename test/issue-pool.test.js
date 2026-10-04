@@ -12,12 +12,12 @@ test('triage skips issues assigned to others and screens the rest, keeping linke
     {number:3,assignees:[],closedByPullRequestsReferences:[{number:9,repository:repo},{number:7,repository:{owner:{login:'fork'},name:'gateway-api'}}]},
     {number:4,assignees:[]}];
   const pool=issuePool(list,'deepujain','kubernetes-sigs/gateway-api');
-  assert.deepEqual(pool,{listed:4,assigned:1,checkedBefore:0,candidates:[{number:2,linked:[]},{number:3,linked:[9]},{number:4,linked:[]}]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}]});
   const text=poolPrompt(pool);
   assert.match(text,/listed 4 open issues/);assert.match(text,/1 are assigned to other contributors: skip them/);
-  assert.match(text,/#2, #3 \(linked PR #9\), #4/);assert.doesNotMatch(text,/#1\b/);
+  assert.match(text,/#4, #3 \(linked PR #9\), #2/);assert.doesNotMatch(text,/#1\b/);
   const spec={issueTask:'discover',scope:[{repo:'kubernetes-sigs/gateway-api'}],prs:[],issueUrls:[]};
-  assert.match(commandPrompt(spec,'/r',{pool}),/Rank and screen only these 3 candidates/);
+  assert.match(commandPrompt(spec,'/r',{pool}),/Screen only these 3 candidates, in the order listed, newest first/);
   assert.match(commandPrompt(spec,'/r'),/Skip issues assigned to other contributors without screening them/);
 });
 
@@ -40,7 +40,21 @@ test('every project triage applies the same gates; a maintainer may accept needs
 test('triage more leaves out every issue earlier runs checked and says so',()=>{
   const list=[1,2,3,4].map(number=>({number,assignees:number===4?[{login:'x'}]:[]}));
   const pool=issuePool(list,'me','o/r',[1,3]);
-  assert.deepEqual(pool,{listed:4,assigned:1,checkedBefore:2,candidates:[{number:2,linked:[]}]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:2,candidates:[{number:2,linked:[]}]});
   assert.match(poolPrompt(pool),/2 more were checked in earlier triage runs and are left out/);
   assert.doesNotMatch(poolPrompt(issuePool(list,'me','o/r')),/earlier triage runs/);
+});
+
+test('triage screens newest first and skips issues another contributor\'s open PR already closes',()=>{
+  const repo={owner:{login:'o'},name:'r'};
+  const list=[{number:5,createdAt:'2026-09-01T00:00:00Z',assignees:[]},{number:3,createdAt:'2026-10-03T00:00:00Z',assignees:[]},{number:8,createdAt:'2026-09-20T00:00:00Z',assignees:[]},{number:9,createdAt:'2026-10-02T00:00:00Z',assignees:[]}];
+  const prs=[{number:20,author:{login:'teammate'},closingIssuesReferences:[{number:8,repository:repo}]},{number:21,author:{login:'Me'},closingIssuesReferences:[{number:9,repository:repo}]},{number:22,author:{login:'x'},closingIssuesReferences:[{number:5,repository:{owner:{login:'other'},name:'r'}}]}];
+  const pool=issuePool(list,'me','o/r',[],prs);
+  assert.deepEqual(pool.candidates.map(c=>c.number),[3,9,5],'newest first; #8 has a teammate PR; my own PR and other-repo PRs do not skip');
+  assert.equal(pool.hasPR,1);
+  const text=poolPrompt(pool);
+  assert.match(text,/1 more already have another contributor's open PR that closes them/);
+  assert.match(text,/do not reorder screening by priority lanes/);
+  const skill=readFileSync('library/skills/issue-triage/SKILL.md','utf8').replace(/\s+/g,' ');
+  assert.match(skill,/Reproduce first:/);assert.match(skill,/Ranking orders the issues marked ready; it never changes the screening order/);
 });
