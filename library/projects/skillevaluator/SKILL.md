@@ -15,9 +15,9 @@ Canonical repository: https://github.com/NVIDIA/SkillEvaluator
 
 Read [the shared contribution protocol](../../references/contribution-quality.md),
 [the canonical sweep output contract](../../references/sweep-output-contract.md),
-[the bootstrap report](references/bootstrap-report.md), and
-[the queue policy](references/queue-policy.md) before selecting or publishing
-work. Record durable outcome-driven changes in
+and [the queue policy](references/queue-policy.md) before selecting or publishing
+work. Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence. Record durable outcome-driven changes in
 [the learning log](references/learning-log.md).
 
 ## Contribution contract

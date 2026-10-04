@@ -1,0 +1,39 @@
+---
+name: issue-research
+description: Research one or more chosen issues before any code is written. Rechecks every triage gate, reads the epic and related work, confirms the behavior still exists, and writes a brief and checklist for the user to approve. Read-only.
+---
+# Issue research
+
+The first station of a Launch. The user reads the brief and decides whether to
+move forward; nothing is written until then. Use after the project adapter and
+the project's own planning or reproduction skills, which govern method where they
+exist. Read-only: no edits, branches, pushes, comments, labels or assignments.
+
+## For each issue
+
+1. Recheck every gate in the issue-triage skill. Triage was a quick pass; this is
+   the careful one, and its verdict replaces triage's.
+2. Read the full issue, its comments and linked or related PRs (open, merged and
+   closed), the relevant code on the default branch, and the project's
+   contribution and scope rules.
+3. If it is a sub-issue (check `gh api graphql` for its parent issue and the
+   parent's subIssues), read the epic: its description and comments, every
+   sibling with state and linked PRs, linked design documents, prerequisites
+   (blocked-by, "depends on", earlier slices) and dependent work. An unmerged
+   prerequisite is a blocker; name it.
+4. Confirm current main still shows the behavior, citing the code path. If merged
+   work already covers it, say which PR or commit.
+5. Write the brief:
+   - explain: under 120 plain words: the problem, who it affects, likely cause
+     with file paths, and what is already fixed.
+   - checklist: 5 to 10 ordered, one-line steps, tests first.
+   - questions: decisions a maintainer must make or record before work starts.
+6. Status is ready only when every gate passes and work can start now; otherwise
+   blocked or needs-assessment with the exact reason.
+
+## Claiming
+
+Say in the brief whether the issue should be claimed before work starts and how
+the project expects it (for example `/assign` on Prow repositories, or a short
+comment). Never post it. Where the project forbids AI-written community text, the
+user writes the claim.

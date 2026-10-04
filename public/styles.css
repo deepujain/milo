@@ -456,14 +456,14 @@ input[type="radio"]{accent-color:var(--amethyst)}
 
 /* Issues */
 .issue-hero{padding:20px 22px;margin-bottom:18px}
-.issue-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.issue-step{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2)}
-.issue-step>span{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--surface-3);color:var(--muted);font-weight:750;flex:none}
-.issue-step strong{display:block}
-.issue-step small{color:var(--muted);font-size:12.5px}
-.issue-step.current{border-color:color-mix(in srgb,var(--amethyst) 50%,transparent);background:var(--amethyst-soft)}
-.issue-step.current>span{background:var(--amethyst);color:#fff}
-.issue-step.done>span{background:var(--emerald);color:#fff}
+.issue-top{margin-bottom:18px}
+.issue-top>.issue-hero,.issue-top>.issue-pick{margin:0}
+.issue-hero-head{display:flex;align-items:center;gap:12px}
+.issue-hero-head h3{margin:0;font-size:15px}
+.issue-hero-line{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.issue-pick-open,.issue-pick-close{margin-left:auto}
+.issue-pick{align-content:start}
+.issue-pick .input-row{flex-wrap:wrap}
 .issue-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .issue-hero>.hint{margin-top:12px}
 .issue-pick{padding:18px 22px;margin-bottom:18px;display:grid;gap:10px}
@@ -1131,7 +1131,7 @@ body:has(.action-dock) #toast{bottom:96px}
  .pr-signals{flex-direction:row;flex-wrap:wrap}
  .pr-line{grid-template-columns:28px minmax(0,1fr) 18px;grid-template-areas:"logo main chev" "logo signals chev" "logo next chev";gap:6px 12px}
  .pr-line>.logo{grid-area:logo;align-self:start}.pr-line-main{grid-area:main}.pr-line-signals{grid-area:signals;justify-content:flex-start}.pr-line-next{grid-area:next}.pr-line>.row-chevron{grid-area:chev}
- .issue-steps,.guide-flow{grid-template-columns:1fr}
+ .guide-flow{grid-template-columns:1fr}
  .skills-layout{grid-template-columns:1fr}
  .side-nav{position:static;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;max-height:none}
  .side-label{display:none}
@@ -1393,3 +1393,10 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .picked-list li.excluded{opacity:.6}
 .project-table tr.selected>td{background:color-mix(in srgb,var(--amethyst) 8%,transparent)}
 .batch-status{display:inline-flex;align-items:center;gap:10px}
+.activity-hidden{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px dashed var(--line);border-radius:12px}
+.claim-text{display:grid;gap:6px;margin-top:8px;font-size:13px;font-weight:600}
+.claim-text textarea{width:100%;resize:vertical;font:inherit;font-weight:400;font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit}
+.policy-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.policy-chip{font-size:11.5px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);background:var(--surface-2);cursor:default}
+.policy-chip.ai{border-color:color-mix(in srgb,var(--amethyst) 45%,transparent);color:var(--amethyst-ink,var(--amethyst));background:color-mix(in srgb,var(--amethyst) 10%,transparent)}
+.skill-dialog .policy-chips{margin:0 0 12px}

@@ -15,9 +15,9 @@ Canonical repository: https://github.com/apache/hadoop
 Bootstrap snapshot: trunk at setup (2026-09-20); snapshot commit recorded in the bootstrap report.
 
 Read [the shared contribution protocol](../../references/contribution-quality.md),
-[the bootstrap report](references/bootstrap-report.md), and
-[the queue policy](references/queue-policy.md) before selecting or changing an
-issue. Add durable outcome evidence to
+and [the queue policy](references/queue-policy.md) before selecting or changing an
+issue. Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence. Add durable outcome evidence to
 [the learning log](references/learning-log.md).
 Hadoop `repair` (and legacy `sweep`) maintains existing PRs only; `launch`
 also fills eligible slots. Use the shared

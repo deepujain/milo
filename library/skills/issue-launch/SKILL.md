@@ -1,0 +1,35 @@
+---
+name: issue-launch
+description: Implement chosen issues and prepare or publish their PRs. Rechecks readiness first, follows an approved research checklist, proves the fix with a test, and applies the project's PR and AI-disclosure rules.
+---
+# Issue launch
+
+Use after the project adapter and the project's own implementation and PR skills,
+which govern method where they exist. Only the issues the user chose; never
+substitute others.
+
+## Before coding
+
+Recheck state, ownership, overlapping PRs, the project's open-PR limit and
+accepted direction. For a sub-issue, recheck the epic and prerequisites: stop
+when a prerequisite is no longer merged as expected or a sibling PR now overlaps.
+An issue assigned to the user is their own claimed work. Skip blocked issues and
+say why. The user's choice never waives a gate.
+
+When an approved research brief exists, follow its checklist and recheck each
+fact it relied on before acting on it.
+
+## Implementing
+
+Each issue in its own isolated worktree from the current default branch. Write
+the test that proves the fix first, then the change, then run the project's
+documented checks. Keep the change inside the issue's scope.
+
+## The PR
+
+Publish only when the run allows it, within repository policy. Follow the PR
+template, link the issue, and apply the project's AI policy: disclosure when it
+asks for one, no AI co-author or assisted-by trailers when it forbids them, and
+no AI-written descriptions or replies where it requires human text; leave those
+for the user. Never merge, never approve your own PR, never change labels or
+Project fields, and never post community replies.

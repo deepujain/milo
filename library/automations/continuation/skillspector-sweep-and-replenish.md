@@ -20,8 +20,9 @@ Maintain **5 healthy open contributions** for contributor `deepujain` on
 
 Reconcile departed PRs, maintain every authored open PR, run the bounded learning
 scan, then advance every eligible missing slot up to the live contributor
-maximum. Do not add a time-based publication throttle. Update only
-`projects/skillspector/references/queue-policy.md` for durable queue state.
+maximum. Do not add a time-based publication throttle. Update
+`projects/skillspector/references/queue-policy.md` only when policy changes;
+append dated queue state to `docs/sweep-history/skillspector.md`.
 Do not create files under workspace-root `.pulsar/`.
 
 **Non-interactive maintenance (required for scheduled runs):**

@@ -27,6 +27,18 @@ conflict.
 
 When the user asks to contribute a PR to Airflow, pick a GitHub issue, or "follow the recipe", do the following in order. **Issues and PRs both live on GitHub.** Before making any code changes: sync with upstream, create the branch (or use the existing PR branch); then implement. **Applies to both new PRs and updates to existing PRs.**
 
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **PR and publish:** `.agents/skills/airflow-pr-draft-summary`, `.agents/skills/airflow-publish-changes`
+
 ## Readiness matrix categories
 
 Use this order, refreshed against live `.github/workflows/ci-amd.yml` and its
@@ -49,17 +61,12 @@ checks and required human approval. Non-draft alone is not either readiness gate
 
 ## Shared execution guardrails
 
-Apply these rules throughout the recipe:
+Apply the shared [execution guardrails](../../../references/execution-guardrails.md). Project deltas:
 
-- **Think before coding.** Do not silently assume issue scope, reviewer intent, or the right fix direction. If issue comments, PR comments, linked work, or overlapping open PRs point in different directions, stop and resolve that ambiguity before editing code.
-- **Simplicity first.** Ship the smallest change that fixes the reported problem. Do not add new knobs, abstractions, cleanup refactors, or speculative edge-case handling unless the issue or reviewer explicitly calls for them.
-- **Surgical changes.** Touch only the files and lines that trace directly to the issue, failing check, or requested review follow-up. Clean up only fallout caused by your change; do not restyle or "improve" unrelated nearby code.
-- **Goal-driven execution.** Work in a tight verify loop: identify the concrete failure, implement the smallest fix, run the narrowest relevant validation first, then widen if needed. For open PR work, follow: inspect comments/checks/conflicts -> fix -> rebase -> rerun focused validation -> push -> leave a short PR comment.
 - **Merge-ready means more than pushed code.** Treat an Airflow PR as ready only when it is current with `apache/main`, CI is green or any remaining red check is explained, actionable reviewer/bot comments are handled on the current head, scoped validation evidence is recorded, and the PR body/comment truthfully describes validation.
 - **AI disclosure is a hard gate.** If generative AI helped author the PR or any GitHub comment, follow Airflow's Gen-AI guidelines before asking for review: include the PR-template AI disclosure checkbox plus `Generated-by:` line in every PR body, and add the required `Drafted-by:` footer to agent-drafted GitHub comments. For a batch-wide AI-attribution blocker, update every affected PR body, then post at most one concise acknowledgement in the thread where the maintainer raised it; do not add duplicate attribution comments to every PR when the PR-body disclosure already satisfies the requirement.
 - **Respect maintainer bandwidth.** If maintainers warn about PR volume, do not open additional Airflow PRs. First fix all process issues on existing PRs, reduce review noise, and wait for maintainer direction before creating more work for the project.
 - **Trust is the scarce resource.** A PR that is technically green can still be harmful if it solves the wrong issue, targets the wrong branch, repeats a rejected approach, or makes maintainers prove that the agent did not check its own work. Treat maintainer trust as a merge blocker.
-- **Make human intervention exceptional.** Keep working until the branch is merge-ready or blocked by permissions, unavailable logs/credentials, maintainer design direction, or a local environment limitation that cannot be worked around safely.
 
 ## Closed-loop PR quality loop
 

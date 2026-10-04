@@ -27,6 +27,19 @@ the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 Use this recipe for [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai), the Inspect AI evaluation framework. Follow the upstream contributor guide closely: agree direction in an issue when required, claim accepted work, branch, code, run `make check`, run `make test`, then open a ready-for-review PR.
 
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **Implement and test:** `.agents/skills/slow-tests`
+- **CI and repair:** `.agents/skills/ci-perf`
+
 ## Project facts
 
 - Local checkout: `~/workspace/inspect_ai`

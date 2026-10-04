@@ -30,6 +30,22 @@ PyTorch uses GitHub pull requests. If the user says "MR", treat it as a GitHub P
 
 **Core stance:** PyTorch allows AI-assisted development only with clear human ownership. AI-generated or lightly reviewed issue/PR/comment text must not be posted as if it is the contributor's own reasoning. The human contributor must understand the patch, review the diff, and take responsibility before any code or public content is submitted. PyTorch may close PRs that appear to be created by fully autonomous agents.
 
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **Triage:** `.claude/skills/triaging-issues`, `.claude/skills/distributed-triage` (label meaning only)
+- **Research:** `.claude/skills/scrub-issue`, `.claude/skills/aoti-debug`
+- **Implement and test:** `.claude/skills/fix-issue`, `.claude/skills/docstring`, plus the subsystem skill for the touched area (for example `at-dispatch-v2`, `metal-kernel` or `pt2-bug-basher`)
+- **PR and review:** `.claude/skills/pr-review-readiness`, `.claude/skills/pr-review`
+- **CI and repair:** `.claude/skills/ghstack-ci`, `.claude/skills/ci-metrics`
+
 ## Hard gates before coding
 
 Do these before editing code:

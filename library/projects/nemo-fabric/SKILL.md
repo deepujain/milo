@@ -9,8 +9,10 @@ Canonical repository: https://github.com/NVIDIA/NeMo-Fabric
 
 Snapshot: 2026-10-02, `main` at `3c437fd20a063aa73723f24842142b27e1effa8d`.
 This adapter is analyzed but provisional until a real contribution validates the
-upstream development environment. Read the [bootstrap report](references/bootstrap-report.md),
-[queue policy](references/queue-policy.md), and [learning log](references/learning-log.md).
+upstream development environment. Read the
+[queue policy](references/queue-policy.md) and [learning log](references/learning-log.md).
+Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence.
 Follow the shared [command contract](../../references/commands.md),
 [contribution protocol](../../references/contribution-quality.md), and
 [readiness output contract](../../references/sweep-output-contract.md).

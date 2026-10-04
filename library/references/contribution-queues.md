@@ -25,6 +25,12 @@ maximum is a hard limit verified from current project policy. If no target is
 configured, use a default target of **5**, unless current project policy sets a
 lower maximum. If target or maximum conflict with live policy, live policy wins.
 
+The policy file holds policy only: the header above and dated policy
+corrections. Append dated sweep state, queue snapshots and per-PR observations
+to `docs/sweep-history/<slug>.md` at the Pulsar root (slashes in the slug become
+dashes). Every run reads the policy file; read the history only when a decision
+needs a specific earlier observation.
+
 ## Healthy means
 
 A contribution counts toward the target only when it has an open source PR or

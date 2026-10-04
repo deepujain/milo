@@ -15,9 +15,10 @@ before every contribution. This adapter follows the shared
 [command contract](../../references/commands.md),
 [contribution protocol](../../references/contribution-quality.md), and
 [readiness output contract](../../references/sweep-output-contract.md).
-Read the [bootstrap report](references/bootstrap-report.md) for source evidence,
-[queue policy](references/queue-policy.md) for publication limits, and
+Read the [queue policy](references/queue-policy.md) for publication limits and
 [learning log](references/learning-log.md) for outcome lessons.
+Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence.
 
 ## Publication and communication boundary
 

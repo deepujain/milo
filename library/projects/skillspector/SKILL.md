@@ -14,8 +14,9 @@ means Repair, never new-PR creation.
 Canonical repository: https://github.com/NVIDIA/SkillSpector
 
 Read [the shared contribution protocol](../../references/contribution-quality.md)
-and [this project's bootstrap report](references/bootstrap-report.md) before
-selecting an issue, changing code, or opening a contribution.
+before selecting an issue, changing code, or opening a contribution.
+Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence.
 Use [the project learning log](references/learning-log.md) with the shared
 [continuous learning loop](../../references/continuous-learning.md) after PR
 outcomes or periodic project scans.
@@ -31,8 +32,8 @@ Contribution-ready on this host: working checkout at `~/workspace/skillspector`,
 `gh` authenticated as `deepujain` (device flow, 2026-09-19, `repo` scope), Python
 3.12.3, `uv` 0.12.17, `make install-dev` clean, ruff lint and format-check green.
 Refresh before selecting work: public issue and PR volume is high and project
-policy or overlap can change quickly. Read the source-linked [bootstrap report](references/bootstrap-report.md),
-[learning log](references/learning-log.md), and [queue policy](references/queue-policy.md).
+policy or overlap can change quickly. Read the
+[learning log](references/learning-log.md) and [queue policy](references/queue-policy.md).
 
 ## Repository-specific contribution contract
 

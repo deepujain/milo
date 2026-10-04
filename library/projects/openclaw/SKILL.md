@@ -8,6 +8,23 @@ description: >-
 
 # OpenClaw PR Contribution Recipe
 
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **Triage:** `.agents/skills/tag-duplicate-prs-issues` (overlap check), `.agents/skills/clawsweeper`, `.agents/skills/security-triage`; `skills/gh-issues` for candidate selection only
+- **Research:** `.agents/skills/openclaw-debugging`
+- **Implement and test:** `.agents/skills/openclaw-testing`, `.agents/skills/test-audit`
+- **PR and publish:** `.agents/skills/openclaw-pr-maintainer`, `.agents/skills/openclaw-changelog-update`
+- **CI and repair:** `.agents/skills/openclaw-ci-limits`, `.agents/skills/openclaw-repair-sweep`
+- **Review:** `.agents/skills/autoreview`
+
 ## Cold vault: repair only
 
 User decision, 2026-09-25: put OpenClaw in the cold vault, stop new PRs, and remove it from
@@ -40,13 +57,8 @@ When the user asks to contribute a PR, pick the next issue, or "follow the recip
 
 ## Shared execution guardrails
 
-Apply these rules throughout the recipe:
+Apply the shared [execution guardrails](../../references/execution-guardrails.md). Project deltas:
 
-- **Think before coding.** Do not silently assume issue scope, reviewer intent, or the right fix direction. If issue comments, PR comments, linked work, or overlapping open PRs point in different directions, stop and resolve that ambiguity before editing code.
-- **Simplicity first.** Ship the smallest change that fixes the reported problem. Do not add new knobs, abstractions, cleanup refactors, or speculative edge-case handling unless the issue or reviewer explicitly calls for them.
-- **Surgical changes.** Touch only the files and lines that trace directly to the issue, failing check, or requested review follow-up. Clean up only fallout caused by your change; do not restyle or "improve" unrelated nearby code.
-- **Goal-driven execution.** Work in a tight verify loop: identify the concrete failure, implement the smallest fix, run the narrowest relevant validation first, then widen if needed. For open PR work, follow: inspect comments/checks/conflicts -> fix -> rebase -> rerun focused validation -> push -> leave a short PR comment.
-- **Parallelize by PR when it helps.** If the user asks to sweep multiple open MRs/PRs and parallel work would reduce latency, split work by PR so each agent has one branch/comment/CI loop to own.
 - **Merge-ready means more than green checks.** Treat a PR as ready only when CI is green or explained, bot and human actionable comments are handled on the current head, the Greptile score is understood, the PR body is truthful, and stale/out-of-date state is resolved or explicitly blocked.
 
 ## Readiness categories

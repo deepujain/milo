@@ -26,7 +26,8 @@ replenishment, including the sweep table format in the project skill.
 Reconcile departed PRs, maintain every authored open PR, run the bounded learning
 scan, then advance every eligible missing slot up to the live contributor
 maximum. Do not add a time-based publication throttle. Update
-`projects/nemoclaw/references/queue-policy.md` when queue state changes.
+`projects/nemoclaw/references/queue-policy.md` only when policy changes; append
+dated queue state to `docs/sweep-history/nemoclaw.md`.
 Do not create files under workspace-root `.pulsar/`.
 
 For every open PR, audit PR Review Advisor independently of `gh pr checks`:

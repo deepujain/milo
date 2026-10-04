@@ -27,17 +27,27 @@ When the user asks to contribute to ClawHub, pick an issue, or "follow the recip
 
 **Repo:** [openclaw/clawhub](https://github.com/openclaw/clawhub) - the public skill registry for OpenClaw, built with TanStack Start, Convex, and a Bun-based CLI/workspace layout.
 
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **Triage:** `.agents/skills/sentry-fix-issues`
+- **Implement and test:** `.agents/skills/convex-test`, plus the `convex-*` skill for the touched area
+- **PR and publish:** `.agents/skills/clawhub-pr-maintainer`
+- **Review:** `.agents/skills/autoreview`, `.agents/skills/convex-reviewer`
+
 ## Shared execution guardrails
 
-Apply these rules throughout the recipe:
+Apply the shared [execution guardrails](../../references/execution-guardrails.md). Project deltas:
 
-- **Think before coding.** Do not silently assume issue scope, reviewer intent, or the right fix direction. If the issue, docs, PR comments, or repo guidance point in different directions, stop and resolve that ambiguity before editing code.
-- **Simplicity first.** Ship the smallest change that fixes the reported problem. Do not add new knobs, refactors, or speculative cleanup unless the issue or reviewer explicitly asks for them.
-- **Surgical changes.** Touch only the files and lines that trace directly to the issue, failing check, or requested review follow-up.
-- **Goal-driven execution.** Work in a tight loop: identify the failure, implement the smallest fix, run focused validation first, then widen to the repo checks required for PR confidence.
 - **Respect ClawHub's contribution boundary.** Bug fixes and focused improvements are fine; for new features or architectural changes, align in `#clawhub` on Discord first.
 - **Do not add published skills into repo source as product content.** ClawHub-hosted skills belong in the registry and should be uploaded/published through the CLI, not committed under a repo `skills/` directory as app content.
-- **Parallelize by PR when it helps.** If the user asks to sweep multiple open PRs/MRs and parallel work would reduce latency, split work by PR so each agent owns one branch/comment/CI loop.
 - **Merge-ready means more than green checks.** Treat a PR as ready only when CI is green or explained, bot and human actionable comments are handled on the current head, the Greptile score is understood, the PR body is truthful, and stale/out-of-date/conflict state is resolved or explicitly blocked.
 - **Use merged-PR proof standards.** Recent accepted PRs pair a concise summary with exact validation, real behavior proof when behavior changes, and short review notes explaining accepted bot findings or known local caveats.
 

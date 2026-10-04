@@ -13,7 +13,7 @@ means Repair, never new-PR creation.
 
 Canonical repository: https://github.com/UKGovernmentBEIS/inspect_evals
 
-Read [the shared contribution protocol](../../references/contribution-quality.md), [the canonical sweep output contract](../../references/sweep-output-contract.md), [the bootstrap report](references/bootstrap-report.md), [the queue policy](references/queue-policy.md), and [the learning log](references/learning-log.md) before selecting an issue, changing code, or opening a contribution.
+Read [the shared contribution protocol](../../references/contribution-quality.md), [the canonical sweep output contract](../../references/sweep-output-contract.md), [the queue policy](references/queue-policy.md), and [the learning log](references/learning-log.md) before selecting an issue, changing code, or opening a contribution. Read the [bootstrap report](references/bootstrap-report.md) only when refreshing this adapter or when a decision needs its source evidence.
 
 ## Contribution contract
 

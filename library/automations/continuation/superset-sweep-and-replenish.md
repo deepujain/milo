@@ -22,7 +22,8 @@ Reconcile departed PRs, maintain every authored open PR, run the bounded learnin
 scan, then advance every eligible missing slot with screened, non-overlapping
 issues up to the live contributor maximum. Do not add a time-based publication
 throttle. Update
-`projects/apache/superset/references/queue-policy.md` when queue state changes.
+`projects/apache/superset/references/queue-policy.md` only when policy changes;
+append dated queue state to `docs/sweep-history/apache-superset.md`.
 
 **Non-interactive maintenance (required):**
 - Rebase stale PR bases onto `apache/master`; push to `origin` with

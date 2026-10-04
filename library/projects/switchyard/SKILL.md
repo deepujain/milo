@@ -16,8 +16,23 @@ Snapshot: 2026-09-22, main at `107f79853395b89eea26620cad7ca63a80b13ea0`.
 
 Read [shared contribution quality](../../references/contribution-quality.md),
 [PR Repair output contract](../../references/sweep-output-contract.md),
-[bootstrap evidence](references/bootstrap-report.md), and
-[learning log](references/learning-log.md). Plain sweep means PR Repair.
+and [learning log](references/learning-log.md). Plain sweep means PR Repair.
+Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence.
+
+## Upstream project skills
+
+This repository ships its own agent skills. Read the one for the current area
+from the default branch before applying this adapter. Priority is upstream
+skill, then this adapter, then Pulsar common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+Maintainer skills explain labels, routing and review expectations; read them
+for meaning and never act as a maintainer. No project skill authorizes a
+write the current Pulsar command does not allow.
+
+- **Implement and test:** `.agents/skills/switchyard-docs`
+- **CI and repair:** `.agents/skills/switchyard-testing-ci`
+- **Review:** `.agents/skills/switchyard-rust-review`
 
 ## Repository contract
 

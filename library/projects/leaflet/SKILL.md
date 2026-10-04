@@ -15,9 +15,9 @@ Canonical repository: https://github.com/Leaflet/Leaflet
 Bootstrap snapshot: `3bb9f2bbf897fcfee54c8b1d9bba804297ae7fe4` (2026-09-09)
 
 Read [the shared contribution protocol](../../references/contribution-quality.md),
-[the bootstrap report](references/bootstrap-report.md), and
-[the queue policy](references/queue-policy.md) before selecting or changing an
-issue. Add durable outcome evidence to
+and [the queue policy](references/queue-policy.md) before selecting or changing an
+issue. Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence. Add durable outcome evidence to
 [the learning log](references/learning-log.md).
 Leaflet `repair` (and legacy `sweep`) maintains existing PRs only; `launch`
 also fills eligible slots. Use the shared

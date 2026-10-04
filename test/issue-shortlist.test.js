@@ -34,7 +34,8 @@ test('a verified maintainer settles decisions and prerequisite PRs but never rev
  assert.match(local,/write that record in your report/);assert.doesNotMatch(local,/post one issue comment/);
  const research=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects),'/root',{author:'me',maintainer:'maintain'});
  assert.match(research,/only needs a maintainer decision or record is not a blocker/);assert.match(research,/already fixed on main still blocks/);
- assert.equal(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root',{author:'me',maintainer:'maintain'}).includes('MAINTAINER'),false);
+ const triage=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root',{author:'me',maintainer:'maintain'});
+ assert.match(triage,/MAINTAINER TRIAGE/);assert.doesNotMatch(triage,/MAINTAINER DIRECTION/,'triage never gets write direction');
 });
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
  const text='```pulsar-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';

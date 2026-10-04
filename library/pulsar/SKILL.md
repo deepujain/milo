@@ -145,7 +145,8 @@ optional compact image defined by the
 [sweep image card contract](../references/sweep-image-card.md) only when the
 user explicitly requests an image.
 
-Apply [PR lifecycle and evidence](../references/pr-lifecycle.md) during repair
+Apply the [execution guardrails](../references/execution-guardrails.md) to
+every code change. Apply [PR lifecycle and evidence](../references/pr-lifecycle.md) during repair
 and publication follow-up. Keep draft exit, human-review readiness, approval,
 and merge distinct; discover each project's automation before setting its gates.
 

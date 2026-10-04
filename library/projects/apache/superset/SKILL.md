@@ -45,10 +45,8 @@ Applies to both new PRs and updates to existing PRs.
 
 ## Shared execution guardrails
 
-- **Think before coding.** Read issue comments, linked PRs, and overlapping open
-  PRs before editing. Maintainer direction in linked threads is binding.
-- **Simplicity first.** Smallest change that fixes the reported problem.
-- **Surgical changes.** Touch only files that trace to the issue or review.
+Apply the shared [execution guardrails](../../../references/execution-guardrails.md). Project deltas:
+
 - **Pre-commit before push.** Stage changes, run `pre-commit run`, re-stage
   auto-fixes, then commit. Do not push with known hook failures on your files.
 - **Merge-ready means more than pushed code.** Current with `apache/master`, CI
@@ -207,4 +205,5 @@ gh search prs --repo apache/superset '<issue-or-keyword>' --state open
 ```
 
 Refresh [references/bootstrap-report.md](references/bootstrap-report.md) and
-[references/queue-policy.md](references/queue-policy.md) when policy or queue state changes.
+[references/queue-policy.md](references/queue-policy.md) when policy changes. Append dated
+queue state to `docs/sweep-history/apache-superset.md`.

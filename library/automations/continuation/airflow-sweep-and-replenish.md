@@ -24,7 +24,8 @@ Reconcile departed PRs, maintain every authored open PR, run the bounded learnin
 scan, then advance every eligible missing slot with screened, non-overlapping
 issues up to the live contributor maximum. Do not add a time-based publication
 throttle. Update
-`projects/apache/airflow/references/queue-policy.md` when queue state changes. Do
+`projects/apache/airflow/references/queue-policy.md` only when policy changes;
+append dated queue state to `docs/sweep-history/apache-airflow.md`. Do
 not create files under workspace-root `.pulsar/`.
 
 **Non-interactive maintenance (required):**

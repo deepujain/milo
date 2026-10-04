@@ -10,6 +10,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_REC
 import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
+import {issuePool} from './lib/issue-pool.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { readiness, gateName } from './public/readiness.js';
@@ -25,7 +26,9 @@ const harnessCache=new Map();
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { policyLabels } from './lib/policy.js';
+import { projectSkillPath } from './lib/issue-skills.js';
 import { readFile, mkdir, realpath, access, rm } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -185,6 +188,11 @@ async function liveIssue(repo,n){
  const me=await githubIdentity(),epic=await issueParents(gh,repo,[raw.number]).then(p=>p[raw.number],()=>null);
  return {number:raw.number,title:raw.title,state:raw.state,url:raw.url,assignees:raw.assignees,labels:raw.labels,gates:raw.labels.filter(l=>ISSUE_GATE.test(l)),me,mine:raw.assignees.some(a=>a.toLowerCase()===me.toLowerCase()),epic};
 }
+// Triage reads the open issues itself so assigned ones never take a screening slot. Failure leaves the listing to the agent.
+async function triagePool(repo,checked=[]){
+ try{const list=JSON.parse(await gh(['issue','list','-R',repo,'--state','open','--limit','1000','--json','number,assignees,closedByPullRequestsReferences']));return Array.isArray(list)?issuePool(list,await githubIdentity().catch(()=>''),repo,checked):null;}
+ catch{return null;}
+}
 async function githubIdentity(){if(!identityCache||Date.now()-identityCache.at>60000)identityCache={login:JSON.parse(await gh(['api','user'])).login,at:Date.now()};return identityCache.login;}
 const maintainerCache=new Map();
 // Maintain or admin permission on the repository, read from GitHub; failure means no maintainer direction.
@@ -284,8 +292,14 @@ async function findSkillByName(name,project){
     const file=join(dir,name,'SKILL.md'),text=await readFile(file,'utf8').catch(()=>null);
     if(text!=null)return describe(text,source,file);
   }
+  // Pulsar's own skill and the project adapters every run reads before the repository's guidance.
+  const adapter=project?.adapter&&basename(dirname(project.adapter))===name?project.adapter:null;
+  for(const [file,source] of [[name==='pulsar'?join(root,'library','pulsar','SKILL.md'):null,'Pulsar'],[adapter,'Pulsar project adapter'],[join(root,'library','projects',name,'SKILL.md'),'Pulsar project adapter']]){
+    const text=file?await readFile(file,'utf8').catch(()=>null):null;
+    if(text!=null)return {...describe(text,source,file),policy:source==='Pulsar project adapter'?policyLabels(text):undefined};
+  }
   if(project?.provider==='github'){
-    const path=`.agents/skills/${name}/SKILL.md`;
+    const path=projectSkillPath(project.repo,name)||`.agents/skills/${name}/SKILL.md`;
     const text=await gh(['api',`repos/${project.repo}/contents/${path}`,'-H','Accept: application/vnd.github.raw']).catch(()=>null);
     if(text)return describe(text,`${project.repo} default branch`,`https://github.com/${project.repo}/blob/HEAD/${path}`);
     const checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
@@ -397,6 +411,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
+ // Triage N more: continue an earlier triage of the same repository, leaving out every issue it and its predecessors checked.
+ const prior=data.continueRunId&&spec.issueTask==='discover'?store.state.runs.find(r=>r.id===data.continueRunId&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo):null;
+ if(data.continueRunId&&!prior)throw new Error('That triage run can no longer be continued. Start a new triage.');
  const plan=data.planRunId&&spec.issueTask==='implement'?store.state.runs.find(r=>r.id===data.planRunId&&r.issueTask==='assess'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo):null;
  if(data.planRunId&&(!plan||!spec.issueUrls.every(u=>plan.issueUrls?.includes(u))))throw new Error('Choose a finished research run for these issues.');
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
@@ -442,8 +459,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
-   const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.issueTask==='assess')?await maintainerRole(spec.scope[0].repo):'';
-   const prompt=commandPrompt(spec,root,{explainSkill,reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||maintainer||['implement','assess'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
+   const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
+   if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
+   const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,checkedBefore):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,candidates:pool.candidates.length,checkedBefore:pool.checkedBefore};store.save();}
+   const prompt=commandPrompt(spec,root,{pool,explainSkill,reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
@@ -777,6 +797,22 @@ const server = http.createServer(async(req,res)=>{
       if(!after.mine)return json(res,403,{error:`GitHub did not assign #${n} to ${issue.me}. Assigning needs triage access to ${p.repo}.`});
       event('comment',`Assigned #${n} in ${p.repo} to ${issue.me}.`);store.save();
       return json(res,200,after);
+    }
+    if(url.pathname==='/api/issues/claim'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      if(p.contributionPaused||p.repairOnly)return json(res,409,{error:p.contributionPaused?'Contributions are paused for this project.':'This project allows repairs only.'});
+      const n=Number(data.number),text=String(data.body||'').trim();
+      if(!Number.isInteger(n)||n<1)return json(res,400,{error:'Choose an issue.'});
+      if(!text||text.length>2000)return json(res,400,{error:'Write a claim comment of up to 2000 characters.'});
+      const issue=await liveIssue(p.repo,n);
+      if(issue.state!=='open')return json(res,409,{error:`#${n} is closed.`});
+      const others=issue.assignees.filter(a=>a.toLowerCase()!==issue.me.toLowerCase());
+      if(others.length)return json(res,409,{error:`#${n} is already assigned to ${others.join(', ')}. Pulsar does not claim someone else's issue.`});
+      try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/comments`,'-f',`body=${text}`]);}
+      catch(e){return json(res,502,{error:`GitHub did not accept the claim comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      event('comment',`Claimed #${n} in ${p.repo} with a comment.`);store.save();
+      return json(res,200,await liveIssue(p.repo,n));
     }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}

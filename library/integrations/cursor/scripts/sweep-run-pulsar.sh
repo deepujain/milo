@@ -65,7 +65,7 @@ For EVERY open authored PR on this project:
 - Read PR page: CI checks, CodeRabbit/bot/human reviews, merge state
 - Fix actionable failures (code, tests, docs, PR body) — push signed commits
 - Classify external blockers (copy-pr-bot, advisor infra) explicitly; do not ignore red CI
-- Update queue-policy.md when queue state changes
+- Update queue-policy.md only when policy changes; append dated queue state to docs/sweep-history/<project>.md
 - Run PR Repair: build the project-specific readiness matrix, execute every
   contributor-owned repair, and refresh each PR column from live evidence
 

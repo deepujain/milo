@@ -18,8 +18,9 @@ Default base: `develop`. License: Apache-2.0. Python: >=3.11,<3.14.
 
 Apply the [shared contribution protocol](../../references/contribution-quality.md),
 [PR Repair output contract](../../references/sweep-output-contract.md),
-[queue policy](references/queue-policy.md), and
-[bootstrap evidence](references/bootstrap-report.md).
+and [queue policy](references/queue-policy.md).
+Read the [bootstrap report](references/bootstrap-report.md) only when refreshing
+this adapter or when a decision needs its source evidence.
 Consult the [learning log](references/learning-log.md) when selecting work.
 Focused core utility validation is verified on Python 3.12; broader integration
 validation still requires the appropriate package test extras.
