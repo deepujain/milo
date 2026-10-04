@@ -150,6 +150,18 @@ async function headChange(run,pr){
   }catch{}
   return out;
 }
+/* A Launch that publishes names its PR in its own messages. Syncing that project then brings the PR into the PR and Live
+   tabs straight away, instead of on the next scheduled check. */
+function noticeOpenedPR(run,text){
+  if(run.issueTask!=='implement'||!run.permissions?.publish)return;
+  const repo=run.scope?.[0];if(!repo)return;
+  const re=new RegExp(`https://github\\.com/${repo.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}/pull/(\\d+)`,'gi');
+  const found=[...String(text).matchAll(re)].map(m=>Number(m[1])).filter(n=>!(run.openedPRs||[]).includes(n));
+  if(!found.length)return;
+  run.openedPRs=[...(run.openedPRs||[]),...found];
+  const project=store.state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase());
+  if(project&&!store.state.prs.some(p=>found.some(n=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===n)))syncProject(project).catch(()=>{});
+}
 async function refresh() {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
@@ -481,7 +493,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe']});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt=new Date().toISOString();addProgress(run,'review',`${worker.label} started. Reading project guidance and reviewing the selected work.`);store.save();broadcast();});
    let buffer='';const track=reportTracker();timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
    if(run.status==='stopped')return;
@@ -946,14 +958,16 @@ async function syncReviewRequests(){
    updatedAt has not moved keeps the requester found last time, so steady state costs no GraphQL call. */
 async function addRequesters(items,me,prior){
   const need=[];
-  for(const i of items){const old=prior.get(i.url);if(old?.requestedBy&&old.updatedAt===i.updatedAt)Object.assign(i,{requestedBy:old.requestedBy,requestedAt:old.requestedAt,team:old.team});else need.push(i);}
+  for(const i of items){const old=prior.get(i.url);if(old?.requestedBy&&old.head&&old.updatedAt===i.updatedAt)Object.assign(i,{requestedBy:old.requestedBy,requestedAt:old.requestedAt,team:old.team,head:old.head});else need.push(i);}
   for(let k=0;k<need.length;k+=25){
     const part=need.slice(k,k+25);
-    const query=`query{${part.map((i,n)=>{const [owner,name]=i.repo.split('/');return `p${n}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(i.number)}){timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT],last:30){nodes{...on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}}}}`;}).join(' ')}}`;
+    const query=`query{${part.map((i,n)=>{const [owner,name]=i.repo.split('/');return `p${n}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(i.number)}){headRefOid commits(last:1){nodes{commit{committedDate author{name user{login}}}}} timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT],last:30){nodes{...on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}}}}`;}).join(' ')}}`;
     const data=await gh(['api','graphql','-f',`query=${query}`]).then(t=>JSON.parse(t).data).catch(()=>null);
     if(!data)continue;
     part.forEach((i,n)=>{
-      const nodes=(data[`p${n}`]?.pullRequest?.timelineItems?.nodes||[]).filter(e=>e?.actor?.login);
+      const pr=data[`p${n}`]?.pullRequest,c=pr?.commits?.nodes?.[0]?.commit;
+      if(pr?.headRefOid)i.head={oid:pr.headRefOid,at:c?.committedDate||'',by:c?.author?.user?.login||c?.author?.name||''};
+      const nodes=(pr?.timelineItems?.nodes||[]).filter(e=>e?.actor?.login);
       const own=nodes.filter(e=>e.requestedReviewer?.login===me),teams=nodes.filter(e=>e.requestedReviewer?.__typename==='Team');
       const hit=(i.direct?own:[]).at(-1)||teams.at(-1)||own.at(-1);
       if(hit)Object.assign(i,{requestedBy:hit.actor.login,requestedAt:hit.createdAt,team:hit.requestedReviewer?.__typename==='Team'?hit.requestedReviewer.slug:''});
