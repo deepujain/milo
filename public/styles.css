@@ -500,6 +500,15 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-result-table .issue-num a{font-family:var(--mono);font-weight:650;color:var(--ink)}
 .issue-result-table .issue-name{font-weight:600;color:var(--ink)}
 .issue-result-table .issue-why{color:var(--muted);font-size:12.5px;line-height:1.45}
+.issue-result-summary.clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+.issue-result-table .issue-act{text-align:right;white-space:nowrap}
+.issue-result-table .issue-more-toggle{width:36px;text-align:right}
+.issue-result-table tr.issue-row-more>td{padding-top:0;background:var(--surface-2)}
+.issue-more{display:grid;gap:8px;padding:12px 4px 4px;font-size:13px;max-width:900px}
+.issue-more h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:4px}
+.issue-more ol,.issue-more ul{padding-left:20px;margin:0}
+.issue-more li+li{margin-top:3px}
+.issue-more .hint{display:flex;gap:6px;align-items:flex-start}
 .issue-result-table tr.is-unavailable{opacity:.78}
 .issue-result-table tr:has(input:checked){background:var(--amethyst-soft)}
 .issue-progress{display:grid;gap:6px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--amethyst) 40%,var(--line));border-radius:12px;background:var(--amethyst-soft)}

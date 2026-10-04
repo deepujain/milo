@@ -22,7 +22,8 @@ test('issue discovery has no duplicate progress banner or footer',()=>{
 
 test('issue results render only inside each run as a table',()=>{
  assert.match(source,/class="data-table issue-result-table"/);
- assert.match(source,/<th>Issue<\/th><th>Title<\/th><th>Status<\/th><th>Why<\/th>/);
+ assert.match(source,/<th>Issue<\/th><th>Title<\/th><th>Status<\/th><th><span class="sr-only">Details<\/span><\/th>/);
+ assert.match(source,/data-do="toggleDetails"/);
  assert.doesNotMatch(source,/Not available to pick/);
  assert.doesNotMatch(source,/Available to pick/);
  assert.doesNotMatch(source,/rows\.length\+' available to pick'/);
