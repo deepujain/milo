@@ -77,8 +77,17 @@ function recordAgentNext(run,pr){
   if(!next){delete pr.agentNext;return;}
   pr.agentNext={...next,runId:run.id,at:run.finishedAt||new Date().toISOString(),head:pr.headRefOid,key:agentStateKey(pr)};
 }
+/* The newest write run that pushed the PR's current head. The run was sent to repair the PR's findings, so a change
+   request on an earlier commit counts as answered (reviewDisposition) unless the run itself asked for another repair. */
+const PUSH_ACTIONS=['repair','loop','autopilot','chain'];
+function stampRepairPush(pr,runs=store.state.runs){
+  const run=runs.find(r=>PUSH_ACTIONS.includes(r.action)&&r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0&&x.headAfter&&x.headAfter===pr.headRefOid));
+  if(!run){delete pr.repairPush;return;}
+  pr.repairPush={head:pr.headRefOid,runId:run.id,action:run.action,at:run.finishedAt||new Date().toISOString(),next:run.prNext?.[pr.number]?.next||null};
+}
 // On start, rejudge each open PR from its latest selected-PR run, if GitHub has not changed since that run.
 function backfillAgentNext(){
+  for(const pr of store.state.prs.filter(p=>p.state==='OPEN'))stampRepairPush(pr);
   for(const pr of store.state.prs.filter(p=>p.state==='OPEN')){
     const run=store.state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status==='completed'&&(r.prIds||[]).includes(pr.id));
     if(!run||(pr.agentNext&&pr.agentNext.runId!==run.id))continue;
@@ -469,7 +478,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    run.prResults=[];
    const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
    if(spec.prs.length)run.prNext=parsePrNext(run.output,scoped.map(p=>p.number))||undefined;
-   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',...await headChange(run,pr)});if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
+   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',...await headChange(run,pr)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
    const refreshFailures=run.prResults.filter(r=>r.error);
    if(refreshFailures.length){run.error=`${refreshFailures.length} of ${scoped.length} PRs could not refresh. ${refreshFailures[0].error}`;if(spec.command==='status')run.status='failed';}
    store.save();broadcast();

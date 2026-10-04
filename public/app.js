@@ -430,8 +430,10 @@ function projectsPage(){
  </div>
  ${onboardingPanel()}
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>GitHub’s rate limit was reached. Saved counts are shown. Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
- <div class="project-grid">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>`;
+ <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
+ ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
 }
+const HOME_BATCH=['status','repair','learn','topup','launch','train'];
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
 }
@@ -441,7 +443,8 @@ function projectCard(p){
  const running=state.runs.some(r=>r.status==='running'&&runRepos(r).includes(p.repo));
  const tags=[p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const pct=limit&&count!=null?Math.min(100,Math.round(count/limit*100)):0;
- return `<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
+ return `<div class="project-card-wrap${picked?' selected':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:needs?`<span class="needs-chip">${needs}</span>`:''}</span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?` of ${limit}`:''}</small></span>
@@ -450,7 +453,7 @@ function projectCard(p){
   </span>
   ${limit&&count!=null?`<span class="capacity ${count>=limit?'full':''}" title="${count} of ${limit} contribution slots in use"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
   ${tags.length?`<span class="tags">${tags.map(([t,tone])=>`<span class="tag tone-${tone}">${esc(t)}</span>`).join('')}</span>`:''}
- </button>`;
+ </button></div>`;
 }
 function onboardingPanel(){
  if(!ui.onboardingOpen)return '';
@@ -1172,12 +1175,12 @@ function allProjectsWorkspace(){
  </div>
  ${batchDock(chosen,actions)}`;
 }
-function batchDock(chosen,actions){
+function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0]){
  if(!chosen.length)return '';
  const busy=isBusy();
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected projects">
   <div class="dock-count"><strong>${chosen.length}</strong><span>${chosen.length===1?'project':'projects'}</span><button class="link-button" data-do="batchClear">Clear</button></div>
-  <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===actions[ui.tab==='prs'?1:0]?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===primary?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 function batchDialog(action){
@@ -1996,6 +1999,7 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.pr,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
+ if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaiting CI approval',tone:'amethyst',caption:`CI is waiting for a maintainer to approve the workflows. Next: ${n.label}.`,detail:since+finished,note:checkNote,fresh};}
  // Failures come before checks still running, the same order as the PR row's next step: a failure is already final.
  if(checks.failed){
   const gates=(checks.linkedFailed||[]).map(n=>({name:n.split(/\s+(?:PR\s+)?#\d/)[0],url:''}));
@@ -2013,7 +2017,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(readyNow?.state==='review-running')return {...base,...lap,station:JS.review,status:'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
  // The PR tab's rule decides whether a change request is answered, so both tabs agree.
  const review=reviewDisposition(pr);
- if(review==='addressed'){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Fixes confirmed on the current head and checks are green. Waiting for ${who.length?nameList([...new Set(who)]):'the reviewer'} to re-review.`,detail:since,marks:['good'],fresh};}
+ if(review==='addressed'){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>r.login);return {...base,loop:JS.review,station:JS.review,status:'awaiting re-review',tone:'amethyst',caption:`Fixes pushed on the current head and checks are green. Waiting for ${who.length?nameList([...new Set(who)]):'the reviewer'} to re-review.`,detail:since,marks:['good'],fresh};}
  if(review!=='none'){const n=nextAction(pr);return {...base,station:JS.review,status:'changes requested',tone:'ruby',caption:review==='unknown'?`Changes were requested on an earlier commit. Nothing has checked the newer commits against them yet. Next: ${n.label}.`:`A reviewer requested changes. Next: ${n.label}.`,detail:since+finished,marks:['bad'],note:checkNote,fresh};}
  if(pr.reviewDecision==='APPROVED')return {...base,...lap,station:JS.queue,status:'approved',tone:'emerald',caption:'Approved. Repository gates still apply before landing.',detail:since+finished,marks:['good'],fresh};
  const reviewers=requestedReviewers(pr),judged=nextAction(pr);
@@ -2742,7 +2746,12 @@ function setStyle(style){
 const actions={
  nav:t=>go(t.dataset.page),
  heroGem:t=>{if(t.dataset.page==='prs'){ui.projectId='all';ui.prState=t.dataset.filter==='merged'?'merged':'open';ui.prNeedsYou=t.dataset.filter==='needs';if(ui.prState==='merged')loadHistory();}go(t.dataset.page);},
- openProject:t=>{setProject(t.dataset.id);ui.tab='prs';go('workspace');},
+ // While projects are being picked on the home page, a card click adds or removes it instead of opening it.
+ openProject:t=>{
+  const id=t.dataset.id,p=state.projects.find(x=>x.id===id);
+  if(ui.page==='projects'&&ui.batch.ids.size&&p?.queueTracked!==false){ui.batch.ids.has(id)?ui.batch.ids.delete(id):ui.batch.ids.add(id);render();return;}
+  setProject(id);ui.tab='prs';go('workspace');
+ },
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},

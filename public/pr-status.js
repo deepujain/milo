@@ -51,6 +51,11 @@ export function reviewDisposition(pr){
  if(evidence?.state==='new-feedback'||reviewActivity(pr).some(r=>r.state==='CHANGES_REQUESTED'&&r.current))return 'actionable';
  // A verdict judged on this head and review state that leaves the next move to reviewers has checked the old findings.
  if(['wait-review','wait-maintainer'].includes(currentAgentNext(pr)?.next))return 'addressed';
+ // So has a readiness read of this head that found every gate, review threads included, passing with human review next.
+ if(currentReadiness(pr)?.state==='handoff')return 'addressed';
+ // So has a Repair or Loop that pushed this head after the request, unless it asked for another repair.
+ const push=pr.repairPush;
+ if(push?.head&&push.head===pr.headRefOid&&push.next!=='retry-repair'&&!(pr.agentNext?.head===pr.headRefOid&&pr.agentNext.next==='retry-repair'))return 'addressed';
  return 'unknown';
 }
 
@@ -131,6 +136,8 @@ const READINESS_STEPS={
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
+  // Checks that never reported are not a code failure; reloading shows whether they started.
+  if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
   return null;},
 };
 export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'review',promotion:'ci'};
@@ -155,7 +162,10 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // (a superseded PR conflicts with the change that replaced it) still applies.
  const agent=agent0&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
- const ready=currentReadiness(pr),readyStep=ready&&READINESS_STEPS[ready.state]?.(ready);
+ // A waiting or ready step never hides a failed check; the status column reports the failure, so the step names it too.
+ // Nor a pending CI approval, and a handoff to review does not outrank an approval already recorded.
+ const ready=currentReadiness(pr),overruled=ready&&ready.state!=='blocked'&&(ci.failed||ci.approvalRequired||ready.state==='handoff'&&pr.reviewDecision==='APPROVED');
+ const readyStep=ready&&!overruled&&READINESS_STEPS[ready.state]?.(ready);
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
  if(readyStep&&(!step||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
@@ -169,7 +179,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // Reload only re-reads GitHub, so it cannot settle this; a Repair checks each finding on the current head and records it.
  if(review==='unknown')return {owner:'You',label:'Check fixes against the review',detail:'A reviewer requested changes on an earlier commit. Newer commits were pushed, but nothing confirms they address each finding. Repair checks every finding on the current head and fixes what remains.',action:'repair'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
- if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:'Repairs are verified for this head. GitHub’s changes-requested review remains in effect.',action:null};
+ if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Pulsar ${pr.repairPush.action==='loop'?'Loop':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Pulsar leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
@@ -202,9 +212,13 @@ export function currentPRStatus(pr){
  if(review==='addressed')return {label:'Awaiting re-review',tone:'muted',detail:'Fixes pushed'};
  if(review==='actionable')return {label:'Changes requested',tone:'amber',detail:'Review findings need attention'};
  if(review==='unknown')return {label:'Changes requested',tone:'amber',detail:'Requested on an earlier commit · newer commits not yet checked against it'};
- if(ci.pending)return {label:'Checks running',tone:'purple'};
+ if(ci.pending||['draft-running','review-running'].includes(currentReadiness(pr)?.state))return {label:'Checks running',tone:'purple'};
  if(pr.reviewDecision==='APPROVED')return {label:'Approved',tone:'green'};
- if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {label:'Awaiting review',tone:'purple'};
+ // Otherwise the status names whoever the next step waits on, so the two columns read as one answer.
+ const owner=nextAction(pr).owner;
+ if(owner==='Maintainer')return {label:'Awaiting maintainer',tone:'purple'};
+ if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length||owner==='Reviewer / maintainer')return {label:'Awaiting review',tone:'purple'};
+ if(owner==='CI')return {label:'Checks not reported',tone:'amber'};
  return {label:'Open',tone:'muted'};
 }
 export function projectChecks(pr){

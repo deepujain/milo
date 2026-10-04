@@ -256,6 +256,13 @@ p{margin:0}
 .hero-gem strong{font-size:26px;font-weight:780;letter-spacing:-.03em;font-variant-numeric:tabular-nums;position:relative;z-index:1}
 .hero-gem small{color:var(--muted);font-weight:550;position:relative;z-index:1}
 .project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.project-card-wrap{position:relative;display:grid}
+.project-card-wrap>.project-card{width:100%}
+.card-check{position:absolute;top:-7px;left:-7px;z-index:2;display:grid;place-items:center;width:26px;height:26px;border-radius:9px;border:1px solid var(--line-strong);background:var(--surface);box-shadow:var(--shadow);cursor:pointer;opacity:0;transform:scale(.85);transition:opacity .15s,transform .15s}
+.card-check input{width:15px;height:15px;margin:0;accent-color:var(--amethyst);cursor:pointer}
+.project-card-wrap:hover .card-check,.card-check:focus-within,.project-grid.is-picking .card-check{opacity:1;transform:none}
+.project-card-wrap.selected>.project-card{border-color:var(--amethyst);box-shadow:var(--shadow),0 0 0 2px var(--amethyst-soft)}
+@media (hover:none){.card-check{opacity:1;transform:none}}
 .project-card{position:relative;display:grid;gap:14px;align-content:start;text-align:left;padding:16px;border-radius:18px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);transition:transform .2s var(--ease),box-shadow .2s,border-color .2s}
 .project-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--line-strong)}
 .project-card.is-running{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--emerald) 22%,transparent),0 0 26px color-mix(in srgb,var(--emerald) 30%,transparent),var(--shadow)}
