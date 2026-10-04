@@ -1291,6 +1291,13 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-rec p{margin:6px 0 0;font-size:13px;line-height:1.5}
 .review-rec-mark{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;background:color-mix(in srgb,currentColor 18%,transparent)}
 .rj-corner{display:flex;align-items:center;gap:12px;margin-left:auto}
+.rj-rounds{display:flex;flex-wrap:wrap;gap:6px}
+.rj-rounds:empty{display:none}
+.rj-round{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.rj-round:hover{color:var(--ink-2);border-color:var(--amethyst)}
+.rj-round.on{color:var(--ink);border-color:var(--amethyst);background:var(--amethyst-soft)}
+.rj-round.on.tone-emerald{border-color:var(--emerald);background:var(--emerald-soft)}
+.rj-round.on.tone-ruby{border-color:var(--ruby);background:var(--ruby-soft)}
 .review-comment textarea{width:100%;margin:8px 0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font:inherit;font-size:12.5px;line-height:1.5;resize:vertical}
 .review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .review-posted{display:flex;align-items:center;gap:6px;margin:10px 0 0;font-size:12.5px;color:var(--muted)}

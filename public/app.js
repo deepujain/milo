@@ -979,14 +979,14 @@ function rjFrames(r,requester){
  const skills=[...new Set([...runSkills(run),...(x?.skills||[])])],tests=cmds.filter(c=>RJ_VALIDATE.test(c));
  const scripts=[...new Set(tests.flatMap(c=>[...c.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)|\bnpx\s+(\w+)|\b(vitest|jest|pytest)\b|\b(go|cargo)\s+test/g)].map(m=>m[1]||m[2]||m[3]||`${m[4]} test`)))].filter(t=>!['config','install','ci','exec'].includes(t));
  const head=x?.head?.slice(0,7),rec=x?reviewRec(x):'',approved=rec==='approve';
- const posted=Boolean(x?.posted||x?.reviewUrl||['approved','commented','changes-requested'].includes(x?.verdict));
+ const posted=Boolean(x?.posted),tone=approved?'emerald':'ruby';
  const f=[[0,requester?`@${requester} asked you to review #${n}`:`Review of #${n} started`,`${exactTime(run.startedAt)}${run.autoReview?` · ${run.autoReview==='autopilot'?'Autopilot':'Copilot'}`:''}`,requester?`@${requester}`:'you']];
  if(skills.length)f.push([1,`Read ${plural(skills.length,'review skill')}`,skills.join(', '),plural(skills.length,'skill')]);
  if(cmds.some(c=>RJ_CHECKOUT.test(c)))f.push([2,head?`Checked out head ${head}`:`Checked out #${n}`,'In a scratch clone, never your checkout',head||'clone']);
  if(tests.length)f.push([3,`Ran ${scripts.slice(0,3).join(', ')||plural(tests.length,'check')}`,`${plural(tests.length,'validation command')}${scripts.length>3?` · ${scripts.length-3} more`:''}`,plural(tests.length,'run')]);
  if(run.status==='completed'&&x){
-  f.push([4,approved?'Approved':'Not approved',x.summary||'',approved?'approved':'not approved',approved?'emerald':'ruby']);
-  if(posted)f.push([5,`${x.posted?.event==='COMMENT'||!approved?'Commented':'Approved'} on GitHub`,x.posted?`Posted by you ${relative(x.posted.at)}`:'Posted as you, tied to the reviewed commit','posted','emerald',x.posted?.url||x.reviewUrl||r.url]);
+  f.push([4,approved?'Approved':'Not approved',x.summary||'',approved?'approved':'not approved',tone]);
+  if(posted)f.push([5,`${x.posted.event==='COMMENT'||!approved?'Commented':'Approved'} on GitHub`,`Posted by you ${relative(x.posted.at)}`,'posted',tone,x.posted.url||x.reviewUrl||r.url]);
   else f[f.length-1][2]=`Draft ready for you to read and post. ${x.summary||''}`.trim();
  }else if(run.status==='completed')f.push([4,'No decision returned','The agent finished without a result for this PR','none','ruby']);
  else{
@@ -997,20 +997,34 @@ function rjFrames(r,requester){
 }
 const RJ_DEMO={
  autopilot:{label:'Autopilot',kicker:'Review and decide',num:4821,title:'Retry webhook delivery on 5xx',frames:[[0,'@teammate asked you to review #4821','Autopilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 9f2c1ab','In a scratch clone, never your checkout','9f2c1ab'],[3,'Ran test, lint, typecheck','Every check the review skills call for','3 runs'],[4,'Approved','Every approval gate passed on this exact head','approved','emerald'],[5,'Approved on GitHub','Posted as you, tied to the reviewed commit','posted','emerald']]},
- copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[3,'Ran test, lint','Every check the review skills call for','2 runs'],[4,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[5,'You posted the review','You read the draft, edited it and posted it','posted','emerald']]}
+ copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Read 3 review skills','assigned-pr-review, the project review and security skills','3 skills'],[2,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[3,'Ran test, lint','Every check the review skills call for','2 runs'],[4,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[5,'You posted the review','You read the draft, edited it and posted it','posted','ruby']]}
 };
 // Entries per journey: {id, num, title, chip, tone, running, foot, frames}. Filled while rendering, read when applying.
 const rjRegistry=new Map(),rj={sel:{},play:{},seen:new Set(),lanes:new Map()};
 function rjEntryTone(f){const last=f.at(-1);return last[4]||'amethyst';}
+// A PR's reviews, newest first; each knows its round so a replay of several can say which one is playing.
+function rjGroups(entries){
+ const groups=new Map();
+ for(const e of entries)groups.set(e.num,[...(groups.get(e.num)||[]),e]);
+ for(const g of groups.values()){g.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));g.forEach((e,i)=>{e.round=g.length>1?`Review ${g.length-i} of ${g.length}`:'';});}
+ return groups;
+}
+function rjMarkChips(root,key){
+ const e=rjEntry(key);
+ root.querySelectorAll('.jl-pick').forEach(b=>{const on=Boolean(e)&&b.dataset.num===String(e.num);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
 function rjMarkup(key,entries,{title,text,level,demo=false}){
- rjRegistry.set(key,{entries,demo});
+ const groups=rjGroups(entries);
+ rjRegistry.set(key,{entries,demo,groups});
  if(!entries.some(e=>e.id===rj.sel[key]))rj.sel[key]=entries[0]?.id;
  const sel=entries.find(e=>e.id===rj.sel[key])||entries[0],running=entries.some(e=>e.running),H=JL_H,Y=JL_Y,wave=`M0 ${Y} L1000 ${Y}`,clip=`rj-lit-${key}`;
- const chips=entries.map(e=>`<button class="jl-pick tone-${e.tone} ${e.id===sel.id?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" aria-pressed="${e.id===sel.id}">${gemDot(e.tone,e.running?'pulse':'')}<b>${demo?esc(e.chip):`#${e.num}`}</b><span>${esc(demo?e.kicker:e.chip)}</span></button>`).join('');
+ // One chip per PR, showing its latest review; earlier reviews play from the Replay menu or the table.
+ const chips=[...groups.values()].map(g=>{const e=g[0],on=e.num===sel.num;
+  return `<button class="jl-pick tone-${e.tone} ${on?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" data-num="${esc(e.num)}" aria-pressed="${on}">${gemDot(e.tone,g.some(x=>x.running)?'pulse':'')}<b>${demo?esc(e.chip):`#${e.num}`}</b><span>${esc(demo?e.kicker:e.chip)}</span>${g.length>1?`<small class="jl-idle">${g.length} reviews</small>`:''}</button>`;}).join('');
  return `<section class="jl jl-journey panel compact rj" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="Review journey">
  <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong>${text?`<span class="muted">${esc(text)}</span>`:''}</header>
  <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}">
-  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><button class="jl-play rj-play" data-do="rjPlay" data-key="${esc(key)}"></button></div></div>
+  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts"><div class="jl-menu rj-menu"></div></div></div></div>
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true"></svg>
@@ -1051,27 +1065,42 @@ function rjApply(root,from=null){
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
   el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
-  const broken=i===node&&tone==='ruby'&&fr[3]!=='not approved';
+  const broken=i===node&&tone==='ruby'&&!['not approved','posted'].includes(fr[3]);
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':RJ[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
  const cap=root.querySelector('.jl-caption p');cap.textContent=rjBrief(fr[2],100);cap.title=fr[6]||fr[2]||'';
  root.querySelector('.jl-num').textContent=`#${e.num}`;root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
  root.querySelector('.rj-foot').textContent=e.foot||'';root.querySelector('.rj-source').textContent=e.source||'';
- const play=root.querySelector('.rj-play');play.innerHTML=`${icon(p?'stop':'play')}<span>${p?'Pause':'Replay'}</span>`;play.setAttribute('aria-pressed',String(Boolean(p)));
+ const g=rjRegistry.get(key)?.groups?.get(e.num)||[e],n=g.length;
+ // Review 1 … Review N for the PR shown, oldest first; the one playing is lit, each plays on its own.
+ root.querySelector('.rj-rounds').innerHTML=n>1?[...g].reverse().map((x,i)=>`<button type="button" class="rj-round tone-${x.tone} ${x.id===e.id?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(x.id)}" aria-pressed="${x.id===e.id}" title="${esc(`${x.chip}${x.at?` · ${exactTime(x.at)}`:''}`)}">${gemDot(x.tone,x.running?'pulse':'')}Review ${i+1}</button>`).join(''):'';
+ const what=k=>k===1?'Latest review':k===n&&n>3?`All ${n} reviews`:`Last ${k} reviews`;
+ const list=!p&&n>1?`<div class="jl-menu-list" role="menu">${Array.from({length:n},(_,i)=>n-i).map(k=>`<button type="button" role="menuitem" data-do="rjReplay" data-key="${esc(key)}" data-n="${k}" title="${esc(k===1?'Plays the latest review of this PR.':`Plays the last ${k} reviews of this PR, oldest first, ending on the latest.`)}">${what(k)}</button>`).join('')}</div>`:'';
+ root.querySelector('.rj-menu').innerHTML=`<button type="button" class="jl-replay rj-play" data-do="rjPlay" data-key="${esc(key)}" aria-pressed="${Boolean(p)}" title="${p?'Pause':n>1?`Plays the last ${n} reviews of this PR, oldest first`:'Plays this review from the start'}">${icon(p?'stop':'refresh')}<span>${p?'Pause':'Replay'}</span></button>${list}`;
  if(from!=null&&from!==node)rjFly(root,key,from,node);else if(!rj.lanes.get(key)?.flying)rjPlace(root,node/RJ_LAST);
 }
 function rjStop(key){const p=rj.play[key];if(p)clearTimeout(p.timer);delete rj.play[key];}
-function rjStart(key){
+// The last n reviews of the PR shown, oldest first, ending on its latest.
+function rjReplayLast(key,n){
+ const e=rjEntry(key),g=e&&(rjRegistry.get(key)?.groups?.get(e.num)||[e]);if(!g)return;
+ const ids=g.slice(0,n).map(x=>x.id).reverse();
+ rj.sel[key]=ids[0];rjStart(key,ids.slice(1));
+}
+// queue: ids of the reviews still to play after this one, oldest first (Replay → Last N reviews).
+function rjStart(key,queue=[]){
  rjStop(key);const e=rjEntry(key);if(!e)return;
- rj.play[key]={id:e.id,i:0};
- const root=document.querySelector(`[data-rj="${key}"]`);if(root)rjApply(root);
+ rj.play[key]={id:e.id,i:0,queue};
+ const root=document.querySelector(`[data-rj="${key}"]`);if(root){rjMarkChips(root,key);rjApply(root);}
  const tick=()=>{
   const p=rj.play[key],cur=rjEntry(key);if(!p||!cur||cur.id!==p.id)return;
   const prev=cur.frames[p.i][0];p.i++;
   const r=document.querySelector(`[data-rj="${key}"]`);
   if(!r){delete rj.play[key];return;}
-  if(p.i>=cur.frames.length){delete rj.play[key];rjApply(r);if(rjRegistry.get(key)?.demo)rj.play[key]={id:cur.id,i:cur.frames.length-1,timer:setTimeout(()=>{delete rj.play[key];const reg=rjRegistry.get(key),i=reg.entries.findIndex(x=>x.id===rj.sel[key]);rj.sel[key]=reg.entries[(i+1)%reg.entries.length].id;const nr=document.querySelector(`[data-rj="${key}"]`);if(nr){nr.querySelectorAll('.jl-pick').forEach(b=>{const on=b.dataset.id===rj.sel[key];b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});}rjStart(key);},JOURNEY_HOLD)};return;}
+  if(p.i>=cur.frames.length){
+   const next=p.queue.find(id=>rjRegistry.get(key)?.entries.some(x=>x.id===id));
+   if(next){p.i=cur.frames.length-1;rjApply(r);p.timer=setTimeout(()=>{rj.sel[key]=next;rjStart(key,p.queue.slice(p.queue.indexOf(next)+1));},RJ_BEAT);return;}
+   delete rj.play[key];rjApply(r);if(rjRegistry.get(key)?.demo)rj.play[key]={id:cur.id,i:cur.frames.length-1,queue:[],timer:setTimeout(()=>{delete rj.play[key];const reg=rjRegistry.get(key),i=reg.entries.findIndex(x=>x.id===rj.sel[key]);rj.sel[key]=reg.entries[(i+1)%reg.entries.length].id;rjStart(key);},JOURNEY_HOLD)};return;}
   rjApply(r,prev);
   p.timer=setTimeout(tick,RJ_BEAT);
  };
@@ -1086,7 +1115,9 @@ function rjMount(){
 }
 function reviewJourneyEntries(rows,titleOf,requesterOf){
  return rows.map(r=>{const requester=requesterOf(r),frames=rjFrames(r,requester),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
-  return {id:`${r.run.id}:${r.number}`,num:r.number,title:titleOf(r.url),chip:frames.at(-1)[3],tone:rjEntryTone(frames),running:r.run.status==='running',frames,
+  const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
+  const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
+  return {id:`${r.run.id}:${r.number}`,num:r.number,at:r.run.startedAt,title:titleOf(r.url),chip,tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -2872,11 +2903,12 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  rjPick:t=>{const key=t.dataset.key,id=t.dataset.id;if(!rjRegistry.has(key))return;rj.sel[key]=id;rjStop(key);
   const root=document.querySelector(`[data-rj="${key}"]`);if(!root)return;
-  root.querySelectorAll('.jl-pick').forEach(b=>{const on=b.dataset.id===id;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  rjMarkChips(root,key);
   const e=rjEntry(key);if(e)root.querySelector('.jl-stage').dataset.tone=e.tone;
   if(t.dataset.scroll)root.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'center'});
   rjStart(key);},
- rjPlay:t=>{const key=t.dataset.key;if(rj.play[key]){rjStop(key);const root=document.querySelector(`[data-rj="${key}"]`);if(root)rjApply(root);}else rjStart(key);},
+ rjPlay:t=>{const key=t.dataset.key;if(rj.play[key]){rjStop(key);const root=document.querySelector(`[data-rj="${key}"]`);if(root)rjApply(root);}else rjReplayLast(key,Infinity);},
+ rjReplay:t=>{document.activeElement?.blur();rjReplayLast(t.dataset.key,Math.max(1,Number(t.dataset.n)||1));},
  confirmReviewMode:t=>{const p=project();modal.close();if(p)setReviewMode(p,t.dataset.value);},
  toggleReviewRun:t=>{const key=t.dataset.id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
  toggleReviewLink:()=>{const open=!reviewLinkOpen();try{localStorage.setItem('pulsar-review-link',open?'open':'closed');}catch{}if(!open)ui.reviewText='';render();
