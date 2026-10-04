@@ -89,9 +89,9 @@ test('Stop, the 90 s cap, and an ended track all save what was recorded',()=>{
   for(const [how,expect] of [['stop','stop'],['cap','cap'],['ended','ended']]){
     const c=clock(),f=fakeEnv({supported:['video/webm;codecs=vp8,opus']}),done=[];
     const rec=createRecorder({env:f.env,now:c.now,timers:c.timers,onDone:d=>done.push(d)});
-    rec.start({video:f.video,title:'AllProjectsMergeOMatic-ThisWeek'});
+    rec.start({video:f.video,title:'AllProjectsMergeOMatic-Week'});
     if(how==='stop')rec.stop();else if(how==='cap')c.advance(REC_CAP_MS);else f.video.fire('ended');
-    assert.equal(done.length,1,how);assert.equal(done[0].reason,expect);assert.equal(done[0].name,'AllProjectsMergeOMatic-ThisWeek.webm');
+    assert.equal(done.length,1,how);assert.equal(done[0].reason,expect);assert.equal(done[0].name,'AllProjectsMergeOMatic-Week.webm');
     assert.ok(f.video.stopped);assert.equal(c.pending(),0);assert.equal(rec.state,'idle');
     rec.stop();assert.equal(done.length,1,'stopping again does nothing');
   }

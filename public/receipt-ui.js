@@ -17,8 +17,19 @@ import * as lib from './receipt.js';
 import * as rec from './receipt-recorder.js';
 
 export {lib,rec};
-export const RANGES={today:'Today',yesterday:'Yesterday',week:'This week',all:'All'};
-export const EMPTY={today:['Nothing merged yet today.','The drawer is open. Land a PR and it prints here.'],yesterday:['Nothing merged yesterday.','A quiet shift. It happens to the best stores.'],week:['Nothing merged this week yet.','Fresh week, empty cart.'],all:['Nothing merged here yet.','Every store starts with one sale.']};
+// Week, Month and Quarter are the last 7, 30 and 90 days up to now. Year is one calendar year: "year" is this year
+// so far, "year:2025" an earlier one. FIRST_YEAR bounds the Year menu.
+export const RANGES={week:'Week',month:'Month',quarter:'Quarter',year:'Year',all:'All'};
+export const DEFAULT_RANGE='week',FIRST_YEAR=2008;
+const DAYS={week:7,month:30,quarter:90};
+export const rangeYear=(r,now=new Date())=>r==='year'?now.getFullYear():/^year:\d{4}$/.test(r||'')?Number(r.slice(5)):null;
+export function validRange(r,now=new Date()){
+  if(r==='year')return true;
+  const y=rangeYear(r,now);
+  return y!=null?y>=FIRST_YEAR&&y<=now.getFullYear():Object.hasOwn(RANGES,r);
+}
+export const rangeKind=r=>rangeYear(r)!=null?'year':r;
+export const EMPTY={week:['Nothing merged in the last 7 days.','Fresh week, empty cart.'],month:['Nothing merged in the last 30 days.','A quiet month. The shelves are waiting.'],quarter:['Nothing merged in the last 90 days.','A long quiet stretch. Every store has one.'],year:['Nothing merged that year.','Every store starts with one sale.'],all:['Nothing merged here yet.','Every store starts with one sale.']};
 export const SOUND_TITLES={on:'Sound on. Select to mute.',off:'Sound off. Select to unmute.',locked:'Click to enable sound.'};
 export const TEAR_ANIM_MS=1000;
 const SR_ONLY='position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
@@ -50,13 +61,14 @@ export function outputState(ph,after=TEAR_ANIM_MS){
   return since<0?{shown:false,since:0,wait:-since}:{shown:true,since,wait:null};
 }
 
-// Local-clock windows: Today since midnight, Yesterday, This week since Monday, All.
+// Local-clock windows. Week, Month and Quarter start at midnight 6, 29 and 89 days ago, so today is the last of
+// their 7, 30 and 90 days. A past year ends at its last midnight; this year runs to now.
 export function receiptWindow(range,now=new Date()){
-  const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   if(range==='all')return {since:'all',until:null,start:null};
-  if(range==='yesterday'){const start=new Date(midnight);start.setDate(start.getDate()-1);return {since:start.toISOString(),until:midnight.toISOString(),start};}
-  if(range==='week'){const start=new Date(midnight);start.setDate(start.getDate()-(start.getDay()+6)%7);return {since:start.toISOString(),until:null,start};}
-  return {since:midnight.toISOString(),until:null,start:midnight};
+  const y=rangeYear(range,now);
+  if(y!=null){const start=new Date(y,0,1),end=new Date(y+1,0,1);return {since:start.toISOString(),until:end<=now?end.toISOString():null,start,year:y};}
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());start.setDate(start.getDate()-((DAYS[range]||7)-1));
+  return {since:start.toISOString(),until:null,start};
 }
 
 // Loads the stylesheet that sits next to this module, once per document.
@@ -72,18 +84,21 @@ export function createReceiptUI(host={}){
   const icon=host.icon||kitIcon,chrome=host.chrome;
   const storage=host.storage===undefined?localStore(win):host.storage;
   const reducedMotion=host.reducedMotion||(()=>Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
-  const range=()=>Object.hasOwn(RANGES,host.getRange?.())?host.getRange():'today';
+  const range=()=>validRange(host.getRange?.())?host.getRange():DEFAULT_RANGE;
   const scope=()=>host.scope?host.scope():'default';
   const active=()=>host.active?host.active():true;
   const render=()=>host.requestRender?.();
   const toast=(m,tone)=>chrome.toast?.(m,tone);
   const receipts=new Map(),jobs=new Map();
   // isl: {key,gathered,at,cancel} for the toolbar's dynamic island; at is when it last gathered or bubbled out.
-  let sound=null,want=null,timer=0,isl=null;
+  let sound=null,want=null,timer=0,isl=null,yearsOpen=false;
   const stopTimer=()=>{clearTimeout(timer);timer=0;};
   const keyFor=(r=range(),sc=scope())=>{if(sc==null)return null;const w=receiptWindow(r);return `${sc}|${w.since}|${w.until||''}`;};
-  function count(r='today',sc=scope()){const hit=receipts.get(keyFor(r,sc));return hit?.data?hit.data.items.length:null;}
-  const todayCount=()=>host.todayCount?host.todayCount():count('today');
+  function count(r=DEFAULT_RANGE,sc=scope()){const hit=receipts.get(keyFor(r,sc));return hit?.data?hit.data.items.length:null;}
+  // The badge on Week. host.todayCount keeps its name for hosts written before the ranges changed.
+  const todayCount=()=>host.todayCount?host.todayCount():count(DEFAULT_RANGE);
+  // Quarter, Year and All can span thousands of merges, so they wait longer for GitHub and stay fresh longer.
+  const long=r=>r==='all'||['quarter','year'].includes(rangeKind(r));
 
   // Sound only follows a click: the cue expires, and background renders never set it.
   function getSound(){
@@ -196,10 +211,10 @@ export function createReceiptUI(host={}){
   async function load(r=range(),force=false){
     const sc=scope();if(sc==null)return;
     const key=keyFor(r,sc),w=receiptWindow(r),hit=receipts.get(key);
-    if(hit?.loading||(!force&&hit&&Date.now()-hit.at<(r==='all'?600000:120000)))return;
+    if(hit?.loading||(!force&&hit&&Date.now()-hit.at<(long(r)?600000:120000)))return;
     const before=todayCount();
     receipts.set(key,{...hit,at:hit?.at||0,loading:true});
-    const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),r==='all'?90000:20000);
+    const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),long(r)?90000:20000);
     try{
       const json=await host.fetchMerged({range:r,since:w.since,until:w.until,scope:sc,signal:ctrl.signal});
       if(!json||!Array.isArray(json.items))throw new Error(json?.error||'GitHub could not be reached.');
@@ -211,7 +226,8 @@ export function createReceiptUI(host={}){
   function model(entry,r){
     const w=receiptWindow(r),data=entry?.data,now=new Date(),pad=n=>String(n).padStart(2,'0');
     const clock=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toUpperCase(),day=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase();
-    const stamp=d=>r==='all'?d.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'2-digit'}):d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase();
+    const kind=rangeKind(r);
+    const stamp=d=>kind==='week'?d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase():d.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'2-digit'});
     const label=host.repoLabel||(repo=>String(repo||'').split('/').pop());
     const raw=(data?.items||[]).map(i=>({...i,repoLabel:label(i.repo),time:stamp(new Date(i.mergedAt))+' '+clock(new Date(i.mergedAt))}));
     const first=raw.reduce((m,i)=>Math.min(m,Date.parse(i.mergedAt)||Infinity),Infinity);
@@ -221,8 +237,8 @@ export function createReceiptUI(host={}){
     const login=(host.contributor?host.contributor(data):data?.login)||'';
     return {store,contributor:login.toUpperCase(),
       date:now.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}),time:`${pad(now.getHours())}:${pad(now.getMinutes())}`,
-      shift:r==='week'?`${day(w.start)} TO ${day(now)}`:r==='all'?(Number.isFinite(first)?`ALL TIME (SINCE ${new Date(first).toLocaleDateString('en-US',{month:'short',year:'numeric'}).toUpperCase()})`:'ALL TIME'):RANGES[r].toUpperCase(),
-      grouped,items,empty:EMPTY[r],
+      shift:kind==='all'?(Number.isFinite(first)?`ALL TIME (SINCE ${new Date(first).toLocaleDateString('en-US',{month:'short',year:'numeric'}).toUpperCase()})`:'ALL TIME'):kind==='year'?(w.until?`YEAR ${w.year}`:`${w.year} TO DATE`):`${day(w.start)} TO ${day(now)}`,
+      grouped,items,empty:EMPTY[kind],
       returned:(data?.returned||[]).map(i=>({...i,repoLabel:label(i.repo),time:stamp(new Date(i.closedAt))+' '+clock(new Date(i.closedAt))})),
       notes:[data&&entry?.error&&'PRINTED FROM SAVED DATA.',data?.backoff&&'GITHUB QUOTA IS LOW. REPRINTS SLOW DOWN.',data?.truncated&&'SHOWING THE NEWEST 1000 ITEMS PER STORE.',data?.incomplete&&(data.failures?.length?'SOME ITEMS ARE MISSING. GITHUB DID NOT ANSWER EVERY PAGE.':'SOME ITEMS ARE MISSING. GITHUB QUOTA RAN LOW.'),
         data?.detailed&&(data.items||[]).length>data.detailed&&`CHECKS AND FILE SHARES COVER THE NEWEST ${data.detailed} PER STORE.`].filter(Boolean),
@@ -240,8 +256,18 @@ export function createReceiptUI(host={}){
     const text=r.sr?`<span aria-hidden="true">${inner}</span><span class="rc-sr">${esc(r.sr)}</span>`:inner;
     return `<div class="rc-r rc-s${r.size} ${r.align==='c'?'rc-c':''} ${cls(r.cls)}" style="${at}"><span class="rc-t">${text}</span></div>`;
   }
+  // Years with merges first known from the All receipt; before it loads, the last ten years.
+  function yearList(){
+    const now=new Date(),cur=now.getFullYear(),all=receipts.get(keyFor('all'))?.data?.items||[];
+    const first=all.reduce((m,i)=>Math.min(m,new Date(i.mergedAt).getFullYear()||cur),cur);
+    const from=Math.max(FIRST_YEAR,all.length?first:cur-9);
+    return Array.from({length:cur-from+1},(_,i)=>cur-i);
+  }
   function segmented(options,value){
-    return `<div class="segmented receipt-seg" role="group" aria-label="Receipt range">${options.map(([key,label,n])=>`<button type="button" data-rc="range" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${n!=null&&n!==''?`<span class="count">${n}</span>`:''}</button>`).join('')}</div>`;
+    const year=rangeYear(value);
+    const yearBtn=`<button type="button" class="rc-year-btn" id="rc-year-btn" data-rc="years" aria-pressed="${year!=null}" aria-haspopup="listbox" aria-expanded="${yearsOpen}" aria-controls="rc-years">Year${year!=null?` ${year}`:''}<svg class="rc-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    const menu=yearsOpen?`<div class="rc-years" id="rc-years" role="listbox" aria-label="Year">${yearList().map(y=>`<button type="button" role="option" id="rc-year-${y}" data-rc="pickYear" data-value="${y}" aria-selected="${y===year}">${y}</button>`).join('')}</div>`:'';
+    return `<div class="rc-seg-wrap"><div class="segmented receipt-seg" role="group" aria-label="Receipt range">${options.map(([key,label,n])=>key==='year'?yearBtn:`<button type="button" data-rc="range" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${n!=null&&n!==''?`<span class="count">${n}</span>`:''}</button>`).join('')}</div>${menu}</div>`;
   }
 
   function html(){
@@ -300,7 +326,7 @@ export function createReceiptUI(host={}){
     return `<section class="receipt-stage">
   <div class="rc-island ${island?gathered?'is-gathered':'is-bubbled':''}" style="--rc-isl:${islFor}ms">
   <div class="receipt-controls" ${gathered?'inert aria-hidden="true"':''}>
-   ${segmented(Object.entries(RANGES).map(([k,label])=>[k,label,k==='today'?today||'':k==='all'?allCount:'']),r)}
+   ${segmented(Object.entries(RANGES).map(([k,label])=>[k,label,k===DEFAULT_RANGE?today||'':k==='all'?allCount:'']),r)}
    <span class="toolbar-spacer"></span>
    ${recButtons(Boolean(rows),busy)}
    <button type="button" class="${btn} ${outCls}" data-rc="share" style="--rc-i:0;--rc-shown:${out.since}ms" ${outAttrs} aria-label="Share the receipt image" title="Share the receipt as an image">${icon('share')}<span class="rc-lbl">Share</span></button>
@@ -311,7 +337,10 @@ export function createReceiptUI(host={}){
   }
 
   const actions={
-    range:t=>{if(!Object.hasOwn(RANGES,t.dataset.value))return;reset();host.setRange?.(t.dataset.value);reset();render();if(!host.blocked?.())load(t.dataset.value);},
+    range:t=>pick(t.dataset.value),
+    // Year picks this year at once and opens the menu for earlier ones; a second press closes it.
+    years:()=>{if(rangeYear(range())==null){pick('year',true);return;}yearsOpen=!yearsOpen;render();if(yearsOpen)focusYear();},
+    pickYear:t=>{const y=Number(t.dataset.value);pick(y===new Date().getFullYear()?'year':`year:${y}`);doc.querySelector('.rc-year-btn')?.focus();},
     printKey:()=>{
       if(host.blocked?.())return;
       reset();
@@ -364,7 +393,21 @@ export function createReceiptUI(host={}){
     mute:()=>{const s=getSound();if(!s)return;if(s.status==='locked')s.unlock();else s.setMuted(!s.muted);soundChanged();},
     close:()=>chrome.close()
   };
+  function pick(r,open=false){
+    if(!validRange(r))return;
+    yearsOpen=open;reset();host.setRange?.(r);reset();render();if(open)focusYear();
+    if(!host.blocked?.())load(r);
+  }
+  function focusYear(){const m=doc.querySelector('.rc-years');(m?.querySelector('[aria-selected="true"]')||m?.querySelector('button'))?.focus();}
+  doc.addEventListener('keydown',e=>{
+    if(!yearsOpen||!e.target.closest?.('.rc-seg-wrap'))return;
+    const items=[...doc.querySelectorAll('.rc-years button')],i=items.indexOf(doc.activeElement);
+    if(e.key==='Escape'||e.key==='Tab'){if(e.key==='Escape')e.preventDefault();yearsOpen=false;render();if(e.key==='Escape')doc.querySelector('.rc-year-btn')?.focus();return;}
+    const to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:items.length-1}[e.key];
+    if(to!=null&&items.length){e.preventDefault();items[(to+items.length)%items.length].focus();}
+  });
   doc.addEventListener('click',e=>{
+    if(yearsOpen&&!e.target.closest?.('.rc-seg-wrap')){yearsOpen=false;render();}
     const t=e.target.closest?.('[data-rc]');
     if(!t||t.disabled||!actions[t.dataset.rc])return;
     if(!t.closest('.receipt-stage')&&!t.closest('.rcd-form'))return;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createReceiptUI,outputState,TEAR_ANIM_MS} from '../public/receipt-ui.js';
+import {createReceiptUI,outputState,TEAR_ANIM_MS,receiptWindow,validRange} from '../public/receipt-ui.js';
 import {printJob,jobPhase} from '../public/receipt.js';
 
 test('Share and Download wait for the tear-off animation to finish',()=>{
@@ -16,7 +16,7 @@ test('Share and Download wait for the tear-off animation to finish',()=>{
 // A headless host: enough document and window for html() and the click handler, no DOM.
 const oneItem=async()=>({items:[{repo:'o/r',number:1,title:'One',mergedAt:new Date().toISOString(),additions:1,deletions:0}]});
 function machine(fetchMerged=oneItem){
-  let click=null,range='today',out='';
+  let click=null,range='week',out='';
   const doc={hidden:false,head:{append(){}},querySelector:()=>null,addEventListener:(type,fn)=>{if(type==='click')click=fn;}};
   const win={addEventListener(){},requestAnimationFrame:()=>1,scrollBy(){},innerHeight:800};
   const ui=createReceiptUI({doc,win,storage:null,styles:false,chrome:{},reducedMotion:()=>false,
@@ -31,7 +31,7 @@ function machine(fetchMerged=oneItem){
 test('the toolbar hides Share and Download until a print is torn off, then again for a new range',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.UTC(2026,8,30,17)});
   const m=machine();
-  await m.ui.load('today');
+  await m.ui.load('week');
   assert.ok(m.hidden('share')&&m.hidden('download'),'hidden before PRINT');
   assert.doesNotMatch(m.button('record'),/rc-out|disabled/,'Record stays available');
   assert.doesNotMatch(m.ui.html(),/rc-pill|is-gathered/,'no pill before PRINT');
@@ -52,7 +52,7 @@ test('the toolbar hides Share and Download until a print is torn off, then again
   const share=m.button('share');
   assert.match(share,/is-shown/);assert.doesNotMatch(share,/ disabled| inert|aria-hidden/);
   assert.match(m.button('download'),/--rc-i:1/,'Download follows Share');
-  m.press('range','week');
+  m.press('range','month');
   assert.ok(m.hidden('share')&&m.hidden('download'),'hidden again for a new range');
   assert.doesNotMatch(m.ui.html(),/rc-pill|is-gathered|is-bubbled/,'a new range starts with plain controls');
 });
@@ -60,10 +60,36 @@ test('the toolbar hides Share and Download until a print is torn off, then again
 test('a failed print bubbles the controls back out once the VOID slip is printed',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.UTC(2026,8,30,17)});
   const m=machine(async()=>{throw new Error('GitHub could not be reached.');});
-  await m.ui.load('today');
+  await m.ui.load('week');
   m.press('printKey');
   assert.match(m.out,/is-gathered/);
   for(let x=0;x<12000;x+=100)t.mock.timers.tick(100);
   assert.match(m.out,/rm-(ready|error)|is-torn/);assert.match(m.out,/rc-island is-bubbled/);
   assert.ok(m.hidden('share'),'nothing to share from a VOID slip');
+});
+
+test('Week, Month and Quarter end today; Year is a calendar year picked from its menu',async t=>{
+  const now=new Date(2026,9,3,15),day=(y,m,d)=>new Date(y,m,d).toISOString();
+  assert.equal(receiptWindow('week',now).since,day(2026,8,27));
+  assert.equal(receiptWindow('month',now).since,day(2026,8,4));
+  assert.equal(receiptWindow('quarter',now).since,day(2026,6,6));
+  assert.deepEqual([receiptWindow('year',now).since,receiptWindow('year',now).until],[day(2026,0,1),null]);
+  assert.deepEqual([receiptWindow('year:2024',now).since,receiptWindow('year:2024',now).until],[day(2024,0,1),day(2025,0,1)]);
+  for(const r of ['week','month','quarter','year','all','year:2008','year:2025'])assert.ok(validRange(r,now),r);
+  for(const r of ['today','yesterday','year:2007','year:2027','year:25',''])assert.ok(!validRange(r,now),r);
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:now.getTime()});
+  const asked=[];
+  const m=machine(async q=>{asked.push(q);return {items:[]};});
+  await m.ui.load('week');
+  assert.match(m.ui.html(),/aria-pressed="true">Week/);
+  m.press('years');
+  let html=m.ui.html();
+  assert.match(html,/data-rc="years" aria-pressed="true" aria-haspopup="listbox" aria-expanded="true"[^>]*>Year 2026/);
+  assert.match(html,/role="listbox"/);assert.match(html,/data-value="2026" aria-selected="true"/);assert.match(html,/data-value="2017"/);
+  assert.doesNotMatch(html,/<select/,'no native dropdown');
+  m.press('pickYear','2024');
+  html=m.ui.html();
+  assert.doesNotMatch(html,/role="listbox"/,'picking closes the menu');
+  assert.match(html,/Year 2024/);
+  const last=asked.at(-1);assert.equal(last.since,day(2024,0,1));assert.equal(last.until,day(2025,0,1));
 });

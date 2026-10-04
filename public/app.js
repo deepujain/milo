@@ -170,7 +170,7 @@ document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.
 let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrations:[],capabilities:{}};
 let loaded=false,connections={};
 const ui={
- page:'projects',projectId:'all',tab:'prs',receiptRange:'today',
+ page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
@@ -299,7 +299,7 @@ function readRoute(){
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
  ui.tab=['issues','live','review','receipt'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
- ui.receiptRange=Object.hasOwn(RECEIPT_RANGES,q.get('day'))?q.get('day'):'today';
+ ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
 }
 function writeRoute(replace=false){
@@ -308,7 +308,7 @@ function writeRoute(replace=false){
  const p=project();
  if(p&&['workspace','prs','activity','skills','settings'].includes(ui.page))url.searchParams.set('project',p.repo);
  if(ui.page==='workspace'&&ui.tab!=='prs')url.searchParams.set('tab',ui.tab);
- if(ui.page==='workspace'&&ui.tab==='receipt'&&ui.receiptRange!=='today')url.searchParams.set('day',ui.receiptRange);
+ if(ui.page==='workspace'&&ui.tab==='receipt'&&ui.receiptRange!=='week')url.searchParams.set('day',ui.receiptRange);
  if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
  if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
 }
@@ -490,20 +490,22 @@ function workspaceTabs(prCount,p=null){
  const shown=liveEntries(p,{all:true}),live=shown.filter(e=>e.motion&&!e.landing).length,landed=shown.filter(e=>e.landing).length;
  const tabs=[['prs','pr','Pull requests',prCount]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
- const merged=mergedTodayCount(p);
+ const merged=mergedWeekCount(p);
  const launching=p&&issueRuns(p).find(r=>r.status==='running'),launchNow=launching?(launching.issueTask==='discover'?'triaging':'launching'):'';
  const reviewing=p&&reviewRuns(p).some(r=>r.status==='running');
  const asked=p?reviewRequestsFor(p).length:0;
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  tabs.push(['issues','rocket','Launch',launchNow],['receipt','receipt','Receipt',merged||'']);
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow} issues" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged today</span>':''}</button>`).join('')}</div>`;
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow} issues" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> merged in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
 }
 /* Receipt: your merged PRs, printed by the MERGE-O-MATIC 40 (receipt-ui.js). This page supplies the data, the
    dialog and the toast. */
-const RECEIPT_RANGES={today:'Today',yesterday:'Yesterday',week:'This week',all:'All'};
+// Mirrors validRange in receipt-ui.js, which loads later than the route is read. "year:2025" is a past calendar year.
+const RECEIPT_RANGES={week:'Week',month:'Month',quarter:'Quarter',year:'Year',all:'All'};
+const receiptRangeOk=r=>Object.hasOwn(RECEIPT_RANGES,r)||/^year:\d{4}$/.test(r||'')&&Number(r.slice(5))>=2008&&Number(r.slice(5))<=new Date().getFullYear();
 let receiptUI=null,receiptMissing=false;
 import('./receipt-ui.js').then(m=>{receiptUI=m.createReceiptUI(receiptHost());},()=>{receiptMissing=true;}).finally(()=>{if(ui.page==='workspace')render();});
 function receiptHost(){
@@ -515,7 +517,7 @@ function receiptHost(){
   scope:()=>{const p=project();return p&&p.provider!=='github'?null:receiptScope(p);},
   active:()=>ui.page==='workspace'&&ui.tab==='receipt',
   requestRender:()=>{if(ui.page==='workspace')render();},
-  todayCount:()=>mergedTodayCount(project()),
+  todayCount:()=>mergedWeekCount(project()),
   async fetchMerged({range,since,until,scope,signal}){
    const q=new URLSearchParams({project:scope,since});if(until)q.set('until',until);
    const r=await fetch('/api/merged?'+q,{signal});
@@ -536,10 +538,10 @@ function receiptHost(){
  };
 }
 const receiptScope=(p=project())=>p?.id||'all';
-function mergedTodayCount(p){
- const hit=receiptUI?.count('today',receiptScope(p));
+function mergedWeekCount(p){
+ const hit=receiptUI?.count('week',receiptScope(p));
  if(hit!=null)return hit;
- const now=new Date(),since=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),login=connections.github?.login;
+ const now=new Date(),since=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6).getTime(),login=connections.github?.login;
  const repos=new Set((p?[p]:state.projects.filter(x=>x.queueTracked!==false)).map(x=>x.repo.toLowerCase()));
  return state.prs.filter(pr=>Date.parse(pr.mergedAt)>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
 }
@@ -549,8 +551,8 @@ function receiptMount(){
  if(row&&tab.offsetLeft+tab.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=tab.offsetLeft+tab.offsetWidth-row.clientWidth;
  if(!receiptUI)return;
  const p=project();if(p&&p.provider!=='github')return;
- if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')receiptUI.load('today');
- if(ui.tab==='receipt'&&ui.receiptRange!=='today')receiptUI.load(ui.receiptRange);
+ if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')receiptUI.load('week');
+ if(ui.tab==='receipt'&&ui.receiptRange!=='week')receiptUI.load(ui.receiptRange);
 }
 function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');

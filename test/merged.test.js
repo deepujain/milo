@@ -18,7 +18,12 @@ test('merged search is scoped to author, repo and the local-midnight window',()=
   const y=mergedWindow('2026-09-28T07:00:00Z','2026-09-29T07:00:00Z',now);
   assert.match(mergedSearch('a/b','me',y),/merged:2026-09-28T07:00:00\+00:00\.\.2026-09-29T06:59:59\+00:00$/);
   assert.throws(()=>mergedWindow('nope',null,now));
-  assert.throws(()=>mergedWindow('2020-01-01T00:00:00Z',null,now),/five weeks/);
+  assert.throws(()=>mergedWindow('2007-06-01T00:00:00Z',null,now),/2008/);
+  assert.equal(w.long,undefined);
+  const month=mergedWindow('2026-08-31T07:00:00Z',null,now);assert.equal(month.long,undefined);
+  const year=mergedWindow('2025-01-01T08:00:00Z','2026-01-01T08:00:00Z',now);assert.equal(year.long,true);
+  assert.match(mergedSearch('a/b','me',year),/merged:2025-01-01T08:00:00\+00:00\.\.2026-01-01T07:59:59\+00:00 sort:created-desc$/);
+  assert.equal(mergedWindow('2026-07-02T07:00:00Z',null,now).long,true);
   const q=mergedQuery(['NVIDIA/NemoClaw','apache/airflow'],'deepujain',w);
   assert.match(q,/rateLimit\{remaining resetAt cost\}/);
   assert.match(q,/r0:search\(type:ISSUE,first:100,query:"is:pr is:merged author:deepujain repo:NVIDIA\/NemoClaw/);

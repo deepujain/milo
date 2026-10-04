@@ -104,9 +104,11 @@ test('the keypad self-test ticks follow the chase and stop before the final flas
 });
 
 test('share and PDF names, and the barcode label shows the first five PRs',()=>{
-  assert.equal(printTitle('NemoClaw','today'),'NemoclawMergeOMatic');
-  assert.equal(printTitle('Megatron-LM','today'),'MegatronLmMergeOMatic');
-  assert.equal(printTitle('NemoClaw','week'),'NemoclawMergeOMatic-ThisWeek');
+  assert.equal(printTitle('NemoClaw'),'NemoclawMergeOMatic-Week');
+  assert.equal(printTitle('Megatron-LM','month'),'MegatronLmMergeOMatic-Month');
+  assert.equal(printTitle('NemoClaw','quarter'),'NemoclawMergeOMatic-Quarter');
+  assert.equal(printTitle('NemoClaw','year',new Date(2026,9,3)),'NemoclawMergeOMatic-2026');
+  assert.equal(printTitle('NemoClaw','year:2024'),'NemoclawMergeOMatic-2024');
   assert.equal(printTitle(null,'all'),'AllProjectsMergeOMatic-All');
   assert.doesNotMatch(printTitle('x'),/pulsar/i);
   const text=rowsText(receiptRows(model([1,2,3,4,5,6,7].map(item))));

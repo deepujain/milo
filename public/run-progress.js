@@ -67,7 +67,15 @@ function prTableColumn(paragraph,number){
 }
 // Shared batch narration is deliberately excluded from individual PR activity.
 const commandUrls=run=>[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0]);
-export function runCoversPR(run,pr){return run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url);}
+// A project run (pulsar repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
+// and afterwards the PRs it refreshed, which its prResults record.
+const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
+export function runCoversPR(run,pr){
+ if(run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url))return true;
+ if(!projectRun(run))return false;
+ if(run.prResults?.some(r=>r.prId===pr.id))return true;
+ return run.status==='running'&&pr.state==='OPEN'&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
+}
 export function prRunActivity(run,pr){
  const ids=run.prIds||[];
  const urls=commandUrls(run);

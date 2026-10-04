@@ -1,11 +1,12 @@
 // Receipt layout as a fixed-width character grid, laid out like a supermarket thermal receipt.
 // Every row is a list of segments; the paper view styles them and rowsText joins them.
 export const WIDTH=42,BARCODE_ITEMS=5;
-// Saved PDF name: "NemoClaw" -> "NemoclawMergeOMatic", "Megatron-LM" + week -> "MegatronLmMergeOMatic-ThisWeek".
-const RANGE_SUFFIX={yesterday:'-Yesterday',week:'-ThisWeek',all:'-All'};
-export function printTitle(name,range='today'){
+// Saved file name: "NemoClaw" + week -> "NemoclawMergeOMatic-Week", "Megatron-LM" + year:2025 -> "MegatronLmMergeOMatic-2025".
+const RANGE_SUFFIX={week:'-Week',month:'-Month',quarter:'-Quarter',all:'-All'};
+export function printTitle(name,range='week',now=new Date()){
   const words=String(name||'All projects').split(/[^A-Za-z0-9]+/).filter(Boolean);
-  return (words.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join('')||'AllProjects')+'MergeOMatic'+(RANGE_SUFFIX[range]||'');
+  const year=range==='year'?now.getFullYear():/^year:\d{4}$/.test(range||'')?range.slice(5):'';
+  return (words.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join('')||'AllProjects')+'MergeOMatic'+(year?`-${year}`:RANGE_SUFFIX[range]||'');
 }
 const seg=(t,cls='',href='')=>({t:String(t),cls,href});
 const len=segs=>segs.reduce((n,s)=>n+[...s.t].length,0);

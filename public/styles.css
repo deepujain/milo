@@ -1226,7 +1226,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-input .review-body,.review-inbox .review-body{display:grid;gap:12px;padding:16px 18px 18px}
 .review-top{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:stretch;margin-bottom:16px}
 .review-history .review-logs{text-align:left;white-space:nowrap}
-.review-history .review-model{display:block;color:var(--muted);font-size:12px}
+.review-model{display:block;color:var(--muted);font-size:12px}
 .review-top>.panel{margin:0}
 @media (max-width:980px){.review-top{grid-template-columns:1fr}}
 .review-top.solo{grid-template-columns:minmax(0,1fr)}
@@ -1238,8 +1238,8 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-history .review-pr-title{color:var(--muted);margin-left:4px}
 .review-history .review-posted-tag{margin-left:8px;color:var(--muted);font-size:12px}
 .review-history .review-via{display:block;color:var(--muted);font-size:12px}
-.review-history .review-agent{display:block;font-size:13px}
-.review-history .review-skills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.review-agent{display:block;font-size:13px}
+.review-skills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .skill-tag{border:0;cursor:pointer;font-family:inherit}
 .skill-src{--sc:var(--muted);display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:15px;vertical-align:1px;color:var(--sc);background:color-mix(in srgb,var(--sc) 16%,transparent)}
 .skill-src.src-project{--sc:var(--emerald)}.skill-src.src-pulsar{--sc:#a78bfa}.skill-src.src-personal{--sc:var(--topaz)}
