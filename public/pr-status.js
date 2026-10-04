@@ -128,7 +128,9 @@ const READINESS_STEPS={
  'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
  'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null}),
- 'handoff':r=>({owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null}),
+ // Until someone is asked, nobody is reviewing: picking reviewers and posting the handoff is the author's move.
+ 'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null}
+  :{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'},
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
  'blocked':r=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
@@ -165,7 +167,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // A waiting or ready step never hides a failed check; the status column reports the failure, so the step names it too.
  // Nor a pending CI approval, and a handoff to review does not outrank an approval already recorded.
  const ready=currentReadiness(pr),overruled=ready&&ready.state!=='blocked'&&(ci.failed||ci.approvalRequired||ready.state==='handoff'&&pr.reviewDecision==='APPROVED');
- const readyStep=ready&&!overruled&&READINESS_STEPS[ready.state]?.(ready);
+ const readyStep=ready&&!overruled&&READINESS_STEPS[ready.state]?.(ready,pr);
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
  if(readyStep&&(!step||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
