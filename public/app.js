@@ -934,9 +934,9 @@ function issueDock(p){
 let liveDockKey=null;const liveDockDismissed=new Set();
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
- if(pr.isDraft&&/mark ready/.test(f.status||''))return {kind:'ready',why:f.caption,head:'Ready to mark'};
- if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'Needs a repair':s.kind==='review'?'Ready for reviewers':'Needs a comment'};
- if(liveFailing(entry))return {kind:'explain',why:f.caption,head:'Failing'};
+ if(pr.isDraft&&/mark ready/.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
+ if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':'needs a maintainer comment'};
+ if(liveFailing(entry))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -948,7 +948,7 @@ function liveDock(entry,a){
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
   <div class="dock-count"><strong>#${esc(entry.pr.number)}</strong><span title="${esc(a.why||'')}">${esc(a.head)}</span></div>
-  <div class="dock-actions">${main}<a class="dock-action" href="${esc(entry.pr.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}<span>Open on GitHub</span></a></div>
+  <div class="dock-actions">${main}</div>
   <button class="link-button dock-close" data-do="dismissLiveDock" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
@@ -956,9 +956,14 @@ function liveDockAt(entry){
  const cur=document.querySelector('.live-dock');
  if(ui.page!=='workspace'||ui.tab!=='live'||jl.livePr!==entry.pr.id){cur?.remove();return;}
  const a=liveAct(entry),key=a&&`${entry.pr.id}:${a.kind}:${entry.pr.headRefOid}`;
- if(!a||liveDockDismissed.has(key)){cur?.remove();liveDockKey=null;return;}
+ if(!a||liveDockDismissed.has(key)){cur?.remove();liveDockKey=null;liveRelease(entry.pr.id);return;}
  cur?.remove();liveDockKey=key;
  document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',liveDock(entry,a));
+ if(jl.hold!==entry.pr.id){jl.hold=entry.pr.id;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;document.querySelector('#journey-live .jl-pick.auto')?.classList.remove('auto');}
+}
+function liveRelease(id){
+ if(jl.hold!==id)return;
+ jl.hold=null;if(!jl.rotateTimer)jlRotateSchedule();
 }
 function ijDockAt(key,e,step){
  if(step!==e.frames.length-1||!e.act||issueDockId===e.id||issueDockDismissed.has(e.id))return;
@@ -1672,8 +1677,15 @@ function readinessPanel(pr,x){
    open gate a decision line the maintainer must complete or delete before posting. */
 function handoffComment(pr,x){
  const open=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'&&!['passed','skipped','n/a'].includes(r.state));
- const passed=x.rows.filter(r=>r.applicability!=='n/a'&&r.state==='passed').map(r=>r.name);
- const lines=[`Ready for maintainer review on \`${x.head.slice(0,7)}\`.`,'',`Passed: ${passed.join(', ')||'none yet'}.`];
+ const shown=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),checks=shown.filter(r=>r.kind==='checks'),gates=shown.filter(r=>r.kind!=='checks'&&['passed','skipped'].includes(r.state));
+ const c=pr.summary?.checks,issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
+ const line=r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`;
+ const lines=[`Ready for maintainer review on \`${x.head.slice(0,7)}\`${issues.length?` (fixes ${issues.join(', ')})`:''}.`];
+ if(checks.length){
+  lines.push('',c?.total?`**CI on this head:** ${c.passed} passed${c.skipped?`, ${c.skipped} skipped`:''}${c.failed?`, ${c.failed} failing`:', none failing'}${c.pending?`, ${c.pending} still running`:''}.`:'**CI on this head:**');
+  lines.push(...checks.filter(r=>['passed','skipped'].includes(r.state)).map(line));
+ }
+ if(gates.length)lines.push('','**Review gates:**',...gates.map(line));
  if(open.length){
   lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${r.reason}`));
   lines.push('','Maintainer decision:',...open.map(r=>`- ${r.name}: I reviewed the existing evidence and judge it sufficient for this change because [reason].`));
@@ -1719,13 +1731,13 @@ function requestReviewDialog(id,prefill=null){
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Pulsar requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
-   ${suggested.length?`<ul class="ready-list">${suggested.map((l,i)=>`<li><label><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}> ${esc(l)}${asked.has(l)?' <small>already requested</small>':''}</label></li>`).join('')}</ul><p class="hint">${picked.length?'Checked: suggested by the decision. Others: most active approvers on PRs merged in the last 7 days.':'Most active approvers on PRs merged in the last 7 days.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
+   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${picked.length?'Checked: suggested by the decision. Others: most active approvers on PRs merged in the last 7 days.':'Most active approvers on PRs merged in the last 7 days.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
   </section>
   <section class="dialog-section"><h3>Handoff comment</h3>
-   <label class="switch-inline"><input type="checkbox" name="post" checked> Post this comment with the request</label>
-   <textarea class="field" name="comment" rows="12" aria-label="Handoff comment">${esc(prefill?.comment&&prefill.aiCommentsAllowed?prefill.comment:handoffComment(pr,x))}</textarea>
-   <p class="hint">${prefill?.comment&&!prefill.aiCommentsAllowed?'This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings. ':''}Replace every [reason] and placeholder with your decision, or delete that line. Pulsar will not post a comment that still contains [reason].</p>
+   <label class="rr-reviewer rr-post"><input type="checkbox" name="post" checked><span>Post this comment with the request</span></label>
+   ${(comment=>`<textarea class="field rr-comment" name="comment" rows="14" aria-label="Handoff comment">${esc(comment)}</textarea>
+   <p class="hint">${prefill?.comment&&!prefill.aiCommentsAllowed?'This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings. ':''}${comment.includes('[reason]')?'Replace every [reason] and placeholder with your decision, or delete that line. Pulsar will not post a comment that still contains [reason].':'Built from the checks and gates read on this head. Edit it as you like before posting.'}</p>`)(prefill?.comment&&prefill.aiCommentsAllowed?prefill.comment:handoffComment(pr,x))}
   </section>
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}">${icon('eye')}Request review</button></footer>
@@ -2684,7 +2696,8 @@ function journeyApply(animate,{from,history=false}={}){
   root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e){const s=el.querySelector('span');s.textContent=s.title=e.frame.status;}});
   const ask=root.querySelector('.jl-ask');
   if(ask){
-   const s=f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
+   // Request review lives only in the action bar; the passed gates on the journey already say why.
+   const s=f.step?.kind==='review'?null:f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
    explain.hidden=!failing;explain.dataset.id=entry.pr.id;
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
@@ -2892,7 +2905,8 @@ function journeyRerender(){
 }
 /* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
 const JL_ROTATE=16000,JL_ROTATE_IDLE=12000,JL_HOLD=6000;
-const jlRotating=live=>!jl.livePicked&&!jl.rotateDone&&live.length>1&&!reducedMotion();
+// A PR whose action bar is up waits for you: rotation holds on it until the bar is dismissed or the step is no longer yours.
+const jlRotating=live=>!jl.livePicked&&!jl.rotateDone&&live.length>1&&!reducedMotion()&&(!jl.hold||jl.hold!==jl.livePr);
 const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
  const root=document.getElementById('journey-live');if(!root)return null;
@@ -3200,7 +3214,7 @@ const actions={
  toggleReadiness:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(ui.readyOpen.has(id))ui.readyOpen.delete(id);else{ui.readyOpen.add(id);if(readinessCache.get(id)?.head!==pr?.headRefOid)loadReadiness(id);}render();},
  markReady:t=>markReadyDialog(t.dataset.id),
  liveMarkReady:t=>{const id=t.dataset.id;t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{const x=readinessCache.get(id);if(x?.canMarkReady)markReadyDialog(id);else{toast(x?.failed||x?.summary?.detail||'This PR is not ready to mark yet.');t.disabled=false;}});},
- dismissLiveDock:()=>{if(liveDockKey)liveDockDismissed.add(liveDockKey);document.querySelector('.live-dock')?.remove();},
+ dismissLiveDock:()=>{if(liveDockKey)liveDockDismissed.add(liveDockKey);document.querySelector('.live-dock')?.remove();liveRelease(jl.livePr);},
  confirmMarkReady:async t=>{
   const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;if(err)err.textContent='';
   try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/ready`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();toast(`#${fresh.number} is ready for review. Post-promotion checks are tracked below.`);prDetail(id);}
