@@ -8,7 +8,10 @@ export function journeySteps(run){
 }
 export function addProgress(run,stage,text,kind){
  run.progress||=[];
- run.progress.push({stage,text:String(text).slice(-12000),at:new Date().toISOString(),...(kind?{kind}:{})});
+ // Long entries keep their first line, the command itself, so readers of it never see output in its place.
+ const s=String(text),nl=s.indexOf('\n'),head=nl<0?'':s.slice(0,Math.min(nl,2000));
+ const kept=s.length<=12000?s:head?`${head}\n…\n${s.slice(-(12000-head.length-3))}`:s.slice(-12000);
+ run.progress.push({stage,text:kept,at:new Date().toISOString(),...(kind?{kind}:{})});
  if(run.progress.length>250)run.progress.splice(0,run.progress.length-250);
 }
 export function stripStage(text){return String(text||'').replace(/\[PULSAR_STAGE:\w+\]\s*/g,'').trim();}

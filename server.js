@@ -160,7 +160,8 @@ function noticeOpenedPR(run,text){
   if(!found.length)return;
   run.openedPRs=[...(run.openedPRs||[]),...found];
   const project=store.state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase());
-  if(project&&!store.state.prs.some(p=>found.some(n=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===n)))syncProject(project).catch(()=>{});
+  const mine=()=>store.state.prs.filter(p=>p.repo.toLowerCase()===repo.toLowerCase()&&found.includes(p.number));
+  if(project&&mine().length<found.length)syncProject(project).then(()=>Promise.all(mine().map(pr=>liveReadiness(pr,false)))).catch(()=>{});
 }
 async function refresh() {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
@@ -309,7 +310,9 @@ async function findSkillByName(name,project){
     if(text!=null)return describe(text,source,file);
   }
   // Pulsar's own skill and the project adapters every run reads before the repository's guidance.
-  const adapter=project?.adapter&&basename(dirname(project.adapter))===name?project.adapter:null;
+  // Agents name the adapter by its front-matter name (nemoclaw-pr-contribution) as often as by its folder (nemoclaw).
+  const adapterName=project?.adapter?/^name:\s*(.+)$/m.exec((await readFile(project.adapter,'utf8').catch(()=>'')).split(/\n---/)[0])?.[1]?.trim().replace(/^["']|["']$/g,''):'';
+  const adapter=project?.adapter&&(basename(dirname(project.adapter))===name||adapterName===name)?project.adapter:null;
   for(const [file,source] of [[name==='pulsar'?join(root,'library','pulsar','SKILL.md'):null,'Pulsar'],[adapter,'Pulsar project adapter'],[join(root,'library','projects',name,'SKILL.md'),'Pulsar project adapter']]){
     const text=file?await readFile(file,'utf8').catch(()=>null):null;
     if(text!=null)return {...describe(text,source,file),policy:source==='Pulsar project adapter'?policyLabels(text):undefined};
@@ -918,7 +921,10 @@ async function sweepReadiness(){
     const uncounted=pr=>pr.readiness?.rows?.some(x=>(x.id==='promotion'||x.kind==='gate'&&x.state==='failed')&&!x.tally);
     const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
     const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
-    for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).slice(0,3)){
+    // Never-checked and changed heads go first, then the stalest, so a new PR is not starved by a long list of open ones.
+    const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:2;
+    const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
+    for(const pr of queue.slice(0,3)){
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
       try{await liveReadiness(pr,false);}catch{}
     }

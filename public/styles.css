@@ -1405,6 +1405,8 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .review-history .review-earlier{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11.5px}
 .review-history .review-logs .button{gap:6px}
 .review-log-actions{display:flex;align-items:center;gap:6px}
+.jl-station.before{opacity:.32}
+.jl-station.before .jl-label small{visibility:hidden}
 .issue-ref{max-width:360px}
 .issue-ref-title{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .review-pushed{display:inline-flex;flex-direction:column;gap:1px;color:var(--amber, #d9a441);font-weight:600}
