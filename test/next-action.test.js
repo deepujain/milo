@@ -65,6 +65,9 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  const approved={state:'OPEN',headRefOid:'h',reviewDecision:'APPROVED'};
  const handoff={...approved,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(approved),at:'2026-10-03T00:00:00Z'}};
  assert.equal(nextAction(handoff).label,'Check landing readiness');
+ const drafted={state:'OPEN',isDraft:true,headRefOid:'h',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'cli-tests',status:'COMPLETED',conclusion:'FAILURE'}]};
+ const staleWait={...drafted,agentNext:{next:'wait-review',owner:'reviewer',reason:'CI pending.',head:'h',key:agentStateKey(drafted),at:'2026-10-04T00:00:00Z'}};
+ assert.equal(nextAction(staleWait).label,'Investigate CI failures','a waiting verdict does not survive a draft with failing checks');
  const unasked={state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED'},ready=r=>({...r,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(r),at:'2026-10-03T00:00:00Z'}});
  assert.deepEqual([nextAction(ready(unasked)).owner,nextAction(ready(unasked)).action],['You','request-review'],'nobody reviews until someone is asked');
  assert.equal(nextAction(ready({...unasked,reviewRequests:[{login:'rsliter'}]})).label,'Await required review');

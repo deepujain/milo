@@ -382,6 +382,10 @@ Do not report success until all of these are true:
   issue and PR titles and bodies, descriptions, comments, reviews, inline
   threads, replies, commit messages, and release text. Check the final text
   immediately before publishing.
+- Outbound GitHub prose is posted as the user, so it speaks in their voice. Never
+  name, @-mention or sign as the user in it (no "Accountable maintainer: @user"),
+  and do not describe their role ("maintainer review", "as maintainer"). Write
+  "Ready for review", not "Ready for maintainer review".
 
 ## Trigger phrases
 

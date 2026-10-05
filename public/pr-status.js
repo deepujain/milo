@@ -166,7 +166,10 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  const agent0=useAgent&&currentAgentNext(pr);
  // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close
  // (a superseded PR conflicts with the change that replaced it) still applies.
- const agent=agent0&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
+ // Waiting for review is only true of a PR reviewers can take: a draft or a failing check makes it stale, for example a
+ // verdict given while CI was still running that then failed.
+ const stale=agent0?.next==='wait-review'&&(pr.isDraft||ci.failed>0);
+ const agent=agent0&&!stale&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
  // A waiting or ready step never hides a failed check; the status column reports the failure, so the step names it too.
  // Nor a pending CI approval, and a handoff to review does not outrank an approval already recorded.

@@ -1681,7 +1681,7 @@ function handoffComment(pr,x){
  const shown=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),checks=shown.filter(r=>r.kind==='checks'),gates=shown.filter(r=>r.kind!=='checks'&&['passed','skipped'].includes(r.state));
  const c=pr.summary?.checks,issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
  const line=r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`;
- const lines=[`Ready for maintainer review on \`${x.head.slice(0,7)}\`${issues.length?` (fixes ${issues.join(', ')})`:''}.`];
+ const lines=[`Ready for review on \`${x.head.slice(0,7)}\`${issues.length?` (fixes ${issues.join(', ')})`:''}.`];
  if(checks.length){
   lines.push('',c?.total?`**CI on this head:** ${c.passed} passed${c.skipped?`, ${c.skipped} skipped`:''}${c.failed?`, ${c.failed} failing`:', none failing'}${c.pending?`, ${c.pending} still running`:''}.`:'**CI on this head:**');
   lines.push(...checks.filter(r=>['passed','skipped'].includes(r.state)).map(line));
@@ -2379,7 +2379,9 @@ function liveFrame(pr,run,local,worktree=local){
  const lap=pushed?{loop:trouble}:{};
  if(keptLocal(last,pr)){
   const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
-  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
+  // The chip names what holds the saved fix back, the same words as the PR row's next step.
+  const held=currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?nextAction(pr):null;
+  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
  }
  if(local&&(local.ahead>0||local.dirty>0)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
