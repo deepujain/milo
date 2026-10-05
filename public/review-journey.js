@@ -1,0 +1,153 @@
+// Review journey facts read from what a review run recorded: the code it read and the checks it ran.
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+export const RJ_VALIDATE=/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|check|checks|lint|typecheck|build|validate)[\w:-]*|\bnpx\s+(vitest|jest|tsc)\b|\b(vitest|jest|pytest)\s|\bmake\s+(test|check)\b|\b(go|cargo)\s+test\b/;
+const RJ_SCRIPT=/\b(?:npm|pnpm|yarn|bun)\s+(?:--prefix\s+\S+\s+)?(?:run\s+)?([\w:.-]+)|\bnpx\s+(\w+)|\b(vitest|jest|pytest)\b|\b(go|cargo)\s+test/g;
+export const rjScripts=c=>[...new Set([...c.matchAll(RJ_SCRIPT)].map(m=>m[1]||m[2]||m[3]||`${m[4]} test`))].filter(t=>!['config','install','ci','exec'].includes(t));
+export const rjCheckIcon=s=>/build/.test(s)?'zap':/test|vitest|jest|pytest/.test(s)?'check':/lint|typecheck|tsc|validate/.test(s)?'file':'terminal';
+// validate:pr and validate-pr.mts are one check run two ways.
+const laneId=name=>name.toLowerCase().replace(/\.m?[jt]s$/,'').replace(/[:_-]/g,'');
+
+/* What a recorded command ran: its first line, or for a Python wrapper the argument list it hands to subprocess, since
+   agents wrap a check that way to control its environment. */
+function invoked(text){
+ const line=text.split('\n')[0];
+ if(!/\bpython3?\b/.test(line))return line;
+ const calls=[...text.matchAll(/subprocess\.(?:run|call|check_call|check_output|Popen)\(\s*\[([^\]]*)\]/g)].map(m=>[...m[1].matchAll(/['"]([^'"]+)['"]/g)].map(x=>x[1]).join(' '));
+ const scripts=calls.flatMap(c=>RJ_VALIDATE.test(c)?[c]:[...c.matchAll(/scripts\/checks\/([\w-]+)\.m?[jt]s\b/g)].map(m=>`npm run ${m[1]}`));
+ return scripts.length?`${line} ${scripts.join(' ; ')}`:line;
+}
+// A run whose output goes to a file named for the base (base-tests.log) or that runs inside a base worktree checks the base commit, not the PR.
+const onBase=line=>/>\s*\S*\bbase[-_.]\S*|(?:\bcd|-C)\s+\S*\bbase\b/i.test(line);
+
+function commands(run){
+ return (run.progress||[]).filter(s=>s.kind==='command').map(s=>{const t=String(s.text),line=t.split('\n')[0],m=t.match(/^Exit:\s*(-?\d+)\s*$/m);
+  return {text:t,line,run:invoked(t),at:Date.parse(s.at)||0,exit:m?Number(m[1]):null};});
+}
+
+// The review's own words that a failure also happens on the base, for runs where it compared without a recorded base run.
+const BASE_CLAIM=/[^.\n]*\b(?:fail\w*|reproduc\w*)\b[^.\n]*\b(?:on|identically on|against)\s+(?:the\s+)?(?:base|main)\b[^.\n]*/i;
+
+/* One island lane per check the review ran, in the order it first ran. A command's recorded exit code decides each run;
+   a command chaining several checks only counts when it passed, since a failure cannot be pinned on one of them. A
+   check that fails on the PR and also on its base is not the PR's failure, so it shows apart from the tally. */
+export function rjChecks(run,result=null){
+ const runs=commands(run).filter(c=>RJ_VALIDATE.test(c.run));
+ if(!runs.length)return [];
+ const t0=runs[0].at,span=Math.max(1,runs.at(-1).at-t0),pos=at=>runs.length>1?Math.max(.12,Math.min(1,(at-t0)/span)):1,lanes=new Map();
+ for(const r of runs){const names=rjScripts(r.run),base=onBase(r.line);
+  for(const name of names){const id=laneId(name),l=lanes.get(id)||{id,name,label:name,icon:rjCheckIcon(name),passed:0,failed:0,running:0,skipped:0,ran:0,ticks:[],fticks:[],end:0,seen:0,last:null,base:null};lanes.set(id,l);
+   const x=pos(r.at);l.seen++;l.end=Math.max(l.end,x);
+   const exit=names.length>1&&r.exit!==0?null:r.exit;if(exit==null)continue;
+   if(base){l.base=exit;continue;}
+   l.ran++;l.last=exit;l.lastAt=x;if(exit===0)l.passed++;else l.failed++;}}
+ const claim=String(`${result?.summary||''}\n${result?.comment||''}`).match(BASE_CLAIM)?.[0].trim();
+ const failing=[...lanes.values()].filter(l=>l.ran&&l.last!==0);
+ // A lane counts once, by its last run, so the station's tally matches the lanes; reruns show on the lane.
+ return [...lanes.values()].slice(0,8).map(l=>{
+  if(!l.ran)return {...l,gate:true,state:'warn',word:l.base!=null?'base only':'no exit code',reason:l.base!=null?'Ran only on the base commit.':`Ran ${plural(l.seen,'time')}; the run did not record how it ended.`};
+  const ok=l.last===0,again=l.ran>1,history=again?`Ran ${l.ran} times: ${l.passed} passed, ${l.failed} failed. The last run ${ok?'passed':'failed'}.`:'';
+  const preexisting=!ok&&(l.base!=null&&l.base!==0||Boolean(claim)&&failing.length===1&&/test|vitest|jest|pytest/.test(l.name));
+  if(preexisting)return {...l,gate:true,state:'warn',word:'fails on base too',ran:1,passed:0,failed:1,ticks:[],fticks:[l.lastAt],end:l.lastAt,
+   reason:`${history} ${l.base!=null?'It also failed when the review ran it on the base commit, so this PR did not cause it.':`The review reports: "${claim}".`}`.trim()};
+  return {...l,note:again?'rerun':'',ran:1,passed:ok?1:0,failed:ok?0:1,state:ok?'pass':'fail',ticks:ok?[l.lastAt]:[],fticks:ok?[]:[l.lastAt],end:l.lastAt,reason:history};});
+}
+
+const lane=(id,name,icon,state,{word='',reason='',at=1}={})=>state==='pass'||state==='fail'
+ ?{id,name,label:name,icon,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:0,skipped:0,ran:1,state,ticks:state==='pass'?[at]:[],fticks:state==='fail'?[at]:[],end:at,reason}
+ :{id,name,label:name,icon,passed:0,failed:0,running:0,skipped:0,ran:0,gate:true,state,word,reason,ticks:[],fticks:[],end:at};
+
+/* The PR's own gates on GitHub, which a reviewer reads before the code: CI, CodeRabbit and the PR Advisor always, plus
+   any other gate the review reported. Reviews from before gates were reported show only whether the run read each one. */
+const CORE=[['ci','CI','github',/statusCheckRollup|\bgh\s+pr\s+checks\b|check-runs|\/status\b/],['coderabbit','CodeRabbit','message',/coderabbit/i],['advisor','PR Advisor','eye',/advisor/i]];
+const GATE_WORD={pending:'pending',missing:'missing','not-applicable':'n/a'};
+export function rjGates(run,result=null){
+ const reported=result?.gates||[],lines=commands(run).map(c=>c.line),key=n=>n.toLowerCase().replace(/[^a-z]/g,''),used=new Set();
+ const is=(id,name,g)=>key(g.name)===key(name)||id==='advisor'&&/advisor/i.test(g.name)||id==='ci'&&/^ci\b|github actions/i.test(g.name);
+ const out=CORE.map(([id,name,icon,read],i)=>{
+  const g=reported.find(x=>!used.has(x)&&is(id,name,x));if(g)used.add(g);
+  const at=.35+i*.3;
+  if(g)return lane(id,name,icon,g.state==='passed'?'pass':g.state==='failed'?'fail':g.state==='not-applicable'?'skip':'warn',{word:GATE_WORD[g.state]||'',reason:g.detail,at});
+  if(reported.length)return lane(id,name,icon,'warn',{word:'not reported',reason:`The review did not report ${name} on this head.`,at});
+  return lines.some(l=>read.test(l))?lane(id,name,icon,'warn',{word:'read, no result',reason:`The review read ${name} but did not report its result. Reviews now report each gate.`,at}):lane(id,name,icon,'warn',{word:'not checked',reason:`No command in the review read ${name}.`,at});
+ });
+ for(const g of reported)if(!used.has(g))out.push(lane(key(g.name)||'gate',g.name,'check',g.state==='passed'?'pass':g.state==='failed'?'fail':g.state==='not-applicable'?'skip':'warn',{word:GATE_WORD[g.state]||'',reason:g.detail}));
+ return out.slice(0,8);
+}
+
+/* Proof that the change does what it claims, by its kind: a bug reproduced on the base and gone on the head, a feature
+   exercised through its entry point, or a refactor shown to change nothing. */
+const PROOF_NAME={bug:'bug reproduced, then fixed',feature:'feature exercised',refactor:'behavior unchanged',docs:'behavior unchanged',other:'change proven'};
+const PROOF_STATE={'reproduced-and-fixed':['pass'],exercised:['pass'],unchanged:['pass'],'fixed-not-reproduced':['warn','not reproduced first'],'not-reproducible':['warn','could not reproduce'],'not-attempted':['warn','not attempted']};
+const SAID_PROOF=/(?:fail\w*|reproduc\w*)[^.\n]*\bon (?:the )?base\b[^.\n]*\bpass\w*\b[^.\n]*\b(?:this )?head\b|\bpass\w*[^.\n]*\bon (?:this )?head\b[^.\n]*\bfail\w*[^.\n]*\bbase\b/i;
+export function rjProof(result=null){
+ const p=result?.proof;
+ if(p){const [state,word=''] =PROOF_STATE[p.state]||['warn','unknown'];return lane('proof',PROOF_NAME[p.kind]||'change proven','check',state,{word,reason:p.detail,at:.2});}
+ if(!result)return null;
+ const said=String(`${result.comment||''}\n${result.summary||''}`).match(SAID_PROOF)?.[0];
+ return said?lane('proof','bug reproduced, then fixed','check','pass',{reason:`The review reports: "${said.trim()}".`,at:.2})
+  :lane('proof','proof of the change','check','warn',{word:'not recorded',reason:'The review did not report reproducing the problem or exercising the change.',at:.2});
+}
+
+const SOURCE=/(?:^|[\s'"=:(])((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:mts|cts|ts|tsx|js|mjs|cjs|jsx|py|go|rs|java|kt|rb|sh|ya?ml|json|toml|c|cc|cpp|h|hpp|swift|scala|sql|css|html|md))(?=$|[\s'"`:;,)|>])/g;
+const READS=/\b(?:sed|cat|nl|head|tail|less|bat|rg|grep|awk)\b|\bgit\s+(?:show|diff|blame|log\s+-p)\b|\bgh\s+pr\s+diff\b/;
+const NOT_CODE=/(?:^|\/)(?:skills|agents|node_modules|\.git)\/|\.log$|(?:^|\/)(?:review-report|SKILL)\.md$/i;
+const STAT=/^\s*((?:[\w.@+-]+\/)*[\w.@+-]+\.[\w]+)\s+\|\s+(?:\d+|Bin)/gm;
+
+/* The code review itself: which of the PR's changed files the agent opened, whether it read the diff, and what the
+   review found. Only what the run recorded; reading a file is not proof of judging every line of it. */
+export function rjCodeReview(run,result=null){
+ const cmds=commands(run),changed=new Set();
+ for(const c of cmds)if(/--stat\b|--name-only\b|--name-status\b/.test(c.line))for(const m of c.text.slice(c.line.length).matchAll(STAT))changed.add(m[1]);
+ // Paths inside the clone may carry its folder name (NemoClaw/src/x.ts); they are the same file as src/x.ts.
+ const clone=String(run.scope?.[0]?.repo||run.scope?.[0]||'').split('/')[1],bare=p=>clone&&p.startsWith(`${clone}/`)?p.slice(clone.length+1):p;
+ const read=new Set();
+ for(const c of cmds)if(READS.test(c.line))for(const m of c.line.matchAll(SOURCE))if(!NOT_CODE.test(m[1]))read.add(bare(m[1]));
+ const diff=cmds.some(c=>/\bgit\s+diff\b(?![^;|&]*--(?:stat|name-only|name-status|check)\b)|\bgh\s+pr\s+diff\b(?![^;|&]*--name-only)/.test(c.line));
+ const hit=f=>[...read].some(r=>r===f||r.endsWith(`/${f}`)||f.endsWith(`/${r}`));
+ // Without the PR's file list, only source files count: the agent's own JSON notes, docs and base copies are not the change.
+ const opened=changed.size?[...changed].filter(hit):[...read].filter(f=>!/^(?:\.\.\/|\.tmp\/|base\/|trusted\/|advisor\/|template-source\/)|\.(?:json|md|ya?ml|toml)$/.test(f));
+ const text=String(result?.comment||'');
+ const section=h=>{const m=text.match(new RegExp(`^[ \\t]*\\**${h}\\**:?\\**[ \\t]*(.*)$`,'im'));if(!m)return null;
+  if(/^none\b/i.test(m[1].trim()))return 0;
+  const after=text.slice(text.indexOf(m[0])+m[0].length).split('\n'),items=[];for(const l of after.slice(1)){if(/^\s*[-*]\s/.test(l))items.push(l);else if(l.trim()||items.length)break;}
+  return items.length||(m[1].trim()?1:0);};
+ const fresh=section('New findings')??section('Findings'),earlier=section('Earlier findings'),fixed=(text.match(/^\s*[-*].*\bfixed\b/gim)||[]).length;
+ if(!opened.length&&!diff)return null;
+ return {changed:changed.size,files:[...changed],opened,diff,findings:fresh,earlier,fixed:Math.min(fixed,earlier??fixed)};
+}
+// The code review as matrix rows: the diff, each changed file read or not, and the findings.
+export function rjCodeRows(code){
+ if(!code)return [];
+ const rows=[{name:'Diff',state:code.diff?'pass':'warn',status:code.diff?'read':'not read',detail:code.diff?'The agent read the PR diff.':'No diff read was recorded.'}];
+ const files=code.files?.length?code.files:code.opened;
+ for(const f of files){const ok=code.opened.includes(f);rows.push({name:f,state:ok?'pass':'warn',status:ok?'read':'not opened',detail:ok?'Opened during the review.':'Changed in the PR; the run did not record opening it.'});}
+ if(code.findings!=null)rows.push({name:'New findings',state:code.findings?'fail':'pass',status:code.findings?plural(code.findings,'finding'):'none',detail:code.findings?'Raised in the review comment.':'The review raised no new findings.'});
+ if(code.earlier)rows.push({name:'Earlier findings',state:code.fixed>=code.earlier?'pass':'warn',status:`${code.fixed}/${code.earlier} fixed`,detail:'Findings from earlier reviews, checked again on this head.'});
+ return rows;
+}
+// The areas a principal engineer judges on every PR; a project's skills add their own, such as its security rubric categories.
+export const REVIEW_AREAS=[['intent','Intent and scope','compass'],['design','Design fit','layers'],['correctness','Correctness','check'],['tests','Tests','terminal'],['compatibility','Compatibility','merge'],['operations','Operations','activity'],['security','Security','shield'],['performance','Performance','zap'],['docs','Docs and naming','book']];
+const AREA_STATE={pass:'pass',concern:'warn',fail:'fail','n/a':'skip'};
+/* The review's verdict on each area, as Code review lanes. A core area the review gave no verdict on is "not judged";
+   reviews from before areas were reported show every core area that way. */
+export function rjAreas(result=null){
+ if(!result)return [];
+ const got=result.areas||[],lanes=REVIEW_AREAS.map(([id,name,icon],i)=>{const a=got.find(x=>x.area===id);
+  return a?lane(`area-${id}`,name,icon,AREA_STATE[a.verdict],{word:a.verdict==='n/a'?'not applicable':a.verdict==='pass'?'':a.verdict,reason:a.detail,at:(i+1)/12})
+   :lane(`area-${id}`,name,icon,'warn',{word:'not judged',reason:got.length?'The review gave no verdict on this area.':'This review ran before reviews reported a verdict per area.',at:(i+1)/12});});
+ const extra=got.filter(a=>!REVIEW_AREAS.some(([id])=>id===a.area)).map((a,i)=>lane(`area-x${i}`,a.area,/secur/i.test(a.area)?'shield':'file',AREA_STATE[a.verdict],{word:a.verdict==='pass'?'':a.verdict==='n/a'?'not applicable':a.verdict,reason:a.detail,at:.9}));
+ return [...lanes,...extra];
+}
+const LANE_STATUS={pass:'passed',fail:'failed',warn:'open',skip:'skipped',run:'running'};
+const TONE_STATE={ruby:'fail',topaz:'warn',amethyst:'run'};
+/* Every step of a review and every check under it, for the readiness matrix. A step the run never recorded is
+   "not recorded" when later steps happened and "not reached" when the run stopped before it. */
+export function rjMatrix(entry,stations){
+ const frames=new Map(entry.frames.map(f=>[f[0],f])),reached=Math.max(...entry.frames.map(f=>f[0]));
+ return stations.map(([icon,label],i)=>{
+  const f=frames.get(i);
+  const lanes=(entry.islands?.[i]||[]).map(c=>({name:c.label||c.name,state:c.state,status:c.word||(c.ran>1?`${c.passed}/${c.ran} passed${c.state==='run'?', running':''}`:LANE_STATUS[c.state]||c.state),detail:c.reason||'',agent:c.agent||''}));
+  return {i,icon,label,state:f?TONE_STATE[f[4]]||'pass':i<reached?'skip':'pending',status:f?f[3]:i<reached?'not recorded':'not reached',
+   title:f?.[1]||'',detail:f?.[6]||f?.[2]||'',link:f?.[5]||null,checks:[...(entry.subs?.[i]||[]),...lanes]};
+ });
+}

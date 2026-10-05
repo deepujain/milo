@@ -1,0 +1,81 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof} from '../public/review-journey.js';
+import {parseReviews} from '../lib/review-results.js';
+
+const cmd=(at,text)=>({kind:'command',at:`2026-10-05T04:${at}Z`,text});
+const run={scope:[{repo:'NVIDIA/NemoClaw'}],progress:[
+ cmd('32:52.000',"/bin/zsh -lc \"git checkout --detach 93c87c6; git diff origin/main...HEAD --stat\"\n scripts/checks/extract-installer-pins.mts | 40 ++++\n package-lock.json | 12 +-\n test/install/installer-hash-check.test.ts | 30 +++\n 3 files changed\nExit: 0"),
+ cmd('33:10.000',"/bin/zsh -lc \"sed -n '1,200p' NemoClaw/scripts/checks/extract-installer-pins.mts; cat ../gates.json\"\n...\nExit: 0"),
+ cmd('33:20.000',"/bin/zsh -lc 'git diff origin/main...HEAD -- package-lock.json'\n...\nExit: 0"),
+ cmd('37:55.000',"/bin/zsh -lc 'node_modules/.bin/vitest run test/install > ../tests.log 2>&1'\nExit: 1"),
+ cmd('38:34.000',"/bin/zsh -lc 'npm run validate:pr > ../validate.log 2>&1'\nExit: 1"),
+ cmd('38:40.000',"/bin/zsh -lc 'node_modules/.bin/vitest run test/install > ../base-tests.log 2>&1'\nExit: 1"),
+ cmd('39:03.000',"/bin/zsh -lc 'npm run typecheck:cli > ../typecheck.log 2>&1'\nExit: 0"),
+ cmd('43:09.000',"/bin/zsh -lc \"sed -n '20,105p' NemoClaw/scripts/checks/validate-pr.mts\"\n...\nExit: 0"),
+ cmd('43:22.000',"/bin/zsh -lc \"python3 - <<'PY'\ns='''Validation: validate:pr passed.'''\nprint(s)\nPY\"\nExit: 0"),
+ cmd('43:23.000',"/bin/zsh -lc \"python3 - <<'PY'\np.write_text('''p=subprocess.run(['node','--import','tsx','scripts/checks/validate-pr.mts'],cwd=repo)''')\nPY\npython3 run-validation.py\"\nExit: 0"),
+]};
+const result={summary:'Nine audit failures reproduce identically on base.',comment:'Ready to approve.\n\nEarlier findings:\n- Template provenance: fixed at 93c87c6.\n- Multiarch qualification: fixed at 93c87c6.\n\nNew findings: None.\n\nValidation: two reproduction tests: source acceptance passes on this head/fails on base.'};
+
+test('validation counts wrapped validate:pr runs and sets base failures apart',()=>{
+ const lanes=Object.fromEntries(rjChecks(run,result).map(l=>[l.name,l]));
+ assert.deepEqual(Object.keys(lanes),['vitest','validate:pr','typecheck:cli']);
+ assert.equal(lanes.vitest.state,'warn');assert.equal(lanes.vitest.word,'fails on base too');assert.ok(lanes.vitest.gate,'a base failure stays out of the PR tally');
+ assert.equal(lanes['validate:pr'].state,'pass','the Python wrapper run is the last validate:pr run and it passed');
+ assert.match(lanes['validate:pr'].reason,/Ran 2 times: 1 passed, 1 failed/,'reading the script or quoting its name is not a run');
+ assert.equal(lanes['typecheck:cli'].state,'pass');
+});
+
+test('PR gates: reported results win, older reviews show only what they read',()=>{
+ const older=Object.fromEntries(rjGates({progress:[cmd('42:32.000',"/bin/zsh -lc 'gh pr view 1 --json statusCheckRollup > s.json'\nExit: 0"),cmd('42:40.000',"/bin/zsh -lc 'gh run download 9 -n advisor-report'\nExit: 0")]},{}).map(g=>[g.name,g.word||g.state]));
+ assert.deepEqual(older,{CI:'read, no result',CodeRabbit:'not checked','PR Advisor':'read, no result'});
+ const text='```pulsar-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/o/r/pull/1',head:'a'.repeat(40),verdict:'ready-not-posted',gates:[{name:'CI',state:'passed',detail:'31 checks green'},{name:'CodeRabbit',state:'pending',detail:'review not finished'},{name:'Signatures',state:'failed',detail:'1 unsigned commit'},{name:'bogus',state:'great'}],proof:{kind:'bug',state:'reproduced-and-fixed',detail:'test fails on base, passes on head'}}]})+'\n```';
+ const [rv]=parseReviews(text,'o/r').reviews;
+ assert.equal(rv.gates.length,3,'a gate with an unknown state is dropped');
+ const lanes=Object.fromEntries(rjGates({progress:[]},rv).map(g=>[g.name,g.state==='warn'?g.word:g.state]));
+ assert.deepEqual(lanes,{CI:'pass',CodeRabbit:'pending','PR Advisor':'not reported',Signatures:'fail'});
+ assert.equal(rjProof(rv).state,'pass');assert.equal(rjProof(rv).name,'bug reproduced, then fixed');
+ assert.equal(rjProof({...rv,proof:{kind:'feature',state:'not-attempted',detail:''}}).word,'not attempted');
+ assert.equal(rjProof(result).state,'pass','an older review that said it reproduced on base counts, quoted');
+ assert.equal(rjProof({comment:'Ready to approve.'}).word,'not recorded');
+});
+
+test('code review reports the changed files the agent opened and what it found',()=>{
+ const c=rjCodeReview(run,result);
+ assert.equal(c.changed,3);
+ assert.deepEqual(c.opened,['scripts/checks/extract-installer-pins.mts','package-lock.json']);
+ assert.equal(c.diff,true);assert.equal(c.findings,0);assert.equal(c.earlier,2);assert.equal(c.fixed,2);
+ assert.equal(rjCodeReview({progress:[]},null),null,'no recorded reading, no station claim');
+});
+
+test('readiness matrix lists every step, the checks under it, and steps never recorded', () => {
+  const code = rjCodeReview(run);
+  const rows = rjCodeRows(code);
+  assert.equal(rows[0].name, 'Diff');
+  assert.ok(rows.some(r => r.name === 'scripts/checks/extract-installer-pins.mts' && r.status === 'read'));
+  assert.ok(rows.some(r => r.name === 'test/install/installer-hash-check.test.ts' && r.status === 'not opened'));
+  const stations = [['inbox', 'Requested'], ['book', 'Skills'], ['file', 'Code review'], ['terminal', 'Validate'], ['eye', 'Decision']];
+  const entry = {frames: [[0, 'Asked', '', '@a'], [2, 'Read', '', '1/3 files'], [3, 'Ran', '', '1/2 passed', 'topaz']],
+    subs: {2: rows}, islands: {3: rjChecks(run)}};
+  const m = rjMatrix(entry, stations);
+  assert.deepEqual(m.map(s => [s.label, s.state, s.status]), [
+    ['Requested', 'pass', '@a'], ['Skills', 'skip', 'not recorded'], ['Code review', 'pass', '1/3 files'],
+    ['Validate', 'warn', '1/2 passed'], ['Decision', 'pending', 'not reached']]);
+  assert.equal(m[2].checks.length, rows.length);
+  assert.ok(m[3].checks.length >= 1);
+});
+
+test('code review areas: each core area is a lane, unjudged ones say so, project areas follow', () => {
+  assert.deepEqual(rjAreas(null), []);
+  const old = rjAreas({comment: 'LGTM'});
+  assert.equal(old.length, 9);
+  assert.ok(old.every(l => l.state === 'warn' && l.word === 'not judged' && /before reviews reported/.test(l.reason)));
+  const lanes = rjAreas({areas: [{area: 'design', verdict: 'pass', detail: 'src/a.ts:4 follows the adapter'}, {area: 'tests', verdict: 'concern', detail: 'no failure case'},
+    {area: 'performance', verdict: 'n/a', detail: 'no hot path'}, {area: 'security: secrets', verdict: 'fail', detail: 'token logged'}]});
+  const by = id => lanes.find(l => l.id === id);
+  assert.equal(by('area-design').state, 'pass');
+  assert.equal(by('area-tests').word, 'concern');
+  assert.equal(by('area-performance').word, 'not applicable');
+  assert.equal(by('area-intent').reason, 'The review gave no verdict on this area.');
+  assert.deepEqual([lanes.at(-1).name, lanes.at(-1).state, lanes.at(-1).icon], ['security: secrets', 'fail', 'shield']);
+});

@@ -59,7 +59,7 @@ write the current Pulsar command does not allow.
 - **Implement and test:** `.agents/skills/nemoclaw-contributor-implement-issue`, `.agents/skills/nemoclaw-contributor-update-docs`, `.agents/skills/nemoclaw-contributor-update-dependencies`
 - **PR and publish:** `.agents/skills/nemoclaw-contributor-create-pr`
 - **CI and repair:** `.agents/skills/nemoclaw-maintainer-classify-ci-failure`, `.agents/skills/nemoclaw-maintainer-fix-e2e-failures`, `.agents/skills/nemoclaw-maintainer-audit-e2e-assertions`
-- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only)
+- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only). When Pulsar reviews someone else's PR for the user, a NemoClaw maintainer, these are the review policy: follow [references/peer-review.md](references/peer-review.md).
 - **Product:** `.agents/skills/nemoclaw-user-guide`, `.agents/skills/nemoclaw-skills-guide`
 
 ## Shared execution guardrails

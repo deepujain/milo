@@ -19,6 +19,7 @@ import { readiness, gateName } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
+import { reviewLevel, LEVEL_CHOICES } from './lib/review-level.js';
 import { executeTopUp, freeSlots, topUpSkip } from './lib/top-up.js';
 import { issueParents, prEpic } from './lib/epics.js';
 import { reReviewOf, reReviewMessage, previousReviews } from './lib/re-review.js';
@@ -492,11 +493,12 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
+   if(spec.reviewTask){run.reviewLevels=await reviewLevels(spec);store.save();broadcast();}
    const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,checkedBefore):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length,checkedBefore:pool.checkedBefore};store.save();}
-   const prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   const prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
@@ -612,6 +614,14 @@ const server = http.createServer(async(req,res)=>{
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
       const found=await findSkillByName(skillMatch[1],project);
       return found?json(res,200,found):json(res,404,{error:`No skill named ${skillMatch[1]} was found in your skills or ${project?.repo||'the project'}.`});
+    }
+    const reviewLevelMatch=/^\/api\/projects\/([\w.-]+)\/review-level$/.exec(url.pathname);
+    if(reviewLevelMatch && req.method==='POST'){
+      const {level}=await body(req),project=store.state.projects.find(p=>p.id===reviewLevelMatch[1]);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(!LEVEL_CHOICES.includes(level))return json(res,400,{error:'Choose Auto, Sr. Software Engineer or Principal Engineer.'});
+      project.reviewLevel=level;store.save();broadcast();
+      return json(res,200,{level});
     }
     const reviewModeMatch=/^\/api\/projects\/([\w.-]+)\/review-mode$/.exec(url.pathname);
     if(reviewModeMatch && req.method==='POST'){
@@ -813,6 +823,12 @@ const server = http.createServer(async(req,res)=>{
       event('comment',close?`Commented on and closed #${pr.number}.`:`Posted a comment on #${pr.number}.`,pr.id);
       return json(res,200,{number:pr.number,url:commentUrl});
     }
+    if(url.pathname==='/api/reviews/gates'&&req.method==='GET'){
+      const m=/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(url.searchParams.get('url')||'');
+      if(!m)return json(res,400,{error:'Not a GitHub pull request URL.'});
+      try{return json(res,200,{pr:await peerReadiness(m[1],Number(m[2]))});}
+      catch(error){return json(res,502,{error:`Could not read the PR's gates on GitHub: ${error.message}`});}
+    }
     if(url.pathname==='/api/reviews/post'&&req.method==='POST'){
       const data=await body(req),run=store.state.runs.find(r=>r.id===data.runId&&r.kind==='review'&&r.status==='completed');
       const review=run?.reviewResults?.reviews?.find(x=>x.url===data.url);
@@ -892,7 +908,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -943,6 +959,19 @@ async function liveReadiness(pr,cached=true){
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
+}
+/* The same gates for a PR Pulsar does not track, such as one you were asked to review: read-only, nothing is stored. */
+const peerMemo = memo({ ttl:300000 });
+async function peerReadiness(repo,number){
+  const tracked=store.state.prs.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===number);
+  if(tracked)return (await liveReadiness(tracked,true)).pr;
+  return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
+    const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number}),evidence=await fetchEvidence(fresh,gh);
+    const facts=await readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))});
+    const view={...fresh,evidence},r=readiness(view,facts);
+    const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
+    return {...view,readiness:{...r.summary,head:r.head,rows,at:new Date().toISOString()}};
+  });
 }
 // Keeps stored readiness current: in-progress states every few minutes, settled ones less often, one PR at a time.
 let readinessSweeping=false;
@@ -1022,6 +1051,15 @@ function requestersFor(prs){
   return Object.keys(out).length?out:undefined;
 }
 const REVIEW_MODES=['off','copilot','autopilot'];
+// Each PR's review level: the project's choice, or under Auto, Principal when the PR's files or size are risky.
+async function reviewLevels(spec){
+  const project=store.state.projects.find(p=>p.repo.toLowerCase()===spec.scope[0].repo.toLowerCase()),choice=LEVEL_CHOICES.includes(project?.reviewLevel)?project.reviewLevel:'auto';
+  return Object.fromEntries(await Promise.all(spec.prs.map(async p=>{
+    let pr=null;
+    if(choice==='auto')try{pr=JSON.parse(await gh(['pr','view',String(p.number),'-R',p.repo,'--json','files,additions,deletions']));}catch{}
+    return [p.url,reviewLevel(p.repo,pr,choice)];
+  })));
+}
 /* Copilot drafts a review for each request; Autopilot also posts it, with the decision the review prompt allows (approve only
    when every gate passes). A request is picked up once: any review run that already covers it, whatever its outcome, leaves
    the next step to the user. A busy agent slot just defers the batch to the next sync. */
