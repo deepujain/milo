@@ -695,6 +695,19 @@ const server = http.createServer(async(req,res)=>{
       event('review-requested',`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false));
     }
+    const rerunMatch=/^\/api\/prs\/([\w-]+)\/rerun-gate$/.exec(url.pathname);
+    if(rerunMatch&&req.method==='POST'){
+      const pr=store.state.prs.find(p=>p.id===rerunMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
+      if(!pr.maintainer)return json(res,403,{error:'Only a maintainer of this repository can rerun its gate.'});
+      // Re-read GitHub first: only a crashed run on the current head is rerun, never a gate that judged it.
+      const {readiness:r}=await liveReadiness(pr,false);
+      if(!r.summary.incomplete||!r.summary.runId)return json(res,409,{error:'The gate is not in a crashed state on this head, so there is nothing to rerun.'});
+      await gh(['run','rerun',String(r.summary.runId),'--failed','-R',pr.repo]);
+      event('gate-rerun',`Reran the failed jobs of ${r.summary.gateName||'the review gate'} on #${pr.number}.`,pr.id);
+      return json(res,200,await liveReadiness(pr,false));
+    }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
      const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'));

@@ -8,6 +8,22 @@ const basePR=o=>({state:'OPEN',isDraft:true,number:1,headRefOid:H,baseRefName:'m
 const facts=o=>({required:['unit','dco-check'],signaturesRequired:true,coderabbitConfig:false,readyWorkflows:[],commits:{total:2,unverified:0},threads:{unresolved:0,bots:0,humans:0},rabbit:null,gateNames:[],fetchedAt:'2026-10-01T10:05:00Z',...o});
 const row=(x,id)=>x.rows.find(r=>r.id===id);
 
+test('a gate blocked on E2E coverage or a crashed reviewer is not a code repair',async ()=>{
+ const {nextAction}=await import('../public/pr-status.js');
+ const g={name:`Advisor after CI PR #1 head ${H} base x gate true`,status:'completed',conclusion:'failure',url:'https://run/1',id:7};
+ const coverage=readiness(basePR({evidence:{head:H,linked:[{...g,jobs:{total:15,passed:14,failed:1,failedNames:['Require no Advisor blockers']},blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}}),facts());
+ assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. 2 unresolved E2E recommendations \(a, b\)/);
+ assert.equal(coverage.summary.coverage,true);
+ const crashed=readiness(basePR({evidence:{head:H,linked:[{...g,incomplete:true,jobs:{total:15,passed:11,failed:1,failedNames:['Specialist / Delivery']}}],workflows:[]}}),facts());
+ assert.equal(crashed.summary.incomplete,true);assert.equal(crashed.summary.runId,7);
+ const at=(pr,x)=>({...pr,readiness:{...x.summary,head:H,key:'k',at:'2026-10-01T10:06:00Z'}});
+ const {agentStateKey}=await import('../public/pr-status.js');
+ const keyed=(pr,x)=>{const p=at(pr,x);p.readiness.key=agentStateKey(p);return p;};
+ const covered=nextAction(keyed(basePR({statusCheckRollup:[]}),coverage));
+ assert.equal(covered.action,null);assert.equal(covered.label,'E2E coverage needed');
+ assert.equal(nextAction(keyed(basePR({statusCheckRollup:[],maintainer:'maintain'}),crashed)).action,'rerun-gate');
+ assert.equal(nextAction(keyed(basePR({statusCheckRollup:[]}),crashed)).action,null,'only a maintainer can rerun the gate');
+});
 test('review tools and gates appear only where the project uses them',()=>{
  const plain=readiness(basePR(),facts());
  assert.equal(row(plain,'coderabbit').applicability,'n/a');assert.ok(!plain.rows.some(r=>r.kind==='gate'));

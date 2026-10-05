@@ -19,6 +19,8 @@ test('a failed gate run reports its blocker count and areas from the failing job
   assert.deepEqual(gateBlockers([msg]),{count:3,areas:['customer-value-behavior','delivery-flow','security-built-in-quality'],message:msg});
   assert.deepEqual(gateBlockers(['Something else broke']),{count:null,areas:[],message:'Something else broke'},'without a count the message still explains the failure');
   assert.equal(gateBlockers([]),null);
+  const e2e='PR Review Advisor is blocked: 0 P0/P1 finding(s) (none); 2 unresolved E2E recommendation(s) (customer-value-behavior, verification-mistake-proofing).';
+  assert.deepEqual(gateBlockers([e2e]).e2e,{count:2,areas:['customer-value-behavior','verification-mistake-proofing']},'zero findings can still block on coverage');
 });
 
 test('a gate that ran for the head wins over its later skipped gate-off run', () => {

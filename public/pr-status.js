@@ -113,7 +113,8 @@ const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]
 export const accessError=text=>ACCESS.test(String(text||''));
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
- 'comment':(a,pr)=>pr?.maintainer?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
+ // An outside blocker (a host, a gate, another team) is not something a Loop can decide, even for a maintainer.
+ 'comment':(a,pr)=>pr?.maintainer&&a.outcome!=='upstream'?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'close':a=>({owner:'You',label:a.by?`Close as duplicate of #${a.by}`:'Close this PR',detail:a.reason||'An equivalent change already landed.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
@@ -132,9 +133,11 @@ const READINESS_STEPS={
  'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null}
   :{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'},
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
- 'blocked':r=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
+ 'blocked':(r,pr)=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
   if(gate==='findings')return {owner:'You',label:'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};
+  if(gate.startsWith('gate:')&&r.incomplete){const who=(r.gateName||'review gate').replace(/ after CI$/,'');return pr?.maintainer?{owner:'You',label:`Rerun ${who}`,detail:`${r.detail} You maintain this repository, so you can rerun its failed jobs.`,action:'rerun-gate'}:{owner:'Maintainer',label:`${who} run incomplete`,detail:`${r.detail} Only a maintainer can rerun it.`,action:null};}
+  if(gate.startsWith('gate:')&&r.coverage)return {owner:'Maintainer',label:'E2E coverage needed',detail:`${r.detail} A code repair cannot clear this, so another Loop on this commit returns the same answer. A maintainer has to provide the coverage or decide on it.`,action:null};
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
@@ -169,7 +172,8 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  const ready=currentReadiness(pr),overruled=ready&&ready.state!=='blocked'&&(ci.failed||ci.approvalRequired||ready.state==='handoff'&&pr.reviewDecision==='APPROVED');
  const readyStep=ready&&!overruled&&READINESS_STEPS[ready.state]?.(ready,pr);
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
- if(readyStep&&(!step||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
+ // A crashed gate run or missing E2E coverage is read straight from the gate, so it names the step more exactly than a verdict.
+ if(readyStep&&(!step||ready.incomplete||ready.coverage||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);

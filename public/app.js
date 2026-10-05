@@ -662,7 +662,7 @@ function workspaceRow(pr){
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
-  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Pick reviewers and post a handoff comment">${icon('eye')}Request review</button></span>`:''}</div>
+  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Pick reviewers and post a handoff comment">${icon('eye')}Request review</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
   <div class="pr-progress">${prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}${prHarness(pr)}</div>`:''}`;
@@ -935,7 +935,7 @@ let liveDockKey=null;const liveDockDismissed=new Set();
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
  if(pr.isDraft&&/mark ready/.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
- if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':'needs a maintainer comment'};
+ if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  if(liveFailing(entry))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
@@ -944,6 +944,7 @@ function liveDock(entry,a){
  const main=a.kind==='ready'?`<button class="dock-action success" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready for review</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>${esc(a.label)}</span></button><button class="dock-action" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
+  :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
@@ -2165,6 +2166,7 @@ function liveStep(pr){
  const n=nextAction(pr);
  if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
  if(n.action==='request-review')return {kind:'review',title:n.detail,label:'Request review'};
+ if(n.action==='rerun-gate')return {kind:'rerun',title:n.detail,label:n.label};
  if(!n.fromRun)return null;
  if(n.owner==='Upstream'||n.owner==='Maintainer')return {kind:'note',title:`${n.label}. ${n.detail}`};
  return null;
@@ -2705,7 +2707,7 @@ function journeyApply(animate,{from,history=false}={}){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
     const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
     note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
-    if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':s.kind==='review'?'openRequestReview':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':s.kind==='review'?'eye':'message')}${esc(s.label)}`;}
+    if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':s.kind==='review'?'openRequestReview':s.kind==='rerun'?'rerunGate':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':s.kind==='review'?'eye':s.kind==='rerun'?'refresh':'message')}${esc(s.label)}`;}
    }
   }
  }else{
@@ -3352,6 +3354,14 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  gatherEvidence:t=>{actions.workOnPR(t);if(ui.selectedPRs.includes(t.dataset.id))actionDialog('evidence');},
  requestReview:t=>requestReviewDialog(t.dataset.id),
+ rerunGate:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;const n=nextAction(pr);
+  openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('refresh')}</span><div><h2 id="dialog-title">${esc(n.label)} on #${esc(pr.number)}?</h2><p>${esc(n.detail)}</p></div></div>
+  <p class="hint">Pulsar rechecks the gate on GitHub first and reruns only the failed jobs of a run that crashed on this head. Nothing is pushed, posted or approved.</p>
+  <p class="error-text" role="alert" data-form-error></p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRerunGate" data-id="${esc(pr.id)}">${icon('refresh')}Rerun failed jobs</button></footer>`,{label:'dialog-title'});},
+ confirmRerunGate:async t=>{const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;
+  try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/rerun-gate`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;readinessCache.set(id,readiness);modal.close();render();toast(`Rerunning the failed gate jobs on #${fresh.number}.`,'success');}
+  catch(e){t.disabled=false;if(err)err.textContent=e.message;}},
  openRequestReview:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(readinessCache.get(id)?.rows&&readinessCache.get(id).head===pr?.headRefOid){requestReviewDialog(id);return;}
   t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{t.disabled=false;if(readinessCache.get(id)?.rows)requestReviewDialog(id);else toast(readinessCache.get(id)?.failed||'Could not read reviewers for this PR.');});},
  decidePR:async t=>{const pr=state.prs.find(x=>x.id===t.dataset.id),p=pr&&projectByRepo(pr.repo);if(!p)return;t.disabled=true;
