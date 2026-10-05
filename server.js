@@ -119,6 +119,14 @@ function backfillAgentNext(){
 const clients = new Set(), processes = new Map();
 let shuttingDown = false;
 let activeBatch=null;
+// A project run holds only its projects that have not finished yet; other projects stay free to run.
+const BATCH_PENDING=['queued','running'];
+function batchHolding({projectId,repo}={}){
+ const b=activeBatch;if(!b)return null;
+ if(!projectId&&!repo||projectId==='all')return b;
+ return b.projects.some(i=>BATCH_PENDING.includes(i.status)&&(i.projectId===projectId||repo&&String(i.repo).toLowerCase()===String(repo).toLowerCase()))?b:null;
+}
+const batchHeldMessage=b=>`This project is part of the running ${b.command} across projects. Its actions unlock when its turn finishes; other projects can run now.`;
 const port = Number(process.env.PORT || 4317);
 let refreshing = false;
 const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
@@ -374,7 +382,7 @@ function agentFailure(worker,readOnly,message){
  store.state.settings.cursorWriteBlocked=new Date().toISOString();return CURSOR_WRITE_BLOCKED;
 }
 async function startRun(pr, action) {
- if(activeBatch)throw new Error('A project run is active.');
+ {const b=batchHolding({repo:pr.repo});if(b)throw new Error(batchHeldMessage(b));}
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
   if (shuttingDown) throw new Error('Pulsar is shutting down.');
   assertAgentSlot([pr.repo],[pr.id]);
@@ -434,7 +442,7 @@ async function startRun(pr, action) {
 }
 // Top up runs belong to its batch but report through their own triage and launch results, not a pulsar-project block.
 async function startCommand(data,batchId=null,{projectReport=true}={}){
- if(activeBatch&&activeBatch.id!==batchId)throw new Error('A project run is active. Stop it before starting another action.');
+ if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw new Error(batchHeldMessage(b));}
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(batchId===null&&processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;

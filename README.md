@@ -16,7 +16,7 @@ and **chat commands** for doing the work with your coding agent.
 | Where | Local browser at `http://localhost:4317` | ChatGPT with coding tools, Cursor, Codex, or another coding agent |
 | Best for | Browsing projects, inspecting PRs, checking progress, reading skills | Onboarding repositories, reviewing, repairing, and creating contributions |
 | Execution | Full-page command runner plus local PR review and repair workers | The coding agent in your current task executes the skill instructions |
-| Account | Your existing GitHub CLI and Codex sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
+| Account | Your existing GitHub CLI and Codex or Cursor sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
 
 Pulsar does not provide a separate model subscription. Agent commands use the
 model and tools already available in your chosen agent. You do not need a new
@@ -29,74 +29,165 @@ implicitly connect a browser session to a ChatGPT or Cursor conversation.
 
 ## Web interface
 
-A local workspace for your real projects and PRs. The top bar has four pages:
-**Projects**, **Workspace**, **Pull requests**, and **Activity**, plus icons for
-Skills, Guide, theme, font style, and Settings. A pill in the top bar shows the running agent
-from any page.
+A local workspace for your real projects and PRs. The top bar has four pages,
+**Projects**, **Workspace**, **Pull requests** and **Activity** (a bottom bar on
+narrow screens), plus icons for **Skills**, **Guide**, light or dark theme, the
+page style menu (T), music, and **Settings** (your avatar). A pill in the top
+bar shows the running agents from any page and opens Activity.
 
-- **Projects:** a card per project with its logo, open PRs against the slot
-  limit, merged count, and how many PRs need you. Select a card to open its
-  workspace.
-- **Workspace:** tick PRs and pick an action from the floating action bar:
-  Repair, Loop, Autopilot, Chain, Explain, Reload, or Learn. Each row says
-  whose move it is next. The tabs are Pull requests, Live, Receipt and Launch;
-  Launch finds, picks, and launches issue work. Choose **All projects** to run
-  Reload, Repair, or Learn (or Launch and Train from the Triage and Launch tabs) across
-  eligible projects.
-- **Receipt:** a receipt printer on the Workspace prints the PRs you merged today,
-  yesterday, this week, or all time as a supermarket receipt: lines changed as
-  prices, files, checks and commits per item, test and docs shares as tax,
-  passing PRs as CI tender, and a barcode of the PR numbers. Every value is real
-  GitHub data. Nothing prints until you press the machine's PRINT key: it warms
-  up with a keypad self-test, feeds the paper at a register's pace (under about
-  20 seconds even for long receipts), chatters, rings up the sale, and tears the
-  slip off 3 seconds later (mute it with the speaker button). **Share** shares
-  the receipt as `<Project>MergeOMatic.png` for standup, and **Download** saves
-  it. **Record** films the machine with its sound: choose Record & Print and the
-  machine prints by itself, with no share prompt. The video is drawn right in the
-  page at 1080x1920 and always shows the machine and the whole printed receipt,
-  scaling down smoothly as the paper grows. Two seconds after the receipt is cut,
-  a preview plays the clip; Save downloads `<Project>MergeOMatic.mp4` (or
-  `.webm`) at 60 fps, and Cancel discards it. Recording works in current Chrome,
-  Edge, Firefox and Safari and never leaves your browser.
-- **Pull requests:** Open, Merged, and Closed views across projects with search,
-  a "Needs you" filter, and a details drawer with checks, reviews, and local
-  review or repair.
-- **Activity:** every run on one day-by-day timeline with its report, plus a live
-  feed of GitHub updates.
-- **Latest evidence:** CI workflow attempts with timestamps and run links,
-  CodeRabbit check and review evidence, and clear stale or unavailable states.
-  A passed check is not treated as proof that every finding is resolved.
-- **Skill library:** browse shared engineering guidance and project-specific
-  policies, review instructions, validation steps, and lessons.
-- **Live tracking:** refresh GitHub observations, retain saved data during
-  failures, and pause requests when rate-limited.
-- **Comfortable viewing:** light and dark themes, and a page style menu on the
-  T button: Normal, Varsity (stitched letterman patch headings and buttons) or
-  Halloween (the same patches in pumpkin colours, with a jack-o'-lantern and
-  an occasional bat). Responsive layouts and reduced-motion support.
-- **Background music:** the note button next to T plays a short loop made on
-  the fly for the page style: calm lo-fi keys for Normal, a stadium march for
-  Varsity, and a haunted harpsichord with a theremin for Halloween. It
-  crossfades when the style changes, keeps playing across pages, pauses while
-  the tab is hidden, and is mixed into Record & Print and Live journey videos. It is off by
-  default; a saved "on" starts with your first click.
-- **PR journeys:** Issue, then local Repair and Checks, then PR, CI, Review
-  and Queue on GitHub, then main, with problems looping back to Repair.
-  PRs you merged in the last week follow the open and draft PRs in Live,
-  so a landing can be replayed or recorded. Landing at main sprays out
-  glowing jack-o-lanterns and bats in Halloween, footballs, stars and pennants
-  in Varsity, and gems with a shockwave ring in Normal, which then fly off the
-  page. Record on a Live journey starts the replay first and begins the file
-  once the orb is back at the first station, so whatever you were doing is
-  left out. It saves a 1440p, 60 fps video named like `nemoclaw-pr-12491.mp4`
-  with the page music when it is on; in Chrome and Edge the frames are
-  composed off the page's main thread so busy moments do not stall the video.
-  Interactive previews of Autopilot, Loop, and Chain. Expanding a PR row
-  shows its harness: the agent and model of its last run, then the Pulsar skill, the project
-  adapter, and the repository skills the run inherits (`AGENTS.md` plus the
-  `.agents/skills` the adapter routes to). Real merge celebrations
-  require a newly confirmed GitHub merge.
+### Projects
+
+A card per project with its logo, open PRs against the slot limit, merged
+count, how many PRs need you, and tags such as Repair only, Paused, Outside
+queue or GitLab · not tracked. The greeting row counts merged PRs, open PRs, PRs
+that need you and running agents; each opens the matching view.
+
+- Sort by **Most merged**, **Needs you** or **A–Z**.
+- **Share** downloads a PNG of the dashboard.
+- **Add project** onboards a GitHub repository (see below).
+- Tick cards to run **Reload**, **Repair**, **Learn**, **Top up**, **Launch** or
+  **Train** across them.
+- A callout appears when GitHub sync pauses for rate limits.
+
+### Workspace
+
+Pick a project, or **All projects**, from the scope picker. The header shows the
+repository, last sync, slot usage, **Refresh**, **Skills** and the project's
+policy chips. The tabs are:
+
+- **Triage:** screens open issues read-only and ranks them. Tick ready issues
+  to **Research** or **Launch** them. Each triage run shows its harness and can be
+  stopped.
+- **Launch:** research and launch issue work. **Pick an issue** looks up an
+  issue by number or URL. Each issue follows a journey (Research, You, Launch,
+  Tests, PR): research writes a brief, you **Move forward**, and the launch
+  implements and tests it, then its PR continues in Live and Pull requests. The
+  launch dialog can assign the issue to you and, where the project allows it,
+  post a claim comment you write first.
+- **Live:** every open PR at its real stage on one journey (Issue, Repair,
+  Checks, PR, CI, Review, Queue, main), with PRs in motion first and problems
+  looping back to Repair. Captions say what each PR waits on, from GitHub data.
+  The action bar offers the next step (Mark ready for review, Repair, Loop,
+  Request review, Add comment, or **Why is it failing**). PRs you merged in the
+  last week follow, so a landing can be replayed or recorded. Expanding a PR
+  shows its harness: the agent and model of its last run, the Pulsar skill, the
+  project adapter and the repository skills it inherits.
+- **Pull requests:** filter **Open**, **Needs you**, **Waiting on others** or
+  **Recently closed**. Each row says whose move it is next, with readiness, CI
+  and a stalled tag. Tick PRs and pick an action: **Repair**, **Loop**,
+  **Autopilot**, **Chain**, **Gather evidence**, **Explain**, **Reload** or
+  **Learn**. A dialog confirms the PRs and permissions before anything starts.
+- **Review:** maintainer reviews of other people's PRs (see
+  [PR reviews](#pr-reviews)).
+- **Receipts:** the MERGE-O-MATIC 40 prints your merged PRs (see
+  [Receipts](#receipts)).
+
+With **All projects**, Workspace shows Launch, Live, Pull requests and Receipts.
+Pull requests runs Reload, Repair or Learn across projects; Launch runs Top up,
+Launch or Train.
+
+### PR reviews
+
+The Review tab lists PRs that request your review, with **Review**,
+**Re-review** or **Review again**, and **Review by link** for any PR URL in the
+project.
+
+- **Mode:** **Autopilot** reviews each new request and posts its decision as you;
+  **Copilot** drafts the review for you to read, edit and post; **Off** only
+  notifies you. Neither mode merges or approves your own PRs.
+- **Review as:** **Auto** (Sr. Software Engineer by default, Principal Engineer
+  for risky paths such as credentials, policy, dependencies, CI or large
+  changes), **Sr. Software Engineer** or **Principal Engineer**. Both levels
+  approve under the same rule: every gate green, the proof holds, and no
+  review area failed.
+- **PR Review Journey:** eight stations. **Requested**, **Checkout**, **PR
+  gates** (the project's CI groups, merge state, signatures, bots and
+  unresolved findings, as GitHub shows them and as the review confirmed),
+  **Code review** (files read and a verdict per review area), **Reproduce &
+  verify** (the proof by kind of change, such as reproduced on base then fixed
+  on head, plus the checks run), **Agent Decision**, **Human in Loop**
+  (approved or not approved, comment posted) and **Outcome** (approved or not
+  approved on GitHub). Click a station to see its lanes.
+- **Readiness matrix:** a side drawer listing every step and check, its status,
+  what the review agent reported, and the evidence.
+- **Harness:** the review level, agent and model, and a summary chip that
+  expands to every Pulsar doc and skill the run read, tagged Pulsar, Adapter,
+  Project or Yours.
+- **Comment coverage:** the comment must answer every lane that is not green.
+  Agent Decision shows how many earlier concerns the comment covers, and the
+  post dialog lists any missing ones as you edit.
+
+### Receipts
+
+The MERGE-O-MATIC 40 prints your merged PRs for the last **Week**, **Month** or
+**Quarter**, a calendar **Year**, or **All** time, for the project or every
+tracked project. Lines changed are prices; files, checks and commits are listed
+per item; test and docs shares are tax; passing PRs are CI tender; the barcode
+encodes the PR numbers. Every value is real GitHub data, and the receipt never
+names the app.
+
+Nothing prints until you press **PRINT**: the machine warms up, feeds the paper
+at a register's pace (under about 20 seconds even for long receipts), and tears
+the slip off. Mute its sound with the speaker button. **Share** shares the
+receipt as `<Project>MergeOMatic.png`, and **Download** saves it. **Record**
+films the machine with its sound: choose Record & Print and it prints by itself.
+The video is drawn in the page at 1080x1920 and 60 fps, previews after the tear,
+and saves as `<Project>MergeOMatic.mp4` (or `.webm`). Nothing leaves your
+browser.
+
+### Pull requests
+
+Every PR you authored across projects, as **Open** (with a **Needs you** filter),
+**Merged** or **Closed · not merged**, with a project picker and search (press
+`/`). **Track a PR** adds one by URL. The details drawer shows checks, head and
+diff size, the next step with **Open in workspace**, a readiness table with
+**Mark ready for review** or **Request review**, **Decide for me** findings,
+the harness, and a **Quick local check** (**Review**, **Deep review** or
+**Local repair**). Latest evidence covers CI attempts with run links and
+CodeRabbit state; a passed check is not treated as proof that every finding is
+resolved.
+
+### Activity
+
+Every run on one day-by-day timeline, filtered by project and by **All runs**,
+**Running** or **Needs a look**. Expand a run for its journey, agent report and
+**Stop**. **Report .txt** downloads the report and **Full log .txt** downloads
+the full agent log: the prompt, every message, and every command with its whole
+output, with tokens redacted. Runs from before full logging download the steps
+Pulsar kept, marked partial. A side feed shows live GitHub updates.
+
+### Skills, Guide and Settings
+
+- **Skills:** browse Pulsar core, references, playbooks, integrations, each
+  project's adapter and skills, and run notes, with search (press `/`).
+- **Guide:** interactive previews of the Live journey (Autopilot, Loop, Chain)
+  and the PR Review Journey (Autopilot, Copilot), what each workflow does, and
+  copyable chat commands.
+- **Settings:** GitHub connection; the agent (**Codex** or **Cursor**, with a
+  Cursor model picker); theme, page style and **Reduce motion**; the local
+  checkout path for a project; and a link to the skill library.
+
+### Style, sound and celebrations
+
+- **Page styles** on the T button: Normal, Varsity (stitched letterman patch
+  headings and buttons) or Halloween (pumpkin colours, a jack-o'-lantern and an
+  occasional bat), each in light or dark.
+- **Music** on the note button: a short loop made on the fly for the style
+  (lo-fi keys, a stadium march, or a haunted harpsichord). Off by default; it
+  keeps playing across pages and is mixed into recordings.
+- **Celebrations:** a PR landing at main sprays gems (Normal), footballs, stars
+  and pennants (Varsity) or jack-o'-lanterns and bats (Halloween). An approved
+  review sprays colourful candies (pumpkins at Halloween). Real celebrations
+  need a newly confirmed GitHub merge or approval.
+- **Record** on a Live journey replays it and saves a 1440p, 60 fps video named
+  like `nemoclaw-pr-12491.mp4`.
+- Responsive layouts and reduced-motion support throughout.
+
+### Live tracking
+
+GitHub observations refresh in batches, keep saved data during failures, and
+pause while rate-limited. Review requests can raise a desktop notification
+while the tab is hidden.
 
 ### Start the web interface
 
@@ -129,28 +220,30 @@ in the library, but live GitLab tracking is not implemented.
 ### Onboard a project
 
 On **Projects**, choose **Add project**, enter a GitHub repository URL, and
-select **Onboard project**. The inline panel runs Bootstrap with your local
-Codex account, shows the report, and links to the project after discovery.
+select **Add project**. The inline panel runs Bootstrap with your selected
+agent, streams the report, and links to the project after discovery.
 This sets up project skills; it does not launch a contribution.
 
 ### Run commands from the web
 
-Open a project from **Projects**. Its Workspace is organized around three tabs:
+Open a project from **Projects** and use its Workspace tabs (see above). A few
+rules apply to every action:
 
-- **Pull requests:** tick PRs in the list and choose an action from the action
-  bar: Repair, Loop, Autopilot, Chain, Explain, Reload, or Learn. A dialog
-  confirms the PRs and permissions before anything starts. Loop and Autopilot
-  take one PR; Chain takes two or more and lets you set the order, and the agent
-  verifies their dependencies before work. Learn and Reload also accept
-  recently closed PRs.
-- **Launch:** choose **Find issues** to screen open issues read-only, tick
-  the available ones, and **Launch** them.
-- **Receipt:** read-only. Pick Today, Yesterday, This week, or All to print your
-  merged PRs for the project, or for every tracked project from **All
-  projects**. All covers the newest 1000 per project, with checks and file
-  shares for the newest 30 per project, and retries GitHub timeouts with
-  backoff. Receipts are cached for two minutes (All for ten) and pause while
-  GitHub quota is low.
+- Every action opens a dialog that lists the PRs or issues and the permissions
+  before anything starts; selecting rows alone starts nothing.
+- Loop and Autopilot take one PR; Chain takes two or more, lets you set the
+  order, and the agent verifies their dependencies before work. Learn and
+  Reload also accept recently closed PRs.
+- **Explain** says what a PR does in plain words, and **Why is it failing**
+  compares each failing check with the same check on the base branch.
+- **Gather evidence** runs the live checks a reviewer asked for on this machine
+  and posts the results on the PR; it does not change the PR's code.
+- **Decide for me** reads a stalled PR and suggests its next step, with findings
+  you can send as a review request or a repair.
+- Write actions offer **Run with full access**, off by default, for tests that
+  need other processes, ports or files outside the checkout.
+- Receipts are read-only, cached for two minutes (longer ranges for ten), and
+  pause while GitHub quota is low.
 
 No PR URL entry or project re-selection is needed. Onboarding stays on Projects.
 Reports and run history remain below the work area. The project, page, and action
@@ -174,13 +267,13 @@ Chain additionally offer explicit landing authorization. These options do not
 bypass repository policies, branch protection, or required human review.
 A blocked sandbox or missing human action is reported rather than bypassed.
 
-Reports stream into the page and remain in run history. Only one worker can
+Reports stream into the page and remain in run history. Up to three agents can
 run at once. Stop interrupts a run; service restarts mark unfinished runs as
 interrupted. Runs have a 60-minute limit and do not create recurring jobs.
 “Agent finished” means the worker exited successfully; read its report for
 verified outcomes and blockers. It does not assert that PRs merged.
 
-The Review, Deep review, and Prepare local repair buttons in the PR details
+The Review, Deep review, and Local repair buttons in the PR details
 drawer prepare local work without publication. Journey animations remain previews; choosing a mode tab
 alone does not launch execution. Use the project Workspace to start a workflow.
 
