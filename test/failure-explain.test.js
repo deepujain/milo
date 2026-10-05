@@ -9,6 +9,16 @@ test('base branch states come from the same check on its head',()=>{
   assert.equal(mainState(['success','skipped']),'passing');
 });
 
+test('a repair saved on this commit but barred from pushing is not worth redoing, and a stacked PR waits on its parent',async ()=>{
+  const agent={head:'h',outcome:'local',next:'comment',owner:'maintainer',reason:'Policy blocks publication.',runId:'r',at:'2026-10-04T00:00:00Z'};
+  assert.equal(failureVerdict({checks:[{name:'tests',main:'passing'}],agent,head:'h'}).worth,'no');
+  const {nextAction,agentStateKey}=await import('../public/pr-status.js');
+  const pr={state:'OPEN',isDraft:true,headRefOid:'h',maintainer:'maintain',mergeable:'CONFLICTING',statusCheckRollup:[]};
+  const keyed=p=>({...p,agentNext:{...agent,key:agentStateKey(p)}});
+  assert.notEqual(nextAction(keyed(pr)).action,'repair','a maintainer is not offered a Loop that stops at the same point');
+  const stacked=nextAction(keyed({...pr,parent:{number:12562,author:'rsliter',base:'main'}}));
+  assert.equal(stacked.label,'Waiting on parent #12562');assert.equal(stacked.owner,'Upstream');assert.equal(stacked.action,null);
+});
 test('failures that also fail on the base branch are not worth another Repair',()=>{
   const v=failureVerdict({checks:[{name:'audit',main:'failing'},{name:'checks',main:'failing'}],agent:null,head:'h'});
   assert.equal(v.worth,'no');assert.match(v.text,/outside this PR/);

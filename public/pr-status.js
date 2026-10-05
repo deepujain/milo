@@ -113,8 +113,9 @@ const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]
 export const accessError=text=>ACCESS.test(String(text||''));
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
- // An outside blocker (a host, a gate, another team) is not something a Loop can decide, even for a maintainer.
- 'comment':(a,pr)=>pr?.maintainer&&a.outcome!=='upstream'?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
+ // An outside blocker (a host, a gate, another team), or a repair saved but barred from publishing, is not something a
+ // Loop can decide, even for a maintainer: it would redo the work and stop at the same point.
+ 'comment':(a,pr)=>pr?.maintainer&&!['upstream','local'].includes(a.outcome)?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'close':a=>({owner:'You',label:a.by?`Close as duplicate of #${a.by}`:'Close this PR',detail:a.reason||'An equivalent change already landed.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
@@ -174,6 +175,9 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
  // A crashed gate run or missing E2E coverage is read straight from the gate, so it names the step more exactly than a verdict.
  if(readyStep&&(!step||ready.incomplete||ready.coverage||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true};
+ const parent=pr.parent;
+ if(step&&parent&&['local','upstream'].includes(agent.outcome)&&['comment','wait-maintainer','wait-upstream'].includes(agent.next))
+  return {owner:'Upstream',label:`Waiting on parent #${parent.number}`,detail:`${agent.reason||'The last run stopped before publishing.'} This PR is stacked on #${parent.number}${parent.author?` by @${parent.author}`:''}, so it lands after that PR. Once #${parent.number} merges into ${parent.base||'the default branch'}, Loop can integrate it and push.`,action:null,fromRun:agent.runId,judgedAt:agent.at};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);

@@ -48,6 +48,17 @@ const liveStatus = createLiveStatus({ gh:args=>gh(args) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
 const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
+const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 });
+/* A PR based on another open PR's branch is stacked: it cannot land, and often cannot be published, before its parent.
+   Only same-repository branches count, since a fork's branch name says nothing about this repository's PRs. */
+async function stackedParent(pr){
+  const base=pr.baseRefName;if(!base)return null;
+  const main=await defaultBranchMemo(pr.repo,async()=>(await gh(['api',`repos/${pr.repo}`,'--jq','.default_branch'])).trim()).catch(()=>'');
+  if(!main||base===main)return null;
+  const rows=await parentMemo(`${pr.repo}:${base}`,async()=>JSON.parse(await gh(['pr','list','-R',pr.repo,'--head',base,'--state','open','--json','number,url,title,author,headRepositoryOwner'])||'[]')).catch(()=>[]);
+  const owner=pr.repo.split('/')[0].toLowerCase(),p=rows.find(r=>r.headRepositoryOwner?.login?.toLowerCase()===owner&&r.number!==pr.number);
+  return p?{number:p.number,url:p.url,title:p.title,author:p.author?.login||'',base:main}:null;
+}
 // PRs the Live tab shows: every open PR in a project, in-motion ones first so they are fetched first when quota runs low.
 function livePRs(){
   const now=Date.now(),recent=r=>r.status==='running'||now-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT;
@@ -917,6 +928,8 @@ async function liveReadiness(pr,cached=true){
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
   const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
+  const parent=await stackedParent(view).catch(()=>null);
+  if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows);
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
