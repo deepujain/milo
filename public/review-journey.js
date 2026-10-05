@@ -1,4 +1,7 @@
 // Review journey facts read from what a review run recorded: the code it read and the checks it ran.
+/* Review text in plain punctuation: a dash between words becomes a colon after a list label and a comma elsewhere.
+   Number ranges keep their dash. */
+export const plainDashes=t=>String(t??'').replace(/^(\s*(?:[-*]|\d+\.)\s+[^\n\u2014\u2013]{1,80}?)\s+[\u2014\u2013]\s+/gm,'$1: ').replace(/(\d)\u2013(\d)/g,'$1-$2').replace(/\s*[\u2014\u2013]\s*/g,', ');
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 export const RJ_VALIDATE=/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|check|checks|lint|typecheck|build|validate)[\w:-]*|\bnpx\s+(vitest|jest|tsc)\b|\b(vitest|jest|pytest)\s|\bmake\s+(test|check)\b|\b(go|cargo)\s+test\b/;
 const RJ_SCRIPT=/\b(?:npm|pnpm|yarn|bun)\s+(?:--prefix\s+\S+\s+)?(?:run\s+)?([\w:.-]+)|\bnpx\s+(\w+)|\b(vitest|jest|pytest)\b|\b(go|cargo)\s+test/g;
@@ -87,6 +90,30 @@ export function rjProof(result=null){
  return said?lane('proof','bug reproduced, then fixed','check','pass',{reason:`The review reports: "${said.trim()}".`,at:.2})
   :lane('proof','proof of the change','check','warn',{word:'not recorded',reason:'The review did not report reproducing the problem or exercising the change.',at:.2});
 }
+/* The proof as ordered steps, one lane each: a bug is reproduced on the base and then fixed on the head; a feature is
+   exercised through its entry point and meets the issue's acceptance criteria; a refactor or docs change leaves behavior
+   unchanged. Steps the review reported come first-hand; otherwise they are read from the proof's overall state. */
+export const PROOF_STEPS={reproduce:['Reproduced on base','alert'],fixed:['Fixed on head','check'],exercised:['Entry point exercised','play'],acceptance:['Acceptance criteria met','compass'],unchanged:['Behavior unchanged','layers']};
+const KIND_STEPS={bug:['reproduce','fixed'],feature:['exercised','acceptance'],refactor:['unchanged'],docs:['unchanged'],other:['unchanged']};
+const DERIVED={
+ 'reproduced-and-fixed':{reproduce:['pass'],fixed:['pass']},
+ 'fixed-not-reproduced':{reproduce:['warn','not reproduced first','The fix passes, but no test showed the bug on the base commit first.'],fixed:['pass']},
+ 'not-reproducible':{reproduce:['warn','could not reproduce'],fixed:['warn','unverified','Without reproducing the bug, the fix cannot be shown to remove it.']},
+ exercised:{exercised:['pass'],acceptance:['pass','','Reported together with the entry point run.']},
+ unchanged:{unchanged:['pass']},
+};
+const STEP_STATE={passed:'pass',failed:'fail','not-run':'warn'};
+export function rjProofSteps(result=null){
+ const p=result?.proof;
+ if(!p){const one=rjProof(result);if(!one)return [];
+  return one.state==='pass'?['reproduce','fixed'].map((s,i)=>lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],'pass',{reason:one.reason,at:.1+i*.1})):[one];}
+ const order=KIND_STEPS[p.kind]||KIND_STEPS.other;
+ if(p.steps?.length)return [...new Set([...order.filter(s=>p.steps.some(x=>x.step===s)),...p.steps.map(x=>x.step)])].map((s,i)=>{const x=p.steps.find(y=>y.step===s),state=STEP_STATE[x.state]||'warn';
+  return lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word:state==='warn'?'not run':'',reason:x.detail,at:.1+i*.1});});
+ const got=DERIVED[p.state]||{};
+ return order.map((s,i)=>{const [state,word='',why='']=got[s]||['warn',p.state==='not-attempted'?'not attempted':'not reported'];
+  return lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word,reason:[why,p.detail].filter(Boolean).join(' '),at:.1+i*.1});});
+}
 
 const SOURCE=/(?:^|[\s'"=:(])((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:mts|cts|ts|tsx|js|mjs|cjs|jsx|py|go|rs|java|kt|rb|sh|ya?ml|json|toml|c|cc|cpp|h|hpp|swift|scala|sql|css|html|md))(?=$|[\s'"`:;,)|>])/g;
 const READS=/\b(?:sed|cat|nl|head|tail|less|bat|rg|grep|awk)\b|\bgit\s+(?:show|diff|blame|log\s+-p)\b|\bgh\s+pr\s+diff\b/;
@@ -135,7 +162,7 @@ export function rjAreas(result=null){
  const got=result.areas||[],lanes=REVIEW_AREAS.map(([id,name,icon],i)=>{const a=got.find(x=>x.area===id);
   return a?lane(`area-${id}`,name,icon,AREA_STATE[a.verdict],{word:a.verdict==='n/a'?'not applicable':a.verdict==='pass'?'':a.verdict,reason:a.detail,at:(i+1)/12})
    :lane(`area-${id}`,name,icon,'warn',{word:'not judged',reason:got.length?'The review gave no verdict on this area.':'This review ran before reviews reported a verdict per area.',at:(i+1)/12});});
- const extra=got.filter(a=>!REVIEW_AREAS.some(([id])=>id===a.area)).map((a,i)=>lane(`area-x${i}`,a.area,/secur/i.test(a.area)?'shield':'file',AREA_STATE[a.verdict],{word:a.verdict==='pass'?'':a.verdict==='n/a'?'not applicable':a.verdict,reason:a.detail,at:.9}));
+ const extra=got.filter(a=>!REVIEW_AREAS.some(([id])=>id===a.area)).map((a,i)=>lane(`area-x${i}`,a.area.replace(/^security:\s*(.)/i,(_,ch)=>ch.toUpperCase()),/secur/i.test(a.area)?'shield':'file',AREA_STATE[a.verdict],{word:a.verdict==='pass'?'':a.verdict==='n/a'?'not applicable':a.verdict,reason:a.detail,at:.9}));
  return [...lanes,...extra];
 }
 const LANE_STATUS={pass:'passed',fail:'failed',warn:'open',skip:'skipped',run:'running'};

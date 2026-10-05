@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof} from '../public/review-journey.js';
+import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof,rjProofSteps,plainDashes} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
 
 const cmd=(at,text)=>({kind:'command',at:`2026-10-05T04:${at}Z`,text});
@@ -77,5 +77,25 @@ test('code review areas: each core area is a lane, unjudged ones say so, project
   assert.equal(by('area-tests').word, 'concern');
   assert.equal(by('area-performance').word, 'not applicable');
   assert.equal(by('area-intent').reason, 'The review gave no verdict on this area.');
-  assert.deepEqual([lanes.at(-1).name, lanes.at(-1).state, lanes.at(-1).icon], ['security: secrets', 'fail', 'shield']);
+  assert.deepEqual([lanes.at(-1).name, lanes.at(-1).state, lanes.at(-1).icon], ['Secrets', 'fail', 'shield'], 'a security rubric category drops its prefix; the shield marks it');
+});
+
+test("proof splits into ordered steps by the kind of change", () => {
+  const st = (proof, extra = {}) => rjProofSteps({ proof, ...extra }).map(l => [l.name, l.state, l.word || ""]);
+  assert.deepEqual(st({ kind: "bug", state: "reproduced-and-fixed", detail: "" }), [["Reproduced on base", "pass", ""], ["Fixed on head", "pass", ""]]);
+  assert.deepEqual(st({ kind: "bug", state: "fixed-not-reproduced", detail: "" }), [["Reproduced on base", "warn", "not reproduced first"], ["Fixed on head", "pass", ""]]);
+  assert.deepEqual(st({ kind: "bug", state: "not-reproducible", detail: "" }), [["Reproduced on base", "warn", "could not reproduce"], ["Fixed on head", "warn", "unverified"]]);
+  assert.deepEqual(st({ kind: "feature", state: "not-attempted", detail: "" }).map(s => s[2]), ["not attempted", "not attempted"]);
+  assert.deepEqual(st({ kind: "docs", state: "unchanged", detail: "" }), [["Behavior unchanged", "pass", ""]]);
+  const reported = st({ kind: "bug", state: "fixed-not-reproduced", detail: "", steps: [{ step: "fixed", state: "passed", detail: "head" }, { step: "reproduce", state: "not-run", detail: "" }] });
+  assert.deepEqual(reported, [["Reproduced on base", "warn", "not run"], ["Fixed on head", "pass", ""]], "reported steps keep the kind order");
+  assert.deepEqual(rjProofSteps({ comment: "Ready to approve." }).map(l => l.word || ""), ["not recorded"]);
+  assert.deepEqual(rjProofSteps(null), []);
+});
+
+test("review text loses em and en dashes", () => {
+  assert.equal(plainDashes("- Template provenance \u2014 fixed at 93c87c6: ok."), "- Template provenance: fixed at 93c87c6: ok.");
+  assert.equal(plainDashes("No blocker \u2014 checks pass."), "No blocker, checks pass.");
+  assert.equal(plainDashes("Lines 10\u201312 changed."), "Lines 10-12 changed.");
+  assert.equal(plainDashes(null), "");
 });

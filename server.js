@@ -1,4 +1,5 @@
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
+import {plainDashes} from './public/review-journey.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews} from './lib/review-results.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
@@ -835,7 +836,7 @@ const server = http.createServer(async(req,res)=>{
       if(!review)return json(res,404,{error:'Review not found.'});
       if(!['APPROVE','COMMENT'].includes(data.event))return json(res,400,{error:'Choose Approve with comment or Comment only.'});
       if(review.posted)return json(res,409,{error:`Already posted on GitHub ${review.posted.at}.`});
-      const text=typeof data.body==='string'?data.body.trim():'';
+      const text=typeof data.body==='string'?plainDashes(data.body).trim():'';
       if(!text||text.length>8000)return json(res,400,{error:'Write a review comment of up to 8000 characters.'});
       if(localReference(text,{work:false}))return json(res,400,{error:`The review mentions a path on this machine ("${localReference(text,{work:false})}"). Remove it, then post.`});
       const repo=run.scope[0],n=review.number;

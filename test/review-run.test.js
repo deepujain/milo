@@ -37,6 +37,8 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.deepEqual(all.areas.map(a=>a.area),[...core,'security: input validation']);
   const bad=judged([...core.map(a=>area(a,a==='design'?'fail':'pass'))]);
   assert.equal(bad.recommendation,'comment');assert.equal(bad.held,'Not approved: Design fit failed.');
+  const proved=parseReviews('```pulsar-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',proof:{kind:'bug',state:'reproduced-and-fixed',detail:'',steps:[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed'},{step:'deploy',state:'passed'},{step:'fixed',state:'maybe'}]}}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
+  assert.deepEqual(proved.proof.steps,[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed',detail:''}]);
   const rec=parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/2","head":"ABCDEF1234567","recommendation":"comment","verdict":"ready-not-posted"},{"url":"https://github.com/NVIDIA/NemoClaw/pull/3","head":"nope","verdict":"blocked"}]}\n```','NVIDIA/NemoClaw');
   assert.deepEqual(rec.reviews.map(r=>[r.head,r.recommendation]),[['abcdef1234567','comment'],[null,'comment']]);
   assert.deepEqual(rec.reviews[0].skills,[]);
