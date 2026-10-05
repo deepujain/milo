@@ -169,12 +169,37 @@ const LANE_STATUS={pass:'passed',fail:'failed',warn:'open',skip:'skipped',run:'r
 const TONE_STATE={ruby:'fail',topaz:'warn',amethyst:'run'};
 /* Every step of a review and every check under it, for the readiness matrix. A step the run never recorded is
    "not recorded" when later steps happened and "not reached" when the run stopped before it. */
+/* Every concern the earlier stations raised, and whether the comment tells the author about it: a gate that did not pass,
+   an area with a concern or failure, a proof step that failed or did not run. A concern counts as covered when the
+   comment names its file, names the lane, or shares most of its distinctive words. */
+const GATE_OK=['passed','not-applicable'],STEP_BAD=['failed','not-run'];
+const FILE_REF=/[\w.-]+\.(?:[cm]?[jt]sx?|mdx?|py|go|rs|sh|ya?ml|json|toml|lock|mts)\b/gi;
+const words=t=>new Set(String(t).toLowerCase().match(/[a-z]{6,}/g)||[]);
+export function rjConcerns(result){
+ if(!result)return [];
+ const areaName=a=>REVIEW_AREAS.find(([id])=>id===a)?.[1]||a.replace(/^security:\s*(.)/i,(_,c)=>`Security: ${c}`);
+ return [
+  ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name]})),
+  ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3)})),
+  ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[]})),
+ ];
+}
+export function rjCoverage(result,comment=result?.comment){
+ const text=String(comment||'').toLowerCase(),have=words(text);
+ return rjConcerns(result).map(c=>{
+  const files=[...new Set((c.detail.match(FILE_REF)||[]).map(f=>f.toLowerCase()))];
+  const own=[...words(c.detail)],shared=own.filter(w=>have.has(w)).length;
+  const covered=files.some(f=>text.includes(f))||c.keys.some(k=>text.includes(k.toLowerCase()))||own.length>=3&&shared>=Math.max(3,own.length*.4);
+  return {...c,covered};
+ });
+}
+
 export function rjMatrix(entry,stations){
  const frames=new Map(entry.frames.map(f=>[f[0],f])),reached=Math.max(...entry.frames.map(f=>f[0]));
  return stations.map(([icon,label],i)=>{
   const f=frames.get(i);
   const lanes=(entry.islands?.[i]||[]).map(c=>({name:c.label||c.name,state:c.state,status:c.word||(c.ran>1?`${c.passed}/${c.ran} passed${c.state==='run'?', running':''}`:LANE_STATUS[c.state]||c.state),detail:c.reason||'',agent:c.agent||''}));
-  return {i,icon,label,state:f?TONE_STATE[f[4]]||'pass':i<reached?'skip':'pending',status:f?f[3]:i<reached?'not recorded':'not reached',
+  return {i,icon,label,state:f?TONE_STATE[f[4]]||'pass':i<reached?'skip':'pending',status:f?String(f[3]||'').replace(/\n/g,' · '):i<reached?'not recorded':'not reached',
    title:f?.[1]||'',detail:f?.[6]||f?.[2]||'',link:f?.[5]||null,checks:[...(entry.subs?.[i]||[]),...lanes]};
  });
 }

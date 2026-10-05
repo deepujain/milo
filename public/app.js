@@ -5,7 +5,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
-import {plainDashes,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
+import {plainDashes,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -771,6 +771,10 @@ function runLiveLine(run){
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
  return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span></p>`;
 }
+function reviewMissed(x,body){
+ const missed=rjCoverage(x,body).filter(c=>!c.covered);if(!missed.length)return '';
+ return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
+}
 const runDownloads=run=>`<span class="run-downloads"><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/report.txt" download title="The agent report as a text file">${icon('download')}Report .txt</a><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/log.txt" download title="Every message, command and output the agent produced, as a text file">${icon('download')}Full log .txt</a></span>`;
 function runResult(run,report=runReport(run),scoped=false){
  if(run.status==='running')return runLiveLine(run);
@@ -1246,13 +1250,15 @@ function rjFrames(r,requester,github=null){
   f.push([RJ_CHECKS,steps.length&&!weak.length&&steps[0].id==='proof-reproduce'?'Reproduced on base, fixed on head':checks.length?`Ran ${scripts.slice(0,3).join(', ')}${scripts.length>3?` and ${scripts.length-3} more`:''}`:proven||'Proof',[proven,checks.length&&plural(checks.length,'check'),base.length&&`${nameList(base.map(c=>c.name))} also ${base.length===1?'fails':'fail'} on the base commit, so this PR did not cause ${base.length===1?'it':'them'}`].filter(Boolean).join(' · '),known.length?`${known.filter(c=>c.passed).length}/${known.length} passed`:plural(lanes.length,'check'),steps.some(s=>s.state==='fail')?'ruby':steps.some(s=>s.state!=='pass')?'topaz':null]);
  }
  if(run.status==='completed'&&x){
-  f.push([RJ_DECISION,approved?'Approved':x.held?'Approval held':'Not approved',[x.held,x.summary].filter(Boolean).join(' '),approved?'approved':x.held?'held':'not approved',tone]);
+  const cov=rjCoverage(x),missed=cov.filter(c=>!c.covered);
+  const said=cov.length?missed.length?`Comment covers ${cov.length-missed.length} of ${plural(cov.length,'concern')}; not in it: ${nameList(missed.map(c=>c.name))}.`:`Comment covers all ${plural(cov.length,'concern')} from earlier stations.`:'';
+  f.push([RJ_DECISION,approved?'Approved':x.held?'Approval held':'Not approved',[x.held,said,x.summary].filter(Boolean).join(' '),approved?'approved':x.held?'held':'not approved',tone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
-  else if(posted)f.push([RJ_YOU,`You ${x.posted.event==='APPROVE'?'approved':'commented'}`,'You read the draft, could edit it, and confirmed posting','comment posted',tone]);
+  else if(posted)f.push([RJ_YOU,`You ${x.posted.event==='APPROVE'?'approved':'commented'}`,'You read the draft, could edit it, and confirmed posting',`${x.posted.event==='APPROVE'?'approved':'not approved'}\ncomment posted`,tone]);
   else{const s=reviewStale(r.url,x.head);f.push(s?[RJ_YOU,'Code changed',`${staleText(s,x.head)} This draft can no longer be posted; review again.`,'review again','topaz']:[RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn','topaz']);}
-  if(posted){const out=x.posted.event==='REQUEST_CHANGES'?'changes requested':x.posted.event==='COMMENT'||!approved?'commented':'approved';
+  if(posted){const out=x.posted.event==='APPROVE'&&approved?'approved':'not approved';
   f.push([RJ_YOU+1,`${out[0].toUpperCase()+out.slice(1)} on GitHub`,`Posted ${auto?'by Autopilot as you':'by you'} ${relative(x.posted.at)}`,out,tone,x.posted.url||x.reviewUrl||r.url]);}
  }else if(run.status==='completed')f.push([RJ_DECISION,'No decision returned','The agent finished without a result for this PR','none','ruby']);
  else{
@@ -1264,7 +1270,7 @@ function rjFrames(r,requester,github=null){
 const rjDemoCheck=(name,ends,fails=[])=>({id:name,name,label:name,icon:rjCheckIcon(name),passed:ends.length,failed:fails.length,running:0,skipped:0,ran:ends.length+fails.length,state:'pass',ticks:ends,fticks:fails,end:Math.max(...ends,...fails)});
 const RJ_DEMO={
  autopilot:{label:'Autopilot',kicker:'Review and decide',num:4821,title:'Retry webhook delivery on 5xx',frames:[[0,'@teammate asked you to review #4821','Autopilot picks it up on the next check','@teammate'],[1,'Checked out head 9f2c1ab','In a scratch clone, never your checkout','9f2c1ab'],[2,'Every PR gate is green on this head','CI: green · CodeRabbit: green · PR Advisor: green','3/3 green'],[3,'Read 4 of 4 changed files and the diff','No new findings · webhook.ts, retry.ts, retry.test.ts, config.ts','4/4 files'],[4,'Ran test, lint, typecheck','Every check the review skills call for','3 checks'],[5,'Approved','Every approval gate passed on this exact head','approved','emerald'],[6,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot','emerald'],[7,'Approved on GitHub','Posted as you, tied to the reviewed commit','approved','emerald']],checks:[rjDemoCheck('bug reproduced, then fixed',[.2]),rjDemoCheck('test',[.7]),rjDemoCheck('lint',[.35]),rjDemoCheck('typecheck',[1])],gates:[rjDemoCheck('CI',[.35]),rjDemoCheck('CodeRabbit',[.65]),rjDemoCheck('PR Advisor',[.95])]},
- copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[2,'2 of 3 PR gates confirmed green','CI: green · CodeRabbit: pending · PR Advisor: green','2/3 green','topaz'],[3,'Read 3 of 3 changed files and the diff','2 new findings · dag_cache.py, scheduler.py, test_dag_cache.py','3/3 files','ruby'],[4,'Ran test, lint','Every check the review skills call for','2 checks'],[5,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[6,'You commented','You read the draft, edited it and confirmed posting','comment posted','ruby'],[7,'Commented on GitHub','Posted by you, tied to the reviewed commit','commented','ruby']],checks:[rjDemoCheck('feature exercised',[.2]),rjDemoCheck('test',[.8]),rjDemoCheck('lint',[.4])],gates:[rjDemoCheck('CI',[.35]),{...rjDemoCheck('CodeRabbit',[.65]),passed:0,ran:0,ticks:[],gate:true,state:'warn',word:'pending'},rjDemoCheck('PR Advisor',[.95])]}
+ copilot:{label:'Copilot',kicker:'Review, you decide',num:4822,title:'Cache parsed DAGs between runs',frames:[[0,'@teammate asked you to review #4822','Copilot picks it up on the next check','@teammate'],[1,'Checked out head 3be07d4','In a scratch clone, never your checkout','3be07d4'],[2,'2 of 3 PR gates confirmed green','CI: green · CodeRabbit: pending · PR Advisor: green','2/3 green','topaz'],[3,'Read 3 of 3 changed files and the diff','2 new findings · dag_cache.py, scheduler.py, test_dag_cache.py','3/3 files','ruby'],[4,'Ran test, lint','Every check the review skills call for','2 checks'],[5,'Not approved: 2 findings','Draft ready: each finding names file:line, impact and fix','not approved','ruby'],[6,'You commented','You read the draft, edited it and confirmed posting','not approved\ncomment posted','ruby'],[7,'Not approved on GitHub','Commented by you, tied to the reviewed commit','not approved','ruby']],checks:[rjDemoCheck('feature exercised',[.2]),rjDemoCheck('test',[.8]),rjDemoCheck('lint',[.4])],gates:[rjDemoCheck('CI',[.35]),{...rjDemoCheck('CodeRabbit',[.65]),passed:0,ran:0,ticks:[],gate:true,state:'warn',word:'pending'},rjDemoCheck('PR Advisor',[.95])]}
 };
 // Entries per journey: {id, num, title, chip, tone, running, foot, frames}. Filled while rendering, read when applying.
 const rjRegistry=new Map(),rj={sel:{},play:{},seen:new Set(),lanes:new Map()};
@@ -1337,7 +1343,7 @@ function rjApply(root,from=null){
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
   el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
-  const broken=i===node&&tone==='ruby'&&!['not approved','comment posted','autopilot'].includes(fr[3])&&fr[0]!==RJ_LAST;
+  const broken=i===node&&tone==='ruby'&&!['not approved','autopilot'].includes(fr[3])&&!/comment posted$/.test(fr[3]||'')&&fr[0]!==RJ_LAST;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':rjCfg(key).stations[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
@@ -1363,7 +1369,7 @@ function rjApply(root,from=null){
 function rjCelebrate(root,key,e,step,from){
  const p=rj.play[key],fr=e.frames[step];if(!p||reducedMotion()||rjRegistry.get(key)?.demo)return;
  const posted=e.frames.some(f=>f[0]===RJ_LAST);
- const kind=fr[3]==='not approved'?'rejected':(fr[3]==='approved'&&fr[0]===RJ_DECISION&&!posted)||(fr[0]===RJ_LAST&&fr[4]==='emerald')?'approved':null;
+ const kind=fr[3]==='not approved'&&fr[0]===RJ_DECISION?'rejected':(fr[3]==='approved'&&fr[0]===RJ_DECISION&&!posted)||(fr[0]===RJ_LAST&&fr[4]==='emerald')?'approved':null;
  if(!kind||(p.fired||=new Set()).has(step))return;
  p.fired.add(step);
  setTimeout(()=>{const cur=document.querySelector(`[data-rj="${key}"]`),gem=cur?.querySelectorAll('.jl-station')[fr[0]]?.querySelector('.jl-gem');if(!gem||rj.play[key]!==p&&rj.sel[key]!==e.id)return;
@@ -1422,7 +1428,7 @@ function reviewJourneyEntries(rows,titleOf,requesterOf){
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?.lanes||said,[RJ_CODE]:rjAreas(r.result),[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?.lanes||said,[RJ_CODE]:rjAreas(r.result),[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -3429,7 +3435,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  postReview:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
   const approve=t.dataset.event==='APPROVE',key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??plainDashes(x.comment);
-  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(t.dataset.event)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(approve?'check':'message')}</span><div><h2 id="dialog-title">${approve?`Approve #${x.number}`:`Comment on #${x.number}`}</h2><p>${approve?'Pulsar approves':'Pulsar comments on'} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${approve?'':', leaving it unapproved'}. The review is tied to the commit the agent reviewed; if the PR changed since, Pulsar refuses.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${approve?(t.dataset.rec==='approve'?'green':'primary'):(t.dataset.rec==='approve'?'primary':'amber')}" type="submit">${icon(approve?'check':'message')}${approve?'Approve with comment':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(t.dataset.event)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(approve?'check':'message')}</span><div><h2 id="dialog-title">${approve?`Approve #${x.number}`:`Comment on #${x.number}`}</h2><p>${approve?'Pulsar approves':'Pulsar comments on'} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${approve?'':', leaving it unapproved'}. The review is tied to the commit the agent reviewed; if the PR changed since, Pulsar refuses.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewMissed(x,body)}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${approve?(t.dataset.rec==='approve'?'green':'primary'):(t.dataset.rec==='approve'?'primary':'amber')}" type="submit">${icon(approve?'check':'message')}${approve?'Approve with comment':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
+  const ta=modal.querySelector('#review-body');ta?.addEventListener('input',()=>{const old=modal.querySelector('.review-missed'),html=reviewMissed(x,ta.value);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)ta.insertAdjacentHTML('afterend',html);});
  },
  copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(document.getElementById(`rc-${run.id}-${x.number}`)?.value||x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
  copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},

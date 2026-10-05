@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof,rjProofSteps,plainDashes} from '../public/review-journey.js';
+import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof,rjProofSteps,plainDashes,rjCoverage} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
 
 const cmd=(at,text)=>({kind:'command',at:`2026-10-05T04:${at}Z`,text});
@@ -98,4 +98,22 @@ test("review text loses em and en dashes", () => {
   assert.equal(plainDashes("No blocker \u2014 checks pass."), "No blocker, checks pass.");
   assert.equal(plainDashes("Lines 10\u201312 changed."), "Lines 10-12 changed.");
   assert.equal(plainDashes(null), "");
+});
+
+test("coverage lists each earlier concern and whether the comment tells the author", () => {
+  const result = {
+    comment: "1. credentials-add.ts:418 creates the native provider without its ownership receipt, so registration then selection fails. 2. doctor-inference.ts:223 probes the shared route.",
+    gates: [{ name: "Merge state", state: "pending", detail: "GitHub reports BLOCKED." }, { name: "CI", state: "passed" }],
+    areas: [
+      { area: "correctness", verdict: "fail", detail: "registration fails at credentials-add.ts:418" },
+      { area: "operations", verdict: "fail", detail: "sandbox/doctor-inference.ts:223 probes the shared endpoint" },
+      { area: "security", verdict: "concern", detail: "Real OpenShell enforcement and agent credential isolation remain unqualified." },
+      { area: "docs", verdict: "pass", detail: "" },
+    ],
+    proof: { kind: "feature", state: "exercised", steps: [{ step: "acceptance", state: "failed", detail: "Provider registration then selection fails with missing ownership receipt on head." }, { step: "exercised", state: "passed" }] },
+  };
+  const cov = rjCoverage(result);
+  assert.deepEqual(cov.map(c => [c.name, c.covered]), [["Merge state", false], ["Correctness", true], ["Operations", true], ["Security", false], ["Acceptance criteria met", true]]);
+  assert.equal(rjCoverage({ ...result, comment: result.comment + " Security: add live credential isolation evidence. Not for you: merge state is blocked by branch protection." }).every(c => c.covered), true);
+  assert.deepEqual(rjCoverage(null), []);
 });

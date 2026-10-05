@@ -90,16 +90,15 @@ export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
  });
 }
 
-const BONBON=c=>`<svg viewBox="0 0 44 22" aria-hidden="true"><path d="M12 11L2 3v16zM32 11l10-8v16z" fill="${c}" stroke="#3b1d0a" stroke-width="1.1" stroke-linejoin="round"/><ellipse cx="22" cy="11" rx="11" ry="9" fill="#5b2c12" stroke="#2a1205" stroke-width="1.2"/><path d="M15.5 8.5c2.6-2.4 10.4-2.4 13 0" stroke="#a16207" stroke-width="1.6" fill="none" stroke-linecap="round"/><ellipse cx="18.5" cy="7.6" rx="2.4" ry="1.2" fill="#ffffff" fill-opacity=".35"/></svg>`;
-const BAR=`<svg viewBox="0 0 30 24" aria-hidden="true"><rect x="1" y="1" width="28" height="22" rx="3" fill="#6b3416" stroke="#2a1205" stroke-width="1.3"/><path d="M10.3 1v22M19.7 1v22M1 12h28" stroke="#3b1a08" stroke-width="1.4"/><path d="M3.5 4h4.5M12.8 4h4.5M22.2 4h4.5M3.5 14.5h4.5M12.8 14.5h4.5M22.2 14.5h4.5" stroke="#a0522d" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-const WRAPS=['#e11d48','#f59e0b','#7c3aed','#0ea5e9','#16a34a'];
-const chocolates=()=>[
- ...Array.from({length:12},(_,i)=>({html:BONBON(WRAPS[i%WRAPS.length]),size:34+Math.random()*12,spin:Math.random()*200-100,kind:'bonbon'})),
- ...Array.from({length:6},()=>({html:BAR,size:24+Math.random()*8,spin:Math.random()*120-60,kind:'bar'}))];
+const LOLLIPOP=(a,b)=>`<svg viewBox="0 0 24 36" aria-hidden="true"><path d="M12 22v13" stroke="#94a3b8" stroke-width="3.4" stroke-linecap="round"/><path d="M12 22v13" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="10.5" fill="${a}" stroke="#1c0a02" stroke-opacity=".55" stroke-width="1"/><path d="M12 12c0-1.6 2.6-1.6 2.6.4 0 2.6-4.4 3.2-5.6.2-1.4-3.4 2.4-6.6 6.4-5.2 4.4 1.6 4.4 8-.4 10.2-5 2.2-10.4-1.2-10-6.4" stroke="${b}" stroke-width="2.2" fill="none" stroke-linecap="round"/><ellipse cx="8" cy="6.8" rx="2.6" ry="1.3" fill="#ffffff" fill-opacity=".5" transform="rotate(-30 8 6.8)"/></svg>`;
+const SWEETS=['#f43f5e','#f59e0b','#a855f7','#0ea5e9','#22c55e','#ec4899'];
+const candies=()=>[
+ ...Array.from({length:12},(_,i)=>({html:CANDY(SWEETS[i%SWEETS.length]),size:34+Math.random()*12,spin:Math.random()*200-100,kind:'candy'})),
+ ...Array.from({length:6},(_,i)=>({html:LOLLIPOP(SWEETS[(i+2)%SWEETS.length],'#ffffff'),size:38+Math.random()*10,spin:Math.random()*120-60,kind:'lollipop'}))];
 
-/* An approved review: pumpkins and the witch at Halloween, chocolates otherwise, spraying off the station. */
+/* An approved review: pumpkins and the witch at Halloween, colourful candies otherwise, spraying off the station. */
 export function approvedBurst(anchor,style='normal',opts={}){
- return style==='halloween'?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:chocolates(),ring:'#a0522d'});
+ return style==='halloween'?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:candies(),ring:'#ec4899'});
 }
 
 const HALF=(side,c)=>`<svg viewBox="0 0 24 22" aria-hidden="true"><path d="${side==='l'?'M12 4.9C11.3 3.7 10.1 3 8.5 3 5.6 3 3 5.3 3 8.8 3 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z':'M12 4.9C12.7 3.7 13.9 3 15.5 3 18.4 3 21 5.3 21 8.8 21 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z'}" fill="${c}" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
