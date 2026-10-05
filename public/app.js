@@ -771,12 +771,13 @@ function runLiveLine(run){
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
  return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span></p>`;
 }
+const runDownloads=run=>`<span class="run-downloads"><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/report.txt" download title="The agent report as a text file">${icon('download')}Report .txt</a><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/log.txt" download title="Every message, command and output the agent produced, as a text file">${icon('download')}Full log .txt</a></span>`;
 function runResult(run,report=runReport(run),scoped=false){
  if(run.status==='running')return runLiveLine(run);
  const explain=runAction(run)==='explain';
- if(report)return `<section class="run-result"><h4>${explain?'What this PR does':'Agent report'}</h4><div class="markdown">${markdown(report.replace(/^\s*https:\/\/github\.com\/\S+\/pull\/\d+[ \t]*\n/,''))}</div></section>`;
+ if(report)return `<section class="run-result"><div class="run-result-head"><h4>${explain?'What this PR does':'Agent report'}</h4>${runDownloads(run)}</div><div class="markdown">${markdown(report.replace(/^\s*https:\/\/github\.com\/\S+\/pull\/\d+[ \t]*\n/,''))}</div></section>`;
  const missing=scoped&&runReport(run)?'The report does not mention this PR.':run.status==='completed'?`The agent finished without writing ${explain?'an explanation':'a report'}.`:`The agent stopped before writing ${explain?'an explanation':'a report'}.`;
- return `<p class="run-result-missing">${icon('alert')}${missing}</p>`;
+ return `<p class="run-result-missing">${icon('alert')}${missing}</p>${runDownloads(run)}`;
 }
 function agentLogEntry(run,log,key){
  const text=String(log.text||''),lines=text.split('\n'),time=`<time>${esc(exactTime(log.at))}</time>`;

@@ -387,6 +387,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .log-entry time{font-size:11.5px;color:var(--muted)}
 .log-entry pre{margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.55;color:var(--ink-2)}
 .run-result{margin-top:10px}
+.run-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.run-downloads{display:inline-flex;gap:8px;flex-wrap:wrap}
+.run-downloads .button{text-decoration:none;gap:6px}
+.run-result-missing+.run-downloads{margin-top:8px}
 .run-result>h4{margin:0 0 6px;font-size:14px;color:var(--ink)}
 .run-result .markdown{padding:14px 18px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);font-size:14px;line-height:1.65;max-width:none}
 .pr-activity .run-result .markdown,.local-run .run-result .markdown{background:var(--surface)}
