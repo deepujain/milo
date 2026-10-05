@@ -116,6 +116,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(server,/run\.prTrouble=Object\.fromEntries\(started\.map\(p=>\[p\.id,journeyTrouble\(p\)\]\)\)/,'a write run remembers where each PR problem was');
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');
+  for(const [,m] of app.matchAll(/^import [^\n]* from '\.\/([\w.-]+\.js)';/gm))assert.ok(server.includes(`'/${m}':'${m}'`),`${m} is imported by the page, so the server must serve it`);
 });
 
 test('the pushed tag shows only while the run push is still the PR head on GitHub',()=>{

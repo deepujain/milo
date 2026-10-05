@@ -6,6 +6,7 @@ import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentComma
 import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
+import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
@@ -690,20 +691,26 @@ const server = http.createServer(async(req,res)=>{
       const pr=store.state.prs.find(p=>p.id===askMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
       if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
-      if(pr.isDraft)return json(res,409,{error:'Mark the PR ready for review before requesting reviewers.'});
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
       const data=await body(req);
+      if(pr.isDraft&&data.commentOnly!==true)return json(res,409,{error:'Mark the PR ready for review before requesting reviewers.'});
       const reviewers=[...new Set((Array.isArray(data.reviewers)?data.reviewers:[]).map(r=>String(r).trim().replace(/^@/,'')))].filter(Boolean);
-      if(!reviewers.length)return json(res,400,{error:'Choose at least one reviewer.'});
+      const commentOnly=data.commentOnly===true;
+      if(!commentOnly&&!reviewers.length)return json(res,400,{error:'Choose at least one reviewer.'});
       if(reviewers.some(r=>!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(r)))return json(res,400,{error:'Reviewer names must be GitHub logins.'});
       if(pr.author?.login&&reviewers.some(r=>r.toLowerCase()===pr.author.login.toLowerCase()))return json(res,400,{error:'The PR author cannot review their own PR.'});
       const comment=typeof data.comment==='string'?data.comment.trim():'';
       if(comment.length>8000)return json(res,400,{error:'Keep the comment under 8000 characters.'});
-      if(/\[reason\]/i.test(comment))return json(res,400,{error:'Replace [reason] in the comment with your decision, or remove that line.'});
-      // Reviewers first: a failed request leaves nothing posted.
-      await gh(['pr','edit',String(pr.number),'-R',pr.repo,...reviewers.flatMap(r=>['--add-reviewer',r])]);
+      if(commentOnly&&!comment)return json(res,400,{error:'Write a comment to post.'});
+      const local=localReference(comment);
+      if(local)return json(res,400,{error:`The comment mentions something that is only on this machine ("${local}"). Remove it, then post.`});
+      // Reviewers first: a failed request leaves nothing posted, and the user can choose to post the comment alone.
+      if(!commentOnly)try{await gh(['pr','edit',String(pr.number),'-R',pr.repo,...reviewers.flatMap(r=>['--add-reviewer',r])]);}catch(e){
+        if(/permission|forbidden|not authorized|403/i.test(String(e.stderr||e.message)))return json(res,403,{error:'You cannot request reviewers on this repository. Post the comment instead.',noReviewRights:true});
+        throw e;
+      }
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
-      event('review-requested',`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
+      event(commentOnly?'handoff-comment':'review-requested',commentOnly?`Posted your handoff comment on #${pr.number}.`:`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false));
     }
     const rerunMatch=/^\/api\/prs\/([\w-]+)\/rerun-gate$/.exec(url.pathname);
@@ -792,6 +799,7 @@ const server = http.createServer(async(req,res)=>{
       const pr=store.state.prs.find(p=>p.id===commentMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
       const data=await body(req),text=typeof data.body==='string'?data.body.trim():'';
       if(!text||text.length>4000)return json(res,400,{error:'Write a comment of up to 4000 characters.'});
+      if(localReference(text))return json(res,400,{error:`The comment mentions something that is only on this machine ("${localReference(text)}"). Remove it, then post.`});
       if(typeof data.key!=='string'||!/^[\w:.-]{1,80}$/.test(data.key))return json(res,400,{error:'Invalid request.'});
       if(pr.state!=='OPEN')return json(res,409,{error:'This PR is no longer open.'});
       const close=data.close===true;
@@ -813,6 +821,7 @@ const server = http.createServer(async(req,res)=>{
       if(review.posted)return json(res,409,{error:`Already posted on GitHub ${review.posted.at}.`});
       const text=typeof data.body==='string'?data.body.trim():'';
       if(!text||text.length>8000)return json(res,400,{error:'Write a review comment of up to 8000 characters.'});
+      if(localReference(text,{work:false}))return json(res,400,{error:`The review mentions a path on this machine ("${localReference(text,{work:false})}"). Remove it, then post.`});
       const repo=run.scope[0],n=review.number;
       const live=JSON.parse(await gh(['api',`repos/${repo}/pulls/${n}`,'--jq','{head:.head.sha,state:.state,author:.user.login}']));
       if(live.state!=='open')return json(res,409,{error:`#${n} is no longer open.`});
@@ -883,7 +892,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);

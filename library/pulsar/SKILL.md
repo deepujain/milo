@@ -386,6 +386,9 @@ Do not report success until all of these are true:
   name, @-mention or sign as the user in it (no "Accountable maintainer: @user"),
   and do not describe their role ("maintainer review", "as maintainer"). Write
   "Ready for review", not "Ready for maintainer review".
+- Outbound GitHub prose describes only what is on GitHub. Never include local
+  file paths, worktree or checkout names, or work that is uncommitted, unpushed or
+  saved only on this machine.
 
 ## Trigger phrases
 

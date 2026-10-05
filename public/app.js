@@ -4,6 +4,7 @@ import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripSta
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
+import {publicOnly} from './public-text.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -264,7 +265,7 @@ async function api(path,data){
  if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Pulsar.');
  const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
- if(!r.ok)throw new Error(json.error||'Something went wrong.');
+ if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json});
  return json;
 }
 
@@ -645,7 +646,7 @@ const CI_STATUS=new Set(['Checks running','Checks failing','Awaiting CI approval
 function ciBadge(pr){
  const ci=prSignals(pr).ci;
  if(ci.approvalRequired)return badge('CI needs approval','amber');
- if(ci.failed)return `<span title="${ci.passed} passed · ${ci.failed} failed">${badge(`${ci.failed} ${ci.failed===1?'check':'checks'} failing`,'red')}</span>`;
+ if(ci.failed)return `<span title="${ci.passed} passed · ${ci.failed} failed">${badge(statusLine(pr),'red')}</span>`;
  if(ci.pending)return badge('Checks running','purple');
  if(ci.label==='Passed')return `<span title="${ci.passed} of ${ci.total-ci.skipped} passed${ci.skipped?` · ${ci.skipped} skipped`:''}">${badge('Checks passed','green')}</span>`;
  return badge(ci.label==='Not reported'?'No checks':ci.label==='Unavailable'?'Checks unavailable':`Checks ${ci.label.toLowerCase()}`,'muted');
@@ -934,7 +935,7 @@ function issueDock(p){
 let liveDockKey=null;const liveDockDismissed=new Set();
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
- if(pr.isDraft&&/mark ready/.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
+ if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  if(liveFailing(entry))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
@@ -1689,7 +1690,6 @@ function handoffComment(pr,x){
  if(gates.length)lines.push('','**Review gates:**',...gates.map(line));
  if(open.length){
   lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${r.reason}`));
-  lines.push('','Maintainer decision:',...open.map(r=>`- ${r.name}: I reviewed the existing evidence and judge it sufficient for this change because [reason].`));
  }
  return lines.join('\n');
 }
@@ -1726,8 +1726,11 @@ function decisionPanel(pr,p){
   <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
+// Repositories where GitHub refused this user's reviewer request, for this session.
+const noReviewRights=new Set();
 function requestReviewDialog(id,prefill=null){
  const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.rows)return;
+ const denied=noReviewRights.has(pr.repo.toLowerCase());
  const human=x.rows.find(r=>r.id==='human'),picked=(prefill?.reviewers||[]).map(r=>r.login),suggested=[...new Set([...picked,...(human?.suggested||[])])],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Pulsar requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
@@ -1738,10 +1741,10 @@ function requestReviewDialog(id,prefill=null){
   <section class="dialog-section"><h3>Handoff comment</h3>
    <label class="rr-reviewer rr-post"><input type="checkbox" name="post" checked><span>Post this comment with the request</span></label>
    ${(comment=>`<textarea class="field rr-comment" name="comment" rows="14" aria-label="Handoff comment">${esc(comment)}</textarea>
-   <p class="hint">${prefill?.comment&&!prefill.aiCommentsAllowed?'This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings. ':''}${comment.includes('[reason]')?'Replace every [reason] and placeholder with your decision, or delete that line. Pulsar will not post a comment that still contains [reason].':'Built from the checks and gates read on this head. Edit it as you like before posting.'}</p>`)(prefill?.comment&&prefill.aiCommentsAllowed?prefill.comment:handoffComment(pr,x))}
+   ${prefill?.comment&&!prefill.aiCommentsAllowed?'<p class="hint">This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings.</p>':''}`)(prefill?.comment&&prefill.aiCommentsAllowed?publicOnly(prefill.comment):handoffComment(pr,x))}
   </section>
-  <p class="error-text" role="alert" data-form-error></p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}">${icon('eye')}Request review</button></footer>
+  <p class="error-text" role="alert" data-form-error>${denied?'You cannot request reviewers on this repository. Post the comment instead.':''}</p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button ${denied?'primary':'ghost'}" data-do="confirmRequestReview" data-comment-only="1" data-id="${esc(id)}" ${denied?'':'hidden'}>${icon('message')}Post comment only</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}" ${denied?'disabled':''}>${icon('eye')}Request review</button></footer>
  </form>`,{label:'dialog-title'});
 }
 function markReadyDialog(id){
@@ -2151,9 +2154,9 @@ function liveEntries(p,{all=false}={}){
   if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:pr.mergedAt});}continue;}
   if(pr.state==='CLOSED'&&run?.status!=='running'){if(all&&closedThisWeek(pr))out.push({pr,run:null,local:null,frame:liveFrame(pr,null,null,local),motion:false,closed:true,running:false,at:pr.closedAt});continue;}
   const localLive=pr.state==='OPEN'&&localInMotion(local);
-  if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')withStep(frame,liveStep(pr));out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
+  if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')withStep(rowStatus(frame,pr),liveStep(pr));out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
   if(!all||pr.state!=='OPEN'||(!p&&owner.queueTracked===false))continue;
-  const frame=withStep(idleFrame(pr,local),liveStep(pr));
+  const frame=withStep(rowStatus(idleFrame(pr,local),pr),liveStep(pr));
   out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
  return orderLive(out);
@@ -2180,6 +2183,16 @@ function idleFrame(pr,local){
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
  if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
  return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
+}
+/* A PR at rest reads the same in Live as in its PR row: the row's next step, then its failing check count. Only a
+   GitHub access block keeps its own words, since no next step can run until it is fixed. */
+function statusLine(pr){
+ const failed=prSignals(pr).ci.failed;
+ return [nextAction(pr).label,failed&&`${plural(failed,'check')} failing`].filter(Boolean).join(' · ');
+}
+function rowStatus(frame,pr){
+ if(!/GitHub access/.test(frame.status||''))frame.status=statusLine(pr);
+ return frame;
 }
 // The next-step note under the caption already carries this sentence, so the caption keeps only the rest.
 function withStep(frame,step){
@@ -3375,10 +3388,17 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  confirmRequestReview:async t=>{
   const id=t.dataset.id,f=document.getElementById('request-review-form'),err=document.querySelector('[data-form-error]');if(!f)return;
   const reviewers=[...f.querySelectorAll('input[name="reviewer"]:checked')].map(i=>i.value).concat(String(f.elements.extra.value||'').split(/[\s,]+/).filter(Boolean));
-  const comment=f.elements.post.checked?String(f.elements.comment.value||''):'';
+  const commentOnly=Boolean(t.dataset.commentOnly),comment=commentOnly||f.elements.post.checked?String(f.elements.comment.value||''):'';
+  const only=f.querySelector('[data-comment-only]');
   t.disabled=true;if(err)err.textContent='';
-  try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/request-review`,{reviewers,comment});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;readinessCache.set(id,readiness);render();toast(`Review requested on #${fresh.number}.`);prDetail(id);}
-  catch(e){t.disabled=false;if(err)err.textContent=e.message;}
+  try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/request-review`,{reviewers,comment,commentOnly});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;readinessCache.set(id,readiness);render();toast(commentOnly?`Comment posted on #${fresh.number}.`:`Review requested on #${fresh.number}.`);prDetail(id);}
+  // A refused reviewer request still leaves the comment worth posting on its own.
+  catch(e){
+   const pr=state.prs.find(p=>p.id===id),denied=e.data?.noReviewRights;
+   if(denied&&pr)noReviewRights.add(pr.repo.toLowerCase());
+   t.disabled=Boolean(denied&&!commentOnly);if(err)err.textContent=e.message;
+   if(only&&!commentOnly&&(denied||String(f.elements.comment.value||'').trim())){only.hidden=false;if(denied)only.classList.replace('ghost','primary');}
+  }
  },
  jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
