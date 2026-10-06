@@ -39,6 +39,12 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.equal(bad.recommendation,'comment');assert.equal(bad.held,'Not approved: Design fit failed.');
   const proved=parseReviews('```pulsar-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',proof:{kind:'bug',state:'reproduced-and-fixed',detail:'',steps:[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed'},{step:'deploy',state:'passed'},{step:'fixed',state:'maybe'}]}}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
   assert.deepEqual(proved.proof.steps,[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed',detail:''}]);
+  const parse=r=>parseReviews('```pulsar-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',...r}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
+  const merge=parse({merge:{state:'update-branch',detail:'One commit behind v1 \u2014 it touches config/mod.rs.'},outsideArea:true});
+  assert.deepEqual(merge.merge,{state:'update-branch',detail:'One commit behind v1, it touches config/mod.rs.'});
+  assert.equal(merge.outsideArea,true);
+  const plain=parse({merge:{state:'soon'},outsideArea:'yes'});
+  assert.equal(plain.merge,undefined);assert.equal(plain.outsideArea,undefined);
   const rec=parseReviews('```pulsar-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/2","head":"ABCDEF1234567","recommendation":"comment","verdict":"ready-not-posted"},{"url":"https://github.com/NVIDIA/NemoClaw/pull/3","head":"nope","verdict":"blocked"}]}\n```','NVIDIA/NemoClaw');
   assert.deepEqual(rec.reviews.map(r=>[r.head,r.recommendation]),[['abcdef1234567','comment'],[null,'comment']]);
   assert.deepEqual(rec.reviews[0].skills,[]);

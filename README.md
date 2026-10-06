@@ -113,9 +113,19 @@ project.
 - **Harness:** the review level, agent and model, and a summary chip that
   expands to every Pulsar doc and skill the run read, tagged Pulsar, Adapter,
   Project or Yours.
-- **Comment coverage:** the comment must answer every lane that is not green.
-  Agent Decision shows how many earlier concerns the comment covers, and the
-  post dialog lists any missing ones as you edit.
+- **Comment:** written about the change first (what it fixes, whether the
+  approach is right, who it affects), then findings, one line of verification,
+  and a merge-readiness line only when the author can act on it. Agent
+  Decision checks that the comment covers every concern the author can act on
+  (failed gates, code concerns, failed proof steps), and the post dialog lists
+  any missing ones as you edit.
+- **Decision:** two parts, the code verdict (approved or not) and merge
+  readiness (ready, update branch, waiting on checks or blocked). Gates come
+  from the PR's base branch, so a bot that base does not use shows as not used
+  rather than pending. A PR outside your area (for example another release
+  line nobody asked you to review) is marked so, with no comment drafted.
+- **Review again:** reruns a PR under the current rules from its Reviews row or
+  the post bar. Nothing is posted until you choose to, even with Autopilot on.
 
 ### Receipts
 

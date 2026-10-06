@@ -62,7 +62,7 @@ const lane=(id,name,icon,state,{word='',reason='',at=1}={})=>state==='pass'||sta
 /* The PR's own gates on GitHub, which a reviewer reads before the code: CI, CodeRabbit and the PR Advisor always, plus
    any other gate the review reported. Reviews from before gates were reported show only whether the run read each one. */
 const CORE=[['ci','CI','github',/statusCheckRollup|\bgh\s+pr\s+checks\b|check-runs|\/status\b/],['coderabbit','CodeRabbit','message',/coderabbit/i],['advisor','PR Advisor','eye',/advisor/i]];
-const GATE_WORD={pending:'pending',missing:'missing','not-applicable':'n/a'};
+const GATE_WORD={pending:'pending',missing:'missing','not-applicable':'not used here'};
 export function rjGates(run,result=null){
  const reported=result?.gates||[],lines=commands(run).map(c=>c.line),key=n=>n.toLowerCase().replace(/[^a-z]/g,''),used=new Set();
  const is=(id,name,g)=>key(g.name)===key(name)||id==='advisor'&&/advisor/i.test(g.name)||id==='ci'&&/^ci\b|github actions/i.test(g.name);
@@ -179,14 +179,16 @@ export function rjConcerns(result){
  if(!result)return [];
  const areaName=a=>REVIEW_AREAS.find(([id])=>id===a)?.[1]||a.replace(/^security:\s*(.)/i,(_,c)=>`Security: ${c}`);
  return [
-  ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name]})),
-  ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3)})),
-  ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[]})),
+  ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:g.state==='failed'})),
+  ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3),actionable:true})),
+  ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[],actionable:s.state==='failed'})),
  ];
 }
+/* Only what the author can act on belongs in the comment: failed gates, code concerns and failed proof steps.
+   Pending bots, gates that do not apply and steps the reviewer could not run stay on the journey. */
 export function rjCoverage(result,comment=result?.comment){
  const text=String(comment||'').toLowerCase(),have=words(text);
- return rjConcerns(result).map(c=>{
+ return rjConcerns(result).filter(c=>c.actionable).map(c=>{
   const files=[...new Set((c.detail.match(FILE_REF)||[]).map(f=>f.toLowerCase()))];
   const own=[...words(c.detail)],shared=own.filter(w=>have.has(w)).length;
   const covered=files.some(f=>text.includes(f))||c.keys.some(k=>text.includes(k.toLowerCase()))||own.length>=3&&shared>=Math.max(3,own.length*.4);

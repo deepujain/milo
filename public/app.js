@@ -1208,6 +1208,7 @@ function loadPeerGates(url){
  api(`/api/reviews/gates?url=${encodeURIComponent(url)}`).then(({pr})=>{peerGates.set(url,{pr});render();refreshModal();},e=>{peerGates.set(url,{failed:e.message});});
 }
 const AGENT_SAYS={pass:'confirmed green',fail:'reported failing',skip:'not applicable'};
+const MERGE_WORD={ready:'ready','update-branch':'update branch',waiting:'waiting on checks',blocked:'blocked'};
 function rjGithubGates(r,agent){
  const pr=peerGates.get(r.url)?.pr;if(!pr)return null;
  const pick=re=>agent.find(g=>re.test(g.name));
@@ -1254,7 +1255,9 @@ function rjFrames(r,requester,github=null){
  if(run.status==='completed'&&x){
   const cov=rjCoverage(x),missed=cov.filter(c=>!c.covered);
   const said=cov.length?missed.length?`Comment covers ${cov.length-missed.length} of ${plural(cov.length,'concern')}; not in it: ${nameList(missed.map(c=>c.name))}.`:`Comment covers all ${plural(cov.length,'concern')} from earlier stations.`:'';
-  f.push([RJ_DECISION,approved?'Approved':x.held?'Approval held':'Not approved',[x.held,said,x.summary].filter(Boolean).join(' '),approved?'approved':x.held?'held':'not approved',tone]);
+  const merge=x.merge&&MERGE_WORD[x.merge.state],code=approved?'approved':x.held?'held':'not approved';
+  const mergeText=merge?`Merge: ${merge}${x.merge.detail?` (${x.merge.detail.replace(/\.$/,'')})`:''}.`:'',area=x.outsideArea?'Outside your area: no comment needed from you.':'';
+  f.push([RJ_DECISION,x.outsideArea?'Outside your area':approved?'Approved':x.held?'Approval held':'Not approved',[area,x.held,mergeText,said,x.summary].filter(Boolean).join(' '),[x.outsideArea?'no action':`code: ${code}`,merge&&`merge: ${merge}`].filter(Boolean).join('\n'),x.outsideArea?null:tone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
@@ -1489,6 +1492,9 @@ function reviewRunHistory(runs,p){
  const title=url=>state.prs.find(x=>x.url===url)?.title||reviewRequestsFor(null).find(i=>i.url===url)?.title||runs.find(r=>r.prTitles?.[url])?.prTitles[url]||'';
  const author=r=>r.run.prAuthors?.[r.url]||state.prs.find(x=>x.url===r.url)?.author?.login||reviewRequestsFor(null).find(i=>i.url===r.url)?.author||'';
  const requester=r=>r.run.requestedBy?.[r.url]?.login||author(r);
+ const busy=reviewBlocker(),rowsRunning=url=>runs.some(x=>x.status==='running'&&(x.reviewUrls||[]).includes(url));
+ // Reruns the review under the current rules and leaves posting to you, even with Autopilot on.
+ const againButton=url=>`<span ${busy?`title="${esc(busy.long)}"`:''}><button class="button ghost compact" data-do="reviewRequested" data-manual="1" data-url="${esc(url)}" ${busy?'disabled':''} title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}Review again</button></span>`;
  // Rounds count every review of a PR, oldest first; only the newest one is current.
  const rounds=new Map(),byPr=new Map();
  for(const r of [...rows].sort((a,b)=>String(a.run.startedAt).localeCompare(String(b.run.startedAt)))){const n=(byPr.get(r.url)||0)+1;byPr.set(r.url,n);rounds.set(`${r.run.id}:${r.number}`,n);}
@@ -1503,7 +1509,7 @@ function reviewRunHistory(runs,p){
  return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${groups.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${listed.map(r=>{
   const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url],old=rounds.get(key)<byPr.get(r.url);
   const pr=old?`<span class="review-sub-mark" aria-hidden="true">↳</span>${round(r)}`:`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}${round(r)}${earlier(r.url)}`;
-  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs"><div class="review-log-actions">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button>`:''}<button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></div></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>${reviewDock()}`;
+  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs"><div class="review-log-actions">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button>`:''}${!old&&r.run.status!=='running'&&!rowsRunning(r.url)?againButton(r.url):''}<button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></div></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>${reviewDock()}`;
 }
 /* The journey reaching an unposted review's Decision raises its posting actions; id is "<run id>:<PR number>". Only a
    PR's latest review qualifies, and it goes away once posted or dismissed. */
@@ -1528,7 +1534,7 @@ function reviewDock(id=reviewDockId){
  const actions=ok?post('APPROVE','success','Approved with comment'):post('COMMENT','danger','Not approved with comment')+post('APPROVE','','Approve with comment');
  return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
   <div class="dock-count"><strong>#${esc(x.number)}</strong><span>${ok?'Approved':'Not approved'}</span></div>
-  <div class="dock-actions">${actions}<button class="dock-action" data-do="editReview" data-id="${esc(id)}" title="Open the proposed comment">${icon('edit')}<span>Edit comment</span></button></div>
+  <div class="dock-actions">${actions}<button class="dock-action" data-do="editReview" data-id="${esc(id)}" title="Open the proposed comment">${icon('edit')}<span>Edit comment</span></button>${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
@@ -3379,7 +3385,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   finally{sharing=false;t.disabled=false;t.innerHTML=label;}
  },
  startReview:async t=>{const p=project();if(!p)return;const urls=reviewLinks(ui.reviewText,p).mine.map(x=>x.url);if(!urls.length)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:urls.join(' '),postReviews:reviewMode(p)==='autopilot'},reviewMode(p)==='autopilot'?'Review started. Autopilot posts each review on GitHub.':'Review started. Drafts appear below when the agent finishes.');ui.reviewText='';render();}catch(e){toast(e.message,'error');t.disabled=false;}},
- reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:reviewMode(p)==='autopilot'},reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
+ reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:!t.dataset.manual&&reviewMode(p)==='autopilot'},!t.dataset.manual&&reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
  reviewLevel:async t=>{const p=project(),level=t.dataset.value;if(!p||level===reviewLevelOf(p))return;
   try{await api(`/api/projects/${encodeURIComponent(p.id)}/review-level`,{level});p.reviewLevel=level;render();refreshModal();toast(`${p.name} reviews: ${level==='auto'?'Auto':REVIEW_LEVEL_NAME[level]}.`);}catch(e){toast(e.message,'error');}},
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;

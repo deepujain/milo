@@ -558,6 +558,10 @@ criteria and recovery rules:
 - **E2E:** state applicability and evidence separately; neither an Advisor
   recommendation nor a dispatch is a passing run. Required E2E blocks the
   applicable gate; non-required lanes keep their actual state.
+- **Branch lines:** take CodeRabbit, Advisor and required checks from the PR's
+  base branch. A PR on `v1` or another line without CodeRabbit or the Advisor
+  reports those rows as not applicable, not pending. See
+  [peer review](references/peer-review.md#read-the-prs-base-first).
 - **External coordination:** do not request reviewers, mutate Project fields or
   post Slack announcements from a readiness label alone. Preserve explicit user
   authority and current repository policy. Post-merge/release/QA are separate.

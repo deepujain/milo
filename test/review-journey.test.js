@@ -113,7 +113,9 @@ test("coverage lists each earlier concern and whether the comment tells the auth
     proof: { kind: "feature", state: "exercised", steps: [{ step: "acceptance", state: "failed", detail: "Provider registration then selection fails with missing ownership receipt on head." }, { step: "exercised", state: "passed" }] },
   };
   const cov = rjCoverage(result);
-  assert.deepEqual(cov.map(c => [c.name, c.covered]), [["Merge state", false], ["Correctness", true], ["Operations", true], ["Security", false], ["Acceptance criteria met", true]]);
-  assert.equal(rjCoverage({ ...result, comment: result.comment + " Security: add live credential isolation evidence. Not for you: merge state is blocked by branch protection." }).every(c => c.covered), true);
+  assert.deepEqual(cov.map(c => [c.name, c.covered]), [["Correctness", true], ["Operations", true], ["Security", false], ["Acceptance criteria met", true]]);
+  assert.equal(rjCoverage({ ...result, comment: result.comment + " Security: add live credential isolation evidence." }).every(c => c.covered), true);
+  const stale = rjCoverage({ ...result, gates: [{ name: "Base freshness", state: "failed", detail: "Branch is behind v1." }, { name: "CodeRabbit", state: "not-applicable" }] });
+  assert.deepEqual(stale.filter(c => c.station === "PR gates").map(c => [c.name, c.covered]), [["Base freshness", false]]);
   assert.deepEqual(rjCoverage(null), []);
 });

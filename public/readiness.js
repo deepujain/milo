@@ -102,7 +102,7 @@ function rabbitRow(pr,facts){
  const reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||'')));
  const current=reviews.find(r=>r.commit?.oid===pr.headRefOid),earlier=reviews[0];
  const status=facts.rabbit,seen=Boolean(status||reviews.length||(pr.statusCheckRollup||[]).some(c=>rabbitName(c.name||c.context)));
- if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:'No CodeRabbit config or activity in this repository.'};
+ if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:pr.baseRefName?`Not used on ${pr.baseRefName}: no CodeRabbit config on that branch and no activity on this PR.`:'No CodeRabbit config or activity in this repository.'};
  if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so Pulsar cannot tell whether CodeRabbit applies.'};
  const skipped=/skip/i.test(status?.description||'');
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
