@@ -147,3 +147,11 @@ test('a review-thread blocker outlives CI progress on the same head, but not a c
  assert.equal(currentReadiness({...later,headRefOid:'d'.repeat(40)}),null);
  assert.equal(currentReadiness({...later,readiness:{...stored,state:'draft-running',gate:undefined}}),null,'waiting states still need the exact key');
 });
+
+test('a green CodeRabbit status with a paused review is not a pass',()=>{
+ const paused=readiness(basePR({isDraft:false}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review paused'}}));
+ assert.equal(row(paused,'coderabbit').state,'pending');assert.match(row(paused,'coderabbit').reason,/review is paused/);
+ const older={author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-10-01T09:00:00Z'};
+ const stale=readiness(basePR({isDraft:false,reviews:[older]}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review paused'}}));
+ assert.equal(row(stale,'coderabbit').state,'stale');assert.match(row(stale,'coderabbit').reason,/last review was on cccccc/);
+});

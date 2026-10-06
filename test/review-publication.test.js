@@ -152,7 +152,7 @@ test('comment and request changes are different GitHub events, and the result is
  assert.equal(c.fake.posted().length,1);assert.ok(c.fake.posted()[0].includes('event=COMMENT'));
  assert.ok(c.fake.posted()[0].includes(`commit_id=${HEAD}`),'the review is bound to the reviewed head');
  assert.equal(c.r.posted.state,'COMMENTED');assert.equal(c.r.posted.verified,true);
- const rc=await post({event:'REQUEST_CHANGES',review:{findings:[{id:'a-b-c',title:'Socket',severity:'blocking',state:'found'}]}});
+ const rc=await post({event:'REQUEST_CHANGES',body:'Blocking: Socket is ignored.',review:{findings:[{id:'a-b-c',title:'Socket',severity:'blocking',state:'found'}]}});
  assert.ok(rc.fake.posted()[0].includes('event=REQUEST_CHANGES'));
  assert.equal(rc.r.posted.state,'CHANGES_REQUESTED');assert.match(rc.r.posted.url,/pullrequestreview-9$/);
  const off=await post({event:'APPROVE'},fakeGh({recorded:'COMMENTED'}));
@@ -168,9 +168,9 @@ test('posting refuses own-PR approvals, changed heads and unacknowledged contrad
  assert.equal(moved.posted().length,0,'nothing is posted for a changed head');
  const open={findings:[{id:'a-b-c',title:'Socket ignored',severity:'blocking',state:'found'}]};
  const held=fakeGh();
- await assert.rejects(post({event:'APPROVE',review:open},held),e=>e.status===409&&e.contradictions.length===1);
+ await assert.rejects(post({event:'APPROVE',body:'Socket ignored is minor.',review:open},held),e=>e.status===409&&e.contradictions.length===1);
  assert.equal(held.posted().length,0);
- const ack=await post({event:'APPROVE',review:open,acknowledged:true});
+ const ack=await post({event:'APPROVE',body:'Socket ignored is minor.',review:open,acknowledged:true});
  assert.deepEqual(ack.r.posted.acknowledged,['Approving while "Socket ignored" is still open.']);
  await assert.rejects(post({event:'MERGE'}),e=>e.status===400);
  await assert.rejects(post({body:'See /Users/x/notes.md',localReference:t=>/\/Users\//.test(t)?'/Users/x/notes.md':null}),e=>e.status===400);
@@ -192,4 +192,47 @@ test('CI that changed since the review needs acknowledgement before posting',asy
  const fake=fakeGh({rollup});
  await assert.rejects(post({review:{gates:[{name:'CI',state:'passed'}]}},fake),e=>e.status===409&&/now fails/.test(e.contradictions[0]));
  assert.equal(fake.posted().length,0);
+});
+
+// The shape of #12562 round 11: native E2E evidence never ran on the head, CodeRabbit paused, acceptance blocked.
+const round11={recommendation:'comment',comment:'Not approved: one blocking docs finding.\n\nFindings:\n1. Blocking: docs/inference.md:40 names the wrong flag.',
+ gates:[{name:'Native inference E2E evidence',state:'missing',detail:'No exact-head result for openclaw-inference-switch at /Users/me/clone/logs/run.txt. Second sentence.'},
+  {name:'CodeRabbit',state:'paused',detail:'Reviews are paused on this PR.'},{name:'Signatures',state:'passed'}],
+ proof:{kind:'feature',state:'exercised',detail:'',steps:[{step:'exercised',state:'passed',detail:'ran'},
+  {step:'acceptance',state:'env-blocked',detail:'Real provider installation and credential isolation were not established.'},
+  {step:'acceptance',state:'not-run',detail:'Live collision denial was not exercised.'}]},
+ checks:[{name:'SDK cache preparation',state:'env-blocked',detail:'cache would not install'}]};
+
+test('the comment carries every unverified gate and proof step, and nothing local',()=>{
+ const r=parse(round11);
+ assert.equal(r.notVerifiedAdded,4);
+ assert.match(r.comment,/\n\nNot verified:\n- Native inference E2E evidence \(missing\): Second sentence\./,'a sentence naming a local path is dropped');
+ assert.match(r.comment,/- CodeRabbit \(paused\)/);
+ assert.match(r.comment,/- Acceptance \(environment blocked\): Real provider installation/);
+ assert.match(r.comment,/- Acceptance \(not run\): Live collision denial/);
+ assert.doesNotMatch(r.comment,/\/Users\/|SDK cache/,'reviewer tooling stays out');
+ assert.ok(r.comment.startsWith(round11.comment),'the agent text stays as written');
+});
+
+test('items already under "Not verified:" are kept, and only the rest are added there',()=>{
+ const comment=round11.comment+'\n\nNot verified:\n- CodeRabbit is paused; resume it.\n\nChecked: unit tests passed.';
+ const r=parse({...round11,comment});
+ assert.equal(r.notVerifiedAdded,3);
+ assert.match(r.comment,/- CodeRabbit is paused; resume it\.\n- Native inference E2E evidence/);
+ assert.match(r.comment,/\n\nChecked: unit tests passed\.$/);
+});
+
+test('a posted review is left as GitHub has it',()=>{
+ const r=parse({...round11,verdict:'commented'});
+ assert.equal(r.comment,round11.comment);assert.equal(r.notVerifiedAdded,undefined);
+});
+
+test('posting a comment that leaves out unverified items needs an acknowledgement',async()=>{
+ const review={...round11,proof:round11.proof,gates:round11.gates};
+ await assert.rejects(post({review,body:round11.comment}),e=>e instanceof PostError&&e.status===409&&/leaves out Not verified: Native inference E2E evidence \(missing\)/.test(e.message));
+ const {r}=await post({review,body:round11.comment,acknowledged:true});
+ assert.ok(r.posted.acknowledged.some(t=>/Acceptance \(not run\)/.test(t)));
+ const full=parse(round11).comment;
+ const ok=await post({review,body:full});
+ assert.equal(ok.r.posted.acknowledged,undefined,'the composed comment covers everything');
 });

@@ -133,11 +133,16 @@ project.
   earlier round stays fixed. A PR outside your area (for example another
   release line nobody asked you to review) is marked so, and its draft is
   optional.
+- **Comment:** the input for the author's coding agent. A comment that is not
+  an approval has labelled parts: the verdict, `Findings:`, `Other open
+  concerns:`, `Not verified:` and `Checked:`. Pulsar fills `Not verified:` from
+  the stations with every gate that is missing, stale, paused or not started
+  and every proof step that was blocked or not run, one public sentence each.
 - **Posting:** Post comment, Request changes and Approve are three separate
   GitHub reviews; the recommended one is highlighted. Before posting, Pulsar
   rereads the PR, refuses if the head changed, and asks you to tick a box when
-  the review's own evidence disagrees with the action or CI changed since the
-  review. Afterwards it reads the review back and flags it if GitHub recorded
+  the review's own evidence disagrees with the action, CI changed since the
+  review, or the comment leaves out an item the author can act on. Afterwards it reads the review back and flags it if GitHub recorded
   something else.
 - **Review again:** reruns a PR under the current rules from its Reviews row or
   the post bar. Nothing is posted until you choose to, even with Autopilot on.

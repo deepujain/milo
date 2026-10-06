@@ -1,5 +1,6 @@
 // Review journey facts read from what a review run recorded: the code it read and the checks it ran.
 import {openFindings,CHECK_WORD,GATE_WORD} from './review-evidence.js';
+import {publicOnly} from './public-text.js';
 /* Review text in plain punctuation: a dash between words becomes a colon after a list label and a comma elsewhere.
    Number ranges keep their dash. */
 export const plainDashes=t=>String(t??'').replace(/^(\s*(?:[-*]|\d+\.)\s+[^\n\u2014\u2013]{1,80}?)\s+[\u2014\u2013]\s+/gm,'$1: ').replace(/(\d)\u2013(\d)/g,'$1-$2').replace(/\s*[\u2014\u2013]\s*/g,', ');
@@ -155,20 +156,21 @@ export function rjProofSteps(result=null){
 }
 
 const SOURCE=/(?:^|[\s'"=:(])((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:mts|cts|ts|tsx|js|mjs|cjs|jsx|py|go|rs|java|kt|rb|sh|ya?ml|json|toml|c|cc|cpp|h|hpp|swift|scala|sql|css|html|md))(?=$|[\s'"`:;,)|>])/g;
-const READS=/\b(?:sed|cat|nl|head|tail|less|bat|rg|grep|awk)\b|\bgit\s+(?:show|diff|blame|log\s+-p)\b|\bgh\s+pr\s+diff\b/;
+const READS=/\b(?:sed|cat|nl|head|tail|less|bat|rg|grep|awk)\b|\bgit\s+(?:-C\s+\S+\s+)?(?:show|diff|blame|log\s+-p)\b|\bgh\s+pr\s+diff\b/;
 const NOT_CODE=/(?:^|\/)(?:skills|agents|node_modules|\.git)\/|\.log$|(?:^|\/)(?:review-report|SKILL)\.md$/i;
 const STAT=/^\s*((?:[\w.@+-]+\/)*[\w.@+-]+\.[\w]+)\s+\|\s+(?:\d+|Bin)/gm;
 
 /* The code review itself: which of the PR's changed files the agent opened, whether it read the diff, and what the
    review found. Only what the run recorded; reading a file is not proof of judging every line of it. */
-export function rjCodeReview(run,result=null){
- const cmds=commands(run),changed=new Set();
- for(const c of cmds)if(/--stat\b|--name-only\b|--name-status\b/.test(c.line))for(const m of c.text.slice(c.line.length).matchAll(STAT))changed.add(m[1]);
- // Paths inside the clone may carry its folder name (NemoClaw/src/x.ts); they are the same file as src/x.ts.
- const clone=String(run.scope?.[0]?.repo||run.scope?.[0]||'').split('/')[1],bare=p=>clone&&p.startsWith(`${clone}/`)?p.slice(clone.length+1):p;
+export function rjCodeReview(run,result=null,{files=null}={}){
+ const cmds=commands(run),changed=new Set(Array.isArray(files)?files:[]);
+ if(!changed.size)for(const c of cmds)if(/--stat\b|--name-only\b|--name-status\b/.test(c.line))for(const m of c.text.slice(c.line.length).matchAll(STAT))changed.add(m[1]);
+ // Paths inside the clone carry its folder name (NemoClaw/src/x.ts or repo/src/x.ts); they are the same file as src/x.ts.
+ const clone=String(run.scope?.[0]?.repo||run.scope?.[0]||'').split('/')[1],bare=p=>p.replace(new RegExp(`^(?:${clone?`${clone.replace(/[.]/g,'\\.')}|`:''}repo|head|candidate|pr)/`),'');
  const read=new Set();
  for(const c of cmds)if(READS.test(c.line))for(const m of c.line.matchAll(SOURCE))if(!NOT_CODE.test(m[1]))read.add(bare(m[1]));
- const diff=cmds.some(c=>/\bgit\s+diff\b(?![^;|&]*--(?:stat|name-only|name-status|check)\b)|\bgh\s+pr\s+diff\b(?![^;|&]*--name-only)/.test(c.line));
+ // A diff limited to paths (git diff base...HEAD -- file) shows only those files, which count as opened, not the whole diff.
+ const diff=cmds.some(c=>/\bgit\s+(?:-C\s+\S+\s+)?diff\b(?![^;|&]*--(?:stat|name-only|name-status|check)\b)(?![^;|&]*\s--\s)|\bgh\s+pr\s+diff\b(?![^;|&]*--name-only)/.test(c.line));
  const hit=f=>[...read].some(r=>r===f||r.endsWith(`/${f}`)||f.endsWith(`/${r}`));
  // Without the PR's file list, only source files count: the agent's own JSON notes, docs and base copies are not the change.
  const opened=changed.size?[...changed].filter(hit):[...read].filter(f=>!/^(?:\.\.\/|\.tmp\/|base\/|trusted\/|advisor\/|template-source\/)|\.(?:json|md|ya?ml|toml)$/.test(f));
@@ -179,14 +181,24 @@ export function rjCodeReview(run,result=null){
   return items.length||(m[1].trim()?1:0);};
  const fresh=section('New findings')??section('Findings'),earlier=section('Earlier findings'),fixed=(text.match(/^\s*[-*].*\bfixed\b/gim)||[]).length;
  if(!opened.length&&!diff)return null;
- return {changed:changed.size,files:[...changed],opened,diff,findings:fresh,earlier,fixed:Math.min(fixed,earlier??fixed)};
+ const context=changed.size?[...read].filter(f=>!opened.includes(f)&&!NOT_CODE.test(f)).length:0;
+ return {changed:changed.size,files:[...changed],opened,context,diff,findings:fresh,earlier,fixed:Math.min(fixed,earlier??fixed)};
 }
-// The code review as matrix rows: the diff, each changed file read or not, and the findings.
+/* The code review as matrix rows: the diff, then the PR's changed files the run opened one by one, unopened ones first.
+   Reading the diff covers every changed line; opening a file shows the agent looked at its full context. Pulsar sees only
+   the commands the agent ran, so this is a record of what was looked at, not a judgement of it. */
+const FILE_ROWS=40;
 export function rjCodeRows(code){
  if(!code)return [];
- const rows=[{name:'Diff',state:code.diff?'pass':'warn',status:code.diff?'read':'not read',detail:code.diff?'The agent read the PR diff.':'No diff read was recorded.'}];
- const files=code.files?.length?code.files:code.opened;
- for(const f of files){const ok=code.opened.includes(f);rows.push({name:f,state:ok?'pass':'warn',status:ok?'read':'not opened',detail:ok?'Opened during the review.':'Changed in the PR; the run did not record opening it.'});}
+ const rows=[{name:'Diff',state:code.diff?'pass':'warn',status:code.diff?'read':'not recorded',detail:code.diff?'The agent read the PR diff, which covers every changed line.':'The run recorded no diff read, so changed lines outside the files it opened may not have been seen.'}];
+ if(code.files?.length){
+  const open=new Set(code.opened),missed=code.files.filter(f=>!open.has(f)),seen=code.files.filter(f=>open.has(f));
+  rows.push({name:'Changed files opened',state:missed.length&&!code.diff?'warn':'pass',status:`${seen.length}/${code.files.length}`,detail:missed.length?`${missed.length} changed ${missed.length===1?'file was':'files were'} not opened in full${code.diff?', but their changes are in the diff it read':''}.`:'Every changed file was opened.'});
+  const list=[...missed,...seen].slice(0,FILE_ROWS);
+  for(const f of list){const ok=open.has(f);rows.push({name:f,state:ok?'pass':code.diff?'skip':'warn',status:ok?'opened':code.diff?'diff only':'not seen',detail:ok?'Opened in full during the review.':code.diff?'Its changes were in the diff; the file was not opened in full.':'Changed in the PR; the run recorded neither the diff nor opening it.'});}
+  if(code.files.length>FILE_ROWS)rows.push({name:`${code.files.length-FILE_ROWS} more changed files`,state:'skip',status:'not listed',detail:'Open the PR on GitHub for the full file list.'});
+  if(code.context)rows.push({name:'Other files read',state:'pass',status:String(code.context),detail:'Files outside the change the agent opened for context, such as callers and tests.'});
+ }else for(const f of code.opened)rows.push({name:f,state:'pass',status:'opened',detail:'Opened during the review. The PR\'s changed-file list was not available, so coverage cannot be shown.'});
  if(code.findings!=null)rows.push({name:'New findings',state:code.findings?'fail':'pass',status:code.findings?plural(code.findings,'finding'):'none',detail:code.findings?'Raised in the review comment.':'The review raised no new findings.'});
  if(code.earlier)rows.push({name:'Earlier findings',state:code.fixed>=code.earlier?'pass':'warn',status:`${code.fixed}/${code.earlier} fixed`,detail:'Findings from earlier reviews, checked again on this head.'});
  return rows;
@@ -221,20 +233,56 @@ export function rjConcerns(result){
   ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:g.state==='failed'})),
   ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3),actionable:true})),
   ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[],actionable:s.state==='failed'})),
-  ...openFindings(result).map(f=>({station:'Findings',name:f.title,state:f.state,detail:[f.where,f.evidence?.code].filter(Boolean).join(' '),keys:[f.where.split(':')[0]].filter(k=>k.length>3),actionable:true})),
+  ...openFindings(result).map(f=>({station:'Findings',name:f.title,state:f.state,detail:[f.where,f.evidence?.code].filter(Boolean).join(' ')||f.title||'',keys:[String(f.where||'').split(':')[0],f.title||''].filter(k=>k.length>3),actionable:true})),
   ...(result.checks||[]).filter(c=>c.state==='failed'&&c.origin==='candidate').map(c=>({station:'Reproduce & verify',name:c.name,state:'failed',detail:c.detail,keys:[c.name],actionable:true})),
  ];
 }
-/* Only what the author can act on belongs in the comment: failed gates, code concerns and failed proof steps.
-   Pending bots, gates that do not apply and steps the reviewer could not run stay on the journey. */
+// Whether a comment mentions a concern: a file it names, one of its keys, or enough of its own words.
+function mentions(text,have,c){
+ const files=[...new Set((c.detail.match(FILE_REF)||[]).map(f=>f.toLowerCase()))];
+ const own=[...words(c.detail)],shared=own.filter(w=>have.has(w)).length;
+ return files.some(f=>text.includes(f))||c.keys.some(k=>text.includes(k.toLowerCase()))||own.length>=3&&shared>=Math.max(3,own.length*.4);
+}
+
+/* What the review could not establish about the change: gates missing, stale, paused or never started, then proof
+   steps the environment blocked or nobody ran. The author's agent needs each one, with the reason, or the next round
+   stops at the same place. The reviewer's own tooling trouble (a cache or hook that would not install) is not the
+   author's to fix and stays out. Details are cut to one public sentence; local paths never reach GitHub. */
+const STEP_NOUN={reproduce:'Reproduction on the base',fixed:'Fix on the head',exercised:'Entry point',acceptance:'Acceptance',unchanged:'Unchanged behavior'};
+const STEP_WHY={'env-blocked':'environment blocked','not-run':'not run'};
+const UNPROVEN_GATE=['missing','not-started','stale','paused'];
+const NOT_VERIFIED_MAX=8;
+const sentence=t=>{const s=publicOnly(String(t||'')).replace(/\s+/g,' ').trim(),m=s.match(/^.{20,240}?[.!?](?=\s|$)/);return (m?m[0]:s.slice(0,220)).trim();};
+export function notVerified(r){
+ if(!r)return [];
+ const out=[],seen=new Set();
+ const add=(name,why,detail)=>{const d=sentence(detail),k=`${name}|${d}`.toLowerCase();if(seen.has(k))return;seen.add(k);out.push({name,why,detail:d});};
+ for(const g of r.gates||[])if(UNPROVEN_GATE.includes(g.state))add(g.name,GATE_WORD[g.state],g.detail);
+ for(const s of r.proof?.steps||[])if(STEP_WHY[s.state])add(STEP_NOUN[s.step]||s.step,STEP_WHY[s.state],s.detail);
+ return out.slice(0,NOT_VERIFIED_MAX);
+}
+const nvLine=i=>`- ${i.name} (${i.why})${i.detail?`: ${i.detail}`:'.'}`;
+const nvConcern=i=>({station:'Not verified',name:`${i.name} (${i.why})`,state:i.why,detail:i.detail,keys:[i.name].filter(k=>k.length>3),actionable:true});
+
+/* The comment with every unverified item in its "Not verified:" part. Items the agent already wrote stay as written;
+   Pulsar adds the rest from the stations, so the list never depends on the agent remembering. An empty comment is
+   left for the user to write. */
+export function withNotVerified(comment,r){
+ const text=String(comment||'').trim();if(!text)return {comment:text,added:0};
+ const low=text.toLowerCase(),have=words(low),missing=notVerified(r).filter(i=>!mentions(low,have,nvConcern(i)));
+ if(!missing.length)return {comment:text,added:0};
+ const lines=text.split('\n'),head=lines.findIndex(l=>/^\s*\**not verified\**:?\**\s*$/i.test(l)||/^\s*\**not verified:/i.test(l));
+ if(head<0)return {comment:`${text}\n\nNot verified:\n${missing.map(nvLine).join('\n')}`,added:missing.length};
+ let end=head;while(end+1<lines.length&&/^\s*[-*]\s/.test(lines[end+1]))end++;
+ lines.splice(end+1,0,...missing.map(nvLine));
+ return {comment:lines.join('\n'),added:missing.length};
+}
+
+/* What the author can act on, checked against the comment: failed gates, code concerns, failed proof steps, open
+   findings and everything the review could not verify. Pending bots and gates that do not apply stay on the journey. */
 export function rjCoverage(result,comment=result?.comment){
  const text=String(comment||'').toLowerCase(),have=words(text);
- return rjConcerns(result).filter(c=>c.actionable).map(c=>{
-  const files=[...new Set((c.detail.match(FILE_REF)||[]).map(f=>f.toLowerCase()))];
-  const own=[...words(c.detail)],shared=own.filter(w=>have.has(w)).length;
-  const covered=files.some(f=>text.includes(f))||c.keys.some(k=>text.includes(k.toLowerCase()))||own.length>=3&&shared>=Math.max(3,own.length*.4);
-  return {...c,covered};
- });
+ return [...rjConcerns(result).filter(c=>c.actionable),...notVerified(result).map(nvConcern)].map(c=>({...c,covered:mentions(text,have,c)}));
 }
 
 export function rjMatrix(entry,stations){

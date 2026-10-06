@@ -158,6 +158,15 @@ Short paragraphs, in this order:
 4. A merge line only when the author has something to do, such as updating a
    branch whose new base commits touch the same files.
 
+When the PR is not approved, use labelled parts instead, each label on its own
+line and omitted when empty: the verdict paragraph, `Findings:` (numbered, with
+`file:line`, impact and fix), `Other open concerns:`, `Not verified:` and
+`Checked:`. The comment is the input for the author's coding agent, so
+`Not verified:` names every gate that is missing, stale, paused or not started
+and every proof step that was blocked or not run, with the job or evidence that
+would close it, for example the exact E2E job to run on this head. Pulsar adds
+any the comment leaves out before you post.
+
 Keep out of the comment: exact test tallies, ruleset numbers, full SHAs,
 check-by-check lists, and maintainer-only to-dos. A skipped item gets a few
 words and its reason, not a paragraph.

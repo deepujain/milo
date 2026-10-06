@@ -4,6 +4,7 @@ import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
+import {assignedQuery,normalizeAssigned} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
 import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
@@ -845,7 +846,7 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/reviews/gates'&&req.method==='GET'){
       const m=/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(url.searchParams.get('url')||'');
       if(!m)return json(res,400,{error:'Not a GitHub pull request URL.'});
-      try{return json(res,200,{pr:await peerReadiness(m[1],Number(m[2]))});}
+      try{const [pr,files]=await Promise.all([peerReadiness(m[1],Number(m[2])),changedFiles(m[1],Number(m[2]))]);return json(res,200,{pr:{...pr,...(files?{files}:{})}});}
       catch(error){return json(res,502,{error:`Could not read the PR's gates on GitHub: ${error.message}`});}
     }
     if(url.pathname==='/api/reviews/post'&&req.method==='POST'){
@@ -858,6 +859,13 @@ const server = http.createServer(async(req,res)=>{
       review.posted=out.posted;review.verdict={APPROVE:'approved',REQUEST_CHANGES:'changes-requested',COMMENT:'commented'}[out.posted.event];review.reviewUrl=out.posted.url;review.comment=plainDashes(String(data.body)).trim();
       event('comment',out.message);store.save();broadcast();
       return json(res,200,review.posted);
+    }
+    if(url.pathname==='/api/issues/assigned'&&req.method==='GET'){
+      const id=url.searchParams.get('project')||'all',fresh=url.searchParams.get('fresh')==='1';
+      const projects=store.state.projects.filter(p=>p.provider==='github'&&(id==='all'?p.queueTracked!==false:p.id===id));
+      if(!projects.length)return json(res,id==='all'?200:404,id==='all'?{total:0,items:[],at:new Date().toISOString()}:{error:'Project not found.'});
+      try{return json(res,200,await assignedIssues(projects.map(p=>p.repo),fresh));}
+      catch(e){return json(res,502,{error:`GitHub could not list your assigned issues. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
     }
     if(url.pathname==='/api/issues/lookup'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
@@ -916,7 +924,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/review-evidence.js':'review-evidence.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -970,6 +978,24 @@ async function liveReadiness(pr,cached=true){
 }
 /* The same gates for a PR Pulsar does not track, such as one you were asked to review: read-only, nothing is stored. */
 const peerMemo = memo({ ttl:300000 });
+// The PR's changed file paths, for showing which of them a review opened. Optional: a failure leaves coverage unknown.
+const filesMemo=new Map();
+async function changedFiles(repo,number){
+  const key=`${repo.toLowerCase()}#${number}`,hit=filesMemo.get(key);
+  if(hit&&Date.now()-hit.at<5*60e3)return hit.files;
+  try{const files=String(await gh(['api','--paginate',`repos/${repo}/pulls/${number}/files?per_page=100`,'--jq','.[].filename'])).split('\n').map(f=>f.trim()).filter(Boolean).slice(0,3000);filesMemo.set(key,{at:Date.now(),files});return files;}
+  catch{return null;}
+}
+// Open issues assigned to you in these repositories, with their linked PRs. Cached briefly: the tab re-renders often.
+const assignedMemo=new Map();
+async function assignedIssues(repos,fresh=false){
+  const key=repos.map(r=>r.toLowerCase()).sort().join(','),hit=assignedMemo.get(key);
+  if(!fresh&&hit&&Date.now()-hit.at<2*60e3)return hit.value;
+  const login=await githubIdentity();
+  const value={...normalizeAssigned(JSON.parse(await gh(['api','graphql','-f',`query=${assignedQuery(repos,login)}`])).data,{login}),login,at:new Date().toISOString()};
+  assignedMemo.set(key,{at:Date.now(),value});
+  return value;
+}
 async function peerReadiness(repo,number){
   const tracked=store.state.prs.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===number);
   if(tracked)return (await liveReadiness(tracked,true)).pr;

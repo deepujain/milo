@@ -44,7 +44,7 @@ test('code review reports the changed files the agent opened and what it found',
  const c=rjCodeReview(run,result);
  assert.equal(c.changed,3);
  assert.deepEqual(c.opened,['scripts/checks/extract-installer-pins.mts','package-lock.json']);
- assert.equal(c.diff,true);assert.equal(c.findings,0);assert.equal(c.earlier,2);assert.equal(c.fixed,2);
+ assert.equal(c.diff,false,'the only diff was limited to package-lock.json');assert.equal(c.findings,0);assert.equal(c.earlier,2);assert.equal(c.fixed,2);
  assert.equal(rjCodeReview({progress:[]},null),null,'no recorded reading, no station claim');
 });
 
@@ -52,8 +52,8 @@ test('readiness matrix lists every step, the checks under it, and steps never re
   const code = rjCodeReview(run);
   const rows = rjCodeRows(code);
   assert.equal(rows[0].name, 'Diff');
-  assert.ok(rows.some(r => r.name === 'scripts/checks/extract-installer-pins.mts' && r.status === 'read'));
-  assert.ok(rows.some(r => r.name === 'test/install/installer-hash-check.test.ts' && r.status === 'not opened'));
+  assert.ok(rows.some(r => r.name === 'scripts/checks/extract-installer-pins.mts' && r.status === 'opened'));
+  assert.ok(rows.some(r => r.name === 'test/install/installer-hash-check.test.ts' && r.status === 'not seen'));
   const stations = [['inbox', 'Requested'], ['book', 'Skills'], ['file', 'Code review'], ['terminal', 'Validate'], ['eye', 'Decision']];
   const entry = {frames: [[0, 'Asked', '', '@a'], [2, 'Read', '', '1/3 files'], [3, 'Ran', '', '1/2 passed', 'topaz']],
     subs: {2: rows}, islands: {3: rjChecks(run)}};
@@ -118,4 +118,25 @@ test("coverage lists each earlier concern and whether the comment tells the auth
   const stale = rjCoverage({ ...result, gates: [{ name: "Base freshness", state: "failed", detail: "Branch is behind v1." }, { name: "CodeRabbit", state: "not-applicable" }] });
   assert.deepEqual(stale.filter(c => c.station === "PR gates").map(c => [c.name, c.covered]), [["Base freshness", false]]);
   assert.deepEqual(rjCoverage(null), []);
+});
+
+test('code review coverage uses the PR file list, a git -C diff and clone-relative paths',()=>{
+ const c=(t,x)=>({kind:'command',at:`2026-10-05T04:${t}Z`,text:x});
+ const run={scope:['NVIDIA/NemoClaw'],progress:[
+  c('10:00.000',"/bin/zsh -lc \"git -C repo diff 24a38a6...HEAD -- src/lib/actions/inference-set.ts > evidence/i.diff\"\nExit: 0"),
+  c('11:00.000',"/bin/zsh -lc \"sed -n '1,80p' repo/src/lib/state/paths.ts; nl -ba repo/vitest.config.ts\"\nExit: 0"),
+  c('12:00.000',"/bin/zsh -lc 'git -C repo diff 24a38a6...HEAD > evidence/all.diff'\nExit: 0")]};
+ const partial=rjCodeReview({...run,progress:run.progress.slice(0,2)},null,{files:['src/lib/actions/inference-set.ts']});
+ assert.equal(partial.diff,false,'a diff of one path is not the PR diff');
+ assert.deepEqual(partial.opened,['src/lib/actions/inference-set.ts'],'but that file counts as seen');
+ const code=rjCodeReview(run,null,{files:['src/lib/state/paths.ts','src/lib/actions/inference-set.ts','docs/reference/commands.mdx']});
+ assert.equal(code.diff,true,'git -C <dir> diff of the whole range is the PR diff');
+ assert.deepEqual(code.opened.sort(),['src/lib/actions/inference-set.ts','src/lib/state/paths.ts'],'repo/ is the clone folder, not part of the path');
+ assert.equal(code.context,1,'vitest.config.ts was read for context, outside the change');
+ const rows=Object.fromEntries(rjCodeRows(code).map(r=>[r.name,r]));
+ assert.equal(rows['Changed files opened'].status,'2/3');
+ assert.equal(rows['docs/reference/commands.mdx'].status,'diff only');
+ assert.equal(rows['Other files read'].status,'1');
+ const blind=rjCodeRows(rjCodeReview({scope:['NVIDIA/NemoClaw'],progress:[run.progress[1]]},null,{files:['docs/x.md','src/lib/state/paths.ts']}));
+ assert.equal(blind.find(r=>r.name==='docs/x.md').status,'not seen','no diff and not opened is not seen');
 });

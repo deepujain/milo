@@ -111,6 +111,8 @@ function rabbitRow(pr,facts){
  else if(status&&skipped){state='skipped';reason=status.description;}
  else if(status&&['pending','queued','in_progress'].includes(status.state)){state='running';reason=status.description||'Reviewing.';}
  else if(status&&['failure','error'].includes(status.state)){state='failed';reason=status.description||'The CodeRabbit check failed.';}
+ // CodeRabbit keeps its status green while its review is paused: that is not a review of this head.
+ else if(status?.state==='success'&&/paus/i.test(status.description||'')){state=earlier?'stale':'pending';reason=`Status is green but the review is paused${earlier?`; last review was on ${short(earlier.commit?.oid)}`:''}.`;url=earlier?.url||url;at=earlier?.submittedAt||at;}
  else if(status?.state==='success'){state='passed';reason=status.description||'Review check passed on this head.';}
  else if(earlier){state='stale';reason=`Last review was on ${short(earlier.commit?.oid)}, not this head.`;url=earlier.url||'';at=earlier.submittedAt||'';}
  else {state='pending';reason='No review on this head yet.';}

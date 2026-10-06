@@ -6,7 +6,8 @@ import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,pr
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
-import {plainDashes,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
+import {assignedStatus,mainPR} from './assigned-issues.js';
+import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -180,7 +181,7 @@ const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('pulsar-project-sort')||'merged',
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
- prFilter:'open',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
+ prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,
  activityFilter:'all',activityLimit:25,
@@ -320,7 +321,7 @@ function readRoute(){
  ui.projectId=repo?repo.toLowerCase().replaceAll('/','--'):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['triage','issues','live','review','receipt'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','receipt'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
 }
@@ -518,13 +519,60 @@ function workspaceTabs(prCount,p=null){
  const launchRun=running.find(r=>r.issueTask!=='discover'),launchNow=launchRun?(launchRun.issueTask==='assess'?'researching':'launching'):'';
  const reviewing=p&&reviewRuns(p).some(r=>r.status==='running');
  const asked=p?reviewRequestsFor(p).length:0;
- const tabs=[...p?[['triage','search','Triage',triageNow]]:[],['issues','rocket','Launch',launchNow]];
+ if(!p||p.provider==='github')loadAssigned(receiptScope(p));
+ const mine=assigned.get(receiptScope(p))?.data;
+ const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],['issues','rocket','Launch',launchNow]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
+}
+/* Issues: open issues assigned to you, with the PR that addresses each and where it stands now. A PR Pulsar already
+   tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
+const assigned=new Map();
+function loadAssigned(scope,fresh=false){
+ const cur=assigned.get(scope);if(cur?.loading||(!fresh&&cur&&(cur.data||cur.error)))return;
+ assigned.set(scope,{...cur,loading:true});if(fresh)render();
+ api(`/api/issues/assigned?project=${encodeURIComponent(scope)}${fresh?'&fresh=1':''}`)
+  .then(data=>assigned.set(scope,{data}),e=>assigned.set(scope,{...assigned.get(scope),loading:false,error:e.message}))
+  .finally(()=>{if(ui.page==='workspace')render();});
+}
+function assignedRowStatus(issue){
+ const s=assignedStatus(issue),tracked=s.pr&&state.prs.find(x=>x.url===s.pr.url);
+ if(tracked&&tracked.state==='OPEN'){const st=currentPRStatus(tracked);return {...s,label:st.label,tone:st.tone,tracked};}
+ return {...s,tracked};
+}
+function assignedRow(issue,all){
+ const s=assignedRowStatus(issue),pr=s.pr,others=(issue.prs||[]).filter(x=>x!==pr);
+ const prLink=pr?`<a class="assigned-pr" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer" title="${esc(pr.mentioned?`${pr.title}. This PR mentions the issue but does not link it with a closing keyword, so merging it will not close the issue.`:pr.title)}">${icon(pr.state==='MERGED'?'merge':'pr')}#${pr.number}${pr.author&&pr.author!==assigned.get(receiptScope())?.data?.login?` <span class="muted">by @${esc(pr.author)}</span>`:''}</a>`:'';
+ return `<div class="pr-row assigned-row" role="listitem">
+  <div class="pr-main">
+   <a class="pr-title" href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">${esc(issue.title)}</a>
+   <div class="pr-meta"><span>#${issue.number}</span>${all?`<span>${esc(projectNameByRepo(issue.repo))}</span>`:''}${issue.labels.slice(0,3).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}<span>updated ${relative(issue.updatedAt)}</span>${others.length?`<span title="${esc(others.map(x=>`#${x.number} ${x.state.toLowerCase()}`).join(', '))}">+${plural(others.length,'other PR')}</span>`:''}</div>
+  </div>
+  <div class="pr-signals">${prLink}${badge(s.label,s.tone)}${s.tracked?`<button class="link-button" data-do="prDetail" data-id="${esc(s.tracked.id)}">Details</button>`:''}</div>
+ </div>`;
+}
+function assignedWorkspace(p=null){
+ if(p&&p.provider!=='github')return emptyState('inbox','GitHub only','Assigned issues are read from GitHub. GitLab tracking is not connected for this project.');
+ const scope=receiptScope(p),cur=assigned.get(scope);loadAssigned(scope);
+ if(!cur?.data)return cur?.error?emptyState('alert','Could not load your issues',esc(cur.error),'<button class="button ghost" data-do="assignedRefresh">'+icon('refresh')+'Try again</button>'):loadingBlock('Reading your assigned issues from GitHub…');
+ const items=cur.data.items,withPR=items.filter(i=>mainPR(i)),without=items.filter(i=>!mainPR(i));
+ const rows=ui.assignedFilter==='no-pr'?without:ui.assignedFilter==='pr'?withPR:items;
+ const more=cur.data.total>items.length?`<p class="hint pad">Showing the ${items.length} most recently updated of ${cur.data.total}.</p>`:'';
+ return `<section class="panel pr-panel">
+  <div class="list-toolbar">
+   ${segmented('assignedFilter',[['all','All',items.length],['pr','With a PR',withPR.length],['no-pr','No PR yet',without.length]],ui.assignedFilter)}
+   <span class="toolbar-spacer"></span>
+   <span class="hint">${cur.data.at?`Checked ${relative(cur.data.at)}`:''}</span>
+   <button class="button ghost small" data-do="assignedRefresh" ${cur.loading?'disabled':''}>${icon('refresh',cur.loading?'spin':'')}Refresh</button>
+  </div>
+  ${cur.error?`<p class="error-text pad">${esc(cur.error)}</p>`:''}
+  <div class="pr-list" role="list">${rows.map(i=>assignedRow(i,!p)).join('')||emptyState('inbox',items.length?'Nothing in this view':'No open issues assigned to you',items.length?'Try another filter.':`GitHub shows no open issues assigned to you${p?` in ${esc(p.name)}`:' in your projects'}.`)}</div>
+  ${more}
+ </section>`;
 }
 function liveWorkspace(p=null){
  return journeyLive({compact:true,project:p})||emptyState('activity','No open pull requests',`Live shows every open PR${p?` in ${esc(p.name)}`:' in your projects'} at its real stage, with PRs in motion first. It fills in when a PR is open.`,`<button class="button ghost" data-do="tab" data-value="prs">${icon('left')}Back to pull requests</button>`);
@@ -602,7 +650,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
@@ -777,9 +825,12 @@ function runLiveLine(run){
 /* Contradictions between the review's evidence and what is about to be posted, such as approving over an open finding.
    Posting needs a tick to confirm they were read; the server checks the same list and rereads CI before it posts. */
 function reviewClash(x,event,body){
- const list=contradictions(x,{event,comment:body}).filter(c=>c.blocks.includes(event));if(!list.length)return '';
- return `<div class="review-missed review-clash"><p><strong>Check before posting (${list.length}).</strong> The review's own evidence disagrees with this:</p><ul>${list.map(c=>`<li>${esc(c.text)}</li>`).join('')}</ul><label class="check-row"><input type="checkbox" name="acknowledged"> I read these and still want to post</label></div>`;
+ const list=contradictions(x,{event,comment:body}).filter(c=>c.blocks.includes(event)),left=rjCoverage(x,body).filter(c=>!c.covered).length;
+ if(!list.length&&!left)return '';
+ return `<div class="review-missed review-clash"><p><strong>Check before posting.</strong>${list.length?' The review\'s own evidence disagrees with this:':''}</p>${list.length?`<ul>${list.map(c=>`<li>${esc(c.text)}</li>`).join('')}</ul>`:''}${left?`<p>${plural(left,'item')} listed above ${left===1?'is':'are'} not in the comment, so the author's agent will not see ${left===1?'it':'them'}.</p>`:''}<label class="check-row"><input type="checkbox" name="acknowledged"> I read these and still want to post</label></div>`;
 }
+// The draft to post: the agent's comment plus anything unverified it left out. Older reviews get it here too.
+const reviewDraft=x=>x.posted?x.comment:withNotVerified(plainDashes(x.comment),x).comment;
 function reviewMissed(x,body){
  const missed=rjCoverage(x,body).filter(c=>!c.covered);if(!missed.length)return '';
  return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
@@ -1230,9 +1281,19 @@ function prRounds(url,upto){
 function rjGithubGates(r,agent){
  const pr=peerGates.get(r.url)?.pr;if(!pr)return null;
  const pick=re=>agent.find(g=>re.test(g.name));
- const said=l=>{const g=l.id==='coderabbit'?pick(/coderabbit/i):/advisor/i.test(l.name)||l.id==='findings'?pick(/advisor/i):['merge','pull-ref','signatures'].includes(l.id)?pick(/merge|conflict|signature/i):pick(/^ci$|\bci\b/i);
-  return g?AGENT_SAYS[g.state]||g.word:'not reported';};
- const lanes=[...gateLanes(pr,JS.pr),...ciIsland(pr),...gateLanes(pr,JS.ci),...gateLanes(pr,JS.review).filter(l=>l.id!=='human')].map(l=>({...l,agent:said(l)}));
+ /* Each GitHub lane against the review's own report of that same gate. A review reports CI as one gate, so a green CI
+    group is not "reported failing" just because another group failed; that only holds when no group is failing now. */
+ const OWN={coderabbit:/coderabbit/i,findings:/unresolved|finding|thread/i,signatures:/signature/i,merge:/merge|conflict/i,'pull-ref':/merge|conflict/i,promotion:/ready.for.review/i,
+  governance:/governance|dco/i,docs:/^doc/i,build:/^build|image/i,security:/security|static/i,ci:/^(?:ci and )?tests?$/i};
+ const groups=ciIsland(pr),groupFails=groups.some(l=>l.state==='fail');
+ const said=l=>{
+  const g=/advisor/i.test(l.name)?pick(/advisor/i):OWN[l.id]?pick(OWN[l.id]):null;
+  if(g)return AGENT_SAYS[g.state]||g.word;
+  if(!CI_SHORT[l.id])return 'not reported';
+  const ci=pick(/^ci$|\bci\b/i);if(!ci)return 'not reported';
+  if(ci.state==='fail'&&l.state!=='fail'&&groupFails)return 'failure was in another group';
+  return AGENT_SAYS[ci.state]||ci.word;};
+ const lanes=[...gateLanes(pr,JS.pr),...groups,...gateLanes(pr,JS.ci),...gateLanes(pr,JS.review).filter(l=>l.id!=='human')].map(l=>({...l,agent:said(l)}));
  const head=r.result?.head,moved=head&&pr.headRefOid&&!pr.headRefOid.startsWith(head.slice(0,7))?pr.headRefOid.slice(0,7):null;
  return lanes.length?{lanes,moved}:null;
 }
@@ -1254,7 +1315,7 @@ function rjFrames(r,requester,github=null){
   const title=red.length?`${nameList(red.map(g=>g.name))} ${red.length===1?'is':'are'} not green`:open.length?`${green} of ${plural(gates.filter(g=>g.state!=='skip').length,'PR gate')} confirmed green`:'Every PR gate is green on this head';
   f.push([RJ_GATES,title,gates.map(g=>`${g.name}: ${g.state==='pass'?'green':g.state==='fail'?'failing':g.word}`).join(' · '),`${green}/${gates.filter(g=>g.state!=='skip').length} green`,red.length?'ruby':open.length?'topaz':null]);
  }
- const code=rjCodeReview(run,x),areas=rjAreas(x),judged=areas.filter(a=>a.word!=='not judged'),weak=areas.filter(a=>['warn','fail'].includes(a.state));
+ const code=rjCodeReview(run,x,{files:peerGates.get(r.url)?.pr?.files}),areas=rjAreas(x),judged=areas.filter(a=>a.word!=='not judged'),weak=areas.filter(a=>['warn','fail'].includes(a.state));
  if(code||judged.length){
   const n=code?.opened.length||0,files=code?.changed?`${n}/${code.changed} files`:n?plural(n,'file'):'';
   const found=code?.findings==null?'':code.findings?`${plural(code.findings,'new finding')}`:'no new findings';
@@ -1456,7 +1517,7 @@ function reviewJourneyEntries(rows,titleOf,requesterOf){
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?.lanes||said,[RJ_CODE]:rjAreas(r.result),[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?.lanes||said,[RJ_CODE]:rjAreas(r.result),[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -1470,12 +1531,12 @@ function rjMatrixDrawer(key){
   const e=rjEntry(key);if(!e)return '<p>This review is no longer available.</p>';
   const steps=rjMatrix(e,rjCfg(key).stations),all=steps.flatMap(s=>s.checks);
   const count=st=>all.filter(c=>c.state===st).length,open=count('warn')+count('fail');
-  const row=(s,sub)=>`<tr class="rm-${sub?'check':'step'} ready-${esc(s.state)}"><th scope="row">${sub?esc(s.name):`${icon(s.icon)}${esc(s.label)}`}</th><td>${gemDot(RM_TONE[s.state]||'muted')}${esc(s.status||'')}</td><td>${sub&&s.agent?`${gemDot(s.agent==='confirmed green'?'green':s.agent==='reported failing'?'red':'amber')}${esc(s.agent)}`:''}</td><td class="ready-evidence">${sub?esc(s.detail):`${s.title?`<strong>${s.link?`<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`:esc(s.title)}</strong>`:''}${s.detail?`<span>${esc(rjBrief(s.detail,240))}</span>`:''}`}</td></tr>`;
+  const row=(s,sub)=>`<tr class="rm-${sub?'check':'step'} ready-${esc(s.state)}"><th scope="row">${sub?esc(s.name):`${icon(s.icon)}${esc(s.label)}`}</th><td>${gemDot(RM_TONE[s.state]||'muted')}${esc(s.status||'')}</td><td>${sub&&s.agent?`${gemDot(s.agent==='confirmed green'?'green':s.agent==='reported failing'?'red':s.agent==='failure was in another group'||s.agent==='not applicable'?'muted':'amber')}${esc(s.agent)}`:''}</td><td class="ready-evidence">${sub?esc(s.detail):`${s.title?`<strong>${s.link?`<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`:esc(s.title)}</strong>`:''}${s.detail?`<span>${esc(rjBrief(s.detail,240))}</span>`:''}`}</td></tr>`;
   return `<header class="drawer-head"><div><small>${esc(e.source||'Review')}${e.round?` · ${esc(e.round)}`:''}</small><h2 id="dialog-title">#${esc(e.num)} ${esc(e.title||'')}</h2><div class="drawer-meta">${badge(e.chip,e.tone==='emerald'?'green':e.tone==='ruby'?'red':'amber')}${e.foot?`<span class="muted">${esc(e.foot)}</span>`:''}${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a>`:''}</div></div></header>
   ${e.harness?`<section class="drawer-section"><h3>Harness</h3><div class="rj-harness">${levelChip(e.level)}${e.harness}</div>${e.level?`<p class="hint">${esc(REVIEW_LEVEL_NAME[e.level.level])}: ${esc(e.level.reason)}.</p>`:''}</section>`:''}
   <section class="drawer-section readiness"><header class="row-between"><h3>Readiness matrix</h3>${e.url?`<a class="link-button" href="${esc(e.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a>`:''}</header>
    <div class="ready-summary tone-${open?'topaz':'emerald'}"><div><strong>${open?`${plural(open,'item')} not confirmed`:'Every recorded check passed'}</strong><p>${plural(steps.filter(s=>!['skip','pending'].includes(s.state)).length,'step')} of ${steps.length} recorded · ${count('pass')} of ${plural(all.length,'check')} passed${count('fail')?` · ${count('fail')} failed`:''}${count('warn')?` · ${count('warn')} open`:''}.</p><small>Only what this review run recorded. Open the PR on GitHub for its live state.</small></div></div>
-   <div class="table-scroll"><table class="data-table readiness-table rm-table"><thead><tr><th>Step or check</th><th>Status</th><th>Review agent</th><th>Evidence</th></tr></thead><tbody>${steps.map(s=>row(s)+s.checks.map(c=>row(c,true)).join('')).join('')}</tbody></table></div>
+   <div class="table-scroll"><table class="data-table readiness-table rm-table"><thead><tr><th>Step or check</th><th title="For PR gates, what GitHub shows now. For other steps, what the review run recorded.">Result</th><th title="What the review itself concluded about the same gate on the head it reviewed. Disagreement with Result means GitHub changed since, or the review missed it.">Review said</th><th>Evidence</th></tr></thead><tbody>${steps.map(s=>row(s)+s.checks.map(c=>row(c,true)).join('')).join('')}</tbody></table></div>
   </section>`;
  };
  openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
@@ -1576,7 +1637,7 @@ function reviewRunDetails(run,number){
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
   const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p></div>`;
-  return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??plainDashes(x.comment))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
+  return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
@@ -1595,6 +1656,7 @@ function allProjectsWorkspace(){
  const eligible=state.projects.filter(p=>p.queueTracked!==false);
  const head=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Tick projects to run one action across them, or open a project to work PR by PR.</p></div></div><div class="ws-header-actions">${projectSelect('scope-select')}</div></header>
  ${workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>e.repo.toLowerCase()===p.repo.toLowerCase())).length)}`;
+ if(ui.tab==='assigned')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-assigned">${assignedWorkspace()}</div>`;
  if(ui.tab==='live')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-live">${liveWorkspace()}</div>`;
  if(ui.tab==='receipt')return `${head}<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-receipt">${receiptWorkspace()}</div>`;
  const actions=BATCH_ACTIONS[ui.tab],d=ui.batch;
@@ -3315,6 +3377,8 @@ const actions={
  syncProject:()=>{const p=project();if(p)syncProject(p);},
  projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
  prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed')loadClosedWeeks();},
+ assignedFilter:t=>{ui.assignedFilter=t.dataset.value;render();},
+ assignedRefresh:()=>loadAssigned(receiptScope(),true),
  olderClosed:()=>{ui.closedWeeks++;render();loadClosedWeeks();},
  loadHistory:()=>project()?loadClosedWeeks(true):loadHistory(true),
  clearSelection:()=>{ui.selectedPRs=[];render();},
@@ -3467,7 +3531,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
  postReview:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
-  const ev=REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??plainDashes(x.comment);
+  const ev=REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??reviewDraft(x);
   openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewMissed(x,body)}<div data-clash>${reviewClash(x,ev,body)}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
   const ta=modal.querySelector('#review-body');ta?.addEventListener('input',()=>{const old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,ta.value);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)ta.insertAdjacentHTML('afterend',html);
    const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,ta.value);const c=box.querySelector('input');if(c&&was)c.checked=true;}});

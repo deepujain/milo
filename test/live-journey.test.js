@@ -129,3 +129,9 @@ test('the pushed tag shows only while the run push is still the PR head on GitHu
   assert.equal(pushedOnHead(run({status:'failed'}),pr),0);
   assert.equal(pushedOnHead(null,pr),0);
 });
+
+test('a journey rebuilt mid-animation restores its open lanes instead of replaying them',async()=>{
+ const [app,css]=await Promise.all(['../public/app.js','../public/styles.css'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
+ assert.match(app,/classList\.add\("island-restore"\)/,'a rebuilt island is marked for restoring');
+ assert.match(css,/\.jl-track\.island-restore,\.jl-track\.island-restore \*\{transition:none!important\}/,'the mark turns off the entrance transitions');
+});
