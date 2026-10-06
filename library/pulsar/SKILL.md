@@ -177,6 +177,15 @@ that a background worker, polling loop, or agent is active without a live
 execution handle. A quiet gap does not complete the goal, and an active goal
 does not mean a process is currently running.
 
+**Goal state and execution state are separate.** On `continue` or `resume`,
+look up and continue the existing goal; do not create a duplicate because its
+previous execution stopped. Reassess a `blocked` goal against current evidence:
+the blocker applies only to the workstream and gate it actually prevents, not
+automatically to independent work. Use a supported goal-resume operation when
+available. If the goal service cannot resume or accept the existing goal, do
+not claim it is active; state the precise control-plane limitation and continue
+any safe, authorized work in the current turn.
+
 For Loop, establish the finish line from the project's readiness matrix before
 acting. Satisfy all draft-exit requirements before promoting a draft. Read back
 the promotion, then continue through checks that run only after promotion and
@@ -194,6 +203,12 @@ or poll that handle and then continue. If no action is currently authorized,
 name the exact blocking gate, evidence, and next owner; do not relabel the goal
 complete or ask the user to restart routine repair. Continue independent PR
 workstreams when one PR is externally blocked.
+
+Do not ask the user to choose the next routine repair, rerun, evidence lookup,
+or independent workstream step. Decide and execute the next authorized action
+from the readiness matrix. Ask for direction only when the next step crosses an
+authority boundary, needs unavailable environment/access, or requires a product
+or maintainer decision that evidence cannot resolve.
 
 Launch and Train continue issue screening, implementation, validation,
 publication and remote verification until the live target/cap is reached or
