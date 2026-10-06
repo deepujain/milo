@@ -1,5 +1,5 @@
 // Review journey facts read from what a review run recorded: the code it read and the checks it ran.
-import {openFindings,CHECK_WORD,GATE_WORD} from './review-evidence.js';
+import {openFindings,hasPolicy,CHECK_WORD,GATE_WORD} from './review-evidence.js';
 import {publicOnly} from './public-text.js';
 /* Review text in plain punctuation: a dash between words becomes a colon after a list label and a comma elsewhere.
    Number ranges keep their dash. */
@@ -226,15 +226,19 @@ const TONE_STATE={ruby:'fail',topaz:'warn',amethyst:'run'};
 const GATE_OK=['passed','not-applicable'],STEP_BAD=['failed','not-run','env-blocked'];
 const FILE_REF=/[\w.-]+\.(?:[cm]?[jt]sx?|mdx?|py|go|rs|sh|ya?ml|json|toml|lock|mts)\b/gi;
 const words=t=>new Set(String(t).toLowerCase().match(/[a-z]{6,}/g)||[]);
+/* Under the project's approval rule, the author must act only on what that rule blocks on: its failed gates and the
+   findings it treats as blocking. Every other concern stays on the journey as advice and never has to be in the comment. */
 export function rjConcerns(result){
  if(!result)return [];
+ const rule=hasPolicy(result),advice=v=>rule?false:v;
  const areaName=a=>REVIEW_AREAS.find(([id])=>id===a)?.[1]||a.replace(/^security:\s*(.)/i,(_,c)=>`Security: ${c}`);
  return [
-  ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:g.state==='failed'})),
-  ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3),actionable:true})),
-  ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[],actionable:s.state==='failed'})),
-  ...openFindings(result).map(f=>({station:'Findings',name:f.title,state:f.state,detail:[f.where,f.evidence?.code].filter(Boolean).join(' ')||f.title||'',keys:[String(f.where||'').split(':')[0],f.title||''].filter(k=>k.length>3),actionable:true})),
-  ...(result.checks||[]).filter(c=>c.state==='failed'&&c.origin==='candidate').map(c=>({station:'Reproduce & verify',name:c.name,state:'failed',detail:c.detail,keys:[c.name],actionable:true})),
+  ...(result.policy?.gates||[]).filter(g=>g.state==='failed').map(g=>({station:'Approval rule',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:true})),
+  ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:advice(g.state==='failed')})),
+  ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3),actionable:advice(true)})),
+  ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[],actionable:advice(s.state==='failed')})),
+  ...openFindings(result).map(f=>({station:'Findings',name:f.title,state:f.state,detail:[f.where,f.evidence?.code].filter(Boolean).join(' ')||f.title||'',keys:[String(f.where||'').split(':')[0],f.title||''].filter(k=>k.length>3),actionable:rule?f.severity==='blocking':true})),
+  ...(result.checks||[]).filter(c=>c.state==='failed'&&c.origin==='candidate').map(c=>({station:'Reproduce & verify',name:c.name,state:'failed',detail:c.detail,keys:[c.name],actionable:advice(true)})),
  ];
 }
 // Whether a comment mentions a concern: a file it names, one of its keys, or enough of its own words.
@@ -257,11 +261,13 @@ export function notVerified(r){
  if(!r)return [];
  const out=[],seen=new Set();
  const add=(name,why,detail)=>{const d=sentence(detail),k=`${name}|${d}`.toLowerCase();if(seen.has(k))return;seen.add(k);out.push({name,why,detail:d});};
+ // Under the project's approval rule only its own pending gates are the author's to know; Pulsar's extra evidence is not.
+ if(hasPolicy(r)){for(const g of r.policy.gates)if(g.state==='pending')add(g.name,'pending',g.detail);return out.slice(0,NOT_VERIFIED_MAX);}
  for(const g of r.gates||[])if(UNPROVEN_GATE.includes(g.state))add(g.name,GATE_WORD[g.state],g.detail);
  for(const s of r.proof?.steps||[])if(STEP_WHY[s.state])add(STEP_NOUN[s.step]||s.step,STEP_WHY[s.state],s.detail);
  return out.slice(0,NOT_VERIFIED_MAX);
 }
-const nvLine=i=>`- ${i.name} (${i.why})${i.detail?`: ${i.detail}`:'.'}`;
+const nvLine=i=>`- ${i.name} (${i.why})${i.detail?`: ${i.detail}${/[.!?]$/.test(i.detail)?'':'.'}`:'.'}`;
 const nvConcern=i=>({station:'Not verified',name:`${i.name} (${i.why})`,state:i.why,detail:i.detail,keys:[i.name].filter(k=>k.length>3),actionable:true});
 
 /* The comment with every unverified item in its "Not verified:" part. Items the agent already wrote stay as written;

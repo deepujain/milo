@@ -44,7 +44,8 @@ export function normalizeFindings(list){
  });
 }
 export const openFindings=r=>(r?.findings||[]).filter(f=>OPEN_STATES.includes(f.state));
-const blockingOpen=r=>openFindings(r).filter(f=>['blocking','major'].includes(f.severity));
+// Under a project approval rule only the findings it blocks on (severity blocking) hold an approval.
+const blockingOpen=r=>openFindings(r).filter(f=>(hasPolicy(r)?['blocking']:['blocking','major']).includes(f.severity));
 
 /* Each finding across a PR's review rounds, oldest first. A settled fix stays fixed unless a later round reopens it with
    evidence; an open finding a later round leaves out is "not rechecked", not fixed. */
@@ -81,6 +82,18 @@ export function normalizeGates(list,head){
  });
 }
 
+/* The project's own approval rule, when its review skills define one (NemoClaw: the maintainer-day merge gate). Each
+   of its hard gates passes, fails, is pending or does not apply; this alone decides approve or not. Everything else a
+   review reports is advisory. */
+const POLICY_STATES=['passed','failed','pending','not-applicable'];
+export function normalizePolicy(p){
+ const gates=(Array.isArray(p?.gates)?p.gates:[]).filter(g=>g&&typeof g.name==='string'&&g.name.trim()&&POLICY_STATES.includes(g.state)).slice(0,12)
+  .map(g=>({name:g.name.trim().slice(0,60),state:g.state,detail:text(g.detail,240)}));
+ return gates.length?{source:text(p.source,120),gates}:null;
+}
+export const policyOpen=r=>(r?.policy?.gates||[]).filter(g=>g.state==='failed'||g.state==='pending');
+export const hasPolicy=r=>Boolean(r?.policy?.gates?.length);
+
 /* Merge readiness, apart from the code verdict. Blockers say whose problem each one is; a branch update is advice only
    with a reason, and an upstream repair must name its commit and the failures it fixes. */
 export const MERGE_STATES=['ready','update-branch','waiting','blocked'];
@@ -112,11 +125,14 @@ export function contradictions(r,{event=null,comment=r?.comment}={}){
  const out=[],add=(id,said,blocks)=>out.push({id,text:said,blocks});
  const open=blockingOpen(r),acc=(r.proof?.steps||[]).filter(s=>['acceptance','fixed'].includes(s.step));
  const defect=(r.checks||[]).filter(c=>c.state==='defect-reproduced'||c.state==='failed'&&c.origin==='candidate');
- const ev=event||(r.recommendation==='approve'?'APPROVE':r.recommendation==='request-changes'?'REQUEST_CHANGES':'COMMENT');
+ const ev=event||(r.recommendation==='approve'?'APPROVE':r.recommendation==='request-changes'?'REQUEST_CHANGES':'COMMENT'),proofBlocks=hasPolicy(r)?[]:['APPROVE'];
+ const rule=policyOpen(r);
+ if(ev==='APPROVE'&&rule.length)add('approve-policy',`Approving while the project's approval rule shows ${rule.map(g=>`${g.name} ${g.state}`).join(', ')}.`,['APPROVE']);
+ if(ev!=='APPROVE'&&hasPolicy(r)&&!rule.length&&!blockingOpen(r).length&&!r.outsideArea)add('policy-passes',"Every gate of the project's approval rule passes and no blocking finding is open, yet the review does not approve.",[]);
  if(ev==='APPROVE'&&open.length)add('approve-open',`Approving while ${open.length===1?`"${open[0].title}" is`:`${open.length} findings are`} still open.`,['APPROVE']);
  if(ev==='APPROVE'&&defect.length)add('approve-defect',`Approving while ${defect.map(c=>c.name).join(', ')} ${defect.length===1?'shows':'show'} a defect on the reviewed head.`,['APPROVE']);
- if(acc.some(s=>s.state==='passed')&&acc.some(s=>s.state==='failed'))add('acceptance-mixed','Some acceptance or fix steps passed and others failed; the proof is not met.',['APPROVE']);
- else if(open.length&&acc.length&&acc.every(s=>s.state==='passed'))add('acceptance-open',`The proof reports every acceptance step met while "${open[0].title}" is open.`,['APPROVE']);
+ if(acc.some(s=>s.state==='passed')&&acc.some(s=>s.state==='failed'))add('acceptance-mixed','Some acceptance or fix steps passed and others failed; the proof is not met.',proofBlocks);
+ else if(open.length&&acc.length&&acc.every(s=>s.state==='passed'))add('acceptance-open',`The proof reports every acceptance step met while "${open[0].title}" is open.`,proofBlocks);
  if(ev==='REQUEST_CHANGES'&&!openFindings(r).length&&!(r.areas||[]).some(a=>a.verdict==='fail'))add('changes-nothing-open','Requesting changes with no open finding or failing area to point the author at.',['REQUEST_CHANGES']);
  if(INHERITED_SAID.test(String(comment||''))&&!(r.checks||[]).some(c=>c.origin==='inherited'))add('inherited-unproven','The comment calls a failure inherited, but no check shows the same test failing on a named base commit.',['APPROVE','COMMENT','REQUEST_CHANGES']);
  for(const c of r.checks||[])if(c.note&&c.state==='failed')add(`check-${c.name}`,`${c.name}: ${c.note}`,[]);

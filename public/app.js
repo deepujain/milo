@@ -1629,6 +1629,12 @@ function rjDockAt(e,step){
  reviewDockId=e.id;document.querySelector('.review-dock')?.remove();
  document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',reviewDock());
 }
+// The project's own approval rule decides the verdict; the rest of the journey is advice.
+const POLICY_TONE={passed:'green',failed:'red',pending:'purple','not-applicable':'muted'};
+function reviewPolicy(x){
+ if(!x.policy?.gates?.length)return '';
+ return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}</li>`).join('')}</ul></div>`;
+}
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
@@ -1636,7 +1642,7 @@ function reviewRunDetails(run,number){
   const findings=String(x.comment||'').match(/^\s*\d+\.\s*\[[^\]]+\]/gm)||[],blocking=findings.filter(f=>/blocking/i.test(f)).length;
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
-  const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p></div>`;
+  const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p>${reviewPolicy(x)}</div>`;
   return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';

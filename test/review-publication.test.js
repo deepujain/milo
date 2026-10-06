@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {normalizeChecks,normalizeFindings,normalizeGates,normalizeMerge,findingHistory,contradictions,outcomes,tallyText} from '../public/review-evidence.js';
-import {rjChecks,rjGates,rjProofSteps,rjTally} from '../public/review-journey.js';
+import {rjChecks,rjGates,rjProofSteps,rjTally,rjCoverage} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
 import {postReview,PostError,liveCi,gateDrift} from '../lib/review-post.js';
 import {previousReviews,previousReviewText} from '../lib/re-review.js';
@@ -235,4 +235,35 @@ test('posting a comment that leaves out unverified items needs an acknowledgemen
  const full=parse(round11).comment;
  const ok=await post({review,body:full});
  assert.equal(ok.r.posted.acknowledged,undefined,'the composed comment covers everything');
+});
+
+// #12562 under NemoClaw's own approval rule: every hard gate passes; Pulsar's extra evidence is missing.
+const ruled={...round11,recommendation:'approve',comment:'The change looks right. Native provider routing keeps identity across rotation.',
+ policy:{source:'nemoclaw-maintainer-day MERGE-GATE.md',gates:[{name:'Product scope',state:'passed'},{name:'Contributor compliance',state:'passed'},{name:'Required CI',state:'passed',detail:'required checks pass; OpenClaw startup fails on base too'},{name:'No unresolved correctness or security finding',state:'passed'}]},
+ areas:[...CORE_AREAS.filter(a=>a.area!=='docs'),{area:'docs',verdict:'fail',detail:'view-active-inference-route.mdx:14 misdescribes recorded output.'}],
+ findings:[{id:'docs-recorded-route',title:'Explain recorded native routes',severity:'major',state:'found',where:'docs/inference/view-active-inference-route.mdx:14'}],
+ proof:{kind:'feature',state:'exercised',detail:'',steps:[{step:'exercised',state:'passed',detail:'ran'},{step:'acceptance',state:'passed',detail:'unit'},{step:'acceptance',state:'failed',detail:'live run failed'}]}};
+
+test("under the project's approval rule, only that rule decides; Pulsar's extra evidence is advice",()=>{
+ const r=parse(ruled);
+ assert.equal(r.recommendation,'approve','a failed docs area, a major finding, mixed proof and missing E2E evidence do not hold it');
+ assert.equal(r.held,undefined);
+ assert.equal(r.notVerifiedAdded,undefined,'Pulsar adds nothing the rule does not need to the comment');
+ assert.deepEqual(rjCoverage(r).filter(c=>c.actionable!==false).map(c=>c.name),[],'nothing advisory is demanded in the comment');
+ assert.deepEqual(contradictions(r,{event:'APPROVE'}).filter(c=>c.blocks.includes('APPROVE')),[]);
+});
+
+test('a failed or pending gate of the rule holds the approval and is the only thing the comment must carry',()=>{
+ const gates=ruled.policy.gates.map(g=>g.name==='Required CI'?{...g,state:'pending',detail:'checks still running on this head'}:g);
+ const r=parse({...ruled,policy:{...ruled.policy,gates}});
+ assert.equal(r.recommendation,'comment');assert.match(r.held,/approval rule shows Required CI pending/);
+ assert.match(r.comment,/Not verified:\n- Required CI \(pending\): checks still running on this head\./);
+ assert.doesNotMatch(r.comment,/Native inference|CodeRabbit|Acceptance/);
+ const blocked=parse({...ruled,findings:[{...ruled.findings[0],severity:'blocking'}]});
+ assert.equal(blocked.recommendation,'comment','a finding the rule blocks on still holds it');
+});
+
+test('a review that does not approve while the rule passes is flagged for the user',()=>{
+ const r=parse({...ruled,recommendation:'comment'});
+ assert.ok(contradictions(r).some(c=>c.id==='policy-passes'));
 });

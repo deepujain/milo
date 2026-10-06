@@ -11,8 +11,9 @@ Read from the trusted default branch, never from the PR under review:
 `.agents/skills/nemoclaw-maintainer-security-code-review` with
 `.agents/skills/_shared/security-rubric.md`, and the specialist skills they
 route to (`nemoclaw-maintainer-e2e`, `nemoclaw-maintainer-classify-ci-failure`,
-`nemoclaw-maintainer-audit-e2e-assertions`). Where they are stricter than this
-file, they win.
+`nemoclaw-maintainer-audit-e2e-assertions`). They win over this file both
+ways: where they are stricter, and where they decide that something is not a
+gate.
 
 ## Read the PR's base first
 
@@ -117,13 +118,24 @@ requires. In NemoClaw:
 - **Docs and naming:** the Documentation contract and generated skills, when
   user-facing behavior changes.
 
-## Decide: code verdict and merge readiness
+## Decide: NemoClaw's approval rule, and only that
 
-Approve when the proof for the change's kind holds, every area has a verdict
-and none failed, no applicable gate shows a problem in the change (a check the
-change breaks, an unresolved valid finding), and the PR is not the user's own.
-Otherwise comment, or request changes for a blocking finding. Gates the base
-does not use never count against approval.
+The team reviews with NemoClaw's own skills, so the verdict is theirs. Read
+`.agents/skills/nemoclaw-maintainer-day/MERGE-GATE.md` and the hard gates in
+`PR-REVIEW-PRIORITIES.md` from the trusted default branch, report each hard
+gate and the trusted checker in `policy.gates` under the names those files
+use, and approve exactly when they all pass or do not apply and no finding
+they block on is open. A failure that reproduces on the base is classified the
+way those files say, not charged to the author.
+
+Everything else in this file is advisory under that rule: the gates above that
+the rule does not name, the proof steps and the area verdicts. Report them so
+the user can see them, but never hold an approval or ask the author for
+another revision because of them. Follow the rule on what is not a gate, for
+example live E2E when it is not a default merge gate, Advisor output as review
+input rather than approval authority, and a paused bot. Only a finding the rule
+blocks on gets severity `blocking`. Gates the base does not use never count
+against approval.
 
 Merge readiness is reported separately in `merge`: an approval can still say
 "update the branch first". An approval never merges, and on lines whose
@@ -160,12 +172,12 @@ Short paragraphs, in this order:
 
 When the PR is not approved, use labelled parts instead, each label on its own
 line and omitted when empty: the verdict paragraph, `Findings:` (numbered, with
-`file:line`, impact and fix), `Other open concerns:`, `Not verified:` and
-`Checked:`. The comment is the input for the author's coding agent, so
-`Not verified:` names every gate that is missing, stale, paused or not started
-and every proof step that was blocked or not run, with the job or evidence that
-would close it, for example the exact E2E job to run on this head. Pulsar adds
-any the comment leaves out before you post.
+`file:line`, impact and fix, only what the approval rule blocks on),
+`Non-blocking:` (at most three one-line suggestions the author may ignore),
+`Not verified:` (only the rule's pending gates) and `Checked:`. The comment is
+the input for the author's coding agent, so it must not ask for anything
+NemoClaw's skills do not require; Pulsar's extra evidence stays on its own
+journey.
 
 Keep out of the comment: exact test tallies, ruleset numbers, full SHAs,
 check-by-check lists, and maintainer-only to-dos. A skipped item gets a few

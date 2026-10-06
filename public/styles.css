@@ -1509,3 +1509,7 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .decision h4{margin:12px 0 4px;font-size:12.5px}
 .decision-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.45;color:var(--ink-2)}
 .decision-list pre.log{margin:4px 0 0;white-space:pre-wrap}
+.review-policy{margin-top:10px;font-size:13px}
+.review-policy-head{margin:0 0 6px;color:var(--muted)}
+.review-policy ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.review-policy li{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
