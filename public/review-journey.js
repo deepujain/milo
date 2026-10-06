@@ -1,4 +1,5 @@
 // Review journey facts read from what a review run recorded: the code it read and the checks it ran.
+import {openFindings,CHECK_WORD,GATE_WORD} from './review-evidence.js';
 /* Review text in plain punctuation: a dash between words becomes a colon after a list label and a comma elsewhere.
    Number ranges keep their dash. */
 export const plainDashes=t=>String(t??'').replace(/^(\s*(?:[-*]|\d+\.)\s+[^\n\u2014\u2013]{1,80}?)\s+[\u2014\u2013]\s+/gm,'$1: ').replace(/(\d)\u2013(\d)/g,'$1-$2').replace(/\s*[\u2014\u2013]\s*/g,', ');
@@ -27,54 +28,83 @@ function commands(run){
   return {text:t,line,run:invoked(t),at:Date.parse(s.at)||0,exit:m?Number(m[1]):null};});
 }
 
-// The review's own words that a failure also happens on the base, for runs where it compared without a recorded base run.
-const BASE_CLAIM=/[^.\n]*\b(?:fail\w*|reproduc\w*)\b[^.\n]*\b(?:on|identically on|against)\s+(?:the\s+)?(?:base|main)\b[^.\n]*/i;
+/* What a test run targeted: the test files or names it was given. A base run only says something about a head failure
+   when it ran the same targets; a whole-suite run on the base says nothing about one new test file. */
+const TARGET=/(?:^|\s)((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:test|spec)\.[cm]?[jt]sx?|(?:[\w.@+-]+\/)*test_[\w-]+\.py|(?:[\w.@+-]+\/)*tests?\/[\w./-]+)(?=\s|$|[;&|)])|\s(?:-t|--testNamePattern|-k)\s+(['"]?)([^'"\s]+)\2/g;
+const targets=line=>[...line.matchAll(TARGET)].map(m=>(m[1]||m[3]).replace(/^.*?\b(src|test|tests|lib|packages)\//,'$1/')).sort().join(' ');
+const CHECK_STATE={passed:'pass',failed:'fail','defect-reproduced':'defect','env-blocked':'warn',pending:'warn',skipped:'skip','not-applicable':'skip'};
 
-/* One island lane per check the review ran, in the order it first ran. A command's recorded exit code decides each run;
-   a command chaining several checks only counts when it passed, since a failure cannot be pinned on one of them. A
-   check that fails on the PR and also on its base is not the PR's failure, so it shows apart from the tally. */
+/* One island lane per check. When the review reported its checks, they are the record: a reproduced defect is its own
+   state, never a pass, and a failure is inherited only with the same test failing on a named base commit. Older reviews
+   fall back to the commands the run recorded: a command's exit code decides each run, a command chaining several checks
+   only counts when it passed, and a head failure is set apart only when the same targets also failed on the base. */
 export function rjChecks(run,result=null){
+ if(result?.checks?.length)return result.checks.slice(0,10).map((c,i)=>{
+  const state=CHECK_STATE[c.state]||'warn',at=Math.min(1,.15+i*.1),inherited=c.state==='failed'&&c.origin==='inherited';
+  const why=[c.detail,c.state==='failed'&&c.origin==='inherited'?`Also fails on base ${c.base.slice(0,7)}: ${c.evidence}`:'',c.note||''].filter(Boolean).join(' ');
+  const base={id:laneId(c.name)||`check${i}`,name:c.name,label:c.name,icon:rjCheckIcon(c.name),running:0,skipped:0,ticks:[],fticks:[],end:at,reason:why,check:c};
+  if(inherited)return {...base,gate:true,state:'warn',word:'fails on base too',ran:1,passed:0,failed:1,fticks:[at]};
+  if(state==='pass')return {...base,state:'pass',ran:1,passed:1,failed:0,ticks:[at]};
+  if(state==='fail')return {...base,state:'fail',ran:1,passed:0,failed:1,fticks:[at],word:c.origin==='candidate'?'from this PR':c.note?'origin unproven':''};
+  if(state==='defect')return {...base,gate:true,state:'fail',word:'defect reproduced',ran:0,passed:0,failed:0,defect:true};
+  return {...base,gate:true,state,word:CHECK_WORD[c.state],ran:0,passed:0,failed:0};
+ });
  const runs=commands(run).filter(c=>RJ_VALIDATE.test(c.run));
  if(!runs.length)return [];
  const t0=runs[0].at,span=Math.max(1,runs.at(-1).at-t0),pos=at=>runs.length>1?Math.max(.12,Math.min(1,(at-t0)/span)):1,lanes=new Map();
- for(const r of runs){const names=rjScripts(r.run),base=onBase(r.line);
-  for(const name of names){const id=laneId(name),l=lanes.get(id)||{id,name,label:name,icon:rjCheckIcon(name),passed:0,failed:0,running:0,skipped:0,ran:0,ticks:[],fticks:[],end:0,seen:0,last:null,base:null};lanes.set(id,l);
+ for(const r of runs){const names=rjScripts(r.run),base=onBase(r.line),tg=targets(r.run);
+  for(const name of names){const id=laneId(name),l=lanes.get(id)||{id,name,label:name,icon:rjCheckIcon(name),passed:0,failed:0,running:0,skipped:0,ran:0,ticks:[],fticks:[],end:0,seen:0,last:null,lastTargets:'',base:new Map()};lanes.set(id,l);
    const x=pos(r.at);l.seen++;l.end=Math.max(l.end,x);
    const exit=names.length>1&&r.exit!==0?null:r.exit;if(exit==null)continue;
-   if(base){l.base=exit;continue;}
-   l.ran++;l.last=exit;l.lastAt=x;if(exit===0)l.passed++;else l.failed++;}}
- const claim=String(`${result?.summary||''}\n${result?.comment||''}`).match(BASE_CLAIM)?.[0].trim();
- const failing=[...lanes.values()].filter(l=>l.ran&&l.last!==0);
+   if(base){l.base.set(tg,exit);continue;}
+   l.ran++;l.last=exit;l.lastTargets=tg;l.lastAt=x;if(exit===0)l.passed++;else l.failed++;}}
  // A lane counts once, by its last run, so the station's tally matches the lanes; reruns show on the lane.
  return [...lanes.values()].slice(0,8).map(l=>{
-  if(!l.ran)return {...l,gate:true,state:'warn',word:l.base!=null?'base only':'no exit code',reason:l.base!=null?'Ran only on the base commit.':`Ran ${plural(l.seen,'time')}; the run did not record how it ended.`};
+  if(!l.ran)return {...l,gate:true,state:'warn',word:l.base.size?'base only':'no exit code',reason:l.base.size?'Ran only on the base commit.':`Ran ${plural(l.seen,'time')}; the run did not record how it ended.`};
   const ok=l.last===0,again=l.ran>1,history=again?`Ran ${l.ran} times: ${l.passed} passed, ${l.failed} failed. The last run ${ok?'passed':'failed'}.`:'';
-  const preexisting=!ok&&(l.base!=null&&l.base!==0||Boolean(claim)&&failing.length===1&&/test|vitest|jest|pytest/.test(l.name));
-  if(preexisting)return {...l,gate:true,state:'warn',word:'fails on base too',ran:1,passed:0,failed:1,ticks:[],fticks:[l.lastAt],end:l.lastAt,
-   reason:`${history} ${l.base!=null?'It also failed when the review ran it on the base commit, so this PR did not cause it.':`The review reports: "${claim}".`}`.trim()};
-  return {...l,note:again?'rerun':'',ran:1,passed:ok?1:0,failed:ok?0:1,state:ok?'pass':'fail',ticks:ok?[l.lastAt]:[],fticks:ok?[]:[l.lastAt],end:l.lastAt,reason:history};});
+  const onBaseToo=!ok&&l.base.has(l.lastTargets)&&l.base.get(l.lastTargets)!==0;
+  if(onBaseToo)return {...l,gate:true,state:'warn',word:'fails on base too',ran:1,passed:0,failed:1,ticks:[],fticks:[l.lastAt],end:l.lastAt,
+   reason:`${history} The same ${l.lastTargets?`targets (${l.lastTargets})`:'run'} also failed on the base commit, so this PR did not cause it.`.trim()};
+  const otherBase=!ok&&l.base.size?' A base run of other targets failed or passed, which says nothing about this failure.':'';
+  return {...l,note:again?'rerun':'',ran:1,passed:ok?1:0,failed:ok?0:1,state:ok?'pass':'fail',ticks:ok?[l.lastAt]:[],fticks:ok?[]:[l.lastAt],end:l.lastAt,reason:(history+otherBase).trim()};});
+}
+
+/* The Reproduce & verify tally: passes out of every lane, then what the rest showed. A reproduced defect, a failure the
+   base shares, an environment block and a step held by an open finding each say so instead of counting as passed. */
+export function rjTally(lanes){
+ const n={passed:0,failed:0,defect:0,inherited:0,blocked:0,open:0};
+ for(const l of lanes){
+  if(l.defect)n.defect++;else if(l.word==='fails on base too')n.inherited++;else if(l.word==='environment blocked'||l.word==='blocked by finding')n.blocked++;
+  else if(l.state==='pass')n.passed++;else if(l.state==='fail')n.failed++;else n.open++;
+ }
+ const rest=[n.failed&&`${n.failed} failed`,n.defect&&`${n.defect} defect reproduced`,n.inherited&&`${n.inherited} fails on base too`,n.blocked&&`${n.blocked} blocked`,n.open&&`${n.open} not run`].filter(Boolean);
+ return [`${n.passed}/${lanes.length} passed`,...rest].join(' · ');
 }
 
 const lane=(id,name,icon,state,{word='',reason='',at=1}={})=>state==='pass'||state==='fail'
  ?{id,name,label:name,icon,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:0,skipped:0,ran:1,state,ticks:state==='pass'?[at]:[],fticks:state==='fail'?[at]:[],end:at,reason}
  :{id,name,label:name,icon,passed:0,failed:0,running:0,skipped:0,ran:0,gate:true,state,word,reason,ticks:[],fticks:[],end:at};
 
-/* The PR's own gates on GitHub, which a reviewer reads before the code: CI, CodeRabbit and the PR Advisor always, plus
-   any other gate the review reported. Reviews from before gates were reported show only whether the run read each one. */
+/* The PR's own gates on GitHub, which a reviewer reads before the code. CI always; a review bot or advisor only where the
+   review reported it, since which bots a repository runs is its own policy. A bot's status check and its review are
+   separate facts: CodeRabbit can be green and paused, the Advisor stale or never started. Reviews from before gates were
+   reported show only whether the run read each one. */
 const CORE=[['ci','CI','github',/statusCheckRollup|\bgh\s+pr\s+checks\b|check-runs|\/status\b/],['coderabbit','CodeRabbit','message',/coderabbit/i],['advisor','PR Advisor','eye',/advisor/i]];
-const GATE_WORD={pending:'pending',missing:'missing','not-applicable':'not used here'};
+const gateState=g=>g.state==='passed'?'pass':g.state==='failed'?'fail':g.state==='not-applicable'?'skip':'warn';
+const gateReason=g=>[g.detail,g.check?`Status check: ${g.check}.`:'',g.covers?`Its review covers ${g.covers.slice(0,7)}.`:'',g.prerequisite?`Waits on ${g.prerequisite}.`:'',g.note||''].filter(Boolean).join(' ');
 export function rjGates(run,result=null){
  const reported=result?.gates||[],lines=commands(run).map(c=>c.line),key=n=>n.toLowerCase().replace(/[^a-z]/g,''),used=new Set();
  const is=(id,name,g)=>key(g.name)===key(name)||id==='advisor'&&/advisor/i.test(g.name)||id==='ci'&&/^ci\b|github actions/i.test(g.name);
- const out=CORE.map(([id,name,icon,read],i)=>{
+ const out=CORE.flatMap(([id,name,icon,read],i)=>{
   const g=reported.find(x=>!used.has(x)&&is(id,name,x));if(g)used.add(g);
   const at=.35+i*.3;
-  if(g)return lane(id,name,icon,g.state==='passed'?'pass':g.state==='failed'?'fail':g.state==='not-applicable'?'skip':'warn',{word:GATE_WORD[g.state]||'',reason:g.detail,at});
-  if(reported.length)return lane(id,name,icon,'warn',{word:'not reported',reason:`The review did not report ${name} on this head.`,at});
-  return lines.some(l=>read.test(l))?lane(id,name,icon,'warn',{word:'read, no result',reason:`The review read ${name} but did not report its result. Reviews now report each gate.`,at}):lane(id,name,icon,'warn',{word:'not checked',reason:`No command in the review read ${name}.`,at});
+  if(g)return [lane(id,name,icon,gateState(g),{word:GATE_WORD[g.state]||'',reason:gateReason(g),at})];
+  if(id!=='ci')return reported.length||!lines.some(l=>read.test(l))?[]:[lane(id,name,icon,'warn',{word:'read, no result',reason:`The review read ${name} but did not report its result. Reviews now report each gate.`,at})];
+  if(reported.length)return [lane(id,name,icon,'warn',{word:'not reported',reason:`The review did not report ${name} on this head.`,at})];
+  return [lines.some(l=>read.test(l))?lane(id,name,icon,'warn',{word:'read, no result',reason:`The review read ${name} but did not report its result. Reviews now report each gate.`,at}):lane(id,name,icon,'warn',{word:'not checked',reason:`No command in the review read ${name}.`,at})];
  });
- for(const g of reported)if(!used.has(g))out.push(lane(key(g.name)||'gate',g.name,'check',g.state==='passed'?'pass':g.state==='failed'?'fail':g.state==='not-applicable'?'skip':'warn',{word:GATE_WORD[g.state]||'',reason:g.detail}));
- return out.slice(0,8);
+ for(const g of reported)if(!used.has(g))out.push(lane(key(g.name)||'gate',g.name,'check',gateState(g),{word:GATE_WORD[g.state]||'',reason:gateReason(g)}));
+ return out.slice(0,10);
 }
 
 /* Proof that the change does what it claims, by its kind: a bug reproduced on the base and gone on the head, a feature
@@ -108,8 +138,17 @@ export function rjProofSteps(result=null){
  if(!p){const one=rjProof(result);if(!one)return [];
   return one.state==='pass'?['reproduce','fixed'].map((s,i)=>lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],'pass',{reason:one.reason,at:.1+i*.1})):[one];}
  const order=KIND_STEPS[p.kind]||KIND_STEPS.other;
- if(p.steps?.length)return [...new Set([...order.filter(s=>p.steps.some(x=>x.step===s)),...p.steps.map(x=>x.step)])].map((s,i)=>{const x=p.steps.find(y=>y.step===s),state=STEP_STATE[x.state]||'warn';
-  return lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word:state==='warn'?'not run':'',reason:x.detail,at:.1+i*.1});});
+ /* Every reported step counts: one failed acceptance check among five fails the lane. A lane that would read as met while
+    a blocking finding is open shows as blocked instead, since the finding is the acceptance criterion that failed. */
+ if(p.steps?.length){const open=openFindings(result).filter(f=>['blocking','major'].includes(f.severity));
+  return [...new Set([...order.filter(s=>p.steps.some(x=>x.step===s)),...p.steps.map(x=>x.step)])].map((s,i)=>{
+   const all=p.steps.filter(y=>y.step===s),n=all.length,ok=all.filter(x=>x.state==='passed').length,bad=all.filter(x=>x.state==='failed').length;
+   const blockedEnv=all.some(x=>x.state==='env-blocked'),notRun=all.some(x=>x.state==='not-run');
+   let state=bad?'fail':blockedEnv||notRun?'warn':'pass',word=bad?(n>1?`${bad} of ${n} failed`:''):blockedEnv?'environment blocked':notRun?'not run':'';
+   const reason=all.map(x=>`${x.state==='passed'?'Passed':x.state==='failed'?'Failed':x.state==='env-blocked'?'Environment blocked':'Not run'}: ${x.detail}`).join(' ');
+   if(state==='pass'&&open.length&&['acceptance','fixed'].includes(s)){state='warn';word='blocked by finding';}
+   const l=lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word,reason:state==='warn'&&word==='blocked by finding'?`${reason} Open: ${open.map(f=>f.title).join('; ')}.`:reason,at:.1+i*.1});
+   return state==='pass'||state==='fail'?{...l,ran:n,passed:ok,failed:bad,word}:l;});}
  const got=DERIVED[p.state]||{};
  return order.map((s,i)=>{const [state,word='',why='']=got[s]||['warn',p.state==='not-attempted'?'not attempted':'not reported'];
   return lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word,reason:[why,p.detail].filter(Boolean).join(' '),at:.1+i*.1});});
@@ -172,7 +211,7 @@ const TONE_STATE={ruby:'fail',topaz:'warn',amethyst:'run'};
 /* Every concern the earlier stations raised, and whether the comment tells the author about it: a gate that did not pass,
    an area with a concern or failure, a proof step that failed or did not run. A concern counts as covered when the
    comment names its file, names the lane, or shares most of its distinctive words. */
-const GATE_OK=['passed','not-applicable'],STEP_BAD=['failed','not-run'];
+const GATE_OK=['passed','not-applicable'],STEP_BAD=['failed','not-run','env-blocked'];
 const FILE_REF=/[\w.-]+\.(?:[cm]?[jt]sx?|mdx?|py|go|rs|sh|ya?ml|json|toml|lock|mts)\b/gi;
 const words=t=>new Set(String(t).toLowerCase().match(/[a-z]{6,}/g)||[]);
 export function rjConcerns(result){
@@ -182,6 +221,8 @@ export function rjConcerns(result){
   ...(result.gates||[]).filter(g=>!GATE_OK.includes(g.state)).map(g=>({station:'PR gates',name:g.name,state:g.state,detail:g.detail||'',keys:[g.name],actionable:g.state==='failed'})),
   ...(result.areas||[]).filter(a=>a.verdict==='concern'||a.verdict==='fail').map(a=>({station:'Code review',name:areaName(a.area),state:a.verdict,detail:a.detail||'',keys:[a.area.replace(/^security:\s*/i,''),a.area.split(':')[0]].filter(k=>k.length>3),actionable:true})),
   ...(result.proof?.steps||[]).filter(s=>STEP_BAD.includes(s.state)).map(s=>({station:'Reproduce & verify',name:PROOF_STEPS[s.step]?.[0]||s.step,state:s.state,detail:s.detail||'',keys:[],actionable:s.state==='failed'})),
+  ...openFindings(result).map(f=>({station:'Findings',name:f.title,state:f.state,detail:[f.where,f.evidence?.code].filter(Boolean).join(' '),keys:[f.where.split(':')[0]].filter(k=>k.length>3),actionable:true})),
+  ...(result.checks||[]).filter(c=>c.state==='failed'&&c.origin==='candidate').map(c=>({station:'Reproduce & verify',name:c.name,state:'failed',detail:c.detail,keys:[c.name],actionable:true})),
  ];
 }
 /* Only what the author can act on belongs in the comment: failed gates, code concerns and failed proof steps.

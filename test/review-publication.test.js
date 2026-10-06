@@ -1,0 +1,195 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {normalizeChecks,normalizeFindings,normalizeGates,normalizeMerge,findingHistory,contradictions,outcomes,tallyText} from '../public/review-evidence.js';
+import {rjChecks,rjGates,rjProofSteps,rjTally} from '../public/review-journey.js';
+import {parseReviews} from '../lib/review-results.js';
+import {postReview,PostError,liveCi,gateDrift} from '../lib/review-post.js';
+import {previousReviews,previousReviewText} from '../lib/re-review.js';
+
+const HEAD='15d8bc09'+'a'.repeat(32),BASE='b'.repeat(40);
+const CORE_AREAS=['intent','design','correctness','tests','compatibility','operations','security','performance','docs'].map(area=>({area,verdict:'pass',detail:'ok'}));
+const parse=(r,repo='NVIDIA/NemoClaw')=>parseReviews('```pulsar-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,verdict:'ready-not-posted',recommendation:'approve',summary:'',comment:'The fix looks right.',areas:CORE_AREAS,...r}]})+'\n```',repo).reviews[0];
+
+// The shape of #12562 round 10: one of five acceptance checks failed and a regression test reproduced a defect.
+const round10={
+ proof:{kind:'feature',state:'exercised',detail:'',steps:[
+  {step:'exercised',state:'passed',detail:'nemoclaw onboard ran'},
+  ...[1,2,3,4].map(i=>({step:'acceptance',state:'passed',detail:`criterion ${i} met`})),
+  {step:'acceptance',state:'failed',detail:'criterion 5: the Podman socket is still ignored'}]},
+ checks:[...['cargo ci','schema tests','sdk tests','cli tests','lint'].map(name=>({name,state:'passed'})),
+  {name:'podman socket regression',state:'defect-reproduced',detail:'shows the socket ignored on the head'},
+  {name:'e2e onboard',state:'failed',origin:'inherited',detail:'times out'}],
+ findings:[{id:'podman-socket-ignored',title:'Podman socket ignored',severity:'blocking',state:'found',where:'src/config/mod.rs:88'}],
+};
+
+test('a failed acceptance step among passes fails the lane, and the approval is held',()=>{
+ const r=parse(round10);
+ const acc=rjProofSteps(r).find(l=>l.id==='proof-acceptance');
+ assert.equal(acc.state,'fail','4 passed and 1 failed is not "acceptance met"');
+ assert.equal(acc.word,'1 of 5 failed');
+ assert.equal(r.recommendation,'comment','an approval over a failed acceptance check and an open blocker is held');
+ assert.match(r.held,/^Not approved: /);
+ assert.equal(outcomes(r).code,'held');
+});
+
+test('a reproduced defect is counted as a defect, never as a pass',()=>{
+ const r=parse(round10);
+ const lanes=rjChecks({progress:[]},r);
+ const defect=lanes.find(l=>l.name==='podman socket regression');
+ assert.equal(defect.state,'fail');assert.equal(defect.word,'defect reproduced');assert.ok(defect.defect);
+ const tally=rjTally(lanes);
+ assert.doesNotMatch(tally,/^7\/7 passed/);
+ assert.match(tally,/^5\/7 passed/);assert.match(tally,/1 defect reproduced/);
+ assert.equal(tallyText(r.checks),'5 passed · 1 failed · 1 defect reproduced');
+});
+
+test('an inherited failure needs the same test failing on a named base, with evidence',()=>{
+ const [bare,proven,missing]=normalizeChecks([
+  {name:'e2e onboard',state:'failed',origin:'inherited'},
+  {name:'e2e onboard',state:'failed',origin:'inherited',base:BASE,baseResult:'failed',evidence:'run 123 failed the same way on the base'},
+  {name:'new flag test',state:'failed',origin:'inherited',base:BASE,baseResult:'lacks-feature',evidence:'flag not on base'}],HEAD);
+ assert.equal(bare.origin,'unclassified');assert.match(bare.note,/without the same test failing/);
+ assert.equal(proven.origin,'inherited');
+ assert.equal(missing.origin,'unclassified');assert.match(missing.note,/base lacks this feature/);
+ const lanes=rjChecks({progress:[]},{checks:[bare,proven]});
+ assert.equal(lanes[0].word,'origin unproven');assert.equal(lanes[0].state,'fail','an unproven inherited claim still fails the PR tally');
+ assert.equal(lanes[1].word,'fails on base too');assert.match(lanes[1].reason,/bbbbbbb/);
+ const said=contradictions({comment:'The E2E failure is pre-existing on main.',checks:[bare]},{event:'COMMENT'});
+ assert.ok(said.some(c=>c.id==='inherited-unproven'&&c.blocks.includes('COMMENT')),'the comment cannot call it inherited');
+});
+
+test('older reviews: a base run of other targets is not "fails on base too"',()=>{
+ const cmd=(at,text)=>({kind:'command',at:`2026-10-05T04:${at}Z`,text});
+ const run={progress:[
+  cmd('10:00.000',"/bin/zsh -lc 'node_modules/.bin/vitest run test/onboard.test.ts > ../head.log 2>&1'\nExit: 1"),
+  cmd('11:00.000',"/bin/zsh -lc 'node_modules/.bin/vitest run test/policy.test.ts > ../base-tests.log 2>&1'\nExit: 1")]};
+ const [l]=rjChecks(run,{});
+ assert.equal(l.state,'fail');assert.notEqual(l.word,'fails on base too');assert.match(l.reason,/other targets/);
+ run.progress.push(cmd('12:00.000',"/bin/zsh -lc 'node_modules/.bin/vitest run test/onboard.test.ts > ../base-tests.log 2>&1'\nExit: 1"));
+ assert.equal(rjChecks(run,{})[0].word,'fails on base too','the same targets failing on the base is the evidence');
+});
+
+test('bot gates: paused, stale and not started, and unreported bots stay off the journey',()=>{
+ const gates=normalizeGates([
+  {name:'CodeRabbit',state:'paused',check:'success',detail:'status green, review paused'},
+  {name:'PR Advisor',state:'passed',covers:'c'.repeat(40),detail:'ran on an older head'},
+  {name:'CI',state:'failed',detail:'unit tests'}],HEAD);
+ assert.equal(gates[0].state,'paused');assert.equal(gates[0].check,'success');
+ assert.equal(gates[1].state,'stale','a pass on another head is stale');assert.match(gates[1].note,/ccccccc/);
+ const lanes=Object.fromEntries(rjGates({progress:[]},{gates}).map(g=>[g.name,g.word||g.state]));
+ assert.equal(lanes.CodeRabbit,'paused');assert.equal(lanes['PR Advisor'],'stale');
+ const waits=normalizeGates([{name:'PR Advisor',state:'not-started',prerequisite:'CI / Pull Request'}],HEAD);
+ assert.equal(rjGates({progress:[]},{gates:waits}).find(g=>g.name==='PR Advisor').word,'not started');
+ const only=rjGates({progress:[]},{gates:[{name:'CI',state:'passed',detail:''}]}).map(g=>g.name);
+ assert.deepEqual(only,['CI'],'CodeRabbit and the Advisor show only when the review reported them');
+});
+
+test('a branch update needs a reason, and an upstream repair names its commit and fixes',()=>{
+ assert.match(normalizeMerge({state:'update-branch',detail:'behind'}).unjustified,/needs a reason/);
+ assert.equal(normalizeMerge({state:'update-branch',update:{reason:'policy'}}).unjustified,undefined);
+ assert.match(normalizeMerge({state:'update-branch',update:{reason:'upstream-repair',repair:{fixes:['e2e onboard']}}}).unjustified,/name its commit/);
+ const ok=normalizeMerge({state:'update-branch',update:{reason:'upstream-repair',repair:{commit:BASE,fixes:['e2e onboard']}},blockers:[{kind:'branch',detail:'1 behind'},{kind:'nope'}]});
+ assert.equal(ok.unjustified,undefined);assert.deepEqual(ok.blockers,[{kind:'branch',detail:'1 behind'}]);
+ const c=contradictions({merge:normalizeMerge({state:'update-branch'}),comment:'Please update the branch before merge.'},{event:'COMMENT'});
+ assert.ok(c.some(x=>x.id==='update-unjustified'));
+});
+
+test('findings keep stable ids across rounds and settled fixes stay fixed',()=>{
+ const f=normalizeFindings([
+  {id:'socket-ignored',title:'Socket ignored',state:'introduced',severity:'blocking'},
+  {id:'doc-gap',title:'Doc gap',state:'fixed'},
+  {id:'old-check',title:'Old check',state:'superseded'},
+  {id:'BAD id',title:'x',state:'found'}]);
+ assert.deepEqual(f.map(x=>[x.id,x.state]),[['socket-ignored','found'],['doc-gap','unresolved'],['old-check','unresolved']],'states need their evidence');
+ const h=Object.fromEntries(findingHistory([
+  {head:'a1',findings:[{id:'socket',title:'Socket',state:'found'},{id:'docs',title:'Docs',state:'found'},{id:'naming',title:'Naming',state:'found'}]},
+  {head:'a2',findings:[{id:'socket',title:'Socket',state:'fixed'},{id:'docs',title:'Docs',state:'unresolved'}]},
+  {head:'a3',findings:[{id:'socket',title:'Socket',state:'unresolved'},{id:'docs',title:'Docs',state:'fixed'},{id:'cache',title:'Cache',state:'found'}]},
+  {head:'a4',findings:[{id:'docs',title:'Docs',state:'reopened',evidence:{validation:'docs test fails again'}}]},
+ ]).map(x=>[x.id,x]));
+ assert.equal(h.socket.state,'fixed','a later "still open" without reopening evidence does not undo a settled fix');
+ assert.equal(h.docs.state,'reopened');
+ assert.equal(h.naming.steps[1].state,'not-rechecked','an open finding a round leaves out is not fixed');
+ assert.equal(h.cache.firstRound,3);assert.equal(h.cache.steps[0].state,'found');
+ const [noFix]=findingHistory([{findings:[{id:'x-y-z',title:'X',state:'reopened'}]}]);
+ assert.equal(noFix.state,'found','reopened with no earlier fix is just found');
+});
+
+test('re-reviews carry earlier findings so the agent reuses their ids',()=>{
+ const runs=[{id:'r1',kind:'review',status:'completed',startedAt:'2026-10-01',reviewUrls:['https://github.com/o/r/pull/7'],reviewResults:{reviews:[{number:7,head:'a'.repeat(40),comment:'Needs a fix.',posted:{event:'COMMENT',head:'a'.repeat(40)},findings:[{id:'socket-ignored',title:'Socket ignored',state:'found',severity:'blocking',where:'a.rs:1',evidence:{}}]}]}}];
+ const [prev]=previousReviews(runs,['https://github.com/o/r/pull/7']);
+ assert.deepEqual(prev.findings,[{id:'socket-ignored',title:'Socket ignored',state:'found',severity:'blocking',where:'a.rs:1'}]);
+ assert.match(previousReviewText([prev]),/reuse each earlier finding's id/);
+});
+
+test('contradictions name the events they stop',()=>{
+ const open=[{id:'a-b-c',title:'Socket ignored',severity:'blocking',state:'found'}];
+ const ids=(r,event)=>contradictions(r,{event}).filter(c=>c.blocks.includes(event)).map(c=>c.id);
+ assert.deepEqual(ids({findings:open},'APPROVE'),['approve-open']);
+ assert.deepEqual(ids({findings:open},'COMMENT'),[],'commenting about an open finding is fine');
+ assert.deepEqual(ids({checks:[{name:'t',state:'defect-reproduced'}]},'APPROVE'),['approve-defect']);
+ assert.deepEqual(ids({},'REQUEST_CHANGES'),['changes-nothing-open']);
+ assert.deepEqual(ids({findings:open},'REQUEST_CHANGES'),[]);
+ assert.deepEqual(ids({findings:open,proof:{steps:[{step:'acceptance',state:'passed'}]}},'APPROVE'),['approve-open','acceptance-open']);
+ const clean=parse({});assert.equal(clean.recommendation,'approve','a review with nothing against it stays an approval');
+});
+
+// A stand-in for gh: records every call, never touches GitHub.
+function fakeGh({author='alice',head=HEAD,state='OPEN',rollup=[],recorded}={}){
+ const calls=[],STATE={APPROVE:'APPROVED',COMMENT:'COMMENTED',REQUEST_CHANGES:'CHANGES_REQUESTED'};let saved=null;
+ const review=()=>JSON.stringify({id:9,url:'https://github.com/NVIDIA/NemoClaw/pull/12562#pullrequestreview-9',state:saved});
+ const gh=async args=>{calls.push(args);
+  if(args[0]==='pr')return JSON.stringify({headRefOid:head,state,author:{login:author},statusCheckRollup:rollup});
+  if(args[0]==='api'&&args[1]==='-X'){saved=recorded||STATE[args.find(a=>a.startsWith('event=')).slice(6)];return review();}
+  if(args[0]==='api')return review();
+  throw Error('unexpected');};
+ return {gh,calls,posted:()=>calls.filter(c=>c[1]==='-X')};
+}
+const RUN={scope:['NVIDIA/NemoClaw'],output:''};
+const post=({review={},...over}={},fake=fakeGh())=>postReview({run:RUN,event:'COMMENT',body:'Comment text.',gh:fake.gh,identity:async()=>'me',...over,review:{number:12562,url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,gates:[],...review}}).then(r=>({r,fake}));
+
+test('comment and request changes are different GitHub events, and the result is read back',async()=>{
+ const c=await post({event:'COMMENT'});
+ assert.equal(c.fake.posted().length,1);assert.ok(c.fake.posted()[0].includes('event=COMMENT'));
+ assert.ok(c.fake.posted()[0].includes(`commit_id=${HEAD}`),'the review is bound to the reviewed head');
+ assert.equal(c.r.posted.state,'COMMENTED');assert.equal(c.r.posted.verified,true);
+ const rc=await post({event:'REQUEST_CHANGES',review:{findings:[{id:'a-b-c',title:'Socket',severity:'blocking',state:'found'}]}});
+ assert.ok(rc.fake.posted()[0].includes('event=REQUEST_CHANGES'));
+ assert.equal(rc.r.posted.state,'CHANGES_REQUESTED');assert.match(rc.r.posted.url,/pullrequestreview-9$/);
+ const off=await post({event:'APPROVE'},fakeGh({recorded:'COMMENTED'}));
+ assert.equal(off.r.posted.verified,false,'GitHub recording something else is reported, not hidden');
+ assert.match(off.r.message,/reports the review as COMMENTED/);
+});
+
+test('posting refuses own-PR approvals, changed heads and unacknowledged contradictions',async()=>{
+ await assert.rejects(post({event:'APPROVE'},fakeGh({author:'me'})),e=>e instanceof PostError&&e.status===403);
+ const own=await post({event:'COMMENT'},fakeGh({author:'me'}));assert.equal(own.r.posted.event,'COMMENT','commenting on your own PR is allowed');
+ const moved=fakeGh({head:'d'.repeat(40)});
+ await assert.rejects(post({},moved),e=>e.status===409&&/changed since this review/.test(e.message));
+ assert.equal(moved.posted().length,0,'nothing is posted for a changed head');
+ const open={findings:[{id:'a-b-c',title:'Socket ignored',severity:'blocking',state:'found'}]};
+ const held=fakeGh();
+ await assert.rejects(post({event:'APPROVE',review:open},held),e=>e.status===409&&e.contradictions.length===1);
+ assert.equal(held.posted().length,0);
+ const ack=await post({event:'APPROVE',review:open,acknowledged:true});
+ assert.deepEqual(ack.r.posted.acknowledged,['Approving while "Socket ignored" is still open.']);
+ await assert.rejects(post({event:'MERGE'}),e=>e.status===400);
+ await assert.rejects(post({body:'See /Users/x/notes.md',localReference:t=>/\/Users\//.test(t)?'/Users/x/notes.md':null}),e=>e.status===400);
+});
+
+test('the dock offers Post comment, Request changes and Approve as separate actions',async()=>{
+ const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/\['APPROVE','REQUEST_CHANGES','COMMENT'\]\.sort/);
+ for(const b of ['Post comment','Request changes','Approve'])assert.ok(app.includes(`button:'${b}'`),b);
+ assert.match(app,/without approving or requesting changes/);
+ assert.match(app,/name="acknowledged"/);assert.match(app,/body,acknowledged\}/);
+});
+
+test('CI that changed since the review needs acknowledgement before posting',async()=>{
+ const rollup=[{name:'unit',conclusion:'SUCCESS',completedAt:'2026-10-05T01:00:00Z'},{name:'unit',conclusion:'FAILURE',completedAt:'2026-10-05T02:00:00Z'},{name:'lint',status:'IN_PROGRESS'}];
+ assert.deepEqual(liveCi(rollup),{state:'failed',failing:['unit'],running:['lint']},'the newest run of each check counts');
+ assert.match(gateDrift({gates:[{name:'CI',state:'passed'}]},liveCi(rollup)),/now fails: unit/);
+ assert.equal(gateDrift({gates:[{name:'CI',state:'failed'}]},liveCi(rollup)),null);
+ const fake=fakeGh({rollup});
+ await assert.rejects(post({review:{gates:[{name:'CI',state:'passed'}]}},fake),e=>e.status===409&&/now fails/.test(e.contradictions[0]));
+ assert.equal(fake.posted().length,0);
+});

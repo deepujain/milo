@@ -3,6 +3,7 @@ import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews} from './lib/review-results.js';
+import {postReview,PostError} from './lib/review-post.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
 import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
@@ -851,22 +852,11 @@ const server = http.createServer(async(req,res)=>{
       const data=await body(req),run=store.state.runs.find(r=>r.id===data.runId&&r.kind==='review'&&r.status==='completed');
       const review=run?.reviewResults?.reviews?.find(x=>x.url===data.url);
       if(!review)return json(res,404,{error:'Review not found.'});
-      if(!['APPROVE','COMMENT'].includes(data.event))return json(res,400,{error:'Choose Approve with comment or Comment only.'});
-      if(review.posted)return json(res,409,{error:`Already posted on GitHub ${review.posted.at}.`});
-      const text=typeof data.body==='string'?plainDashes(data.body).trim():'';
-      if(!text||text.length>8000)return json(res,400,{error:'Write a review comment of up to 8000 characters.'});
-      if(localReference(text,{work:false}))return json(res,400,{error:`The review mentions a path on this machine ("${localReference(text,{work:false})}"). Remove it, then post.`});
-      const repo=run.scope[0],n=review.number;
-      const live=JSON.parse(await gh(['api',`repos/${repo}/pulls/${n}`,'--jq','{head:.head.sha,state:.state,author:.user.login}']));
-      if(live.state!=='open')return json(res,409,{error:`#${n} is no longer open.`});
-      if(data.event==='APPROVE'&&live.author.toLowerCase()===(await githubIdentity()).toLowerCase())return json(res,403,{error:'This is your own PR. GitHub reviews of your own PR can only comment.'});
-      const reviewed=review.head||(run.output.includes(live.head.slice(0,9))?live.head:null);
-      if(!reviewed||!live.head.startsWith(reviewed))return json(res,409,{error:`#${n} changed since this review${reviewed?` (reviewed ${reviewed.slice(0,7)}, now ${live.head.slice(0,7)})`:''}. Review it again before posting.`});
-      let posted;try{posted=(await rawGh(['api','-X','POST',`repos/${repo}/pulls/${n}/reviews`,'-f',`event=${data.event}`,'-f',`body=${text}`,'-f',`commit_id=${live.head}`,'--jq','.html_url'])).trim();}
-      catch(e){return json(res,502,{error:`GitHub did not accept the review. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-      review.posted={event:data.event,url:/^https:\/\/github\.com\//.test(posted)?posted:review.url,at:new Date().toISOString(),head:live.head};
-      review.verdict=data.event==='APPROVE'?'approved':'commented';review.reviewUrl=review.posted.url;review.comment=text;
-      event('comment',`${data.event==='APPROVE'?'Approved':'Commented on'} #${n} in ${repo}.`);store.save();broadcast();
+      let out;
+      try{out=await postReview({run,review,event:data.event,body:data.body,acknowledged:data.acknowledged===true,gh,post:rawGh,identity:githubIdentity,localReference:t=>localReference(t,{work:false})});}
+      catch(e){if(e instanceof PostError)return json(res,e.status,{error:e.message,...(e.contradictions?{contradictions:e.contradictions}:{})});throw e;}
+      review.posted=out.posted;review.verdict={APPROVE:'approved',REQUEST_CHANGES:'changes-requested',COMMENT:'commented'}[out.posted.event];review.reviewUrl=out.posted.url;review.comment=plainDashes(String(data.body)).trim();
+      event('comment',out.message);store.save();broadcast();
       return json(res,200,review.posted);
     }
     if(url.pathname==='/api/issues/lookup'&&req.method==='POST'){
@@ -926,7 +916,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/review-evidence.js':'review-evidence.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);

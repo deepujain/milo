@@ -28,8 +28,8 @@ never `pending` or `missing`, and it never blocks approval.
 Check whether the user covers that line before writing a comment. When nobody
 requested the user's review, the user is not assigned, and the PR targets a
 line the user does not work on (the user does not work on `v1`), set
-`outsideArea` and leave the comment empty. The review still runs, so the
-verdict is there if the user wants it.
+`outsideArea`. Still give the verdict and write the comment: Pulsar marks the
+PR as needing no action, and the user decides whether to post.
 
 ## Gates, by name, on the reviewed head
 
@@ -59,9 +59,15 @@ reviewed. A gate you did not read is `missing`, never `passed`.
 6. **CodeRabbit** (when the base has a CodeRabbit config or CodeRabbit already
    reviewed this PR). A terminal review of this head, not paused. Read the main
    review body and inline comments; generic pre-merge warning rows are status
-   signals, not findings.
+   signals, not findings. A green CodeRabbit status with a paused review is
+   `paused`, not `passed`.
 7. **Unresolved findings.** For every review thread, read the latest comment,
    not `is_resolved`: a newer reply can reopen it.
+
+Bot states are precise: `paused`, `stale` (passed on an older head; put that
+head in `covers`) or `not-started` (never ran because a prerequisite such as
+CI failed; name it in `prerequisite`). Which bots apply comes from the base
+branch's configuration, not from habit.
 
 ## Prove the change
 
@@ -74,6 +80,14 @@ Beyond the tests the review skills call for, show what CI cannot:
   issue's acceptance criteria.
 - **Refactor or docs:** show behavior is unchanged. A docs-only PR must stay
   docs-only.
+
+Report every test or check you ran in `checks`, one state each: `passed`,
+`failed`, `defect-reproduced` (the base run that shows the bug; evidence, never
+a pass), `env-blocked` (no VPN, service or credentials), `pending`, `skipped` or
+`not-applicable`. A failure is `inherited` only when the same test failed on a
+named base commit, with the run or output as evidence. If the base lacks the
+feature, set `baseResult` to `lacks-feature` and compare with an equivalent
+check. Acceptance is never met while a blocking or major finding is open.
 
 ## Areas, mapped to NemoClaw's skills
 
@@ -115,17 +129,37 @@ Merge readiness is reported separately in `merge`: an approval can still say
 "update the branch first". An approval never merges, and on lines whose
 ruleset needs no approving review it is a signal to the author, not a gate.
 
+Recommend updating the branch only with a reason in `merge.update`: the
+ruleset requires it, a conflict, a base commit the PR depends on, or an
+upstream repair, which names its commit and the failures it fixes.
+
+Give each finding a stable `id` and keep it across rounds. States: `found`,
+`introduced` (name the commit), `unresolved`, `fixed` and `reopened` (each with
+code or validation evidence), and `superseded` (name the replacement). A fix
+settled in an earlier round stays fixed unless you show it came back.
+
+Pulsar publishes Post comment, Request changes and Approve as three separate
+GitHub reviews. Before posting it rereads the head and CI, refuses a changed
+head, asks the user to confirm any contradiction between the evidence and the
+event, and reads the posted review back.
+
 ## Write the comment about the change
 
-Lead with what the PR fixes and whether the approach is right for NemoClaw:
-why it is the right shape, who it affects, and what changes for existing
-configs or users. Then any findings with `file:line`. Then one sentence on how
-it was verified, such as reproduced on the base and gone on the head through
-the `nemoclaw` CLI. End with a merge-readiness line only when the author has
-something to do, such as updating a branch whose new base commits touch the
-same files.
+Short paragraphs, in this order:
 
-Keep out of the comment: test counts beyond one short clause, ruleset numbers,
-full SHAs, bot status, gates that do not apply, and maintainer-only to-dos.
+1. The verdict on the fix and why it is the right shape for NemoClaw.
+2. Technical and domain observations: who it affects, what changes for
+   existing configs or users, whether schema, docs and tests agree, and any
+   findings with `file:line`.
+3. What the review checked: reproduced on the base and gone on the head, the
+   `nemoclaw` entry point run and what it showed, the main local validation
+   in a sentence, what CI covered, and what was skipped, not run or failed
+   and why.
+4. A merge line only when the author has something to do, such as updating a
+   branch whose new base commits touch the same files.
+
+Keep out of the comment: exact test tallies, ruleset numbers, full SHAs,
+check-by-check lists, and maintainer-only to-dos. A skipped item gets a few
+words and its reason, not a paragraph.
 When the author is a maintainer or team member, never tell them what "a
 maintainer" must do.

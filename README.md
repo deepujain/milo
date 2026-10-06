@@ -106,24 +106,39 @@ project.
   **Code review** (files read and a verdict per review area), **Reproduce &
   verify** (the proof by kind of change, such as reproduced on base then fixed
   on head, plus the checks run), **Agent Decision**, **Human in Loop**
-  (approved or not approved, comment posted) and **Outcome** (approved or not
-  approved on GitHub). Click a station to see its lanes.
+  (what you chose to post) and **Outcome** (what GitHub recorded). Click a
+  station to see its lanes. The verify tally counts each check once by state,
+  so a test that reproduces a defect reads as "defect reproduced", never as a
+  pass, and one failed acceptance criterion among five fails the step.
 - **Readiness matrix:** a side drawer listing every step and check, its status,
   what the review agent reported, and the evidence.
 - **Harness:** the review level, agent and model, and a summary chip that
   expands to every Pulsar doc and skill the run read, tagged Pulsar, Adapter,
   Project or Yours.
-- **Comment:** written about the change first (what it fixes, whether the
-  approach is right, who it affects), then findings, one line of verification,
-  and a merge-readiness line only when the author can act on it. Agent
+- **Comment:** short paragraphs: the verdict on the fix and why it is the
+  right shape, technical and domain observations with any findings, what the
+  review checked itself, and a merge line only when the author can act on it.
+  A review with no draft still opens an empty comment box to write your own. Agent
   Decision checks that the comment covers every concern the author can act on
   (failed gates, code concerns, failed proof steps), and the post dialog lists
   any missing ones as you edit.
-- **Decision:** two parts, the code verdict (approved or not) and merge
-  readiness (ready, update branch, waiting on checks or blocked). Gates come
-  from the PR's base branch, so a bot that base does not use shows as not used
-  rather than pending. A PR outside your area (for example another release
-  line nobody asked you to review) is marked so, with no comment drafted.
+- **Decision:** three separate outcomes: the code verdict (approve, comment,
+  request changes, or held when the evidence contradicts an approval), merge
+  readiness (ready, update branch, waiting on checks or blocked, with each
+  blocker named), and publication (not posted, commented, changes requested or
+  approved, with its link). Gates come from the PR's base branch, so a bot that
+  base does not use is not shown, and a bot can be paused, stale or not started.
+  A failure counts as inherited only when the same test failed on a named base
+  commit. Findings keep their id across review rounds, so a fix settled in an
+  earlier round stays fixed. A PR outside your area (for example another
+  release line nobody asked you to review) is marked so, and its draft is
+  optional.
+- **Posting:** Post comment, Request changes and Approve are three separate
+  GitHub reviews; the recommended one is highlighted. Before posting, Pulsar
+  rereads the PR, refuses if the head changed, and asks you to tick a box when
+  the review's own evidence disagrees with the action or CI changed since the
+  review. Afterwards it reads the review back and flags it if GitHub recorded
+  something else.
 - **Review again:** reruns a PR under the current rules from its Reviews row or
   the post bar. Nothing is posted until you choose to, even with Autopilot on.
 

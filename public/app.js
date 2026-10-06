@@ -5,7 +5,8 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
-import {plainDashes,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
+import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
+import {plainDashes,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -773,6 +774,12 @@ function runLiveLine(run){
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
  return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span></p>`;
 }
+/* Contradictions between the review's evidence and what is about to be posted, such as approving over an open finding.
+   Posting needs a tick to confirm they were read; the server checks the same list and rereads CI before it posts. */
+function reviewClash(x,event,body){
+ const list=contradictions(x,{event,comment:body}).filter(c=>c.blocks.includes(event));if(!list.length)return '';
+ return `<div class="review-missed review-clash"><p><strong>Check before posting (${list.length}).</strong> The review's own evidence disagrees with this:</p><ul>${list.map(c=>`<li>${esc(c.text)}</li>`).join('')}</ul><label class="check-row"><input type="checkbox" name="acknowledged"> I read these and still want to post</label></div>`;
+}
 function reviewMissed(x,body){
  const missed=rjCoverage(x,body).filter(c=>!c.covered);if(!missed.length)return '';
  return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
@@ -1163,7 +1170,8 @@ function reviewDecision(r){
  if(r.run.status!=='completed')return badge(r.run.status==='stopped'?'Stopped':'Failed','muted');
  if(!r.result)return badge('No result','muted');
  const [label,tone]=REVIEW_REC[reviewRec(r.result)]||REVIEW_REC.comment;
- return `${badge(label,tone)}${r.result.posted?'<small class="review-posted-tag">Posted</small>':''}`;
+ const p=r.result.posted,as=p&&{APPROVE:'Posted: approved',REQUEST_CHANGES:'Posted: changes requested',COMMENT:'Posted: comment'}[p.event];
+ return `${badge(label,tone)}${p?`<small class="review-posted-tag" ${p.verified===false?`title="GitHub recorded ${esc(p.state||'unknown')}"`:''}>${as||'Posted'}${p.verified===false?' (check)':''}</small>`:''}`;
 }
 /* Skills the run opened, read from the command line of each recorded agent command (never from file contents, which
    name skills they do not load), plus any the agent reported for this PR. */
@@ -1208,7 +1216,17 @@ function loadPeerGates(url){
  api(`/api/reviews/gates?url=${encodeURIComponent(url)}`).then(({pr})=>{peerGates.set(url,{pr});render();refreshModal();},e=>{peerGates.set(url,{failed:e.message});});
 }
 const AGENT_SAYS={pass:'confirmed green',fail:'reported failing',skip:'not applicable'};
-const MERGE_WORD={ready:'ready','update-branch':'update branch',waiting:'waiting on checks',blocked:'blocked'};
+const POSTED_AS={APPROVE:'approved',COMMENT:'commented',REQUEST_CHANGES:'requested changes'};
+const REVIEW_EVENT={
+ APPROVE:{button:'Approve',title:'Approve',does:'approves',tone:'success',icon:'check',done:'Approved on GitHub.'},
+ REQUEST_CHANGES:{button:'Request changes',title:'Request changes on',does:'requests changes on',tone:'danger',icon:'alert',done:'Changes requested on GitHub.'},
+ COMMENT:{button:'Post comment',title:'Comment on',does:'comments on',after:', without approving or requesting changes',tone:'primary',icon:'message',done:'Comment posted on GitHub.'},
+};
+// Every review round of a PR, oldest first, for following its findings; the round shown is the last one counted.
+function prRounds(url,upto){
+ const rounds=reviewRows(state.runs.filter(r=>r.kind==='review'&&r.status==='completed')).filter(r=>r.url===url&&r.result).sort((a,b)=>String(a.run.startedAt).localeCompare(String(b.run.startedAt))).map(r=>r.result);
+ const at=rounds.indexOf(upto);return at<0?rounds:rounds.slice(0,at+1);
+}
 function rjGithubGates(r,agent){
  const pr=peerGates.get(r.url)?.pr;if(!pr)return null;
  const pick=re=>agent.find(g=>re.test(g.name));
@@ -1246,24 +1264,29 @@ function rjFrames(r,requester,github=null){
   const verdicts=judged.length?`${judged.filter(a=>a.state==='pass').length} of ${plural(areas.length,'area')} pass${weak.length?`; ${weak.map(a=>`${a.name} ${a.word||a.state}`).join(', ')}`:''}`:'No verdict per area';
   f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length?'topaz':null]);
  }
- const steps=rjProofSteps(x),lanes=[...steps,...checks],known=lanes.filter(c=>!c.gate),base=checks.filter(c=>c.word==='fails on base too');
+ const steps=rjProofSteps(x),lanes=[...steps,...checks],base=checks.filter(c=>c.word==='fails on base too');
  if(lanes.length){
   const weak=steps.filter(s=>s.state!=='pass'),said=s=>s.name.charAt(0).toLowerCase()+s.name.slice(1);
   const proven=!steps.length?'':weak.length?`Proof: ${weak.map(s=>`${said(s)} ${s.word||s.state}`).join(', ')}`:`Proof: ${steps.map(said).join(', then ')}`;
-  f.push([RJ_CHECKS,steps.length&&!weak.length&&steps[0].id==='proof-reproduce'?'Reproduced on base, fixed on head':checks.length?`Ran ${scripts.slice(0,3).join(', ')}${scripts.length>3?` and ${scripts.length-3} more`:''}`:proven||'Proof',[proven,checks.length&&plural(checks.length,'check'),base.length&&`${nameList(base.map(c=>c.name))} also ${base.length===1?'fails':'fail'} on the base commit, so this PR did not cause ${base.length===1?'it':'them'}`].filter(Boolean).join(' · '),known.length?`${known.filter(c=>c.passed).length}/${known.length} passed`:plural(lanes.length,'check'),steps.some(s=>s.state==='fail')?'ruby':steps.some(s=>s.state!=='pass')?'topaz':null]);
+  // Each lane counts once by what it showed: a reproduced defect, an inherited failure or a blocked step is never a pass.
+  const tally=rjTally(lanes),bad=lanes.some(l=>l.state==='fail');
+  f.push([RJ_CHECKS,steps.length&&!weak.length&&steps[0].id==='proof-reproduce'?'Reproduced on base, fixed on head':checks.length?`Ran ${scripts.slice(0,3).join(', ')}${scripts.length>3?` and ${scripts.length-3} more`:''}`:proven||'Proof',[proven,checks.length&&plural(checks.length,'check'),base.length&&`${nameList(base.map(c=>c.name))} also ${base.length===1?'fails':'fail'} on the base commit with the same targets`].filter(Boolean).join(' · '),tally,bad?'ruby':weak.length||lanes.some(l=>l.state!=='pass')?'topaz':null]);
  }
  if(run.status==='completed'&&x){
   const cov=rjCoverage(x),missed=cov.filter(c=>!c.covered);
   const said=cov.length?missed.length?`Comment covers ${cov.length-missed.length} of ${plural(cov.length,'concern')}; not in it: ${nameList(missed.map(c=>c.name))}.`:`Comment covers all ${plural(cov.length,'concern')} from earlier stations.`:'';
-  const merge=x.merge&&MERGE_WORD[x.merge.state],code=approved?'approved':x.held?'held':'not approved';
-  const mergeText=merge?`Merge: ${merge}${x.merge.detail?` (${x.merge.detail.replace(/\.$/,'')})`:''}.`:'',area=x.outsideArea?'Outside your area: no comment needed from you.':'';
-  f.push([RJ_DECISION,x.outsideArea?'Outside your area':approved?'Approved':x.held?'Approval held':'Not approved',[area,x.held,mergeText,said,x.summary].filter(Boolean).join(' '),[x.outsideArea?'no action':`code: ${code}`,merge&&`merge: ${merge}`].filter(Boolean).join('\n'),x.outsideArea?null:tone]);
+  const o=outcomes(x),code=approved?'approved':x.held?'held':x.recommendation==='request-changes'?'changes needed':'not approved';
+  const merge=o.merge?.word,mergeText=o.merge?`Merge: ${merge}${x.merge.detail?` (${x.merge.detail.replace(/\.$/,'')})`:''}.${o.merge.blockers.length?` Blocked by: ${o.merge.blockers.join(', ')}.`:''}${o.merge.unjustified?` ${o.merge.unjustified}`:''}`:'';
+  const area=x.outsideArea?'Outside your area: no comment needed from you.':'',hist=findingHistory(prRounds(r.url,x)),open=hist.filter(h=>OPEN_STATES.includes(h.state));
+  const findings=hist.length?`Findings: ${Object.entries(hist.reduce((m,h)=>(m[h.state]=(m[h.state]||0)+1,m),{})).map(([k,n])=>`${n} ${FINDING_WORD[k]||k.replace('-',' ')}`).join(', ')}.`:'';
+  const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
+  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge}`,open.length&&`${plural(open.length,'open finding')}`].filter(Boolean).join('\n'),tone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
-  else if(posted)f.push([RJ_YOU,`You ${x.posted.event==='APPROVE'?'approved':'commented'}`,'You read the draft, could edit it, and confirmed posting',`${x.posted.event==='APPROVE'?'approved':'not approved'}\ncomment posted`,tone]);
-  else{const s=reviewStale(r.url,x.head);f.push(s?[RJ_YOU,'Code changed',`${staleText(s,x.head)} This draft can no longer be posted; review again.`,'review again','topaz']:[RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn','topaz']);}
-  if(posted){const out=x.posted.event==='APPROVE'&&approved?'approved':'not approved';
+  else if(posted)f.push([RJ_YOU,`You ${POSTED_AS[x.posted.event]||'commented'}`,`You read the draft, could edit it, and confirmed posting${x.posted.verified===false?`. GitHub recorded it as ${x.posted.state||'unknown'}.`:''}`,`${POSTED_AS[x.posted.event]||'commented'}\nreview posted`,tone]);
+  else{const s=reviewStale(r.url,x.head);f.push(s?[RJ_YOU,'Code changed',`${staleText(s,x.head)} This draft can no longer be posted; review again.`,'review again','topaz']:x.outsideArea?[RJ_YOU,'Your call',`Outside your area, so no action is needed. ${x.comment?'A draft is ready if you want to post it.':'No comment was drafted; write one if you want to post.'}`,'optional',null]:[RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn','topaz']);}
+  if(posted){const out=x.posted.event==='APPROVE'?'approved':x.posted.event==='REQUEST_CHANGES'?'changes requested':'commented, not approved';
   f.push([RJ_YOU+1,`${out[0].toUpperCase()+out.slice(1)} on GitHub`,`Posted ${auto?'by Autopilot as you':'by you'} ${relative(x.posted.at)}`,out,tone,x.posted.url||x.reviewUrl||r.url]);}
  }else if(run.status==='completed')f.push([RJ_DECISION,'No decision returned','The agent finished without a result for this PR','none','ruby']);
  else{
@@ -1517,7 +1540,7 @@ const reviewDockDismissed=new Set();let reviewDockId=null;
 function reviewDockReview(id){
  if(!id||reviewDockDismissed.has(id))return null;
  const at=id.lastIndexOf(':'),run=state.runs.find(r=>r.id===id.slice(0,at)),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===id.slice(at+1));
- if(!x?.comment||x.posted||run.status==='running')return null;
+ if(!(x?.comment||x?.outsideArea)||x.posted||run.status==='running')return null;
  const url=run.reviewUrls?.find(u=>u.endsWith(`/${x.number}`)),newer=state.runs.some(r=>r.reviewUrls?.includes(url)&&String(r.startedAt)>String(run.startedAt));
  return newer?null:{run,x,url};
 }
@@ -1530,10 +1553,12 @@ function reviewDock(id=reviewDockId){
   <div class="dock-actions"><span ${why?`title="${esc(why)}"`:''}><button class="dock-action primary" data-do="reviewRequested" data-url="${esc(url)}" ${why?'disabled':''}>${icon('refresh')}<span>${why?`Review again · ${esc(b.short)}`:'Review again'}</span></button></span></div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;}
- const post=(event,tone,label)=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon(event==='APPROVE'?'check':'message')}<span>${label}</span></button>`;
- const actions=ok?post('APPROVE','success','Approved with comment'):post('COMMENT','danger','Not approved with comment')+post('APPROVE','','Approve with comment');
+ const post=(event,tone,label)=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon(REVIEW_EVENT[event].icon)}<span>${label}</span></button>`;
+ // Three GitHub operations, never folded together: leaving a PR unapproved is a comment, not a request for changes.
+ const want=rec==='approve'?'APPROVE':rec==='request-changes'?'REQUEST_CHANGES':'COMMENT';
+ const actions=['APPROVE','REQUEST_CHANGES','COMMENT'].sort((a,b)=>(b===want)-(a===want)).map(ev=>post(ev,ev===want?REVIEW_EVENT[ev].tone:'',REVIEW_EVENT[ev].button)).join('');
  return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
-  <div class="dock-count"><strong>#${esc(x.number)}</strong><span>${ok?'Approved':'Not approved'}</span></div>
+  <div class="dock-count" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${ok?'Approved':rec==='request-changes'?'Changes needed':'Not approved'}${x.outsideArea?' · optional':''}</span></div>
   <div class="dock-actions">${actions}<button class="dock-action" data-do="editReview" data-id="${esc(id)}" title="Open the proposed comment">${icon('edit')}<span>Edit comment</span></button>${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
@@ -1551,7 +1576,7 @@ function reviewRunDetails(run,number){
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
   const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p></div>`;
-  return `<div class="review-detail">${recCard}${x.comment?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':'Proposed comment · edit before posting'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??plainDashes(x.comment))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
+  return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??plainDashes(x.comment))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
@@ -3442,9 +3467,10 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
  postReview:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
-  const approve=t.dataset.event==='APPROVE',key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??plainDashes(x.comment);
-  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(t.dataset.event)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(approve?'check':'message')}</span><div><h2 id="dialog-title">${approve?`Approve #${x.number}`:`Comment on #${x.number}`}</h2><p>${approve?'Pulsar approves':'Pulsar comments on'} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${approve?'':', leaving it unapproved'}. The review is tied to the commit the agent reviewed; if the PR changed since, Pulsar refuses.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewMissed(x,body)}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${approve?(t.dataset.rec==='approve'?'green':'primary'):(t.dataset.rec==='approve'?'primary':'amber')}" type="submit">${icon(approve?'check':'message')}${approve?'Approve with comment':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
-  const ta=modal.querySelector('#review-body');ta?.addEventListener('input',()=>{const old=modal.querySelector('.review-missed'),html=reviewMissed(x,ta.value);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)ta.insertAdjacentHTML('afterend',html);});
+  const ev=REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??plainDashes(x.comment);
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewMissed(x,body)}<div data-clash>${reviewClash(x,ev,body)}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
+  const ta=modal.querySelector('#review-body');ta?.addEventListener('input',()=>{const old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,ta.value);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)ta.insertAdjacentHTML('afterend',html);
+   const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,ta.value);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
  },
  copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(document.getElementById(`rc-${run.id}-${x.number}`)?.value||x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
  copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},
@@ -3614,8 +3640,16 @@ const submits={
  'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),
  'review-form':form=>submitForm(form,async()=>{
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
-  await api('/api/reviews/post',{runId:form.dataset.run,url:form.dataset.url,event:form.dataset.event,body});
-  modal.close();toast(form.dataset.event==='APPROVE'?'Approved on GitHub.':'Comment posted on GitHub.');await load();
+  const acknowledged=Boolean(form.querySelector('[name="acknowledged"]')?.checked);
+  let posted;
+  try{posted=await api('/api/reviews/post',{runId:form.dataset.run,url:form.dataset.url,event:form.dataset.event,body,acknowledged});}
+  catch(e){
+   // The server found something the dialog could not, such as CI that changed since the review: show it with the same tick.
+   const found=e.data?.contradictions,box=form.querySelector('[data-clash]');
+   if(found?.length&&box&&!acknowledged)box.innerHTML=`<div class="review-missed review-clash"><p><strong>Check before posting (${found.length}).</strong></p><ul>${found.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><label class="check-row"><input type="checkbox" name="acknowledged"> I read these and still want to post</label></div>`;
+   throw e;
+  }
+  modal.close();toast(posted?.verified===false?`GitHub recorded the review as ${posted.state||'unknown'}. Check it on the PR.`:REVIEW_EVENT[form.dataset.event]?.done||'Posted on GitHub.',posted?.verified===false?'error':undefined);await load();
  }),
  'ask-form':form=>submitForm(form,async()=>{
   const close=form.dataset.close==='1',r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body'),close});

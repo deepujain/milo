@@ -41,7 +41,10 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.deepEqual(proved.proof.steps,[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed',detail:''}]);
   const parse=r=>parseReviews('```pulsar-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',...r}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
   const merge=parse({merge:{state:'update-branch',detail:'One commit behind v1 \u2014 it touches config/mod.rs.'},outsideArea:true});
-  assert.deepEqual(merge.merge,{state:'update-branch',detail:'One commit behind v1, it touches config/mod.rs.'});
+  assert.equal(merge.merge.state,'update-branch');assert.equal(merge.merge.detail,'One commit behind v1, it touches config/mod.rs.');
+  assert.match(merge.merge.unjustified,/needs a reason/,'a branch update without a reason is flagged');
+  const why=parse({merge:{state:'update-branch',detail:'Behind v1.',update:{reason:'policy'}}}).merge;
+  assert.equal(why.unjustified,undefined,'the ruleset requiring up-to-date branches is a reason');
   assert.equal(merge.outsideArea,true);
   const plain=parse({merge:{state:'soon'},outsideArea:'yes'});
   assert.equal(plain.merge,undefined);assert.equal(plain.outsideArea,undefined);

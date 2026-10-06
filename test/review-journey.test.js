@@ -28,12 +28,12 @@ test('validation counts wrapped validate:pr runs and sets base failures apart',(
 
 test('PR gates: reported results win, older reviews show only what they read',()=>{
  const older=Object.fromEntries(rjGates({progress:[cmd('42:32.000',"/bin/zsh -lc 'gh pr view 1 --json statusCheckRollup > s.json'\nExit: 0"),cmd('42:40.000',"/bin/zsh -lc 'gh run download 9 -n advisor-report'\nExit: 0")]},{}).map(g=>[g.name,g.word||g.state]));
- assert.deepEqual(older,{CI:'read, no result',CodeRabbit:'not checked','PR Advisor':'read, no result'});
+ assert.deepEqual(older,{CI:'read, no result','PR Advisor':'read, no result'},'a bot the review never read and never reported is not shown as a lane');
  const text='```pulsar-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/o/r/pull/1',head:'a'.repeat(40),verdict:'ready-not-posted',gates:[{name:'CI',state:'passed',detail:'31 checks green'},{name:'CodeRabbit',state:'pending',detail:'review not finished'},{name:'Signatures',state:'failed',detail:'1 unsigned commit'},{name:'bogus',state:'great'}],proof:{kind:'bug',state:'reproduced-and-fixed',detail:'test fails on base, passes on head'}}]})+'\n```';
  const [rv]=parseReviews(text,'o/r').reviews;
  assert.equal(rv.gates.length,3,'a gate with an unknown state is dropped');
  const lanes=Object.fromEntries(rjGates({progress:[]},rv).map(g=>[g.name,g.state==='warn'?g.word:g.state]));
- assert.deepEqual(lanes,{CI:'pass',CodeRabbit:'pending','PR Advisor':'not reported',Signatures:'fail'});
+ assert.deepEqual(lanes,{CI:'pass',CodeRabbit:'pending',Signatures:'fail'},'only reported bots appear; applicability comes from the review');
  assert.equal(rjProof(rv).state,'pass');assert.equal(rjProof(rv).name,'bug reproduced, then fixed');
  assert.equal(rjProof({...rv,proof:{kind:'feature',state:'not-attempted',detail:''}}).word,'not attempted');
  assert.equal(rjProof(result).state,'pass','an older review that said it reproduced on base counts, quoted');
