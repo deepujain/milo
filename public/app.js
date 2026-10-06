@@ -831,6 +831,20 @@ function reviewClash(x,event,body){
 }
 // The draft to post: the agent's comment plus anything unverified it left out. Older reviews get it here too.
 const reviewDraft=x=>x.posted?x.comment:withNotVerified(plainDashes(x.comment),x).comment;
+// Inline comments: shown under the draft, editable and removable when posting. Their text counts as part of the review.
+const inlineWhere=c=>`${c.path}:${c.startLine?`${c.startLine}-`:''}${c.line}`;
+function reviewInlinePreview(x){
+ const list=x.inline||[];if(!list.length)return '';
+ return `<div class="review-inline"><p class="review-inline-head">${x.posted?'Posted':'Inline'} comments (${list.length})${x.posted?'':', on the changed lines'}</p><ul>${list.map(c=>`<li><code>${esc(inlineWhere(c))}</code> ${esc(c.body)}${c.suggestion!=null?'<span class="muted"> · includes a suggested change</span>':''}</li>`).join('')}</ul></div>`;
+}
+function reviewInlineFields(x){
+ const list=x.inline||[];if(!list.length)return '';
+ return `<fieldset class="review-inline-edit"><legend>Inline comments (${list.length})</legend><p class="muted">Each goes on its line in the PR. One that is not on a changed line is added to the comment as file:line text instead.</p>${list.map((c,i)=>`<div class="inline-item"><label class="check-row"><input type="checkbox" name="inline-on-${i}" checked> <code>${esc(inlineWhere(c))}</code>${c.suggestion!=null?' <span class="muted">with a suggested change</span>':''}</label><textarea class="field" name="inline-${i}" rows="2" maxlength="2000" aria-label="Inline comment on ${esc(inlineWhere(c))}">${esc(c.body)}</textarea></div>`).join('')}</fieldset>`;
+}
+function inlineEdits(form,x){
+ return (x.inline||[]).map((c,i)=>({index:i,include:Boolean(form.querySelector(`[name="inline-on-${i}"]`)?.checked),body:String(form.querySelector(`[name="inline-${i}"]`)?.value??c.body)}));
+}
+const reviewAllText=(body,x,edits)=>[body,...(x.inline||[]).map((c,i)=>{const e=edits?.[i];return e&&!e.include?'':`${c.path}:${c.line} ${e?.body??c.body}`;})].filter(Boolean).join('\n\n');
 function reviewMissed(x,body){
  const missed=rjCoverage(x,body).filter(c=>!c.covered);if(!missed.length)return '';
  return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
@@ -1633,17 +1647,17 @@ function rjDockAt(e,step){
 const POLICY_TONE={passed:'green',failed:'red',pending:'purple','not-applicable':'muted'};
 function reviewPolicy(x){
  if(!x.policy?.gates?.length)return '';
- return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}</li>`).join('')}</ul></div>`;
+ return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}${g.note?` <em class="muted">Pulsar: ${esc(g.note)}</em>`:''}</li>`).join('')}</ul></div>`;
 }
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
   const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`:'';
-  const findings=String(x.comment||'').match(/^\s*\d+\.\s*\[[^\]]+\]/gm)||[],blocking=findings.filter(f=>/blocking/i.test(f)).length;
+  const findings=String(x.comment||'').match(/^\s*(?:\d+\.\s*\[[^\]]+\]|(?:issue|suggestion|question|chore|nitpick|todo)\s*\([^)]*\)\s*:)/gim)||[],blocking=findings.filter(f=>/(?<!non-)blocking/i.test(f)).length;
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
   const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p>${reviewPolicy(x)}</div>`;
-  return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button></details>`:''}${act}</div>`;};
+  return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button>${reviewInlinePreview(x)}</details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
@@ -3538,9 +3552,10 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  postReview:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
   const ev=REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??reviewDraft(x);
-  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewMissed(x,body)}<div data-clash>${reviewClash(x,ev,body)}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
-  const ta=modal.querySelector('#review-body');ta?.addEventListener('input',()=>{const old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,ta.value);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)ta.insertAdjacentHTML('afterend',html);
-   const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,ta.value);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewInlineFields(x)}${reviewMissed(x,reviewAllText(body,x))}<div data-clash>${reviewClash(x,ev,reviewAllText(body,x))}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
+  const ta=modal.querySelector('#review-body'),form=modal.querySelector('#review-form');
+  form?.addEventListener('input',e=>{if(e.target.name==='acknowledged')return;const all=reviewAllText(ta.value,x,inlineEdits(form,x)),old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,all);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)(modal.querySelector('.review-inline-edit')||ta).insertAdjacentHTML('afterend',html);
+   const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,all);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
  },
  copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(document.getElementById(`rc-${run.id}-${x.number}`)?.value||x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
  copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},
@@ -3712,7 +3727,9 @@ const submits={
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
   const acknowledged=Boolean(form.querySelector('[name="acknowledged"]')?.checked);
   let posted;
-  try{posted=await api('/api/reviews/post',{runId:form.dataset.run,url:form.dataset.url,event:form.dataset.event,body,acknowledged});}
+  const run=state.runs.find(r=>r.id===form.dataset.run),x=run?.reviewResults?.reviews?.find(v=>v.url===form.dataset.url);
+  const inline=x?.inline?.length?inlineEdits(form,x):undefined;
+  try{posted=await api('/api/reviews/post',{runId:form.dataset.run,url:form.dataset.url,event:form.dataset.event,body,inline,acknowledged});}
   catch(e){
    // The server found something the dialog could not, such as CI that changed since the review: show it with the same tick.
    const found=e.data?.contradictions,box=form.querySelector('[data-clash]');

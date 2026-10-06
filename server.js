@@ -854,9 +854,9 @@ const server = http.createServer(async(req,res)=>{
       const review=run?.reviewResults?.reviews?.find(x=>x.url===data.url);
       if(!review)return json(res,404,{error:'Review not found.'});
       let out;
-      try{out=await postReview({run,review,event:data.event,body:data.body,acknowledged:data.acknowledged===true,gh,post:rawGh,identity:githubIdentity,localReference:t=>localReference(t,{work:false})});}
+      try{out=await postReview({run,review,event:data.event,body:data.body,inline:Array.isArray(data.inline)?data.inline:undefined,acknowledged:data.acknowledged===true,gh,post:rawGh,identity:githubIdentity,localReference:t=>localReference(t,{work:false}),outbox:join(dataDir,'review-outbox')});}
       catch(e){if(e instanceof PostError)return json(res,e.status,{error:e.message,...(e.contradictions?{contradictions:e.contradictions}:{})});throw e;}
-      review.posted=out.posted;review.verdict={APPROVE:'approved',REQUEST_CHANGES:'changes-requested',COMMENT:'commented'}[out.posted.event];review.reviewUrl=out.posted.url;review.comment=plainDashes(String(data.body)).trim();
+      review.posted=out.posted;review.verdict={APPROVE:'approved',REQUEST_CHANGES:'changes-requested',COMMENT:'commented'}[out.posted.event];review.reviewUrl=out.posted.url;review.comment=out.body;review.inline=out.inline;
       event('comment',out.message);store.save();broadcast();
       return json(res,200,review.posted);
     }

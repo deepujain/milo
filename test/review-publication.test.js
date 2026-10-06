@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';
+import {test} from 'node:test';import {readFileSync,mkdtempSync,readdirSync,rmSync} from 'node:fs';import {join as pjoin} from 'node:path';import assert from 'node:assert/strict';
 import {normalizeChecks,normalizeFindings,normalizeGates,normalizeMerge,findingHistory,contradictions,outcomes,tallyText} from '../public/review-evidence.js';
 import {rjChecks,rjGates,rjProofSteps,rjTally,rjCoverage} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
@@ -135,14 +135,15 @@ test('contradictions name the events they stop',()=>{
 
 // A stand-in for gh: records every call, never touches GitHub.
 function fakeGh({author='alice',head=HEAD,state='OPEN',rollup=[],recorded}={}){
- const calls=[],STATE={APPROVE:'APPROVED',COMMENT:'COMMENTED',REQUEST_CHANGES:'CHANGES_REQUESTED'};let saved=null;
+ const calls=[],payloads=[],STATE={APPROVE:'APPROVED',COMMENT:'COMMENTED',REQUEST_CHANGES:'CHANGES_REQUESTED'};let saved=null;
  const review=()=>JSON.stringify({id:9,url:'https://github.com/NVIDIA/NemoClaw/pull/12562#pullrequestreview-9',state:saved});
  const gh=async args=>{calls.push(args);
   if(args[0]==='pr')return JSON.stringify({headRefOid:head,state,author:{login:author},statusCheckRollup:rollup});
-  if(args[0]==='api'&&args[1]==='-X'){saved=recorded||STATE[args.find(a=>a.startsWith('event=')).slice(6)];return review();}
+  if(args[0]==='api'&&args[1]==='-X'){const i=args.indexOf('--input');if(i>0)payloads.push(JSON.parse(readFileSync(args[i+1],'utf8')));
+   saved=recorded||STATE[i>0?payloads.at(-1).event:args.find(a=>a.startsWith('event=')).slice(6)];return review();}
   if(args[0]==='api')return review();
   throw Error('unexpected');};
- return {gh,calls,posted:()=>calls.filter(c=>c[1]==='-X')};
+ return {gh,calls,payloads,posted:()=>calls.filter(c=>c[1]==='-X')};
 }
 const RUN={scope:['NVIDIA/NemoClaw'],output:''};
 const post=({review={},...over}={},fake=fakeGh())=>postReview({run:RUN,event:'COMMENT',body:'Comment text.',gh:fake.gh,identity:async()=>'me',...over,review:{number:12562,url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,gates:[],...review}}).then(r=>({r,fake}));
@@ -181,7 +182,7 @@ test('the dock offers Post comment, Request changes and Approve as separate acti
  assert.match(app,/\['APPROVE','REQUEST_CHANGES','COMMENT'\]\.sort/);
  for(const b of ['Post comment','Request changes','Approve'])assert.ok(app.includes(`button:'${b}'`),b);
  assert.match(app,/without approving or requesting changes/);
- assert.match(app,/name="acknowledged"/);assert.match(app,/body,acknowledged\}/);
+ assert.match(app,/name="acknowledged"/);assert.match(app,/body,inline,acknowledged\}/);
 });
 
 test('CI that changed since the review needs acknowledgement before posting',async()=>{
@@ -206,10 +207,10 @@ const round11={recommendation:'comment',comment:'Not approved: one blocking docs
 test('the comment carries every unverified gate and proof step, and nothing local',()=>{
  const r=parse(round11);
  assert.equal(r.notVerifiedAdded,4);
- assert.match(r.comment,/\n\nNot verified:\n- Native inference E2E evidence \(missing\): Second sentence\./,'a sentence naming a local path is dropped');
- assert.match(r.comment,/- CodeRabbit \(paused\)/);
- assert.match(r.comment,/- Acceptance \(environment blocked\): Real provider installation/);
- assert.match(r.comment,/- Acceptance \(not run\): Live collision denial/);
+ assert.match(r.comment,/\n\nnote: Native inference E2E evidence \(missing\): Second sentence\./,'a sentence naming a local path is dropped');
+ assert.match(r.comment,/\nnote: CodeRabbit \(paused\)/);
+ assert.match(r.comment,/\nnote: Acceptance \(environment blocked\): Real provider installation/);
+ assert.match(r.comment,/\nnote: Acceptance \(not run\): Live collision denial/);
  assert.doesNotMatch(r.comment,/\/Users\/|SDK cache/,'reviewer tooling stays out');
  assert.ok(r.comment.startsWith(round11.comment),'the agent text stays as written');
 });
@@ -257,7 +258,7 @@ test('a failed or pending gate of the rule holds the approval and is the only th
  const gates=ruled.policy.gates.map(g=>g.name==='Required CI'?{...g,state:'pending',detail:'checks still running on this head'}:g);
  const r=parse({...ruled,policy:{...ruled.policy,gates}});
  assert.equal(r.recommendation,'comment');assert.match(r.held,/approval rule shows Required CI pending/);
- assert.match(r.comment,/Not verified:\n- Required CI \(pending\): checks still running on this head\./);
+ assert.match(r.comment,/\n\nnote: Required CI \(pending\): checks still running on this head\./);
  assert.doesNotMatch(r.comment,/Native inference|CodeRabbit|Acceptance/);
  const blocked=parse({...ruled,findings:[{...ruled.findings[0],severity:'blocking'}]});
  assert.equal(blocked.recommendation,'comment','a finding the rule blocks on still holds it');
@@ -266,4 +267,63 @@ test('a failed or pending gate of the rule holds the approval and is the only th
 test('a review that does not approve while the rule passes is flagged for the user',()=>{
  const r=parse({...ruled,recommendation:'comment'});
  assert.ok(contradictions(r).some(c=>c.id==='policy-passes'));
+});
+
+test('notes go before the Tested line, and an upstream repair keeps the PRs that carry it',()=>{
+ const comment='Not yet: one blocking issue below.\n\nWhy it matters.\n\nissue (blocking): src/a.ts:3 drops the token. Keep it and assert it in a.test.ts.\n\nTested: focused suites pass.';
+ const r=parse({...round11,comment,merge:{state:'blocked',detail:'inherited',update:{reason:'upstream-repair',repair:{commit:'c'.repeat(40),fixes:['PR build and direct managed startup (OpenClaw)'],prs:['#12702','12701','x']}}}});
+ assert.match(r.comment,/issue \(blocking\)[^\n]*\n\nnote: Native inference E2E evidence[\s\S]*\nnote: Acceptance \(not run\)[^\n]*\n\nTested: focused suites pass\.$/);
+ assert.deepEqual(r.merge.update.repair.prs,['#12702','#12701']);
+});
+
+test('inline comments: only lines in the diff are posted on their line, the rest join the comment, and edits apply',async()=>{
+ const patch='@@ -10,3 +10,4 @@\n a\n-b\n+c\n+d\n e';
+ const inline=[{path:'src/a.ts',line:11,body:'suggestion (non-blocking): rename this.',suggestion:'const total = 1;'},
+  {path:'src/a.ts',line:40,body:'question (non-blocking): why here?'},
+  {path:'docs/b.md',line:12,startLine:10,body:'issue (blocking): wrong flag.'}];
+ const outbox=mkdtempSync(pjoin(process.cwd(),'.tmp-outbox-'));
+ const {r,fake}=await post({review:{inline},inline:[{index:0,body:'suggestion (non-blocking): rename it.'},{index:1},{index:2,include:false}],
+  patches:async()=>[{filename:'src/a.ts',patch}],outbox});
+ const sent=fake.payloads[0];
+ assert.equal(sent.event,'COMMENT');assert.equal(sent.commit_id,HEAD);
+ assert.deepEqual(sent.comments,[{path:'src/a.ts',line:11,side:'RIGHT',body:'suggestion (non-blocking): rename it.\n\n```suggestion\nconst total = 1;\n```'}]);
+ assert.match(sent.body,/^Comment text\.\n\nsrc\/a\.ts:40: question \(non-blocking\): why here\?$/,'a line outside the diff joins the comment');
+ assert.doesNotMatch(sent.body,/wrong flag/,'a dropped comment is not posted');
+ assert.equal(r.posted.inline,1);assert.equal(r.posted.inlineInBody,1);
+ assert.deepEqual(readdirSync(outbox),[],'the payload file is removed');
+ rmSync(outbox,{recursive:true,force:true});
+ assert.match(r.message,/with 1 inline comment\./);
+});
+
+test('a local path in an inline comment stops the post, and inline text counts as covering a finding',async()=>{
+ await assert.rejects(post({review:{inline:[{path:'a.ts',line:1,body:'see /Users/x/notes.md'}]},localReference:t=>/\/Users\//.test(t)?'/Users/x/notes.md':null,patches:async()=>[]}),e=>e.status===400);
+ const findings=[{id:'socket',title:'Socket ignored',severity:'blocking',state:'found',where:'src/config/mod.rs:88'}];
+ await assert.rejects(post({event:'REQUEST_CHANGES',review:{findings}}),e=>e.status===409);
+ const outbox=mkdtempSync(pjoin(process.cwd(),'.tmp-outbox-'));
+ const ok=await post({event:'REQUEST_CHANGES',review:{findings,inline:[{path:'src/config/mod.rs',line:88,body:'issue (blocking): the socket is ignored.'}]},patches:async()=>[{filename:'src/config/mod.rs',patch:'@@ -88,1 +88,1 @@\n-x\n+y'}],outbox});
+ assert.equal(ok.r.posted.inline,1);
+ rmSync(outbox,{recursive:true,force:true});
+});
+
+test('review results keep well-formed inline comments only',()=>{
+ const r=parse({inline:[{path:'src/a.ts',line:'12',body:'nit — x'},{path:'/etc/passwd',line:1,body:'x'},{path:'../a',line:1,body:'x'},{path:'b.ts',line:0,body:'x'},{path:'c.ts',line:5,startLine:9,body:'y'}]});
+ assert.deepEqual(r.inline.map(c=>[c.path,c.line,c.startLine]),[['src/a.ts',12,undefined],['c.ts',5,undefined]]);
+ assert.doesNotMatch(r.inline[0].body,/—/);
+});
+
+test('the approval rule counts one problem once: no circular review gate, no CI counted twice',()=>{
+ const gates=[{name:'CI green',state:'failed',detail:'Trusted checker rejects PR build and direct managed startup (OpenClaw). No waiver applied.'},
+  {name:'PR remains open, not draft, MERGEABLE, and in a permitted merge state',state:'failed',detail:'OPEN and non-draft, but GitHub reports BLOCKED and REVIEW_REQUIRED.'},
+  {name:'Trusted checker',state:'failed',detail:'allPass=false for the OpenClaw image job, which also fails on the base.'},
+  {name:'Product scope approved',state:'passed'}];
+ const r=parse({...ruled,recommendation:'approve',policy:{source:'MERGE-GATE.md',gates}});
+ const by=n=>r.policy.gates.find(g=>g.name.startsWith(n));
+ assert.equal(by('PR remains').state,'passed');assert.match(by('PR remains').note,/approving review/);
+ assert.equal(by('CI green').state,'passed');assert.match(by('CI green').note,/trusted checker/);
+ assert.equal(by('Trusted checker').state,'failed');
+ assert.match(r.held,/approval rule shows Trusted checker failed\.$/,'one real blocker remains');
+ const conflict=parse({...ruled,policy:{gates:[{name:'Mergeable',state:'failed',detail:'CONFLICTING, and REVIEW_REQUIRED'}]}});
+ assert.equal(conflict.policy.gates[0].state,'failed','a real conflict still fails');
+ const alone=parse({...ruled,policy:{gates:[{name:'CI green',state:'failed',detail:'Required checks pass but trusted checker rejects a job.'}]}});
+ assert.equal(alone.policy.gates[0].state,'failed','without its own trusted checker gate, CI keeps the failure');
 });

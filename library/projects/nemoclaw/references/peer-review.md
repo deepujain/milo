@@ -137,6 +137,11 @@ input rather than approval authority, and a paused bot. Only a finding the rule
 blocks on gets severity `blocking`. Gates the base does not use never count
 against approval.
 
+Count each problem once. A merge state GitHub blocks only for the missing
+approving review passes, because the review supplies it. The required-checks
+gate covers only the checks the base ruleset requires; a failing check outside
+them belongs to the trusted checker gate alone.
+
 Merge readiness is reported separately in `merge`: an approval can still say
 "update the branch first". An approval never merges, and on lines whose
 ruleset needs no approving review it is a signal to the author, not a gate.
@@ -157,27 +162,29 @@ event, and reads the posted review back.
 
 ## Write the comment about the change
 
-Short paragraphs, in this order:
+Follow Google's code review guide and Conventional Comments:
 
-1. The verdict on the fix and why it is the right shape for NemoClaw.
-2. Technical and domain observations: who it affects, what changes for
-   existing configs or users, whether schema, docs and tests agree, and any
-   findings with `file:line`.
-3. What the review checked: reproduced on the base and gone on the head, the
-   `nemoclaw` entry point run and what it showed, the main local validation
-   in a sentence, what CI covered, and what was skipped, not run or failed
-   and why.
-4. A merge line only when the author has something to do, such as updating a
-   branch whose new base commits touch the same files.
+1. The verdict as the first line, for example `LGTM.` or `Code looks good.
+   Approval waits only on <the one blocking item>.`
+2. One or two sentences on why the change is right for NemoClaw. On a
+   re-review, say which earlier findings are fixed and how you confirmed it.
+3. One line per item, blocking first: `issue (blocking):` with `file:line`,
+   impact and fix; `suggestion (non-blocking):`; `question (non-blocking):`;
+   `chore (blocking):` for a step before merge that is not a code change;
+   `note:` for something not verified. Only what NemoClaw's approval rule
+   blocks on is blocking.
+4. `Tested:` one line of what ran and passed, and what could not run.
 
-When the PR is not approved, use labelled parts instead, each label on its own
-line and omitted when empty: the verdict paragraph, `Findings:` (numbered, with
-`file:line`, impact and fix, only what the approval rule blocks on),
-`Non-blocking:` (at most three one-line suggestions the author may ignore),
-`Not verified:` (only the rule's pending gates) and `Checked:`. The comment is
-the input for the author's coding agent, so it must not ask for anything
-NemoClaw's skills do not require; Pulsar's extra evidence stays on its own
-journey.
+Put each item about a changed line in `inline`, on that line of the head
+version, with a GitHub suggestion when the fix is small and certain, and
+leave it out of the top-level comment. Pulsar posts them as line comments in
+the same review and moves any that are not on a changed line into the comment
+as `file:line` text.
+
+A failing check the change did not cause (the same check fails on the base)
+is one `chore (blocking)` line: the check's exact GitHub name, that it fails
+on the base too, the upstream PRs that fix it, and "update the branch from
+main and rerun it; no code change is needed".
 
 Keep out of the comment: exact test tallies, ruleset numbers, full SHAs,
 check-by-check lists, and maintainer-only to-dos. A skipped item gets a few

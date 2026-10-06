@@ -267,26 +267,32 @@ export function notVerified(r){
  for(const s of r.proof?.steps||[])if(STEP_WHY[s.state])add(STEP_NOUN[s.step]||s.step,STEP_WHY[s.state],s.detail);
  return out.slice(0,NOT_VERIFIED_MAX);
 }
-const nvLine=i=>`- ${i.name} (${i.why})${i.detail?`: ${i.detail}${/[.!?]$/.test(i.detail)?'':'.'}`:'.'}`;
+const nvText=i=>`${i.name} (${i.why})${i.detail?`: ${i.detail}${/[.!?]$/.test(i.detail)?'':'.'}`:'.'}`;
 const nvConcern=i=>({station:'Not verified',name:`${i.name} (${i.why})`,state:i.why,detail:i.detail,keys:[i.name].filter(k=>k.length>3),actionable:true});
 
-/* The comment with every unverified item in its "Not verified:" part. Items the agent already wrote stay as written;
-   Pulsar adds the rest from the stations, so the list never depends on the agent remembering. An empty comment is
+/* The comment with every unverified item the author should know, each as a Conventional Comments "note:" line before
+   the "Tested:" line. Items the agent already wrote stay as written; Pulsar adds only the rest, so the list never
+   depends on the agent remembering. Older drafts with a "Not verified:" list get the items there. An empty comment is
    left for the user to write. */
 export function withNotVerified(comment,r){
  const text=String(comment||'').trim();if(!text)return {comment:text,added:0};
  const low=text.toLowerCase(),have=words(low),missing=notVerified(r).filter(i=>!mentions(low,have,nvConcern(i)));
  if(!missing.length)return {comment:text,added:0};
- const lines=text.split('\n'),head=lines.findIndex(l=>/^\s*\**not verified\**:?\**\s*$/i.test(l)||/^\s*\**not verified:/i.test(l));
- if(head<0)return {comment:`${text}\n\nNot verified:\n${missing.map(nvLine).join('\n')}`,added:missing.length};
- let end=head;while(end+1<lines.length&&/^\s*[-*]\s/.test(lines[end+1]))end++;
- lines.splice(end+1,0,...missing.map(nvLine));
- return {comment:lines.join('\n'),added:missing.length};
+ const lines=text.split('\n'),head=lines.findIndex(l=>/^\s*\**not verified:?\**/i.test(l));
+ if(head>=0){
+  let end=head;while(end+1<lines.length&&/^\s*[-*]\s/.test(lines[end+1]))end++;
+  lines.splice(end+1,0,...missing.map(i=>`- ${nvText(i)}`));
+  return {comment:lines.join('\n'),added:missing.length};
+ }
+ const notes=missing.map(i=>`note: ${nvText(i)}`),tested=lines.findIndex(l=>/^\s*\**tested:/i.test(l));
+ if(tested<0)return {comment:`${text}\n\n${notes.join('\n')}`,added:missing.length};
+ lines.splice(tested,0,...(tested>0&&lines[tested-1].trim()?['']:[]),...notes,'');
+ return {comment:lines.join('\n').replace(/\n{3,}/g,'\n\n'),added:missing.length};
 }
 
 /* What the author can act on, checked against the comment: failed gates, code concerns, failed proof steps, open
    findings and everything the review could not verify. Pending bots and gates that do not apply stay on the journey. */
-export function rjCoverage(result,comment=result?.comment){
+export function rjCoverage(result,comment=[result?.comment,...(result?.inline||[]).map(c=>`${c.path}:${c.line} ${c.body}`)].filter(Boolean).join('\n\n')){
  const text=String(comment||'').toLowerCase(),have=words(text);
  return [...rjConcerns(result).filter(c=>c.actionable),...notVerified(result).map(nvConcern)].map(c=>({...c,covered:mentions(text,have,c)}));
 }

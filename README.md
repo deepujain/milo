@@ -115,29 +115,17 @@ project.
 - **Harness:** the review level, agent and model, and a summary chip that
   expands to every Pulsar doc and skill the run read, tagged Pulsar, Adapter,
   Project or Yours.
-- **Comment:** short paragraphs: the verdict on the fix and why it is the
-  right shape, technical and domain observations with any findings, what the
-  review checked itself, and a merge line only when the author can act on it.
-  A review with no draft still opens an empty comment box to write your own. Agent
-  Decision checks that the comment covers every concern the author can act on
-  (failed gates, code concerns, failed proof steps), and the post dialog lists
-  any missing ones as you edit.
-- **Decision:** three separate outcomes: the code verdict (approve, comment,
-  request changes, or held when the evidence contradicts an approval), merge
-  readiness (ready, update branch, waiting on checks or blocked, with each
-  blocker named), and publication (not posted, commented, changes requested or
-  approved, with its link). Gates come from the PR's base branch, so a bot that
-  base does not use is not shown, and a bot can be paused, stale or not started.
-  A failure counts as inherited only when the same test failed on a named base
-  commit. Findings keep their id across review rounds, so a fix settled in an
-  earlier round stays fixed. A PR outside your area (for example another
-  release line nobody asked you to review) is marked so, and its draft is
-  optional.
-- **Comment:** the input for the author's coding agent. A comment that is not
-  an approval has labelled parts: the verdict, `Findings:`, `Other open
-  concerns:`, `Not verified:` and `Checked:`. Pulsar fills `Not verified:` from
-  the stations with every gate that is missing, stale, paused or not started
-  and every proof step that was blocked or not run, one public sentence each.
+- **Comment:** the input for the author's coding agent, in the shape of
+  Google's code review guide and Conventional Comments: the verdict as the
+  first line, a sentence or two on why, one labelled line per item
+  (`issue (blocking)`, `suggestion (non-blocking)`, `chore (blocking)` for a
+  step such as updating the branch, `note:` for anything not verified), and a
+  one-line `Tested:`. A CI failure the base also has names the exact check and
+  the upstream PRs that fix it. Pulsar adds any unverified item the comment
+  leaves out as a `note:` line. Items about a changed line are inline
+  comments on that line, with a suggested change when the fix is small; you
+  can edit or drop each one before posting, and one that is not on a changed
+  line is added to the comment as `file:line` text.
 - **Posting:** Post comment, Request changes and Approve are three separate
   GitHub reviews; the recommended one is highlighted. Before posting, Pulsar
   rereads the PR, refuses if the head changed, and asks you to tick a box when

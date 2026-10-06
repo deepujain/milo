@@ -89,7 +89,23 @@ const POLICY_STATES=['passed','failed','pending','not-applicable'];
 export function normalizePolicy(p){
  const gates=(Array.isArray(p?.gates)?p.gates:[]).filter(g=>g&&typeof g.name==='string'&&g.name.trim()&&POLICY_STATES.includes(g.state)).slice(0,12)
   .map(g=>({name:g.name.trim().slice(0,60),state:g.state,detail:text(g.detail,240)}));
- return gates.length?{source:text(p.source,120),gates}:null;
+ return gates.length?{source:text(p.source,120),gates:policyFixes(gates)}:null;
+}
+/* Two ways a review misreads an approval rule, corrected so one problem is not shown as three.
+   A merge state GitHub blocks only for the missing approving review passes: this review is what supplies it.
+   A required-checks gate does not fail for a check the ruleset does not require when the trusted checker has its own
+   gate for it. */
+const MERGE_GATE=/merge|mergeable/i,ONLY_REVIEW=/review[_ ]required|approving review|required review/i,REAL_BLOCK=/conflict|dirty|(?<!non-|not |not a )\bdraft\b|(?<!not )\bclosed\b|unstable|behind.*(strict|up.to.date)|failing required/i;
+const CI_GATE=/^(ci|required (ci|checks))|ci green|required checks/i,CHECKER=/trusted (checker|gate)/i,NOT_REQUIRED=/required checks (all )?pass|not (a )?required|non-required|trusted (checker|wrapper) rejects/i;
+function policyFixes(gates){
+ const checkerFailed=gates.some(g=>CHECKER.test(g.name)&&g.state==='failed');
+ return gates.map(g=>{
+  if(g.state==='failed'&&MERGE_GATE.test(g.name)&&ONLY_REVIEW.test(g.detail)&&!REAL_BLOCK.test(g.detail))
+   return {...g,state:'passed',note:'Blocked only for the approving review this review supplies.'};
+  if(g.state==='failed'&&checkerFailed&&CI_GATE.test(g.name)&&!CHECKER.test(g.name)&&NOT_REQUIRED.test(g.detail))
+   return {...g,state:'passed',note:'Required checks pass; the other failure is counted under the trusted checker.'};
+  return g;
+ });
 }
 export const policyOpen=r=>(r?.policy?.gates||[]).filter(g=>g.state==='failed'||g.state==='pending');
 export const hasPolicy=r=>Boolean(r?.policy?.gates?.length);
@@ -108,7 +124,8 @@ export function normalizeMerge(m){
  if(blockers.length)out.blockers=blockers;
  const u=m.update;
  if(u&&UPDATE_REASONS.includes(u.reason)){
-  const repair=u.reason==='upstream-repair'?{commit:sha(u.repair?.commit),fixes:(Array.isArray(u.repair?.fixes)?u.repair.fixes:[]).map(x=>text(x,80)).filter(Boolean).slice(0,8)}:null;
+  const prs=(Array.isArray(u.repair?.prs)?u.repair.prs:[]).map(x=>String(x).match(/\d{1,7}/)?.[0]).filter(Boolean).map(n=>`#${n}`).slice(0,6);
+  const repair=u.reason==='upstream-repair'?{commit:sha(u.repair?.commit),fixes:(Array.isArray(u.repair?.fixes)?u.repair.fixes:[]).map(x=>text(x,80)).filter(Boolean).slice(0,8),...(prs.length?{prs}:{})}:null;
   out.update={reason:u.reason,...(repair?{repair}:{})};
   if(repair&&(!repair.commit||!repair.fixes.length))out.unjustified='An upstream repair must name its commit and the failures it fixes.';
  }else if(m.state==='update-branch')out.unjustified='A branch update needs a reason: policy, conflicts, a dependency, or a verified upstream repair.';
@@ -163,3 +180,45 @@ export function tallyText(checks){
  const n=checkTally(checks),order=['passed','failed','defect-reproduced','env-blocked','pending','skipped','not-applicable'];
  return order.filter(s=>n[s]).map(s=>`${n[s]} ${CHECK_WORD[s]}`).join(' · ');
 }
+
+/* Inline review comments: each sits on a line of the head version of a changed file, the way Google's Critique and
+   GitHub reviews attach comments, so the author resolves them one by one. GitHub accepts a comment only on a line
+   inside the PR's diff; anything else goes into the top-level comment as file:line text so nothing is lost. */
+export const INLINE_MAX=20;
+const SAFE_PATH=/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w@.+\-/ ]{1,300}$/;
+const int=v=>/^\d{1,7}$/.test(String(v??'').trim())?Number(v):NaN;
+export function normalizeInline(list){
+ return (Array.isArray(list)?list:[]).map(c=>c&&{...c,line:int(c.line),startLine:int(c.startLine)}).filter(c=>c&&SAFE_PATH.test(String(c.path||''))&&c.line>0&&String(c.body||'').trim()).slice(0,INLINE_MAX).map(c=>{
+  const out={path:String(c.path),line:c.line,body:String(c.body).trim().slice(0,2000)};
+  if(Number.isInteger(c.startLine)&&c.startLine>0&&c.startLine<c.line&&c.line-c.startLine<=40)out.startLine=c.startLine;
+  if(typeof c.suggestion==='string'&&c.suggestion.length<=2000)out.suggestion=c.suggestion.replace(/\n+$/,'');
+  return out;
+ });
+}
+// The head-side (RIGHT) line numbers a unified-diff patch shows: added and context lines.
+export function diffLines(patch){
+ const lines=new Set();let right=0,inHunk=false;
+ for(const l of String(patch||'').split('\n')){
+  const h=l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+  if(h){right=Number(h[1]);inHunk=true;continue;}
+  if(!inHunk||l.startsWith('\\'))continue;
+  if(l.startsWith('-'))continue;
+  lines.add(right);right++;
+ }
+ return lines;
+}
+export const inlineText=c=>`${c.body}${c.suggestion!=null?`\n\n\`\`\`suggestion\n${c.suggestion}\n\`\`\``:''}`;
+// Which inline comments GitHub can place, given each changed file's patch; a range must lie wholly in the diff.
+export function placeInline(items,files){
+ const shown=new Map((files||[]).map(f=>[f.filename,diffLines(f.patch)]));
+ const placed=[],unplaced=[];
+ for(const c of items||[]){
+  const lines=shown.get(c.path);
+  if(!lines?.has(c.line)){unplaced.push(c);continue;}
+  const range=c.startLine&&Array.from({length:c.line-c.startLine+1},(_,i)=>c.startLine+i).every(n=>lines.has(n));
+  placed.push(range?c:{...c,startLine:undefined});
+ }
+ return {placed,unplaced};
+}
+// Inline comments GitHub could not place, as file:line lines for the top-level comment.
+export const unplacedText=list=>list.map(c=>`${c.path}:${c.startLine?`${c.startLine}-`:''}${c.line}: ${c.body}${c.suggestion!=null?`\n\n\`\`\`\n${c.suggestion}\n\`\`\``:''}`).join('\n\n');
