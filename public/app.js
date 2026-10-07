@@ -2517,14 +2517,32 @@ function ciIsland(pr,now=Date.now()){
 const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message',human:'user',promotion:'rocket'};
 const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
 // Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
+// Who approved and who asked for changes, from each person's latest review. Bots do not count, and a repository that
+// does not require approval leaves reviewDecision empty, so the reviews themselves decide.
+function humanVerdict(pr){
+ const people=reviewActivity(pr).filter(r=>!r.bot&&!/\[bot\]$|^coderabbitai$/i.test(r.login)),merged=pr.state==='MERGED';
+ const approvers=people.filter(r=>r.state==='APPROVED').map(r=>r.login),changers=people.filter(r=>r.state==='CHANGES_REQUESTED').map(r=>r.login);
+ const state=changers.length&&!merged||pr.reviewDecision==='CHANGES_REQUESTED'?'failed':approvers.length||merged||pr.reviewDecision==='APPROVED'?'passed':null;
+ const reason=state==='failed'?`Changes requested by ${changers.join(', ')||'a reviewer'}.`:approvers.length?`Approved by ${approvers.join(', ')}.`:merged?'Merged without a recorded approval.':state==='passed'?'Approved.':null;
+ return {state,reason,approvers};
+}
+// Without a readiness pass on this head (merged PRs, or one not read yet), the Review station still shows what GitHub
+// recorded: CodeRabbit's review and the human verdict.
+function reviewFallback(pr,v){
+ const rabbit=(pr.reviews||[]).filter(r=>/^coderabbit(?:ai)?(?:\[bot\])?$/i.test(r.author?.login||'')).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||'')))[0];
+ const asked=requestedReviewers(pr);
+ return [...(rabbit?[{id:'coderabbit',name:'CodeRabbit',kind:'review-tool',state:'passed',reason:`Reviewed${rabbit.commit?.oid?` ${rabbit.commit.oid.slice(0,7)}`:''}.`}]:[]),
+  {id:'human',name:'Human review',kind:'human',state:v.state||'pending',reason:v.reason||(asked.length?`Requested from ${asked.join(', ')}.`:'No review yet.')}];
+}
 function readyRows(pr){
  const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,merged=pr.state==='MERGED';
  const known=merged?'passed':{MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
- const human=merged||pr.reviewDecision==='APPROVED'?'passed':pr.reviewDecision==='CHANGES_REQUESTED'?'failed':null;
+ const v=humanVerdict(pr),human=v.state;
+ if(!r?.rows)return reviewFallback(pr,v);
  // Readiness is cached per head, but the base and reviews keep moving: a clean head can conflict later, and approval
  // usually arrives after the last readiness pass on that head.
  return (r?.rows||[]).map(x=>x.id==='merge'&&known&&x.state!==known?{...x,state:known,owner:known==='failed'?'You':null,reason:merged?`Merged into ${pr.baseRefName||'the base branch'}.`:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}
-  :x.id==='human'&&human&&x.state!==human?{...x,state:human,suggested:[],reason:pr.reviewDecision==='APPROVED'?'Approved.':human==='passed'?'Merged without a recorded approval.':'Changes requested.'}:x);
+  :x.id==='human'&&human&&(x.state!==human||v.reason&&x.reason!==v.reason)?{...x,state:human,suggested:[],reason:v.reason}:x);
 }
 // A gate's chip: the blocker count a failed gate reported, or how many of a workflow group passed, else its state.
 function gateWord(x){
@@ -2545,7 +2563,7 @@ function gateLanes(pr,station){
    return {id:x.id,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||'sparkles',state,reason:why,waiting:x.state==='pending',
     passed:good,failed:fail,running:state==='run'?rest:0,skipped:state==='run'?0:rest,ran:good+fail+(state==='run'?rest:0),
     ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,good+fail)),fticks:Array.from({length:fail},(_,i)=>.8+.2*(i+1)/fail),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};}
-  return {id:x.id,gate:true,who:x.id==='human'&&ok?reviewActivity(pr).filter(r=>r.state==='APPROVED'&&!r.bot).map(r=>r.login):[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
+  return {id:x.id,gate:true,who:x.id==='human'&&ok?humanVerdict(pr).approvers:[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
@@ -2570,6 +2588,8 @@ function readinessStations(pr,subs){
  if(bad){subs[JS.review]=short(bad);tones[JS.review]='fail';}
  else if(busy)subs[JS.review]=`${word(busy)} running`;
  else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){const human=row('human');if(!human||['passed','skipped'].includes(human.state)){subs[JS.review]='gates clear';tones[JS.review]='pass';}else subs[JS.review]=READY_BAD.includes(human.state)?'changes requested':'needs approval';}
+ const approved=row('human')?.state==='passed'?humanVerdict(pr).approvers:[];
+ if(approved.length&&!bad&&!busy){subs[JS.review]=`approved by ${nameList(approved.map(l=>'@'+l))}`;tones[JS.review]='pass';}
  return {tones,titles};
 }
 // The issue whose Pulsar launch opened this PR, the point where the Launch tab's issue journey handed it to Live.
