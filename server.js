@@ -274,6 +274,10 @@ async function syncProject(project) {
     const login=await githubIdentity(),role=await maintainerRole(project.repo);
     const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')]));
     if(!Array.isArray(rows))throw new Error('Invalid GitHub response.');
+    // gh pr list returns at most 100 check entries per PR, and re-runs count; gh pr view pages through all of them.
+    await Promise.all(rows.filter(r=>(r.statusCheckRollup||[]).length>=100).map(async r=>{
+      try{const full=JSON.parse(await gh(['pr','view',String(r.number),'-R',project.repo,'--json','statusCheckRollup']));if(Array.isArray(full.statusCheckRollup))r.statusCheckRollup=full.statusCheckRollup;}catch{}
+    }));
     const observedAt=new Date().toISOString();
     const seen=new Set();
     for(const row of rows){

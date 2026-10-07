@@ -1849,22 +1849,26 @@ function readinessPanel(pr,x){
   ${na.length?`<p class="hint">Not applicable here: ${na.map(r=>`${esc(r.name)} (${esc(r.reason.replace(/\.$/,''))})`).join(' · ')}.</p>`:''}
  </section>`;
 }
-/* The handoff comment a maintainer posts with the review request: what passed on this head, what did not, and for each
-   open gate a decision line the maintainer must complete or delete before posting. */
+/* The handoff comment posted with the review request, the way a review is requested at Google: what is ready, what
+   the change does in a sentence from the PR's own description, and one line of status. The PR page already shows every
+   check, so the comment does not repeat them; only gates that have not passed are listed. */
+function prOutcome(body){
+ const m=String(body||'').match(/^#{1,3}\s*(?:outcome|summary|what(?:'s| is) changed?|description)\s*\n+([\s\S]*?)(?=\n#{1,3}\s|$)/im);
+ const text=publicOnly(String(m?.[1]||'').replace(/^\s*[-*]\s+/gm,'').replace(/\s+/g,' ').trim());
+ return text.match(/^.{20,320}?[.!?](?=\s|$)/)?.[0]||'';
+}
+const HANDOFF_SAYS={coderabbit:'CodeRabbit',signatures:'all commits are verified',findings:'no review threads are open'};
 function handoffComment(pr,x){
- const open=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'&&!['passed','skipped','n/a'].includes(r.state));
- const shown=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),checks=shown.filter(r=>r.kind==='checks'),gates=shown.filter(r=>r.kind!=='checks'&&['passed','skipped'].includes(r.state));
- const c=pr.summary?.checks,issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
- const line=r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`;
- const lines=[`Ready for review on \`${x.head.slice(0,7)}\`${issues.length?` (fixes ${issues.join(', ')})`:''}.`];
- if(checks.length){
-  lines.push('',c?.total?`**CI on this head:** ${c.passed} passed${c.skipped?`, ${c.skipped} skipped`:''}${c.failed?`, ${c.failed} failing`:', none failing'}${c.pending?`, ${c.pending} still running`:''}.`:'**CI on this head:**');
-  lines.push(...checks.filter(r=>['passed','skipped'].includes(r.state)).map(line));
- }
- if(gates.length)lines.push('','**Review gates:**',...gates.map(line));
- if(open.length){
-  lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${r.reason}`));
- }
+ const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>!['passed','skipped','n/a'].includes(r.state));
+ const ok=r=>['passed','skipped'].includes(r.state),issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
+ const lines=[`Ready for review at \`${x.head.slice(0,7)}\`${issues.length?`, fixing ${issues.join(', ')}`:''}.`];
+ const what=prOutcome(pr.body);if(what)lines.push('',what);
+ const checks=rows.filter(r=>r.kind==='checks'),green=[checks.length&&checks.every(ok)?'CI':'',...rows.filter(r=>ok(r)&&/^gate:/i.test(r.id)).map(r=>`the ${r.name.replace(/\s+after ci$/i,'')}`),rows.find(r=>r.id==='coderabbit'&&ok(r))?HANDOFF_SAYS.coderabbit:''].filter(Boolean);
+ const facts=['signatures','findings'].filter(id=>rows.find(r=>r.id===id&&ok(r))).map(id=>HANDOFF_SAYS[id]);
+ const list=a=>a.length<2?a.join(''):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
+ const status=[green.length?`${list(green)} ${green.length===1&&green[0]!=='CI'?'is':'are'} green on this head`:'',...facts].filter(Boolean);
+ if(status.length)lines.push('',`${list(status).replace(/^./,c=>c.toUpperCase())}.`);
+ if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');
 }
 // A PR is stalled when Pulsar's work on it stopped changing anything: repeated runs without a push, or many runs
@@ -1881,6 +1885,10 @@ function prStall(pr){
 function latestDecision(pr){return state.runs.find(r=>r.intent==='decide'&&(r.prIds||[]).includes(pr.id));}
 const DECISION_LABEL={'handoff-review':'Hand off for review','run-evidence':'Produce the missing evidence','repair':'Repair once more','wait-dependency':'Wait for a dependency','escalate-decision':'Escalate a maintainer decision','close':'Close as obsolete'};
 const CONSTRAINT_LABEL={'code-defect':'Code defect','missing-evidence':'Missing evidence','tooling-gap':'Tooling or process gap','dependency':'Dependency','maintainer-decision':'Maintainer decision','review-bandwidth':'Waiting for a reviewer','obsolete':'Obsolete'};
+function staleNote(pr){
+ const x=pr.readiness,now=x&&!x.failed&&x.head===pr.headRefOid?x.summary:null;
+ return `The PR has a new commit since this decision, so its next steps may no longer apply.${now?` Readiness on ${pr.headRefOid.slice(0,7)} now reads: ${now.label}.`:''}`;
+}
 function decisionPanel(pr,p){
  const run=latestDecision(pr),stall=prStall(pr),busy=isBusy([pr.repo],[pr.id]);
  const decideBtn=(label,tone='primary')=>`<button class="button ${tone} small" data-do="decidePR" data-id="${esc(pr.id)}" ${busy||!p?'disabled':''} title="Read-only. Reads the PR's whole history and proposes one next move; nothing is posted until you confirm.">${icon('compass')}${label}</button>`;
@@ -1894,9 +1902,9 @@ function decisionPanel(pr,p){
  const go=d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review')?`<button class="button primary small" data-do="decisionHandoff" data-id="${esc(pr.id)}" ${busy?'disabled':''}>${icon('eye')}Request review with these findings</button>`
   :d.decision==='repair'?`<button class="button primary small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('wrench')}Repair in workspace</button>`:'';
  return `<section class="drawer-section decision"><header class="row-between"><h3>Decision</h3><small>${esc(relative(run.finishedAt||run.startedAt))}${run.decisionHead?` · on <code>${esc(run.decisionHead.slice(0,7))}</code>`:''}</small></header>
-  <div class="decision-card tone-${d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
-  ${stale?`<p class="hint">${icon('alert')}The PR has a new commit since this decision.</p>`:''}
-  <div class="row-actions">${go}${decideBtn(stale?'Decide again':'Re-decide','ghost')}</div></div>
+  <div class="decision-card tone-${stale?'muted':d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}${stale?' decision-stale':''}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}${stale?' · superseded':''}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
+  ${stale?`<p class="hint">${icon('alert')}${esc(staleNote(pr))}</p>`:''}
+  <div class="row-actions">${stale?'':go}${decideBtn(stale?'Decide again':'Re-decide',stale?'primary':'ghost')}</div></div>
   <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
