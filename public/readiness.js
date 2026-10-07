@@ -153,6 +153,7 @@ function promotionRow(pr,facts){
   reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'};
 }
 
+const askedOf=pr=>[...new Set((pr.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
 function humanRow(pr,facts){
  const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
  const state=d==='APPROVED'?'passed':d==='CHANGES_REQUESTED'?'failed':'pending';
@@ -182,6 +183,7 @@ export function readiness(pr,facts={}){
  else{
   const open=afterGate.filter(r=>!done(r));
   summary=open.length?{state:'review-running',label:'Ready for review · checks running',detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${unread}`}
+   :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every applicable gate passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
    :{state:'handoff',label:'Human-review handoff ready',detail:`Every applicable gate passed on this head. Human review is next.${unread}`};
  }
  return {head:pr.headRefOid||'',base:{ref:pr.baseRefName||'',sha:pr.baseRefOid||''},fetchedAt:facts.fetchedAt||'',summary,rows,

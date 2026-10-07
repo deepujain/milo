@@ -71,6 +71,7 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  const unasked={state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED'},ready=r=>({...r,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(r),at:'2026-10-03T00:00:00Z'}});
  assert.deepEqual([nextAction(ready(unasked)).owner,nextAction(ready(unasked)).action],['You','request-review'],'nobody reviews until someone is asked');
  assert.equal(nextAction(ready({...unasked,reviewRequests:[{login:'rsliter'}]})).label,'Await required review');
+ assert.deepEqual(nextAction(ready({...unasked,reviewRequests:[{login:'ericksoa'},{login:'cv'}]})).asked,['ericksoa','cv'],'the list row can say who has it');
  const quiet={state:'OPEN',headRefOid:'h'};
  const running={...quiet,readiness:{state:'review-running',detail:'Waiting on Runs on ready for review.',head:'h',key:agentStateKey(quiet),at:'2026-10-03T00:00:00Z'}};
  assert.equal(currentPRStatus(running).label,'Checks running');assert.equal(nextAction(running).label,'Wait for post-promotion checks');

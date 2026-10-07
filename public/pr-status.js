@@ -131,7 +131,7 @@ const READINESS_STEPS={
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
  'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null}),
  // Until someone is asked, nobody is reviewing: picking reviewers and posting the handoff is the author's move.
- 'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null}
+ 'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null,asked:[...new Set(pr.reviewRequests.map(x=>x?.login||x?.name||x?.slug).filter(Boolean))]}
   :{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'},
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
  'blocked':(r,pr)=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';

@@ -745,7 +745,7 @@ const server = http.createServer(async(req,res)=>{
       }
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
       event(commentOnly?'handoff-comment':'review-requested',commentOnly?`Posted your handoff comment on #${pr.number}.`:`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
-      return json(res,200,await liveReadiness(pr,false));
+      return json(res,200,await liveReadiness(pr,false,{asked:commentOnly?[]:reviewers}));
     }
     const rerunMatch=/^\/api\/prs\/([\w-]+)\/rerun-gate$/.exec(url.pathname);
     if(rerunMatch&&req.method==='POST'){
@@ -961,8 +961,8 @@ async function backfillRepairSizes(){
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); if(!process.env.PULSAR_DATA_DIR){ discover(); void backfillRepairSizes(); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
-async function liveReadiness(pr,cached=true){
-  const load=async()=>{const fresh=await fetchPR(pr);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
+async function liveReadiness(pr,cached=true,{asked=[]}={}){
+  const load=async()=>{const fresh=withAsked(await fetchPR(pr),asked);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
   const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=[...new Set(store.state.prs.filter(p=>p.repo.toLowerCase()===pr.repo.toLowerCase()&&p.id!==pr.id).flatMap(p=>(p.evidence?.linked||[]).map(w=>gateName(w.name))))];
@@ -979,6 +979,12 @@ async function liveReadiness(pr,cached=true){
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
+}
+// GitHub can list a reviewer request a moment after it is made; keep the ones just requested so no view offers it again.
+function withAsked(pr,asked){
+  const have=new Set((pr.reviewRequests||[]).map(r=>String(r.login||'').toLowerCase()));
+  const add=asked.filter(l=>!have.has(l.toLowerCase())).map(login=>({__typename:'User',login}));
+  return add.length?{...pr,reviewRequests:[...(pr.reviewRequests||[]),...add]}:pr;
 }
 /* The same gates for a PR Pulsar does not track, such as one you were asked to review: read-only, nothing is stored. */
 const peerMemo = memo({ ttl:300000 });

@@ -51,7 +51,9 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  const promoted=readiness(basePR({isDraft:false}),f);
  assert.equal(promoted.summary.label,'Ready for review · checks running');assert.match(row(promoted,'promotion').reason,/Not started yet: Review gate/);
  const done=readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);
- assert.equal(done.summary.state,'handoff');
+ assert.equal(done.summary.state,'handoff');assert.equal(done.summary.label,'Human-review handoff ready');
+ const asked=readiness(basePR({isDraft:false,reviewRequests:[{login:'ericksoa'},{login:'cv'}],evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);
+ assert.equal(asked.summary.state,'handoff');assert.equal(asked.summary.label,'Review requested');assert.deepEqual(asked.summary.asked,['ericksoa','cv']);assert.match(asked.summary.detail,/Waiting on ericksoa, cv\./);
 });
 
 test('only workflows that list ready_for_review are expected to start on promotion',async()=>{
