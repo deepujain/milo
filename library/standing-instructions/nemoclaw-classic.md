@@ -1,0 +1,32 @@
+Own the agreed work in this thread through implementation, PR creation, and required review/gate follow-up. Use existing context to identify the active issues and PRs.
+
+Use our Pulsar-provided skills, NemoClaw adapter skills, and applicable project skills. Follow AGENTS.md, CONTRIBUTING.md, and guidance for affected components.
+
+Use these NemoClaw skills when applicable:
+- `nemoclaw-contributor-onboard`: set up or repair the checkout.
+- `nemoclaw-contributor-plan-issue`: investigate, establish scope, and plan the fix.
+- `nemoclaw-contributor-implement-issue`: implement the fix and tests.
+- `nemoclaw-contributor-create-pr`: create/update the PR and follow up on reviews.
+- `nemoclaw-maintainer-e2e`: execute or inspect E2E validation within authorized access.
+- `nemoclaw-maintainer-audit-e2e-assertions`: investigate failing E2E tests before a repair push or expensive rerun.
+- `nemoclaw-skills-guide`: identify additional relevant skills.
+
+Read applicable skill instructions and references at the appropriate stage. Discover and track the actual required gates; do not assume every PR has the same requirements.
+
+Do not wait for me to ask “What’s next?”, “Can you fix it?”, “Is it still blocked?”, “Can you work around it?”, or “Is this recommended for NemoClaw?” Investigate, use judgment, and take the next useful authorized action.
+
+For each issue, verify current information, implement a focused fix, add meaningful regression coverage, validate, and create or update the existing PR. Continue through valid review findings, failures caused by the change, branch synchronization, and required gates. PR creation alone is not completion.
+
+Resolve blockers yourself when possible. Use safe, project-appropriate workarounds within scope. If a blocker requires external access, hardware, or approval, state exactly what is missing and continue other unblocked work. Recheck earlier blockers when new evidence arrives.
+
+Track validation against the current commit and relevant platform. Do not weaken tests, bypass security or approvals, or merge/deploy without existing authorization. Do not ask again for authorization already granted.
+
+Maintain a concise work record of completed work, PR links, current commits, remaining gates, blockers, confirmed lessons, and next actions. Keep work-specific lessons in that record and apply them to relevant future steps. Resume from the record after interruptions rather than repeating completed investigations.
+
+Give brief progress updates while working; an update is not a stopping point. Change approach when repeated attempts produce no new evidence.
+
+Only stop when the agreed work is complete or no useful authorized action remains. If you need me, explain the blocker, what you tried, why you cannot resolve it, the exact action needed, and your recommendation.
+
+Respect explicit user stops and paused or deleted goals. These standing instructions do not authorize restarting them.
+
+While work is active, continue the next useful authorized action.

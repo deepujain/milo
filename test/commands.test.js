@@ -101,3 +101,20 @@ test('user direction reaches the prompt for PR runs and is refused for read-only
   assert.throws(()=>commandSpec({command:'status',target:'a',prIds:['p1'],direction:'x'},projects,'',known),/Direction applies/);
   assert.doesNotMatch(commandPrompt(commandSpec({command:'loop',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
 });
+
+test('standing instructions default per project, can be turned off, and stay within run permissions',()=>{
+  const ps=[...projects,{id:'n',name:'NemoClaw',repo:'NVIDIA/NemoClaw'}];
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'NVIDIA/NemoClaw',state:'OPEN',url:'https://github.com/NVIDIA/NemoClaw/pull/9'}];
+  const other=commandSpec({command:'repair',target:'a',prIds:['p1'],publish:true},ps,'',known);
+  assert.equal(other.standing.id,'pr-lifecycle');
+  const p=commandPrompt(other,'/lib');
+  assert.match(p,/STANDING INSTRUCTIONS \(PR lifecycle\)[\s\S]*Merge queue\/gates/);assert.match(p,/Authorization means this run's permissions/);
+  const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
+  assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/nemoclaw-contributor-create-pr/);
+  assert.equal(commandSpec({command:'loop',target:'n',prIds:['p2'],standing:'pr-lifecycle'},ps,'',known).standing.id,'pr-lifecycle');
+  const off=commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'none'},ps,'',known);
+  assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS/);
+  assert.throws(()=>commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
+  const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
+  assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Loop and Autopilot');
+});

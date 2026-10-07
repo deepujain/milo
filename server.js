@@ -15,6 +15,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_REC
 import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
+import {standingCatalog} from './lib/standing.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool,withBlank,blankText,SCREEN_MAX} from './lib/issue-pool.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
@@ -479,7 +480,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -622,7 +623,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
-    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true}});
+    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true},standing:standingCatalog()});
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
@@ -740,6 +741,8 @@ const server = http.createServer(async(req,res)=>{
       if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
       const data=await body(req);
+      // The saved draft flag lags a "Ready for review" click made on GitHub until the next sync.
+      if(pr.isDraft&&data.commentOnly!==true)try{const live=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','isDraft']));if(live.isDraft===false){pr.isDraft=false;await store.save();}}catch{}
       if(pr.isDraft&&data.commentOnly!==true)return json(res,409,{error:'Mark the PR ready for review before requesting reviewers.'});
       const reviewers=[...new Set((Array.isArray(data.reviewers)?data.reviewers:[]).map(r=>String(r).trim().replace(/^@/,'')))].filter(Boolean);
       const commentOnly=data.commentOnly===true;

@@ -802,11 +802,25 @@ function actionDock(p,selected){
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
+function standingChoices(p){
+ const repo=String(p?.repo||'').toLowerCase();
+ return (state.standing||[]).filter(s=>!s.repos||s.repos.includes(repo));
+}
+function standingSection(action,p,picked){
+ if(!['repair','loop','autopilot'].includes(action)||!state.capabilities?.standing)return '';
+ const choices=standingChoices(p),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
+ return `<section class="dialog-section"><label class="field-label" for="action-standing">Standing instructions</label>
+  <select class="field" id="action-standing" name="standing" data-change="standingPick">${choices.map(s=>`<option value="${esc(s.id)}" ${s.id===value?'selected':''}>${esc(s.label)}</option>`).join('')}<option value="none" ${value==='none'?'selected':''}>None</option></select>
+  <p class="hint">The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the permissions above.</p>
+  <details class="standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
+}
 function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
  const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const meta=ACTIONS[action],writes=!meta.readOnly,chain=action==='chain',canLand=['autopilot','chain'].includes(action);
  const why=actionAvailability(action,selected,p),blocked=writes&&cursorWriteBlocked();
+ const defaultOn=['repair','loop','autopilot','evidence'].includes(action);
+ prefs={...prefs,publish:prefs.publish??defaultOn,fullAccess:prefs.fullAccess??defaultOn};
  openModal(`<form id="action-form" data-action="${action}" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(meta.desc)}</p></div></header>
   <div class="dialog-cols"><div class="dialog-col">
@@ -817,13 +831,14 @@ function actionDialog(action,prefs={}){
   </section>
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
-   ${action==='evidence'?switchRow('publish',prefs.publish??true,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
+   ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
     :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
    ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
-   ${switchRow('fullAccess',action==='evidence'?prefs.fullAccess??true:prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
+   ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
+  ${standingSection(action,p,prefs.standing)}
   ${['repair','loop','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="3" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions above or overrides repository policy.</p></section>`:''}
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
@@ -3739,7 +3754,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
  useCodex:async()=>{
   const f=document.getElementById('action-form');if(!f)return;
-  const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||''};
+  const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
   await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
  },
  cursorRecheck:async()=>{try{state.settings=await api('/api/settings',{cursorWriteBlocked:false});render();toast('Pulsar will try Cursor for the next write run.');}catch(e){toast(e.message,'error');}},
@@ -3772,7 +3787,8 @@ const changes={
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
- agentModel:t=>saveAgent({model:t.value})
+ agentModel:t=>saveAgent({model:t.value}),
+ standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
  const fn=changes[e.target.dataset?.change];if(fn){fn(e.target);return;}
@@ -3811,6 +3827,7 @@ const submits={
   const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}
    :action==='evidence'?{command:'repair',intent:'evidence',target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||''}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
   const direction=String(data.get('direction')||'').trim();if(direction)payload.direction=direction;
+  if(data.has('standing'))payload.standing=data.get('standing');
   if(action==='loop'&&ui.selectedPRs.length>1){
    const started=[],failed=[];
    for(const id of ui.selectedPRs){const n=state.prs.find(p=>p.id===id)?.number;try{const run=await api('/api/commands',{...payload,prIds:[id]});state.runs.unshift(run);started.push(n);}catch(e){failed.push(`#${n}: ${e.message}`);}}
