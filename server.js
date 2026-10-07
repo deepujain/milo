@@ -303,11 +303,16 @@ async function syncProject(project) {
         if(canCelebrate(previous,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);}
       }catch{previous.error='Could not verify whether this PR closed. Showing its last observed state.';}
     }
-    if (!project.mergedObservedAt || Date.now()-Date.parse(project.mergedObservedAt)>3600000) {
+    // A PR that merged after the last count recounts now instead of within the hour. Search can lag the merge, so a count
+    // that has not moved yet is retried on later syncs for ten minutes.
+    if(store.state.prs.some(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.mergedAt&&Date.parse(p.mergedAt)>Date.parse(project.mergedObservedAt||0)))project.mergedPending=true;
+    if (project.mergedPending || !project.mergedObservedAt || Date.now()-Date.parse(project.mergedObservedAt)>3600000) {
       try {
+        const before=project.mergedCount;
         const result=JSON.parse(await gh(['api','search/issues','-X','GET','-f',`q=repo:${project.repo} is:pr is:merged author:${login}`,'-f','per_page=1']));
         if(result.incomplete_results || !Number.isInteger(result.total_count)) throw new Error('Merged count is incomplete');
         if(creditRepos.has(project.repo.toLowerCase()))await refreshCredit(project,login);else project.mergedCount=result.total_count;project.mergedObservedAt=observedAt;delete project.mergedError;
+        if(!project.mergedPending||project.mergedCount!==before||Date.now()-Date.parse(project.mergedPendingAt||observedAt)>600000){delete project.mergedPending;delete project.mergedPendingAt;}else project.mergedPendingAt||=observedAt;
       } catch(e) { project.mergedError=e.message; }
     }
     if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
