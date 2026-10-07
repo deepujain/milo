@@ -240,3 +240,28 @@ export function projectChecks(pr){
  const checks=latestChecks(pr.statusCheckRollup).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)).map(c=>({name:c.name||c.context||'Check',status:c.conclusion||c.state||c.status||'Unknown',url:c.detailsUrl||c.targetUrl,at:c.completedAt||c.startedAt}));
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }
+
+/* The open-PR list in three sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), and what
+   waits on someone else. A wait that has gone quiet long enough to ask about moves up to Needs you. */
+export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['waiting','Waiting on others']];
+export function prGroup(next,{ask=null}={}){
+ if(next?.running||next?.owner==='Pulsar')return 'motion';
+ if(next?.owner==='You'||ask)return 'you';
+ if(next?.owner==='CI')return 'motion';
+ return 'waiting';
+}
+const since=pr=>Date.parse(pr.updatedAt||pr.observedAt||'')||0;
+// Within Needs you, blocking problems first (failing checks, conflicts, a blocked readiness gate), then ready PRs before
+// drafts, then the one idle longest. In motion: running agents before CI, newest first. Waiting: the longest wait first.
+export function prGroupOrder(group,a,b){
+ if(group==='you'){
+  const block=x=>x.pr.readiness?.state==='blocked'||prSignals(x.pr).ci.failed>0||/conflict/i.test(x.next?.label||'')?0:1;
+  return block(a)-block(b)||(a.pr.isDraft?1:0)-(b.pr.isDraft?1:0)||since(a.pr)-since(b.pr);
+ }
+ if(group==='motion')return (b.next?.running?1:0)-(a.next?.running?1:0)||since(b.pr)-since(a.pr);
+ return since(a.pr)-since(b.pr);
+}
+export function groupPRs(prs,{next,ask=()=>null}){
+ const rows=prs.map(pr=>{const n=next(pr);return {pr,next:n,group:prGroup(n,{ask:ask(pr)})};});
+ return PR_GROUPS.map(([id,label])=>({id,label,rows:rows.filter(r=>r.group===id).sort((a,b)=>prGroupOrder(id,a,b))}));
+}

@@ -12,6 +12,16 @@ description: >-
 
 # NemoClaw PR Contribution Recipe
 
+## Branch routing
+
+This adapter covers the `main` contribution line. For an explicit `v1` branch,
+v1 PR, or `nemoclaw-v1` request, read [the v1 adapter](../nemoclaw-v1/SKILL.md)
+and execute that adapter instead of this recipe's main-specific commands.
+Refresh a PR's actual base before routing. Both lines share the repository's
+authored-open limit; selecting v1 does not create extra slots. An unspecified
+NemoClaw request retains this adapter's scope unless the active user context
+explicitly selects v1. Do not run both adapters for the same PR.
+
 Command scope follows the [shared command contract](../../references/commands.md):
 Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
 Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.

@@ -1,5 +1,5 @@
 /* ── Halloween style ────────────────────────────────────
-   <html data-style="halloween" data-patches>: the Varsity patches and Graduate headings from varsity.css, recoloured
+   <html data-style="halloween" data-patches>: the stitched patches and Graduate headings from patches.css, recoloured
    in orange, purple, black, lime and bone. Halloween Light is parchment, Halloween Dark is dusk. Body text, tables,
    PR lists and logs keep the Normal faces and AA contrast. The receipt paper and the machine keep their own colours.
    The brand's A is a jack-o'-lantern; halloween.js flickers its candle and flies a bat out of it. */
@@ -183,3 +183,21 @@
 @media (forced-colors:active){[data-style="halloween"] :is(.bl-jack,.hw-spiders){display:none}}
 [data-style="halloween"] .jl-witch{transition:opacity .5s ease}
 [data-style="halloween"] .jl-orb.witch-away .jl-witch{opacity:0;transition:none}
+
+/* API meter: a jack-o'-lantern holding what is left. Plenty glows pumpkin, half gone turns purple, nearly out turns
+   ember red, and a pause makes the candle flicker. */
+[data-style="halloween"] .api-rings{display:none}
+[data-style="halloween"] .api-pumpkin{display:block;filter:drop-shadow(0 1px 2px #7c2d1233)}
+[data-style="halloween"] .api-meter.tone-emerald{--tone:var(--pumpkin);--tone-soft:var(--pumpkin-soft);--tone-ink:var(--pumpkin-ink)}
+[data-style="halloween"] .api-meter.tone-sapphire{--tone:var(--amethyst);--tone-soft:var(--amethyst-soft);--tone-ink:var(--amethyst-ink)}
+[data-style="halloween"] .api-meter.tone-topaz{--tone:#c2410c;--tone-soft:#c2410c26;--tone-ink:#9a3412}
+[data-style="halloween"] .pk-stem{fill:none;stroke:#4d7c0f;stroke-width:2.2;stroke-linecap:round}
+[data-style="halloween"] .pk-shell{fill:color-mix(in srgb,var(--tone) 14%,var(--surface));stroke:var(--edge);stroke-width:1.1}
+[data-style="halloween"] .pk-fill{fill:var(--tone);transition:clip-path .6s ease}
+[data-style="halloween"] .pk-rib{fill:none;stroke:#0000002e;stroke-width:1}
+[data-style="halloween"] .pk-face{fill:var(--edge)}
+[data-style="halloween"][data-theme="dark"] .pk-face{fill:#fde047;filter:drop-shadow(0 0 2px #facc15)}
+[data-style="halloween"][data-theme="dark"] .pk-shell{stroke:#000}
+[data-style="halloween"] .api-pumpkin.paused .pk-face{animation:pulsar-candle 1.4s steps(12,jump-none) infinite}
+[data-style="halloween"] .api-meter-main b{color:var(--tone-ink)}
+@media (prefers-reduced-motion:reduce){[data-style="halloween"] .api-pumpkin.paused .pk-face{animation:none}}

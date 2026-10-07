@@ -4,6 +4,17 @@ import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {discoverProjects} from '../lib/projects.js';
+test('a chat-only branch adapter cannot replace the dashboard repository adapter',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-branch-adapter-'));
+ try{
+ for(const [slug,content] of [['nemoclaw','Canonical repository: https://github.com/NVIDIA/NemoClaw'],['nemoclaw-v1','Canonical repository: https://github.com/NVIDIA/NemoClaw\nPulsar discovery: chat-only branch adapter']]){
+  const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
+ }
+ const projects=await discoverProjects(root);
+ assert.equal(projects.length,1);
+ assert.equal(projects[0].adapter,join(root,'projects/nemoclaw/SKILL.md'));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
 test('project discovery joins registry and nested adapters, deduplicates, and preserves provider/scope',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pulsar-catalog-'));
  try{

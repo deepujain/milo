@@ -1,7 +1,6 @@
-/* ── Varsity style ──────────────────────────────────────
-   Chenille patch look, opt in via <html data-style="varsity">.
-   theme.js also sets data-patches for Varsity and Halloween, so
-   these stitched rules serve both; halloween.css recolours them.
+/* ── Stitched patches ───────────────────────────────────
+   Chenille patch look keyed on <html data-patches>, which
+   theme.js sets for Halloween; halloween.css recolours it.
    Headings use Graduate (SIL OFL 1.1, public/fonts/Graduate-OFL.txt).
    Body, tables and logs keep the Normal faces.                  */
 @font-face{font-family:Graduate;src:url('/fonts/graduate.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
@@ -102,3 +101,11 @@
 @media (max-width:400px){
  [data-patches] .brand-mark{display:none}
 }
+
+/* The API meter as a stitched felt patch; halloween.css swaps its rings for a jack-o'-lantern. */
+[data-patches] .api-meter{background:var(--felt),linear-gradient(135deg,color-mix(in srgb,var(--tone) 14%,var(--surface)),var(--surface) 75%);
+ border:2px solid var(--patch-edge);outline:1.5px dashed var(--stitch);outline-offset:-5px;box-shadow:0 2px 0 var(--patch-edge)}
+[data-patches] .api-meter:hover{box-shadow:0 2px 0 var(--patch-edge),0 0 0 4px var(--tone-soft)}
+[data-patches] .api-meter-main b{font-family:var(--display);font-weight:400;font-size:15px;letter-spacing:.02em}
+[data-patches] .api-ring-track{stroke:color-mix(in srgb,var(--ink) 14%,transparent);stroke-dasharray:1.6 1.4}
+[data-patches] .api-ring-fill{stroke-width:3}

@@ -18,18 +18,18 @@ function boot(stored={},{dark=false}={}){
   return {root,meta,store,writes,api:context.pulsarStyle,stored:()=>Object.fromEntries(store)};
 }
 
-test('the old varsity on and off values migrate to the new style names under the same key',()=>{
+test('retired style values migrate to Normal under the same key',()=>{
   const off=boot({'pulsar-style':'classic'});
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
   assert.equal('patches' in off.root.dataset,false);
   assert.equal(off.store.get('pulsar-style'),'normal','and is saved again as normal');
 
-  const on=boot({'pulsar-style':'varsity'});
-  assert.equal(on.root.dataset.style,'varsity');
+  const on=boot({'pulsar-style':'halloween'});
+  assert.equal(on.root.dataset.style,'halloween');
   assert.equal(on.root.dataset.patches,'');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
-  for(const [value,style] of [['on','varsity'],['true','varsity'],['off','normal'],['false','normal'],['fancy','normal']]){
+  for(const [value,style] of [['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
     const b=boot({'pulsar-style':value});
     assert.equal(b.api.get(),style,`${value} reads as ${style}`);
     assert.equal(b.store.get('pulsar-style'),style);
@@ -64,33 +64,33 @@ test('a chosen style persists and is applied before first paint on the next load
   assert.equal(next.api.set('bogus'),'normal','unknown values fall back to Normal');
 });
 
-test('the menu offers Normal, Varsity and Halloween as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','varsity','halloween']);
+test('the menu offers Normal and Halloween as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','halloween']);
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
     assert.deepEqual(items,STYLES.map(s=>[s,String(s===current)]));
-    assert.equal((html.match(/tabindex="-1"/g)||[]).length,3,'items are reached with the arrow keys, not Tab');
+    assert.equal((html.match(/tabindex="-1"/g)||[]).length,2,'items are reached with the arrow keys, not Tab');
     assert.match(toggleLabel(current),new RegExp(`Page style: ${STYLE_NAMES[current]}\\.`));
   }
   assert.match(menuMarkup('normal'),/sm-icon is-normal[^>]*>Aa</);
-  assert.match(menuMarkup('normal'),/sm-icon is-varsity/);
+  assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-varsity/);
   assert.match(menuMarkup('normal'),/sm-icon is-halloween/);
   assert.doesNotMatch(menuMarkup('halloween'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
 });
 
 test('arrow keys, Home and End move focus through the menu and wrap; opening focuses the checked item',()=>{
-  assert.equal(nextFocus('ArrowDown',0,3),1);
-  assert.equal(nextFocus('ArrowDown',2,3),0);
-  assert.equal(nextFocus('ArrowUp',0,3),2);
-  assert.equal(nextFocus('Home',2,3),0);
-  assert.equal(nextFocus('End',0,3),2);
-  assert.equal(nextFocus('Enter',1,3),null,'Enter activates the item as a click');
-  assert.equal(openFocus('halloween'),2);
-  assert.equal(openFocus('varsity'),1);
+  assert.equal(nextFocus('ArrowDown',0,2),1);
+  assert.equal(nextFocus('ArrowDown',1,2),0);
+  assert.equal(nextFocus('ArrowUp',0,2),1);
+  assert.equal(nextFocus('Home',1,2),0);
+  assert.equal(nextFocus('End',0,2),1);
+  assert.equal(nextFocus('Enter',1,2),null,'Enter activates the item as a click');
+  assert.equal(openFocus('halloween'),1);
+  assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
-  assert.equal(openFocus('normal','last'),2);
+  assert.equal(openFocus('normal','last'),1);
 });
 
 test('the bat starts and ends hidden at the lantern and circles it',()=>{

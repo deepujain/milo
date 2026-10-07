@@ -7,11 +7,11 @@ an execution console.
 Primary navigation has four pages: Projects, Workspace, Pull requests and
 Activity. Skills, Guide, theme, page style and Settings are icon buttons in the
 top bar. The T button opens the page style menu (`public/style-menu.js`):
-Normal (default), Varsity or Halloween. The choice is saved on the device under
-`pulsar-style` (an old `classic` value reads as Normal) and applied by
+Normal (default) or Halloween. The choice is saved on the device under
+`pulsar-style` (retired `classic` and `varsity` values read as Normal) and applied by
 `public/theme.js` before first paint as `data-style` on the root, with
-`data-patches` for the two patch styles. The shared stitched rules live in
-`public/varsity.css`; Halloween's palette, jack-o'-lantern and bat live in
+`data-patches` for Halloween. The stitched patch rules live in
+`public/patches.css`; Halloween's palette, jack-o'-lantern and bat live in
 `public/halloween.css` and `public/halloween.js`. Light and dark stay on their
 own button. The music button after T (`public/music.js`) toggles a WebAudio
 loop for the current style, scheduled ahead on the audio clock with no audio

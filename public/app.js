@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
+import {groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
@@ -97,6 +97,37 @@ function relative(value){
  if(!value)return 'never';
  const seconds=Math.max(0,Math.floor((Date.now()-new Date(value))/1000));
  return seconds<60?'just now':seconds<3600?`${Math.floor(seconds/60)}m ago`:seconds<86400?`${Math.floor(seconds/3600)}h ago`:seconds<86400*7?`${Math.floor(seconds/86400)}d ago`:new Date(value).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+}
+const clock=v=>new Date(v).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+/* GitHub's API budget as a meter in the header: two rings, GraphQL outside and REST inside, coloured by how much is
+   left, with the tighter bucket's count and its reset. While sync is paused the meter says why and counts down. */
+const until=v=>{const m=Math.max(0,Math.ceil((Date.parse(v)-Date.now())/60000));return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`;};
+const meterTone=f=>f<=0?'ruby':f<0.1?'topaz':f<0.5?'sapphire':'emerald';
+function apiRing(b,r){
+ const c=2*Math.PI*r,f=Math.max(0,Math.min(1,b.remaining/b.limit));
+ return `<circle class="api-ring-track" r="${r}" cx="12" cy="12"/><circle class="api-ring-fill tone-${meterTone(f)}" r="${r}" cx="12" cy="12" stroke-dasharray="${(c*f).toFixed(2)} ${c.toFixed(2)}"/>`;
+}
+// Halloween's meter: a jack-o'-lantern that holds what is left of the budget, filled from the bottom.
+const PUMPKIN='M12 7c-1.2-.9-3.3-1-4.9-.2C4.5 8 3.5 10.6 3.8 13.6c.3 3.4 2.6 5.9 5.4 5.9.9 0 1.9-.3 2.8-.8.9.5 1.9.8 2.8.8 2.8 0 5.1-2.5 5.4-5.9.3-3-.7-5.6-3.3-6.8-1.6-.8-3.7-.7-4.9.2z';
+function apiPumpkin(f,pause){
+ const top=6.3,bottom=19.6,y=(bottom-(bottom-top)*f).toFixed(2);
+ return `<svg class="api-pumpkin${pause?' paused':''}" viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="api-pumpkin-level"><rect x="0" y="${y}" width="24" height="24"/></clipPath></defs>
+  <path class="pk-stem" d="M12 6.8c-.2-1.6.3-2.9 1.9-3.5"/><path class="pk-shell" d="${PUMPKIN}"/><path class="pk-fill" d="${PUMPKIN}" clip-path="url(#api-pumpkin-level)"/>
+  <path class="pk-rib" d="M9.3 7.4c-1.4 3.1-1.4 8.1 0 11.6M14.7 7.4c1.4 3.1 1.4 8.1 0 11.6"/>
+  <path class="pk-face" d="M8.2 11.6l1.7-1.8 1.1 2.3zM15.8 11.6l-1.7-1.8-1.1 2.3zM8.3 14.5c1.1 1.3 2.3 1.9 3.7 1.9s2.6-.6 3.7-1.9l-1.3.3-.8.9-.8-.7-.8.9-.8-.9-.8.7-.8-.9z"/></svg>`;
+}
+function apiBudget(){
+ const pause=state.syncStatus?.kind==='rate-limit'&&Date.parse(state.syncStatus.retryAt)>Date.now()?state.syncStatus:null;
+ const buckets=(state.rateLimit?.buckets||[]).filter(b=>b.id!=='search'),gql=buckets.find(b=>b.id==='graphql'),rest=buckets.find(b=>b.id==='core');
+ const tip=[...buckets.map(b=>`${b.name}: ${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} left${b.resetAt?`, resets ${clock(b.resetAt)}`:''}`),pause?.message||'',state.rateLimit?.at?`Read ${relative(state.rateLimit.at)}.`:''].filter(Boolean).join('\n');
+ if(!buckets.length&&!pause)return '';
+ const low=[...buckets].sort((a,b)=>a.remaining/a.limit-b.remaining/b.limit)[0];
+ const tone=pause?'ruby':meterTone(low.remaining/low.limit);
+ const left=pause?0:Math.max(0,Math.min(1,low.remaining/low.limit));
+ const rings=`<svg class="api-rings${pause?' paused':''}" viewBox="0 0 24 24" aria-hidden="true">${gql?apiRing(gql,10):''}${rest?apiRing(rest,6):''}</svg>${apiPumpkin(left,pause)}`;
+ const body=pause?`<span class="api-meter-main"><b>${pause.limit==='secondary'?'Busy limit':`${esc(pause.bucket||'API')} limit`}</b><small>sync paused</small></span><span class="api-meter-sep"></span><span class="api-meter-reset">${icon('clock')}resumes in ${esc(until(pause.retryAt))}</span>`
+  :`<span class="api-meter-main"><b>${low.remaining.toLocaleString()}</b><small>GitHub calls left</small></span>${low.resetAt?`<span class="api-meter-sep"></span><span class="api-meter-reset">${icon('clock')}${esc(clock(low.resetAt))}</span>`:''}`;
+ return `<span class="api-meter tone-${tone}" role="status" title="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g,'. '))}">${rings}${body}</span>`;
 }
 function exactTime(value){return value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Time unavailable';}
 function duration(start,end){
@@ -199,7 +230,7 @@ const projectNameByRepo=repo=>projectByRepo(repo)?.name||String(repo||'').split(
 const projectPRs=p=>state.prs.filter(pr=>pr.repo.toLowerCase()===p.repo.toLowerCase());
 const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(String(a.updatedAt||a.observedAt||''));
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
-const needsYou=pr=>pr.state==='OPEN'&&prNext(pr).owner==='You';
+const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr),{ask:maintainerAsk(pr)})==='you';
 // Mirrors the server: one write agent per repository, at most MAX_AGENTS at once.
 const MAX_AGENTS=3;
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
@@ -452,7 +483,7 @@ function projectsPage(){
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
  ${onboardingPanel()}
- ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>GitHub’s rate limit was reached. Saved counts are shown. Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
+ ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
  <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
  ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
 }
@@ -646,7 +677,7 @@ function projectWorkspace(p){
  ].filter(Boolean);
  return `<header class="ws-header">
   <div class="ws-identity">${projectLogo(p,'xl')}<div><h1>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${open.length} of ${p.contributionLimit} slots used`:''}</p>${policyChips(p)}</div></div>
-  <div class="ws-header-actions">${projectSelect('scope-select')}<button class="button ghost" data-do="syncProject" ${p.syncing||p.provider!=='github'?'disabled':''}>${icon('refresh',p.syncing?'spin':'')}Refresh</button><button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
+  <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="syncProject" ${p.syncing||p.provider!=='github'?'disabled':''}>${icon('refresh',p.syncing?'spin':'')}Refresh</button><button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
  ${workspaceTabs(open.length,p)}
@@ -654,12 +685,15 @@ function projectWorkspace(p){
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
+const PR_GROUP_TONE={you:'amber',motion:'purple',waiting:'muted'};
+const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',motion:'A Pulsar run or CI is working on it',waiting:'A reviewer, maintainer or upstream PR has it, longest wait first'};
 function prWorkspace(p){
  const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
- const waiting=open.filter(pr=>['Maintainer','Reviewer / maintainer','CI'].includes(nextAction(pr).owner));
- const rows=ui.prFilter==='you'?open.filter(needsYou):ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:open;
+ const groups=groupPRs(open,{next:prNext,ask:maintainerAsk}),group=id=>groups.find(g=>g.id===id).rows.map(r=>r.pr);
+ const mineNow=group('you'),waiting=group('waiting');
+ const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const runs=workspacePRRuns(p),latest=runs[0];
  const owners=latest?all.map(pr=>prRunActivity(latest,pr)&&pr).filter(Boolean):[];
@@ -669,14 +703,15 @@ function prWorkspace(p){
  <section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
-   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',open.filter(needsYou).length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair, loop or explain them</span>`:''}
    ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':'Reload closed'}</button>`:''}
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
   ${ui.prFilter==='closed'?`<p class="hint pad">Last ${plural(ui.closedWeeks,'week')}, since ${esc(shortDay(closedSince()))}. Closed PRs can be used for Learn, Explain and Reload.</p>`:''}
-  <div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>
+  ${ui.prFilter==='open'&&open.length?groups.filter(g=>g.rows.length).map(g=>`<section class="pr-group pr-group-${g.id}" aria-label="${esc(g.label)}"><h4 class="pr-group-head">${gemDot(PR_GROUP_TONE[g.id])}${esc(g.label)}<span class="count">${g.rows.length}</span><small>${esc(PR_GROUP_HINT[g.id])}</small></h4><div class="pr-list" role="list">${g.rows.map(r=>workspaceRow(r.pr)).join('')}</div></section>`).join('')
+   :`<div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>`}
   ${ui.prFilter==='closed'&&closedReady?`<button class="load-more" data-do="olderClosed" ${ui.historyLoading?'disabled':''}>${ui.historyLoading?'Loading…':`Show last ${plural(ui.closedWeeks+1,'week')} · since ${esc(shortDay(closedSince(ui.closedWeeks+1)))}`}</button>`:''}
  </section>
  ${actionDock(p,selected)}`;
@@ -722,7 +757,9 @@ function workspaceRow(pr){
 }
 function readinessChip(pr){
  const open=ui.readyOpen.has(pr.id),r=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
- return `<button type="button" class="tag tone-${READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(r?.detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(r?.label||'Readiness')}</button>`;
+ const asked=r?.state==='handoff'?requestedReviewers(pr):[];
+ const label=asked.length?'Review requested':r?.label,detail=asked.length?`Every applicable gate passed on this head. Waiting on ${asked.join(', ')}.`:r?.detail;
+ return `<button type="button" class="tag tone-${READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(label||'Readiness')}</button>`;
 }
 function prRowProgress(pr){
  const run=state.runs.filter(r=>!r.issueTask&&!r.reviewTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
@@ -3268,7 +3305,7 @@ function settingsPage(){
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
-   <div class="setting-row"><span><strong>Page style</strong><small>Varsity turns headings and buttons into stitched patches. Halloween does the same in pumpkin colours.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
+   <div class="setting-row"><span><strong>Page style</strong><small>Halloween turns headings and buttons into stitched patches in pumpkin colours.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
     <label class="field-label" for="settings-workspace">Local checkout${p?` for <strong>${esc(p.name)}</strong>`:' · default'}</label>

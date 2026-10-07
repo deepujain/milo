@@ -187,14 +187,14 @@ Pulsar kept, marked partial. A side feed shows live GitHub updates.
 
 ### Style, sound and celebrations
 
-- **Page styles** on the T button: Normal, Varsity (stitched letterman patch
-  headings and buttons) or Halloween (pumpkin colours, a jack-o'-lantern and an
-  occasional bat), each in light or dark.
+- **Page styles** on the T button: Normal or Halloween (stitched patch headings
+  and buttons in pumpkin colours, a jack-o'-lantern and an occasional bat), each
+  in light or dark.
 - **Music** on the note button: a short loop made on the fly for the style
-  (lo-fi keys, a stadium march, or a haunted harpsichord). Off by default; it
+  (lo-fi keys or a haunted harpsichord). Off by default; it
   keeps playing across pages and is mixed into recordings.
-- **Celebrations:** a PR landing at main sprays gems (Normal), footballs, stars
-  and pennants (Varsity) or jack-o'-lanterns and bats (Halloween). An approved
+- **Celebrations:** a PR landing at main sprays gems (Normal) or
+  jack-o'-lanterns and bats (Halloween). An approved
   review sprays colourful candies (pumpkins at Halloween). Real celebrations
   need a newly confirmed GitHub merge or approval.
 - **Record** on a Live journey replays it and saves a 1440p, 60 fps video named
@@ -336,6 +336,12 @@ Launch replaces Fill. The old Fill, replenish, and replinish commands are not
 supported and do not silently start Launch. `setup` remains an alternative to
 Bootstrap.
 
+For NemoClaw's Rust/OpenTofu development line, use the separate
+[v1 chat adapter](library/projects/nemoclaw-v1/SKILL.md), for example
+`pulsar launch nemoclaw-v1 next`. It targets `v1` and shares NemoClaw's
+repository-wide PR limit. The web dashboard currently retains the main adapter;
+it has no separate v1 project card or branch-scoped selection.
+
 ### Examples
 
 ```text
@@ -382,7 +388,7 @@ states, not interchangeable progress labels.
 Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
 commit credentials or runtime data. The web service binds to loopback; it is
 not a hosted multi-user service. Project logos load from external sources;
-fonts are bundled locally (Inter, and Graduate for the Varsity and Halloween styles, both
+fonts are bundled locally (Inter, and Graduate for the Halloween style, both
 under the SIL Open Font License in `public/fonts/`).
 
 ```sh

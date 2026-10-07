@@ -152,3 +152,22 @@ test('the journey places an open problem where it sits',()=>{
  assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[red]}),'ci');
  assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[],reviewDecision:'CHANGES_REQUESTED'}),'review');
 });
+
+test('open PRs group by who acts next and sort inside each group',async()=>{
+ const {groupPRs,prGroup}=await import('../public/pr-status.js');
+ assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'Pulsar',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
+ assert.equal(prGroup({owner:'Reviewer / maintainer'}),'waiting');assert.equal(prGroup({owner:'Reviewer / maintainer'},{ask:{title:'Ask for a review'}}),'you','a quiet wait moves up');
+ const at=d=>`2026-10-0${d}T00:00:00Z`,fail=[{name:'t',status:'COMPLETED',conclusion:'FAILURE'}];
+ const prs=[
+  {id:'draft',isDraft:true,updatedAt:at(1),n:{owner:'You',label:'Fix 1 Advisor finding'}},
+  {id:'ci-red',updatedAt:at(5),statusCheckRollup:fail,n:{owner:'You',label:'Investigate CI failures'}},
+  {id:'conflict',isDraft:true,updatedAt:at(6),n:{owner:'You',label:'Repair conflicts'}},
+  {id:'old-wait',updatedAt:at(1),n:{owner:'Reviewer / maintainer',label:'Await required review'}},
+  {id:'new-wait',updatedAt:at(4),n:{owner:'Maintainer',label:'x'}},
+  {id:'ci',updatedAt:at(3),n:{owner:'CI',label:'Wait for checks'}},
+  {id:'run',updatedAt:at(2),n:{owner:'Pulsar',running:true,label:'Repairing'}},
+ ];
+ const g=Object.fromEntries(groupPRs(prs,{next:p=>p.n}).map(x=>[x.id,x.rows.map(r=>r.pr.id)]));
+ assert.deepEqual(g.you,['ci-red','conflict','draft'],'blocking first, then the rest by longest idle');
+ assert.deepEqual(g.motion,['run','ci']);assert.deepEqual(g.waiting,['old-wait','new-wait'],'longest wait first');
+});

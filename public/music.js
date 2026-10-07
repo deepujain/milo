@@ -14,17 +14,6 @@ const at=(bar,step)=>bar*16+step;
 // A track is either drum hits (a pattern string, one character per step, "." is a rest) or notes as
 // [step, midi, length in steps].
 export const LOOPS={
-  varsity:{title:'Stadium march',bpm:124,steps:64,swing:0,filter:6200,tracks:[
-    {voice:'kick',gain:.9,hits:bars('x.......x.....x.',4)},
-    {voice:'snare',gain:.45,hits:bars('....x.......x...',3)+'....x.......x.xx'},
-    {voice:'hat',gain:.22,hits:bars('x.x.x.x.x.x.x.x.',4)},
-    {voice:'tuba',gain:.55,notes:[[0,36,2],[4,43,2],[8,36,2],[12,43,2],[16,41,2],[20,48,2],[24,41,2],[28,48,2],
-      [32,43,2],[36,50,2],[40,43,2],[44,50,2],[48,36,2],[52,43,2],[56,36,2],[60,31,2]]},
-    {voice:'organ',gain:.3,notes:[[0,76,2],[2,79,2],[4,84,4],[8,79,2],[10,76,2],[12,79,4],
-      [16,81,2],[18,84,2],[20,81,2],[22,77,2],[24,81,4],[28,79,4],
-      [32,83,2],[34,86,2],[36,83,2],[38,79,2],[40,86,4],[44,83,4],
-      [48,84,3],[51,83,1],[52,81,2],[54,79,2],[56,76,2],[58,74,2],[60,72,4]]}
-  ]},
   halloween:{title:'Haunted harpsichord',bpm:108,steps:64,swing:.18,filter:5200,tracks:[
     {voice:'kick',gain:.55,hits:bars('x.......x.......',4)},
     {voice:'bone',gain:.3,hits:bars('....x..x....x...',4)},

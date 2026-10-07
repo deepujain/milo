@@ -19,6 +19,7 @@ import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool} from './lib/issue-pool.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
+import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
 import { readiness, gateName } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
@@ -133,15 +134,16 @@ const port = Number(process.env.PORT || 4317);
 let refreshing = false;
 const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
 let quotaProbe;
+async function readRateLimit(){
+  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
+}
 async function gh(args) {
   const graphql=args[0]==='pr'||args[1]==='graphql';
   if(graphql && Date.parse(store.state.syncStatus?.retryAt)>Date.now())throw new Error(store.state.syncStatus.message);
   try{return await rawGh(args);}catch(error){
     if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
       if(!quotaProbe)quotaProbe=(async()=>{
-        let retryAt=new Date(Date.now()+15*60000).toISOString();
-        try{const q=JSON.parse(await rawGh(['api','graphql','-f','query={rateLimit {remaining resetAt}}']));if(q.data?.rateLimit?.remaining===0)retryAt=q.data.rateLimit.resetAt;}catch{}
-        store.state.syncStatus={kind:'rate-limit',retryAt,message:'GitHub rate limit reached. Saved data is shown; sync will resume automatically.'};store.save();broadcast();
+        store.state.syncStatus=pauseFor(await readRateLimit(),{error:String(error.stderr||error.message)});store.save();broadcast();
       })().finally(()=>{quotaProbe=null;});
       await quotaProbe;
       throw new Error(store.state.syncStatus.message);
@@ -928,7 +930,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/varsity.css':'varsity.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/patches.css':'patches.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     const content=await readFile(join(root,'public',files[url.pathname]));
     res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
@@ -1120,6 +1122,7 @@ async function autoReview(items){
   }
 }
 setInterval(()=>{void syncReviewRequests();},180000).unref();
+setInterval(()=>{void readRateLimit();},60000).unref();setTimeout(()=>{void readRateLimit();},2000).unref();
 setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter(r=>r.kind==='review').slice(0,30))void recordReviewAuthors(r);},5000).unref();
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();

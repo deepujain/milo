@@ -22,6 +22,7 @@ if(name==='cursor-agent'){
  process.exit(0);
 }
 if(name==='gh') {
+ if(a[1]==='rate_limit'){const r=Date.parse('2099-01-01T00:00:00Z')/1000;console.log(JSON.stringify({resources:{core:{limit:5000,remaining:5000,reset:r},graphql:{limit:5000,remaining:0,used:5000,reset:r}}}));process.exit(0);}
  if(a[1]==='graphql'){console.log(JSON.stringify({data:{rateLimit:{remaining:0,resetAt:'2099-01-01T00:00:00Z'}}}));process.exit(0);}
  if(a[0]==='pr'&&a[2]==='9'){console.error('GraphQL: API rate limit already exceeded');process.exit(1);}
  if(a[0]==='api') console.log(JSON.stringify({login:'fixture'}));
@@ -94,7 +95,7 @@ if(name==='gh') {
  assert.equal((await request('/api/project-runs',{command:'repair',projectIds:['missing']})).status,400);
  const limited=await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  assert.match(limited.data.error,/rate limit/);
- assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00Z');
+ assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00.000Z');
  await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
