@@ -1858,7 +1858,7 @@ function prOutcome(body){
  return text.match(/^.{20,320}?[.!?](?=\s|$)/)?.[0]||'';
 }
 const HANDOFF_SAYS={coderabbit:'CodeRabbit',signatures:'all commits are verified',findings:'no review threads are open'};
-function handoffComment(pr,x){
+function handoffComment(pr,x,{focus=''}={}){
  const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>!['passed','skipped','n/a'].includes(r.state));
  const ok=r=>['passed','skipped'].includes(r.state),issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
  const lines=[`Ready for review at \`${x.head.slice(0,7)}\`${issues.length?`, fixing ${issues.join(', ')}`:''}.`];
@@ -1868,6 +1868,7 @@ function handoffComment(pr,x){
  const list=a=>a.length<2?a.join(''):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
  const status=[green.length?`${list(green)} ${green.length===1&&green[0]!=='CI'?'is':'are'} green on this head`:'',...facts].filter(Boolean);
  if(status.length)lines.push('',`${list(status).replace(/^./,c=>c.toUpperCase())}.`);
+ if(focus)lines.push('',`Worth a close look: ${focus.replace(/^worth a close look:\s*/i,'').replace(/\.?$/,'.')}`);
  if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');
 }
@@ -1905,7 +1906,7 @@ function decisionPanel(pr,p){
   <div class="decision-card tone-${stale?'muted':d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}${stale?' decision-stale':''}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}${stale?' · superseded':''}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
   ${stale?`<p class="hint">${icon('alert')}${esc(staleNote(pr))}</p>`:''}
   <div class="row-actions">${stale?'':go}${decideBtn(stale?'Decide again':'Re-decide',stale?'primary':'ghost')}</div></div>
-  <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
+  <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
 // Repositories where GitHub refused this user's reviewer request, for this session.
@@ -1923,7 +1924,7 @@ function requestReviewDialog(id,prefill=null){
   <section class="dialog-section"><h3>Handoff comment</h3>
    <label class="rr-reviewer rr-post"><input type="checkbox" name="post" checked><span>Post this comment with the request</span></label>
    ${(comment=>`<textarea class="field rr-comment" name="comment" rows="14" aria-label="Handoff comment">${esc(comment)}</textarea>
-   ${prefill?.comment&&!prefill.aiCommentsAllowed?'<p class="hint">This project does not allow AI-written comments, so the findings are not prefilled here. Write the comment yourself from the Findings.</p>':''}`)(prefill?.comment&&prefill.aiCommentsAllowed?publicOnly(prefill.comment):handoffComment(pr,x))}
+   ${prefill?.focus&&!prefill.aiCommentsAllowed?'<p class="hint">This project does not allow AI-written comments, so the decision\'s focus note is left out. Add it yourself from the Findings if you want it.</p>':''}`)(handoffComment(pr,x,{focus:prefill?.aiCommentsAllowed?prefill.focus:''}))}
   </section>
   <p class="error-text" role="alert" data-form-error>${denied?'You cannot request reviewers on this repository. Post the comment instead.':''}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button ${denied?'primary':'ghost'}" data-do="confirmRequestReview" data-comment-only="1" data-id="${esc(id)}" ${denied?'':'hidden'}>${icon('message')}Post comment only</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}" ${denied?'disabled':''}>${icon('eye')}Request review</button></footer>

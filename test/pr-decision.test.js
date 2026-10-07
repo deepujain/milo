@@ -22,6 +22,15 @@ test('Decide is one PR, read-only, and loads the stalled-pr-decision skill with 
   assert.match(prompt,/holds maintain permission on owner\/repo/);
   assert.match(prompt,/Read-only: no edits, pushes, comments, review requests, workflow dispatches/);
   assert.match(prompt,/pulsar-decision JSON/);
+  assert.match(prompt,/"focus":"For a handoff only, one sentence/);assert.doesNotMatch(prompt,/"comment":/);
+});
+
+test('a decision keeps a one-line focus note and drops local paths from it',()=>{
+  const url='https://github.com/owner/repo/pull/1';
+  const block=d=>`\`\`\`pulsar-decision\n${JSON.stringify({url,decision:'handoff-review',...d})}\n\`\`\``;
+  assert.equal(parseDecision(block({focus:'Lifecycle handling in `src/lib/tunnel/`,\n  overlapping #12566.'}),url).focus,'Lifecycle handling in `src/lib/tunnel/`, overlapping #12566.');
+  assert.equal(parseDecision(block({focus:'See /Users/me/work/x.js for the trace.'}),url).focus,'');
+  assert.equal(parseDecision(block({}),url).focus,'');
 });
 
 test('decision parsing keeps only a known decision for the right PR and drops malformed fields',()=>{

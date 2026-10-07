@@ -66,23 +66,21 @@ Do not hold a handoff for evidence that only a maintainer can produce.
 The PR's author cannot approve it. When the user is a maintainer and also the
 author, the decision still needs another reviewer.
 
-## 4. Write the handoff for the reviewer and their agent
+## 4. Point the reviewer at what matters
 
-A handoff comment must let a reviewer, or the agent reviewing for them, decide
-without repeating the investigation:
+A review request reads like one a colleague would send: what is ready, what the
+change does, and where to look. The PR description says what changed and why,
+and the PR page shows every check, so the request repeats neither. Pulsar
+writes the request from the PR and its checks; the decision adds one sentence
+of focus:
 
-- The head and base SHAs the findings apply to.
-- What passed, with the required checks named.
-- The binding constraint and its evidence, with links to runs, artifacts and
-  file paths.
-- What is not a blocker and why (for example: advisory, not required by branch
-  rules; recommendation, not a finding).
-- The evidence that is still pending, with a placeholder for its run link.
-- The decision needed from the reviewer, in one line.
+- The repository paths and the behavior at risk that deserve the closest read.
+- Overlapping open PRs, by number, when they touch the same code.
 
-Keep it factual and short. No praise or filler, no work log, and no claims the
-evidence does not show. If the project forbids AI-written community comments,
-say so: the comment is a draft for the user to rewrite.
+Leave out check results, run links, artifacts, evidence history, superseded
+failures and instructions on how to decide. Those belong in the decision's
+evidence for the user, not in the request. If the project forbids AI-written
+community comments, say so: the focus note is a draft for the user to rewrite.
 
 ## 5. Reviewers
 
