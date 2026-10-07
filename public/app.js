@@ -811,8 +811,8 @@ function standingSection(action,p,picked){
  const choices=standingChoices(p),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
  return `<section class="dialog-section"><label class="field-label" for="action-standing">Standing instructions</label>
   <select class="field" id="action-standing" name="standing" data-change="standingPick">${choices.map(s=>`<option value="${esc(s.id)}" ${s.id===value?'selected':''}>${esc(s.label)}</option>`).join('')}<option value="none" ${value==='none'?'selected':''}>None</option></select>
-  <p class="hint">The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the permissions above.</p>
-  <details class="standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
+  <p class="hint">The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the run’s permissions.</p>
+  <details class="advanced standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
 }
 function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
@@ -829,6 +829,8 @@ function actionDialog(action,prefs={}){
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
    ${action==='loop'&&selected.length>1?`<p class="hint">Pulsar starts ${selected.length} Loop agents in parallel, one per PR, each in its own worktree.</p>`:''}
   </section>
+  ${standingSection(action,p,prefs.standing)}
+  ${writes&&['repair','loop','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="5" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions or overrides repository policy.</p></section>`:''}
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
@@ -838,8 +840,6 @@ function actionDialog(action,prefs={}){
    ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
-  ${standingSection(action,p,prefs.standing)}
-  ${['repair','loop','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="3" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions above or overrides repository policy.</p></section>`:''}
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Pulsar finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
   ${agentLine()}
@@ -1746,6 +1746,15 @@ function reviewPolicy(x){
  if(!x.policy?.gates?.length)return '';
  return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}${g.note?` <em class="muted">Pulsar: ${esc(g.note)}</em>`:''}</li>`).join('')}</ul></div>`;
 }
+const ASK_TONE={addressed:'green',passed:'green',open:'red',failed:'red',stale:'purple',pending:'purple','not-run':'purple','env-blocked':'purple','none-recommended':'muted','not-applicable':'muted'};
+const readyBadge=s=>badge(s.replace(/-/g,' '),ASK_TONE[s]);
+function reviewReadiness(x){
+ const r=x.readiness;if(!r)return '';
+ const a=r.advisor,e=r.e2e,done=a?a.items.filter(i=>i.state==='addressed').length:0,counted=a?a.items.filter(i=>i.state!=='not-applicable').length:0;
+ const adv=a?`<li>${readyBadge(a.state)}<strong>Advisor feedback</strong> <span class="muted">${a.state==='stale'?`Latest Advisor result is for ${esc(a.head?.slice(0,7)||'an older head')}, not this head.`:counted?`${done} of ${counted} addressed${a.head?` · evaluated ${esc(a.head.slice(0,7))}`:''}`:a.state==='not-applicable'?'The Advisor does not run on this base.':'No items raised.'}</span>${a.items.length?`<ul>${a.items.map(i=>`<li>${readyBadge(i.state)}${esc(i.title)}${i.evidence?` <span class="muted">${esc(i.evidence)}</span>`:''}</li>`).join('')}</ul>`:''}</li>`:'';
+ const e2e=e?`<li>${readyBadge(e.state)}<strong>Recommended E2E</strong>${e.items.length?`<ul>${e.items.map(i=>`<li>${readyBadge(i.applies?i.state:'not-applicable')}${esc(i.name)} <span class="muted">${esc(i.recommendedBy)}${i.head?` · ${esc(i.head.slice(0,7))}`:''}${i.evidence?` · ${/^https:\/\//.test(i.evidence)?`<a href="${esc(i.evidence)}" target="_blank" rel="noopener noreferrer">run</a>`:esc(i.evidence)}`:''}</span></li>`).join('')}</ul>`:' <span class="muted">None recommended for this change.</span>'}</li>`:'';
+ return `<div class="review-policy review-readiness"><p class="review-policy-head">Readiness: has all Advisor feedback been addressed, and have the recommended E2E tests run and passed on this head?</p><ul>${adv}${e2e}</ul></div>`;
+}
 function reviewRunDetails(run,number){
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
@@ -1753,7 +1762,7 @@ function reviewRunDetails(run,number){
   const findings=String(x.comment||'').match(/^\s*(?:\d+\.\s*\[[^\]]+\]|(?:issue|suggestion|question|chore|nitpick|todo)\s*\([^)]*\)\s*:)/gim)||[],blocking=findings.filter(f=>/(?<!non-)blocking/i.test(f)).length;
   const recLabel={approve:'Approve','request-changes':'Request changes',comment:'Comment'}[rec]||'Comment';
   const recTone=rec==='approve'?'emerald':rec==='request-changes'?'ruby':'topaz';
-  const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p>${reviewPolicy(x)}</div>`;
+  const recCard=`<div class="review-rec tone-${recTone}"><span class="review-rec-head">${icon(rec==='approve'?'check':rec==='request-changes'?'alert':'message')}<strong>Recommendation: ${recLabel}</strong>${findings.length?`<small>${blocking?`${plural(blocking,'blocking finding')}`:''}${blocking&&findings.length>blocking?' · ':''}${findings.length>blocking?plural(findings.length-blocking,blocking?'other':'finding'):''}</small>`:''}</span><p>${esc(x.summary)}</p>${reviewPolicy(x)}${reviewReadiness(x)}</div>`;
   return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button>${reviewInlinePreview(x)}</details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';

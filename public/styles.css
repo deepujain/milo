@@ -1565,6 +1565,7 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .review-policy-head{margin:0 0 6px;color:var(--muted)}
 .review-policy ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .review-policy li{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.review-readiness li>ul{flex-basis:100%;padding-left:18px;margin-top:2px}
 .review-inline{margin-top:8px;font-size:13px}
 .review-inline-head{margin:0 0 4px;font-weight:600}
 .review-inline ul{margin:0;padding-left:18px;display:grid;gap:4px}

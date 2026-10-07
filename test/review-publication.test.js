@@ -327,3 +327,17 @@ test('the approval rule counts one problem once: no circular review gate, no CI 
  const alone=parse({...ruled,policy:{gates:[{name:'CI green',state:'failed',detail:'Required checks pass but trusted checker rejects a job.'}]}});
  assert.equal(alone.policy.gates[0].state,'failed','without its own trusted checker gate, CI keeps the failure');
 });
+
+test('readiness answers the Advisor and recommended E2E question for the reviewed head only',()=>{
+  const head='a'.repeat(40),old='b'.repeat(40);
+  const block=readiness=>'```pulsar-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/5',head,verdict:'ready-not-posted',recommendation:'comment',summary:'s',comment:'c',readiness}]})+'\n```';
+  const r=parseReviews(block({advisor:{state:'addressed',head,items:[{title:'Validate the port',severity:'blocker',state:'addressed',evidence:'abc1234 src/a.ts:10'},{title:'Log the failure',severity:'warning',state:'open'}]},e2e:{state:'passed',items:[{name:'e2e / cloud-onboard',recommendedBy:'advisor',state:'passed',head,evidence:'https://github.com/o/r/actions/runs/1'},{name:'e2e / gpu',recommendedBy:'skill',state:'passed',head:old}]}}),'o/r').reviews[0].readiness;
+  assert.equal(r.advisor.state,'open','an open item overrides a claimed addressed');
+  assert.equal(r.advisor.items.length,2);
+  assert.equal(r.e2e.items[1].state,'not-run','a pass on an older head does not count');
+  assert.match(r.e2e.items[1].evidence,/not this head/);
+  assert.equal(r.e2e.state,'not-run');
+  const stale=parseReviews(block({advisor:{state:'addressed',head:old,items:[]},e2e:{state:'passed',items:[]}}),'o/r').reviews[0].readiness;
+  assert.equal(stale.advisor.state,'stale');assert.equal(stale.e2e.state,'none-recommended');
+  assert.equal(parseReviews(block(undefined),'o/r').reviews[0].readiness,undefined);
+});
