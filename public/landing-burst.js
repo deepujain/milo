@@ -13,7 +13,7 @@ function pieces(style){
  if(style==='halloween')return [
   ...Array.from({length:14},()=>({html:PUMPKIN,size:36+Math.random()*18,spin:Math.random()*80-40,kind:'pumpkin'})),
   ...Array.from({length:5},()=>({html:BAT,size:38+Math.random()*14,spin:0,kind:'bat'}))];
- return Array.from({length:20},(_,i)=>({html:GEM(GEMS[i%GEMS.length]),size:16+Math.random()*14,spin:Math.random()*360-180,kind:'gem'}));
+ return [...candies(),...Array.from({length:6},(_,i)=>({html:GEM(GEMS[i%GEMS.length]),size:16+Math.random()*12,spin:Math.random()*360-180,kind:'gem'}))];
 }
 
 const HEART=c=>`<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21s-9-5.6-9-12.2C3 5.3 5.6 3 8.5 3c1.6 0 2.8.7 3.5 1.9C12.7 3.7 13.9 3 15.5 3 18.4 3 21 5.3 21 8.8 21 15.4 12 21 12 21z" fill="${c}" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.4 7.2c.6-1 1.6-1.5 2.6-1.4" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`;

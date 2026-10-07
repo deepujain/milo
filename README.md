@@ -193,9 +193,9 @@ Pulsar kept, marked partial. A side feed shows live GitHub updates.
 - **Music** on the note button: a short loop made on the fly for the style
   (lo-fi keys or a haunted harpsichord). Off by default; it
   keeps playing across pages and is mixed into recordings.
-- **Celebrations:** a PR landing at main sprays gems (Normal) or
-  jack-o'-lanterns and bats (Halloween). An approved
-  review sprays colourful candies (pumpkins at Halloween). Real celebrations
+- **Celebrations:** a PR landing at main sprays colourful candies, lollipops
+  and a few gems (Normal) or jack-o'-lanterns and bats (Halloween). An approved
+  review sprays candies too (pumpkins at Halloween). Real celebrations
   need a newly confirmed GitHub merge or approval.
 - **Record** on a Live journey replays it and saves a 1440p, 60 fps video named
   like `nemoclaw-pr-12491.mp4`.
