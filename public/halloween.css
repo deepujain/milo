@@ -37,7 +37,7 @@
 /* Page and chrome */
 [data-style="halloween"] body{background-image:var(--felt),radial-gradient(1000px 460px at 8% -12%,#fdba7466,transparent 60%),radial-gradient(800px 420px at 105% 0%,#c084fc33,transparent 60%)}
 [data-style="halloween"][data-theme="dark"] body{background-image:var(--felt),radial-gradient(1000px 460px at 8% -12%,#7c3aed45,transparent 60%),radial-gradient(800px 420px at 105% 0%,#f9731622,transparent 60%)}
-[data-style="halloween"] .brand-mark{filter:drop-shadow(0 2px 6px #ea580c55)}
+[data-style="halloween"] .brand-mark{--pulsar-beam:#fb923c;--pulsar-spark:#fef3c7;filter:drop-shadow(0 2px 6px #ea580c55)}
 [data-style="halloween"] #pulsar-gem stop:nth-child(1){stop-color:#fdba74}
 [data-style="halloween"] #pulsar-gem stop:nth-child(2){stop-color:#f97316}
 [data-style="halloween"] #pulsar-gem stop:nth-child(3){stop-color:#9333ea}

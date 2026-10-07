@@ -55,12 +55,14 @@ Pick a project, or **All projects**, from the scope picker. The header shows the
 repository, last sync, slot usage, **Refresh**, **Skills** and the project's
 policy chips. The tabs are:
 
-- **Triage:** screens open issues read-only and ranks them. Tick ready issues
-  to **Research** or **Launch** them. Each triage run shows its harness and can be
-  stopped.
+- **Triage:** screens open issues read-only and ranks them. Its journey
+  (Listed, Screened, Ruled out, Launch) shows why issues were ruled out, and
+  the Next bar sends the rest to Launch. Each triage run shows its harness and
+  can be stopped.
 - **Launch:** research and launch issue work. **Pick an issue** looks up an
-  issue by number or URL. Each issue follows a journey (Research, You, Launch,
-  Tests, PR): research writes a brief, you **Move forward**, and the launch
+  issue by number or URL. Each issue follows a journey (Research, You, Build,
+  Tests, PR); issues Triage handed over wait at Research. Research writes a
+  brief, you **Move forward**, and the launch
   implements and tests it, then its PR continues in Live and Pull requests. The
   launch dialog can assign the issue to you and, where the project allows it,
   post a claim comment you write first.

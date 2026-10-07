@@ -7,7 +7,7 @@ import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
-import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE} from './review-journey.js';
+import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -419,7 +419,10 @@ function shell(){
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
-function brandMark(live){return `<svg class="brand-mark ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pulsar-gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M16 2 19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z" fill="url(#pulsar-gem)"/><circle cx="16" cy="16" r="3" fill="var(--bg)"/></svg>`;}
+// A pulsar: beams sweep like a lighthouse and the core flashes as each one passes. Header renders rebuild the svg,
+// so the negative delay keeps the spin on the wall clock instead of restarting it.
+function brandMark(live){const spin=live?1.6:4,ph=-(Date.now()%(spin*1000))/1000;
+ return `<svg class="brand-mark pulsar ${live?'is-live':''}" style="--spin:${spin}s;--ph:${ph}s" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pulsar-gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#34d399"/></linearGradient><radialGradient id="pulsar-beam" cx="16" cy="16" r="16" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="var(--pulsar-beam)" stop-opacity=".85"/><stop offset="1" stop-color="var(--pulsar-beam)" stop-opacity="0"/></radialGradient></defs><circle class="pulsar-ring" cx="16" cy="16" r="6"/><circle class="pulsar-ring two" cx="16" cy="16" r="6"/><g class="pulsar-beams"><path d="M16 16 13.4 0h5.2Z M16 16 13.4 32h5.2Z" fill="url(#pulsar-beam)"/></g><g class="pulsar-core"><path d="M16 2 19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z" fill="url(#pulsar-gem)"/><circle cx="16" cy="16" r="3" fill="var(--bg)"/><circle class="pulsar-spark" cx="16" cy="16" r="1.6"/></g></svg>`;}
 function pageBody(){
  switch(ui.page){
   case 'workspace':return workspacePage();
@@ -975,7 +978,35 @@ function triageWorkspace(p){
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section></div>
  ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Launch.'):''}
+ ${triageJourney(triage,p)}
+ ${triageDock(p,lastTriage,ready,unsure,more)}
  ${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}`;
+}
+/* What the latest triage leaves you to do: launch what is ready, research what it could not confirm, or screen the rest. */
+const triageDockDismissed=new Set();
+function triageDock(p,last,ready,unsure,more){
+ if(!last||last.status!=='completed'||triageDockDismissed.has(last.id))return '';
+ const busy=isBusy(),block=issueLaunchBlock(p),dis=busy||block?`disabled title="${esc(block||busyText())}"`:'',nums=l=>l.slice(0,3).map(i=>`#${i.number}`).join(', ')+(l.length>3?'…':'');
+ const left=more?Math.min(TRIAGE_BATCH,triageLeft(more)):0,acts=[];
+ if(ready.length)acts.push(`<button class="dock-action primary" data-do="triagePick" data-kind="ready" ${dis} title="${esc(`Launch ${nums(ready)}. Launch rechecks ownership, overlap and gates first.`)}">${icon('rocket')}<span>Launch ${plural(ready.length,'candidate')}</span></button>`);
+ if(unsure.length)acts.push(`<button class="dock-action ${ready.length?'':'primary'}" data-do="triagePick" data-kind="research" ${dis} title="${esc(`Research ${nums(unsure)} on current main. Read-only; it pauses with a brief for you.`)}">${icon('search')}<span>Research ${nums(unsure)}</span></button>`);
+ acts.push(left?`<button class="dock-action ${acts.length?'':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''}>${icon('search')}<span>Triage ${left} more</span></button>`:`<button class="dock-action ${acts.length?'':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('refresh')}<span>Triage again</span></button>`);
+ const what=ready.length||unsure.length?'Continue in Launch':left?'Nothing ready yet':'No candidates';
+ return `<div class="action-dock issue-dock triage-dock" role="toolbar" aria-label="Next step after triage">
+  <div class="dock-count"><strong>Next</strong><span>${esc(what)}</span></div>
+  <div class="dock-actions">${acts.join('')}</div>
+  <button class="link-button dock-close" data-do="dismissTriageDock" data-id="${esc(last.id)}" aria-label="Dismiss">${icon('x')}</button>
+ </div>`;
+}
+/* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it hands to Launch ── */
+const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
+const TJ_SHOWN=6;
+function triageJourney(triage,p){
+ const runs=triage.slice(0,TJ_SHOWN);if(!runs.length)return '';
+ const entries=runs.map((r,i)=>{const frames=triageFrames(r,{brief:rjBrief}),last=frames.at(-1),lanes=triageLanes(r.issueShortlist?.issues||[]);
+  return {id:`triage:${r.id}`,num:runs.length-i,badge:r.startedAt?`${new Date(r.startedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})}\n${new Date(r.startedAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`:'Triage',at:r.startedAt,title:r.issueShortlist?.summary?rjBrief(r.issueShortlist.summary,90):'Triage run',chip:last[3],tone:last[4]||'amethyst',running:r.status==='running',frames,checks:lanes,islands:lanes.length?{[TJ_RULED]:lanes}:{},harness:runHarness(r,p.repo,r.issueShortlist?.skills),
+   foot:[AGENT_NAMES[r.agent]||r.agent,r.agentModel].filter(Boolean).join(' · '),source:`Triage · ${exactTime(r.startedAt)}`};});
+ return rjMarkup(`triage-${p.id}`,entries,{title:'Triage journey',text:'',level:`${p.repo} · real stages`,cfg:TJ_CFG});
 }
 /* Launch: research, your go-ahead and the launch itself, up to the PR. The PR's own journey then runs in Live and
    Pull requests. */
@@ -985,14 +1016,14 @@ function issueWorkspace(p){
   <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief, you move forward, and the launch implements and tests it. Its PR then continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
  </section>
  ${pickOpen?issuePickPanel(p,busy,block):''}</div>
- ${!work.length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
+ ${!work.length&&!pickableIssues(p).length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
  ${issueJourney(runs,p)}
  ${issueRunTable(work,p,{key:`${p.id}:launch`,title:'Research and launches',first:false})}
  ${issueDock(p)}`;
 }
 /* ── Issue journey: one issue from triage to its PR, built from the triage, research and launch runs that touched it ── */
 /* Triage hands a candidate to Launch; Launch hands the PR to Live and Pull requests, which start at the PR. */
-const IJ_CFG={kind:'issue',checks:-1,stations:[['book','Research','brief'],['user','You','approve'],['rocket','Launch','worktree'],['terminal','Tests','local checks'],['pr','PR','to Live']]};
+const IJ_CFG={kind:'issue',checks:-1,stations:[['book','Research','brief'],['user','You','approve'],['wrench','Build','worktree'],['terminal','Tests','local checks'],['pr','PR','to Live']]};
 const IJ_PR=4;
 const IJ_SHOWN=8;
 function ijFrames(url,runs,p){
@@ -1021,9 +1052,18 @@ function ijFrames(url,runs,p){
  return [...f,[Math.max(2,f.at(-1)[0]),launch.status==='completed'?'Launch blocked':'Launch failed',entry(launch)?.reason||launch.error||'','blocked','ruby']];
 }
 const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&(x.closingIssuesReferences||[]).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
+// Issues Triage handed over that nothing has started yet wait at Research, so the tab shows what comes next.
+function handedEntries(p,skip){
+ const unsure=new Set(researchableIssues(p).map(i=>i.url));
+ return pickableIssues(p).filter(i=>!skip.has(i.url)).map(i=>{const research=unsure.has(i.url);
+  return {id:`issue:${i.url}`,url:i.url,act:{kind:'start',research},num:i.number,at:null,title:i.title||'',chip:research?'to research':'ready',tone:research?'topaz':'emerald',running:false,checks:[],
+   frames:[[0,research?'Waiting for research':'Ready to start',research?`Triage could not confirm it: ${i.reason||'it needs a look on current main'}. Research rechecks it, then waits for you.`:'Triage found it ready. Research first is on by default, then you approve the build.',research?'to research':'ready',research?'topaz':'emerald',i.url]],
+   foot:'',source:'Handed over by Triage'};});
+}
 function issueJourney(runs,p){
  const urls=[...new Set(runs.filter(r=>['assess','implement'].includes(r.issueTask)).flatMap(r=>r.issueUrls||[]))].slice(0,IJ_SHOWN);
- if(!urls.length)return '';
+ const handed=handedEntries(p,new Set(urls)).slice(0,Math.max(0,IJ_SHOWN-urls.length));
+ if(!urls.length&&!handed.length)return '';
  const title=url=>runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===url)?.title||'';
  const entries=urls.map(url=>{const frames=ijFrames(url,runs,p),last=frames.at(-1),latest=runs.find(r=>r.issueUrls?.includes(url));
   const res=runs.find(r=>r.issueTask==='assess'&&r.issueUrls?.includes(url)),launch=runs.find(r=>r.issueTask==='implement'&&r.issueUrls?.includes(url));
@@ -1031,7 +1071,7 @@ function issueJourney(runs,p){
   const act=pr?{kind:'live',pr:pr.id,label:`PR #${pr.number}`}:last[3]==='your turn'&&res?{kind:'go',plan:res.id}:last[3]==='blocked'&&launch&&res&&String(launch.startedAt)>String(res.startedAt)?{kind:'retry',plan:res.id,why:last[2]}:last[3]==='saved'?{kind:'publish',run:launch.id}:null;
   return {id:`issue:${url}`,url,act,num:Number(url.split('/').pop()),at:latest?.startedAt,title:title(url),chip:last[3],tone:last[4]||'amethyst',running:Boolean(latest&&latest.status==='running'),frames,checks:[],
    foot:[AGENT_NAMES[latest?.agent]||latest?.agent,latest?.agentModel].filter(Boolean).join(' · '),source:latest?`Pulsar ${latest.issueTask==='implement'?'launch':'research'} · ${exactTime(latest.startedAt)}`:''};});
- return rjMarkup(`issue-${p.id}`,entries,{title:'Issue journey',text:'',level:`${p.repo} · real stages`,cfg:IJ_CFG});
+ return rjMarkup(`issue-${p.id}`,[...entries,...handed],{title:'Issue journey',text:'',level:`${p.repo} · real stages`,cfg:IJ_CFG});
 }
 // The journey landing on a step that is yours raises its action bar, the way a review does at Decision.
 let issueDockId=null;const issueDockDismissed=new Set();
@@ -1039,11 +1079,12 @@ function issueDock(p){
  const e=issueDockId&&!issueDockDismissed.has(issueDockId)&&rjRegistry.get(`issue-${p.id}`)?.entries.find(x=>x.id===issueDockId),a=e?.act;if(!a)return '';
  const why=a.kind!=='live'&&(issueLaunchBlock(p)||issueBlocker(p.repo,e.url)),dis=why?`disabled title="${esc(why)}"`:'';
  const main=a.kind==='live'?`<button class="dock-action success" data-do="followLive" data-id="${esc(a.pr)}">${icon('activity')}<span>Follow ${esc(a.label)} in Live</span></button>`
+  :a.kind==='start'?`<button class="dock-action primary" data-do="ijStart" data-url="${esc(e.url)}" ${dis}>${icon(a.research?'search':'rocket')}<span>${a.research?'Run Research':'Start'}</span></button>`
   :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${dis}>${icon('rocket')}<span>Review &amp; publish PR</span></button>`
   :`<button class="dock-action ${a.kind==='retry'?'danger':'primary'}" data-do="launchIssues" data-plan="${esc(a.plan)}" data-url="${esc(e.url)}" ${dis}>${icon(a.kind==='retry'?'refresh':'rocket')}<span>${a.kind==='retry'?'Retry launch':'Move forward'}</span></button>`;
  const brief=a.plan?`<button class="dock-action" data-do="ijShowBrief" data-run="${esc(a.plan)}" data-num="${esc(e.num)}" title="Open the brief and checklist">${icon('book')}<span>${a.kind==='retry'?'Why it stopped':'Read the brief'}</span></button>`:'';
  return `<div class="action-dock issue-dock" role="toolbar" aria-label="Next step for #${esc(e.num)}">
-  <div class="dock-count"><strong>#${esc(e.num)}</strong><span>${a.kind==='go'?'Your turn':a.kind==='retry'?'Launch blocked':a.kind==='live'?'PR opened':'Saved locally'}</span></div>
+  <div class="dock-count"><strong>#${esc(e.num)}</strong><span>${a.kind==='go'?'Your turn':a.kind==='retry'?'Launch blocked':a.kind==='live'?'PR opened':a.kind==='start'?(a.research?'Waiting for research':'Ready to start'):'Saved locally'}</span></div>
   <div class="dock-actions">${main}${brief}</div>
   <button class="link-button dock-close" data-do="dismissIssueDock" data-id="${esc(e.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
@@ -1164,7 +1205,7 @@ function issueRunTable(runs,p,{key,title,first}){
   const step=r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':r.issueTask==='implement'?'Launch':esc(ACTIONS[r.action]?.label||r.action);
   const what=launch?`<td class="issue-ref">${issueRef(r,p)}</td><td>${step}</td>`:`<td>${step}</td>`;
   const result=launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:esc(issueRunResult(r));
-  return `<tr><td>${esc(exactTime(r.startedAt))}</td>${what}<td>${result}</td><td>${runHarness(r,p.repo,r.issueShortlist?.skills)}</td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:''}<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide':'Details'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr><td>${esc(exactTime(r.startedAt))}</td>${what}<td>${result}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:''}<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide':'Details'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -1435,15 +1476,15 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
  const running=entries.some(e=>e.running),H=JL_H,Y=JL_Y,wave=`M0 ${Y} L1000 ${Y}`,clip=`rj-lit-${key}`;
  // One chip per PR, showing its latest review; earlier reviews play from the Replay menu or the table.
  const chips=[...groups.values()].map(g=>{const e=g[0],on=e.num===sel.num;
-  return `<button class="jl-pick tone-${e.tone} ${on?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" data-num="${esc(e.num)}" aria-pressed="${on}">${gemDot(e.tone,g.some(x=>x.running)?'pulse':'')}<b>${demo?esc(e.chip):`#${e.num}`}</b><span>${esc(demo?e.kicker:e.chip)}</span>${g.length>1?`<small class="jl-idle">${g.length} reviews</small>`:''}</button>`;}).join('');
- return `<section class="jl jl-journey panel compact rj" id="rj-${esc(key)}" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="Review journey">
+  return `<button class="jl-pick tone-${e.tone} ${on?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" data-num="${esc(e.num)}" aria-pressed="${on}">${gemDot(e.tone,g.some(x=>x.running)?'pulse':'')}<b>${demo?esc(e.chip):esc(e.badge||`#${e.num}`)}</b><span>${esc(demo?e.kicker:e.chip)}</span>${g.length>1?`<small class="jl-idle">${g.length} reviews</small>`:''}</button>`;}).join('');
+ return `<section class="jl jl-journey panel compact rj" id="rj-${esc(key)}" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="${cfg.kind==='triage'?'Triage journey':'Review journey'}">
  <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong>${text?`<span class="muted">${esc(text)}</span>`:''}</header>
  <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}">
-  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?'Reviewing':'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts">${cfg.kind==='review'?`<button type="button" class="jl-replay" data-do="rjMatrix" data-key="${esc(key)}" title="Every step and check of this review">${icon('check')}<span>Readiness matrix</span></button>`:''}<div class="jl-menu rj-menu"></div></div></div></div>
+  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?(cfg.kind==='triage'?'Triaging':'Reviewing'):'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts">${cfg.kind==='review'?`<button type="button" class="jl-replay" data-do="rjMatrix" data-key="${esc(key)}" title="Every step and check of this review">${icon('check')}<span>Readiness matrix</span></button>`:''}<div class="jl-menu rj-menu"></div></div></div></div>
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true"></svg>
-   <ol class="jl-stations">${cfg.stations.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===last?'crown':''} ${i===cfg.checks?'has-island':''}" style="left:${i*step}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span></li>`).join('')}</ol>
+   <ol class="jl-stations">${cfg.stations.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===last?'crown':''} ${i===cfg.checks?'has-island':''}" style="left:${i*step}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${cfg.kind==='triage'&&i===last?'<i class="tj-flame" aria-hidden="true"><b></b></i>':''}</li>`).join('')}</ol>
    ${cfg.checks>=0?`<div class="jl-island" style="left:${cfg.checks*step}%;top:${Y+ISLAND.top}px" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes"></ol><span class="jl-island-dots"></span></div>`:''}
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
@@ -1451,7 +1492,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
    <div class="jl-rider" style="--x:0"><article class="jl-ticket"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="rj-foot"></span></footer></div></article></div>
   </div></div>
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${cfg.kind==='review'&&!demo?'<div class="rj-harness"></div>':''}
+  ${['review','triage'].includes(cfg.kind)&&!demo?'<div class="rj-harness"></div>':''}
   <div class="jl-controls live"><div class="jl-picker" role="group" aria-label="Reviews">${chips}</div></div>
  </div>
 </section>`;
@@ -1479,8 +1520,11 @@ function rjApply(root,from=null){
  const p=rj.play[key],step=p&&p.id===e.id?Math.min(p.i,e.frames.length-1):e.frames.length-1;
  const fr=e.frames[step],node=fr[0],seen=new Map(e.frames.slice(0,step+1).map(x=>[x[0],x])),tone=fr[4]||(step===e.frames.length-1?e.tone:'amethyst');
  const stage=root.querySelector('.jl-stage');stage.dataset.tone=tone;stage.classList.toggle('idle',!e.running&&!p);
+ const triage=rjCfg(key).kind==='triage',top=rjLast(key);
  root.querySelectorAll('.jl-station').forEach((el,i)=>{
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
+  // Launch: the rocket lights once the pointer lands on it, and stays on the pad.
+  if(triage){if(i!==node)el.classList.remove('ignite');else if(i===top&&(from==null||from===node)&&!rj.lanes.get(key)?.flying)el.classList.add('ignite');}
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
   el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
   const broken=i===node&&tone==='ruby'&&!['not approved','autopilot'].includes(fr[3])&&!/comment posted$/.test(fr[3]||'')&&fr[0]!==RJ_LAST;
@@ -1488,7 +1532,7 @@ function rjApply(root,from=null){
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
  const cap=root.querySelector('.jl-caption p');cap.textContent=rjBrief(fr[2],100);cap.title=fr[6]||fr[2]||'';
- root.querySelector('.jl-num').textContent=`#${e.num}`;root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
+ const numEl=root.querySelector('.jl-num');numEl.textContent=e.badge||`#${e.num}`;numEl.classList.toggle('is-date',Boolean(e.badge));root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
  root.querySelector('.rj-foot').textContent=e.foot||'';
  const harness=root.querySelector('.rj-harness');
  const harnessHtml=e.harness?`<span class="rj-harness-label">Harness</span>${levelChip(e.level)}${e.harness}`:'';
@@ -1644,7 +1688,7 @@ function reviewRunHistory(runs,p){
  return `${journey}<section class="panel issue-run-history review-history"><header class="panel-head"><h3>Reviews</h3><span class="count">${groups.length}</span></header><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>PR</th><th>Requested by</th><th>Decision</th><th>Harness</th><th>Logs</th></tr></thead><tbody>${listed.map(r=>{
   const key=`${r.run.id}:${r.number}`,expanded=expandedIssueRuns.has(key),name=title(r.url),asked=r.run.requestedBy?.[r.url],old=rounds.get(key)<byPr.get(r.url);
   const pr=old?`<span class="review-sub-mark" aria-hidden="true">↳</span>${round(r)}`:`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${r.number}</a>${name?` <span class="review-pr-title">${esc(name)}</span>`:''}${r.run.autoReview?' '+badge(r.run.autoReview==='autopilot'?'Autopilot':'Copilot','muted'):''}${round(r)}${earlier(r.url)}`;
-  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td>${reviewHarness(r)}</td><td class="review-logs"><div class="review-log-actions">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button>`:''}${!old&&r.run.status!=='running'&&!rowsRunning(r.url)?againButton(r.url):''}<button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></div></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>${reviewDock()}`;
+  return `<tr class="${old?'review-superseded':byPr.get(r.url)>1?'review-has-subs':''}"><td class="review-date">${esc(exactTime(r.run.startedAt))}</td><td>${pr}</td><td>${asked?`@${esc(asked.login)}${asked.team?`<small class="review-via">via ${esc(asked.team)}</small>`:''}`:author(r)?`@${esc(author(r))}`:'<span class="muted">Looking up</span>'}</td><td>${reviewDecision(r)}</td><td><div class="harness-box">${reviewHarness(r)}</div></td><td class="review-logs"><div class="review-log-actions">${r.run.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.run.id)}">Stop</button>`:''}${!old&&r.run.status!=='running'&&!rowsRunning(r.url)?againButton(r.url):''}<button class="button ghost compact" data-do="toggleReviewRun" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'View'} ${icon(expanded?'down':'right')}</button></div></td></tr>${expanded?`<tr class="issue-run-expanded"><td colspan="6"><div class="issue-run-detail">${reviewRunDetails(r.run,r.number)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderReviewRuns" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older PR')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>${reviewDock()}`;
 }
 /* The journey reaching an unposted review's Decision raises its posting actions; id is "<run id>:<PR number>". Only a
    PR's latest review qualifies, and it goes away once posted or dismissed. */
@@ -2285,7 +2329,8 @@ function jlLayout(root){
  return g;
 }
 addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
-function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');}
+function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');
+ const key=root.dataset.rj;if(key&&rjCfg(key)?.kind==='triage'&&i===rjLast(key))el.classList.add('ignite');}
 function jlSetLit(root,u){const from=Number(root.dataset.litFrom)||0,rect=root.querySelector('.jl-lit-clip rect');rect?.setAttribute('x',from*1000);rect?.setAttribute('width',Math.max(0,Math.max(0,u,Number(root.dataset.litMin)||0)-from)*1000);root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
 /* The page re-renders on fresh data, so a flight lives on the lane and a rebuilt journey adopts it instead of restarting or snapping. */
 function jlAdopt(root){
@@ -3591,7 +3636,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   if(t.dataset.scroll)root.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'center'});
   rjStart(key);},
  rjMatrix:t=>rjMatrixDrawer(t.dataset.key),
- harnessMore:t=>{const box=t.closest('.rj-harness');if(!box)return;const open=box.classList.toggle('open');t.setAttribute('aria-expanded',String(open));},
+ harnessMore:t=>{const box=t.closest('.rj-harness,.harness-box');if(!box)return;const open=box.classList.toggle('open');t.setAttribute('aria-expanded',String(open));},
  rjPlay:t=>{const key=t.dataset.key;if(rj.play[key]){rjStop(key);const root=document.querySelector(`[data-rj="${key}"]`);if(root)rjApply(root);}else rjReplayLast(key,Infinity);},
  rjReplay:t=>{document.activeElement?.blur();rjReplayLast(t.dataset.key,Math.max(1,Number(t.dataset.n)||1));},
  // A clicked station moves the pointer there and plays on from it; a station this review never reached stays put.
@@ -3606,6 +3651,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  followLive:t=>{jl.livePr=t.dataset.id;jl.livePicked=true;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
+ ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
+ dismissTriageDock:t=>{triageDockDismissed.add(t.dataset.id);render();},
+ triagePick:t=>{const p=project();if(!p)return;const list=t.dataset.kind==='ready'?eligibleIssues(p):researchableIssues(p);issueSelections.set(p.id,list.map(i=>i.url));actions.launchIssues(t);},
  ijShowBrief:t=>{const p=project(),run=t.dataset.run,key=`irow-${run}-${t.dataset.num}`;if(!p)return;
   expandedIssueRuns.add(run);olderIssueRuns.add(`${p.id}:launch`);
   detailsState.set(key,true);render();

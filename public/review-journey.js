@@ -306,3 +306,43 @@ export function rjMatrix(entry,stations){
    title:f?.[1]||'',detail:f?.[6]||f?.[2]||'',link:f?.[5]||null,checks:[...(entry.subs?.[i]||[]),...lanes]};
  });
 }
+
+/* ── Triage journey: one triage run from the issue list to the candidates it hands to Launch ── */
+export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['rocket','Launch','to the Launch tab']];
+export const TJ_RULED=2;
+// Why an issue was ruled out, from the triage reason. The first match wins, so a claim that also has a PR counts as claimed.
+export const TRIAGE_REASONS=[
+ {id:'claimed',label:'Claimed',icon:'user',test:/\b(claimed|assigned to|assignee|self-assigned|is working on)\b/i},
+ {id:'overlap',label:'Competing PR',icon:'pr',test:/\b(open|draft|active|competing)\b[^.]{0,30}\bPR\b|\bPR #\d+\b[^.]{0,40}\b(implements|fixes|addresses|covers)\b|competing work/i},
+ {id:'fixed',label:'Already fixed',icon:'check',test:/already (fixed|resolved|implemented|merged)|no longer reproduc|fixed on main|not reproducible|works on current main/i},
+ {id:'decision',label:'Needs a decision',icon:'message',test:/maintainer (agreement|decision|input|approval|direction)|design decision|needs (triage|discussion|design|agreement)|unresolved|acceptance|not accepted|RFC/i},
+ {id:'scope',label:'Out of scope',icon:'shield',test:/out of scope|policy|not a (good )?fit|too (large|broad)|requires? (access|hardware|credentials|internal)|internal only|security disclosure/i},
+];
+export function triageReason(text){return TRIAGE_REASONS.find(r=>r.test.test(String(text||'')))?.id||'other';}
+const num=(text,re)=>{const m=re.exec(String(text||''));return m?Number(m[1]):null;};
+// Each ruled-out reason becomes a lane at Ruled out, counting its issues, with the issue numbers on hover.
+export function triageLanes(issues){
+ const out=issues.filter(i=>i.status==='blocked'),groups=new Map();
+ for(const i of out){const id=triageReason(i.reason);(groups.get(id)||groups.set(id,[]).get(id)).push(i);}
+ return [...TRIAGE_REASONS,{id:'other',label:'Other',icon:'alert'}].filter(r=>groups.has(r.id)).map(r=>{const list=groups.get(r.id);
+  return {id:`triage-${r.id}`,name:r.label,label:r.label,icon:r.icon,gate:true,state:'warn',word:`${list.length} ${list.length===1?'issue':'issues'}`,
+   ran:0,passed:0,failed:0,running:0,skipped:0,ticks:[],fticks:[],end:1,reason:list.slice(0,8).map(i=>`#${i.number} ${i.title||''}`.trim()).join('\n')};});
+}
+// The run's frames: [station, title, detail, chip, tone]. Counts come from the shortlist and its summary; nothing is invented.
+export function triageFrames(run,{brief=t=>t}={}){
+ const sl=run.issueShortlist||{},issues=sl.issues||[],summary=String(sl.summary||'');
+ const listed=num(summary,/(\d+) open issues? listed/i),skipped=num(summary,/(\d+) skipped as assigned/i),unreached=num(summary,/(\d+) not reached/i);
+ const ready=issues.filter(i=>i.status==='ready'),unsure=issues.filter(i=>i.status==='needs-assessment'),out=issues.filter(i=>i.status==='blocked');
+ const said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
+ if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',brief(said)||'Checking ownership, overlap and readiness','now','amethyst']];
+ if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
+ const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.',listed!=null?`${listed} listed`:'listed']];
+ f.push([1,`${issues.length} screened`,unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
+ if(out.length)f.push([2,`${out.length} ruled out`,triageLanes(issues).sort((x,y)=>parseInt(y.word)-parseInt(x.word)).map(l=>`${l.label}: ${parseInt(l.word)}`).join(' · '),`${out.length} ruled out`,'muted']);
+ // Triage ends by handing issues to Launch. Research is Launch's first station, so it is named here, not run here.
+ const nums=l=>l.slice(0,4).map(i=>`#${i.number}`).join(', ')+(l.length>4?'…':'');
+ const chip=[ready.length&&`${ready.length} to build`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
+ f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} handed to Launch`,[ready.length&&`Ready to build: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. Research rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
+  :[3,'Nothing to hand over',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
+ return f;
+}
