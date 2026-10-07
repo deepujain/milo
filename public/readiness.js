@@ -111,6 +111,9 @@ function rabbitRow(pr,facts){
  if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:pr.baseRefName?`Not used on ${pr.baseRefName}: no CodeRabbit config on that branch and no activity on this PR.`:'No CodeRabbit config or activity in this repository.'};
  if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so Pulsar cannot tell whether CodeRabbit applies.'};
  const skipped=/skip/i.test(status?.description||'');
+ // CodeRabbit auto-reviews only PRs into the default branch unless configured otherwise; a stacked PR's skip is final.
+ const offBase=facts.defaultBranch&&pr.baseRefName&&pr.baseRefName!==facts.defaultBranch;
+ if(offBase&&!current&&(skipped||!status&&!reviews.length))return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:`Does not review PRs into ${pr.baseRefName}: CodeRabbit auto-reviews PRs into ${facts.defaultBranch}.${skipped?` It reported: ${status.description}.`:''}`,url:status?.url||'',at:status?.at||''};
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
  if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
  else if(current){state='passed';reason='Reviewed this head.';}
@@ -188,7 +191,8 @@ export function readiness(pr,facts={}){
  else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
  else{
   const open=afterGate.filter(r=>!done(r));
-  summary=open.length?{state:'review-running',label:'Ready for review · checks running',detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${unread}`}
+  const asked=askedOf(pr);
+  summary=open.length?{state:'review-running',label:'Ready for review · checks running',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
    :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every applicable gate passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
    :{state:'handoff',label:'Human-review handoff ready',detail:`Every applicable gate passed on this head. Human review is next.${unread}`};
  }

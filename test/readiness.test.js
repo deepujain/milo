@@ -165,3 +165,15 @@ test('a gate seen on other PRs is expected only on PRs into the same base',async
  assert.deepEqual(expectedGates(prs,{id:'x',repo:'nvidia/nemoclaw',baseRefName:'v1'}),[]);
  assert.deepEqual(expectedGates(prs,{id:'y',repo:'NVIDIA/NemoClaw',baseRefName:'main'}),['Advisor after CI']);
 });
+
+test('CodeRabbit skipping a stacked PR is not a pending review, and requested reviewers show while checks run',()=>{
+ const skip={coderabbitConfig:true,defaultBranch:'main',rabbit:{state:'success',description:'Review skipped'}};
+ const stacked=readiness(basePR({isDraft:false,baseRefName:'codex/native',reviewRequests:[{login:'ericksoa'},{login:'rsliter'}]}),facts(skip));
+ const rabbit=stacked.rows.find(r=>r.id==='coderabbit');
+ assert.equal(rabbit.state,'n/a');assert.match(rabbit.reason,/Does not review PRs into codex\/native/);
+ assert.equal(stacked.summary.label,'Review requested');assert.deepEqual(stacked.summary.asked,['ericksoa','rsliter']);
+ const onMain=readiness(basePR({isDraft:false,reviewRequests:[{login:'cv'}]}),facts(skip));
+ assert.equal(onMain.rows.find(r=>r.id==='coderabbit').state,'skipped');
+ assert.equal(onMain.summary.state,'review-running');assert.deepEqual(onMain.summary.asked,['cv']);
+ assert.match(onMain.summary.detail,/Review requested from cv\./);
+});

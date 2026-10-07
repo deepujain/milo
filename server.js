@@ -983,7 +983,8 @@ async function liveReadiness(pr,cached=true,{asked=[]}={}){
   const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
-  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
+  const defaultBranch=await defaultBranchMemo(pr.repo,async()=>(await gh(['api',`repos/${pr.repo}`,'--jq','.default_branch'])).trim()).catch(()=>'');
+  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const view={...latest,...fresh,evidence},r=readiness(view,facts);
   const key=agentStateKey(view);

@@ -129,7 +129,7 @@ const AGENT_STEPS={
 const READINESS_STEPS={
  'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
- 'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null}),
+ 'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null,...(r.asked?.length?{asked:r.asked}:{})}),
  // Until someone is asked, nobody is reviewing: picking reviewers and posting the handoff is the author's move.
  'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null,asked:[...new Set(pr.reviewRequests.map(x=>x?.login||x?.name||x?.slug).filter(Boolean))]}
   :{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'},
