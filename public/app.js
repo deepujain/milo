@@ -1449,7 +1449,7 @@ function rjFrames(r,requester,github=null){
   const area=x.outsideArea?'Outside your area: no comment needed from you.':'',hist=findingHistory(prRounds(r.url,x)),open=hist.filter(h=>OPEN_STATES.includes(h.state));
   const findings=hist.length?`Findings: ${Object.entries(hist.reduce((m,h)=>(m[h.state]=(m[h.state]||0)+1,m),{})).map(([k,n])=>`${n} ${FINDING_WORD[k]||k.replace('-',' ')}`).join(', ')}.`:'';
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
-  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge}`,open.length&&`${plural(open.length,'open finding')}`].filter(Boolean).join('\n'),tone]);
+  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge.replace(/ on .*$/,'')}`].filter(Boolean).join('\n'),tone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
@@ -1531,24 +1531,37 @@ function rjFly(root,key,from,to){
  };
  lane.raf=requestAnimationFrame(frame);
 }
+// A station label fits two short lines under its gem; the ticket and the hover title keep the full summary.
+function stationShort(t){
+ const lines=String(t||'').split('\n').slice(0,2);
+ return lines.map(l=>l.split(' · ')[0]).join('\n');
+}
+// The sub-stations a frame opens while playing, or null when its station has none.
+function rjIslandCats(key,e,step){
+ const at=e.frames[step]?.[0],cats=(e.islands||{[rjCfg(key).checks]:e.checks})[at];
+ return at==null||!cats?.length||at===rjCfg(key).checks&&cats.length<2||reducedMotion()?null:cats;
+}
 function rjApply(root,from=null){
  const key=root.dataset.rj,e=rjEntry(key);if(!e)return;
  const p=rj.play[key],step=p&&p.id===e.id?Math.min(p.i,e.frames.length-1):e.frames.length-1;
- const fr=e.frames[step],node=fr[0],seen=new Map(e.frames.slice(0,step+1).map(x=>[x[0],x])),tone=fr[4]||(step===e.frames.length-1?e.tone:'amethyst');
+ // A station with sub-stations is judged only once their lanes gather back, so the verdict never flips mid-run.
+ const hold=Boolean(p&&p.id===e.id&&p.revealed!==step&&rjIslandCats(key,e,step));
+ const fr=hold?[...e.frames[step]]:e.frames[step];if(hold){fr[3]='checking';fr[4]='amethyst';}
+ const node=fr[0],seen=new Map(e.frames.slice(0,step).map(x=>[x[0],x]).concat([[node,fr]])),tone=fr[4]||(step===e.frames.length-1?e.tone:'amethyst');
  const stage=root.querySelector('.jl-stage');stage.dataset.tone=tone;stage.classList.toggle('idle',!e.running&&!p);
  const ig=rjCfg(key).ignite;
  root.querySelectorAll('.jl-station').forEach((el,i)=>{
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
   // Launch: the rocket lights once the pointer lands on it, and stays on the pad; a blocked launch stays dark.
   if(ig!=null){if(i!==node||tone==='ruby')el.classList.remove('ignite');else if(i===ig&&(from==null||from===node)&&!rj.lanes.get(key)?.flying)el.classList.add('ignite');}
-  el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
-  el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
+  el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node&&!e.running);
+  el.classList.toggle('where',Boolean(hit));const full=hit?.[3]||sub.dataset.sub;sub.textContent=stationShort(full);sub.title=full!==sub.textContent?full:'';
   const broken=i===node&&tone==='ruby'&&!['not approved','autopilot'].includes(fr[3])&&!/comment posted$/.test(fr[3]||'')&&fr[0]!==RJ_LAST;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':rjCfg(key).stations[i][0]);}
  });
  const h3=root.querySelector('.jl-caption h3');h3.innerHTML=fr[5]?`<a href="${esc(fr[5])}" target="_blank" rel="noopener noreferrer">${esc(fr[1])}</a>`:esc(fr[1]);
  const cap=root.querySelector('.jl-caption p');cap.textContent=rjBrief(fr[2],100);cap.title=fr[6]||fr[2]||'';
- const numEl=root.querySelector('.jl-num');numEl.textContent=e.badge||`#${e.num}`;numEl.classList.toggle('is-date',Boolean(e.badge));root.querySelector('.jl-status').textContent=fr[3]||'';root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
+ const numEl=root.querySelector('.jl-num');numEl.textContent=e.badge||`#${e.num}`;numEl.classList.toggle('is-date',Boolean(e.badge));root.querySelector('.jl-status').textContent=String(fr[3]||'').replace(/\n/g,' · ');root.querySelector('.jl-title').textContent=e.title||`Pull request #${e.num}`;
  root.querySelector('.rj-foot').textContent=e.foot||'';
  const harness=root.querySelector('.rj-harness');
  const harnessHtml=e.harness?`<span class="rj-harness-label">Harness</span>${levelChip(e.level)}${e.harness}`:'';
@@ -1579,15 +1592,16 @@ const rjFlyMs=(from,to)=>from==null||from===to||reducedMotion()?0:Math.min(1500,
 // At Validate, a review that ran two or more checks opens their lanes once the pointer lands; returns how long that holds the frame.
 function rjVisit(root,key,from){
  const p=rj.play[key],e=rjEntry(key);if(!p||!e)return 0;
- const fr=e.frames[p.i],at=fr?.[0],cats=(e.islands||{[rjCfg(key).checks]:e.checks})[at];
- if(at==null||!cats?.length||at===rjCfg(key).checks&&cats.length<2||reducedMotion())return 0;
- const wait=rjFlyMs(from,at),i=p.i;
+ const fr=e.frames[p.i],at=fr?.[0],cats=rjIslandCats(key,e,p.i);
+ if(!cats)return 0;
+ const wait=rjFlyMs(from,at),i=p.i,gates=cats.every(c=>c.gate);
  p.island=setTimeout(()=>{const q=rj.play[key],cur=document.querySelector(`[data-rj="${key}"]`);
-  if(q===p&&q.i===i&&cur)jlIsland(cur,cats,{num:e.id,station:at,step:100/rjLast(key),summary:true,label:at===rjCfg(key).checks?"":fr[3]});},wait);
+  if(q===p&&q.i===i&&cur)jlIsland(cur,cats,{num:e.id,station:at,step:100/rjLast(key),summary:true,label:fr[3]});},wait);
+ p.reveal=setTimeout(()=>{const cur=document.querySelector(`[data-rj="${key}"]`);if(rj.play[key]===p&&p.i===i){p.revealed=i;if(cur)rjApply(cur);}},wait+islandTimes(1,gates).home);
  return wait+islandMsFor(cats);
 }
 function rjStop(key){
- const p=rj.play[key];if(p){clearTimeout(p.timer);clearTimeout(p.island);}delete rj.play[key];
+ const p=rj.play[key];if(p){clearTimeout(p.timer);clearTimeout(p.island);clearTimeout(p.reveal);}delete rj.play[key];
  const root=document.querySelector(`[data-rj="${key}"]`);if(root&&jlRoot(root).island)jlIslandClose(root);
 }
 // The last n reviews of the PR shown, oldest first, ending on its latest.
@@ -2247,8 +2261,9 @@ const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];ret
 function islandLabel(cur,st,final=false){
  const {el,sub}=stationLabel(cur,st.station);if(!sub)return;
  delete sub.dataset.counting;sub.classList.remove("jl-pass","jl-fail");
- if(final){const p=st.prev;el.classList.toggle("where",p.where);sub.textContent=p.text;sub.className=p.cls;return;}
- el.classList.add("where");sub.textContent=st.label||`${st.count}/${st.total} ${st.unit}`;
+ if(final){const p=st.prev;el.classList.toggle("where",p.where);sub.textContent=stationShort(p.text);sub.className=p.cls;return;}
+ const back=["merge","home","closing"].includes(st.phase);
+ el.classList.add("where");sub.textContent=st.label?(back?stationShort(st.label):"checking"):`${st.count}/${st.total} ${st.unit}`;
  if(st.tau>=1&&!st.running)sub.classList.add((st.label?st.prev.cls==="jl-pass":st.count===st.total)?"jl-pass":"jl-fail");
 }
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
