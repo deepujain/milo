@@ -1444,12 +1444,12 @@ function rjFrames(r,requester,github=null){
  if(run.status==='completed'&&x){
   const cov=rjCoverage(x),missed=cov.filter(c=>!c.covered);
   const said=cov.length?missed.length?`Comment covers ${cov.length-missed.length} of ${plural(cov.length,'concern')}; not in it: ${nameList(missed.map(c=>c.name))}.`:`Comment covers all ${plural(cov.length,'concern')} from earlier stations.`:'';
-  const o=outcomes(x),code=approved?'approved':x.held?'held':x.recommendation==='request-changes'?'changes needed':'not approved';
+  const o=outcomes(x),code=approved?'approved':x.recommendation==='request-changes'?'changes needed':'not approved';
   const merge=o.merge?.word,mergeText=o.merge?`Merge: ${merge}${x.merge.detail?` (${x.merge.detail.replace(/\.$/,'')})`:''}.${o.merge.blockers.length?` Blocked by: ${o.merge.blockers.join(', ')}.`:''}${o.merge.unjustified?` ${o.merge.unjustified}`:''}`:'';
   const area=x.outsideArea?'Outside your area: no comment needed from you.':'',hist=findingHistory(prRounds(r.url,x)),open=hist.filter(h=>OPEN_STATES.includes(h.state));
   const findings=hist.length?`Findings: ${Object.entries(hist.reduce((m,h)=>(m[h.state]=(m[h.state]||0)+1,m),{})).map(([k,n])=>`${n} ${FINDING_WORD[k]||k.replace('-',' ')}`).join(', ')}.`:'';
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
-  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge.replace(/ on .*$/,'')}`].filter(Boolean).join('\n'),tone]);
+  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held&&`The agent recommended approval, but Pulsar held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge.replace(/ on .*$/,'')}`].filter(Boolean).join('\n'),tone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);

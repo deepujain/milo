@@ -141,7 +141,9 @@ export function contradictions(r,{event=null,comment=r?.comment}={}){
  if(!r)return [];
  const out=[],add=(id,said,blocks)=>out.push({id,text:said,blocks});
  const open=blockingOpen(r),acc=(r.proof?.steps||[]).filter(s=>['acceptance','fixed'].includes(s.step));
- const defect=(r.checks||[]).filter(c=>c.state==='defect-reproduced'||c.state==='failed'&&c.origin==='candidate');
+ // A defect reproduced on the base proves the fix; only one that shows on the reviewed head counts against approval.
+ const onHead=c=>!c.head||!r.head||c.head.startsWith(r.head.slice(0,7))||r.head.startsWith(c.head.slice(0,7));
+ const defect=(r.checks||[]).filter(c=>c.state==='defect-reproduced'&&onHead(c)||c.state==='failed'&&c.origin==='candidate');
  const ev=event||(r.recommendation==='approve'?'APPROVE':r.recommendation==='request-changes'?'REQUEST_CHANGES':'COMMENT'),proofBlocks=hasPolicy(r)?[]:['APPROVE'];
  const rule=policyOpen(r);
  if(ev==='APPROVE'&&rule.length)add('approve-policy',`Approving while the project's approval rule shows ${rule.map(g=>`${g.name} ${g.state}`).join(', ')}.`,['APPROVE']);

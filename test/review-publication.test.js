@@ -341,3 +341,11 @@ test('readiness answers the Advisor and recommended E2E question for the reviewe
   assert.equal(stale.advisor.state,'stale');assert.equal(stale.e2e.state,'none-recommended');
   assert.equal(parseReviews(block(undefined),'o/r').reviews[0].readiness,undefined);
 });
+
+test('a defect reproduced on the base proves the fix and never holds an approval',()=>{
+  const head='a'.repeat(40),base='b'.repeat(40);
+  const r={head,recommendation:'approve',comment:'LGTM.',checks:[{name:'regression on base',state:'defect-reproduced',head:base},{name:'regression on head',state:'passed',head}]};
+  assert.equal(contradictions(r,{event:'APPROVE'}).some(c=>c.id==='approve-defect'),false);
+  r.checks[0].head=head;
+  assert.equal(contradictions(r,{event:'APPROVE'}).some(c=>c.id==='approve-defect'),true,'the same defect on the reviewed head still holds');
+});
