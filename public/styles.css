@@ -1128,6 +1128,10 @@ dialog.drawer .modal-body{height:100%;max-height:none}
 .dialog-head p{color:var(--muted);margin-top:3px}
 .dialog-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;flex:none;color:#fff;background:linear-gradient(135deg,#a78bfa,#7c3aed);box-shadow:0 8px 18px -8px #7c3aed}
 .dialog-section{margin-top:12px}
+.brief-body{display:grid;gap:10px;max-height:min(60vh,560px);overflow:auto;padding:4px 2px;font-size:14px;line-height:1.55}
+.brief-body h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:6px}
+.brief-body ol,.brief-body ul{padding-left:22px;display:grid;gap:4px}
+.brief-dialog .dialog-head h2 a{color:inherit}
 .dialog-section h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:8px}
 .picked-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:240px;overflow:auto}
 .dialog-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px 28px;align-items:start}

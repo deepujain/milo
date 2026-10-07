@@ -20,7 +20,7 @@ import {issuePool,withBlank,blankText,SCREEN_MAX} from './lib/issue-pool.js';
 import { fetchEvidence } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
-import { readiness, gateName } from './public/readiness.js';
+import { readiness, expectedGates } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -520,7 +520,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
-   const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,checkedBefore):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank};store.save();}
+   const dropped=Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
+   const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...dropped]):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank};store.save();}
    const prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
@@ -885,6 +886,15 @@ const server = http.createServer(async(req,res)=>{
       try{return json(res,200,await liveIssue(p.repo,n));}
       catch(e){return json(res,e.status||(/Not Found|HTTP 404/.test(e.stderr||e.message)?404:502),{error:e.status?e.message:/Not Found|HTTP 404/.test(e.stderr||e.message)?`#${n} was not found in ${p.repo}.`:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
     }
+    // Dropping is local: the issue leaves Research and later triage, and nothing on GitHub changes. undo brings it back.
+    if(url.pathname==='/api/issues/drop'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      const n=issueNumber(data.issue,p.repo);if(!n)return json(res,400,{error:`Enter an issue in ${p.repo}.`});
+      const key=`https://github.com/${p.repo}/issues/${n}`,all=store.state.droppedIssues||={};
+      if(data.undo)delete all[key];else all[key]={at:new Date().toISOString(),number:n};
+      store.save();broadcast();return json(res,200,{ok:true,url:key,dropped:!data.undo});
+    }
     if(url.pathname==='/api/issues/assign'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
       if(!p)return json(res,404,{error:'Project not found.'});
@@ -972,7 +982,7 @@ async function liveReadiness(pr,cached=true,{asked=[]}={}){
   const load=async()=>{const fresh=withAsked(await fetchPR(pr),asked);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
   const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
-  const gateNames=[...new Set(store.state.prs.filter(p=>p.repo.toLowerCase()===pr.repo.toLowerCase()&&p.id!==pr.id).flatMap(p=>(p.evidence?.linked||[]).map(w=>gateName(w.name))))];
+  const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const view={...latest,...fresh,evidence},r=readiness(view,facts);

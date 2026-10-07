@@ -75,6 +75,12 @@ function mergeRow(pr,facts){
   reason:state==='failed'?'Conflicts with the base branch.':state==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}. Being behind alone is not a blocker.`:'GitHub is still computing mergeability.',at:pr.observedAt||''};
 }
 
+// Gates seen on other open PRs in the repository, expected on this one only when they share its base: a release branch
+// can run a different CI that never triggers them.
+export function expectedGates(prs,pr){
+ const repo=String(pr.repo||'').toLowerCase(),base=pr.baseRefName;
+ return [...new Set(prs.filter(p=>String(p.repo||'').toLowerCase()===repo&&p.id!==pr.id&&(!base||!p.baseRefName||p.baseRefName===base)).flatMap(p=>(p.evidence?.linked||[]).map(w=>gateName(w.name))))];
+}
 function gateRows(pr,facts){
  const ev=pr.evidence;
  if(ev&&ev.head!==pr.headRefOid)return (ev.linked||[]).map(w=>({id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',draft:'required',after:'required',state:'stale',reason:`Evidence is for ${short(ev.head)}, not the current head.`,url:w.url,at:w.updatedAt}));
@@ -94,7 +100,7 @@ function gateRows(pr,facts){
    ...(incomplete?{incomplete:true,runId:w.id}:{}),...(coverage&&!n?{coverage:true}:{}),
    reason:failed?why:state==='running'?'Evaluating this head.':state==='passed'?'Clear on this head.':`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
  });
- for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:'This gate runs on other PRs in this repository.',draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
+ for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:`This gate runs on other PRs into ${pr.baseRefName||'this base'}.`,draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
  return rows;
 }
 

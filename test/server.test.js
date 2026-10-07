@@ -87,6 +87,14 @@ if(name==='gh') {
  assert.equal(commandRun.status,'completed');assert.ok(Array.isArray(commandRun.prResults));
  assert.equal((await request('/api/commands',{command:'fill',target:'all'})).status,400);
  const project=(await request('/api/state')).data.projects.find(p=>!p.contributionPaused&&p.queueTracked!==false);
+ if(project.provider==='github'){
+  const url=`https://github.com/${project.repo}/issues/688`;
+  assert.equal((await request('/api/issues/drop',{project:project.id,issue:'not an issue'})).status,400);
+  assert.equal((await request('/api/issues/drop',{project:project.id,issue:url})).data.dropped,true);
+  assert.equal((await request('/api/state')).data.droppedIssues[url].number,688);
+  await request('/api/issues/drop',{project:project.id,issue:url,undo:true});
+  assert.equal((await request('/api/state')).data.droppedIssues[url],undefined);
+ }
  const batch=await request('/api/project-runs',{command:'status',projectIds:[project.id],publish:true});
  assert.equal(batch.status,202);assert.equal(batch.data.publish,false);assert.equal(batch.data.projects.length,1);
  let finished;for(let i=0;i<500;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(20);}

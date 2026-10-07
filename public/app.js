@@ -951,9 +951,10 @@ function laterVerdicts(p){const head=issueRuns(p).find(r=>r.issueTask==='discove
  for(const r of issueRuns(p))if(r.issueTask!=='discover'&&Date.parse(r.startedAt)>=since)for(const i of r.issueShortlist?.issues||[])if(!out.has(i.url))out.set(i.url,i.status);
  return out;}
 // A candidate leaves Triage once research or a launch has started on it, or a PR already closes it.
+const droppedIssue=url=>Boolean(state.droppedIssues?.[url]);
 const handedOff=(p,url)=>state.runs.some(r=>['assess','implement'].includes(r.issueTask)&&r.scope?.includes(p.repo)&&r.issueUrls?.includes(url))||Boolean(issuePR(url,p.repo));
-function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!handedOff(p,i.url)&&!seen.has(i.url)&&seen.add(i.url));}
-function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!seen.has(i.url)&&seen.add(i.url));}
+function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
+function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
 function policyChips(p,list=p.policy){
  const scope=[p.contributionPaused&&{label:'Contributions paused',meaning:'You paused new contributions here. Pulsar keeps repairing open PRs but starts no new work.'},p.repairOnly&&{label:'Repair only',meaning:'Pulsar only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
@@ -1060,7 +1061,7 @@ function handedEntries(p,skip){
    foot:'',source:'Handed over by Triage'};});
 }
 function issueJourney(runs,p){
- const urls=[...new Set(runs.filter(r=>['assess','implement'].includes(r.issueTask)).flatMap(r=>r.issueUrls||[]))].slice(0,IJ_SHOWN);
+ const urls=[...new Set(runs.filter(r=>['assess','implement'].includes(r.issueTask)).flatMap(r=>r.issueUrls||[]))].filter(u=>!droppedIssue(u)).slice(0,IJ_SHOWN);
  const handed=handedEntries(p,new Set(urls)).slice(0,Math.max(0,IJ_SHOWN-urls.length));
  if(!urls.length&&!handed.length)return '';
  const title=url=>runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===url)?.title||'';
@@ -1082,9 +1083,10 @@ function issueDock(p){
   :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${dis}>${icon('rocket')}<span>Review &amp; publish PR</span></button>`
   :`<button class="dock-action ${a.kind==='retry'?'danger':'primary'}" data-do="launchIssues" data-plan="${esc(a.plan)}" data-url="${esc(e.url)}" ${dis}>${icon(a.kind==='retry'?'refresh':'rocket')}<span>${a.kind==='retry'?'Retry launch':'Move forward'}</span></button>`;
  const brief=a.plan?`<button class="dock-action" data-do="ijShowBrief" data-run="${esc(a.plan)}" data-num="${esc(e.num)}" title="Open the brief and checklist">${icon('book')}<span>${a.kind==='retry'?'Why it stopped':'Read the brief'}</span></button>`:'';
+ const drop=a.kind!=='live'?`<button class="dock-action" data-do="dropIssue" data-url="${esc(e.url)}" data-num="${esc(e.num)}" title="Stop working on #${esc(e.num)}. Nothing on GitHub changes.">${icon('x')}<span>Drop</span></button>`:'';
  return `<div class="action-dock issue-dock" role="toolbar" aria-label="Next step for #${esc(e.num)}">
   <div class="dock-count"><strong>#${esc(e.num)}</strong><span>${a.kind==='go'?'Your turn':a.kind==='retry'?'Launch blocked':a.kind==='live'?'PR opened':a.kind==='start'?(a.research?'Waiting for research':'Ready to start'):'Saved locally'}</span></div>
-  <div class="dock-actions">${main}${brief}</div>
+  <div class="dock-actions">${main}${brief}${drop}</div>
   <button class="link-button dock-close" data-do="dismissIssueDock" data-id="${esc(e.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
@@ -3653,10 +3655,16 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  dismissTriageDock:t=>{triageDockDismissed.add(t.dataset.id);render();},
  triagePick:t=>{const p=project();if(!p)return;const list=t.dataset.kind==='ready'?eligibleIssues(p):researchableIssues(p);issueSelections.set(p.id,list.map(i=>i.url));actions.launchIssues(t);},
- ijShowBrief:t=>{const p=project(),run=t.dataset.run,key=`irow-${run}-${t.dataset.num}`;if(!p)return;
-  expandedIssueRuns.add(run);olderIssueRuns.add(`${p.id}:launch`);
-  detailsState.set(key,true);render();
-  document.querySelector(`[data-do="toggleDetails"][data-key="${CSS.escape(key)}"]`)?.closest('tr')?.scrollIntoView({block:'start',behavior:reducedMotion()?'auto':'smooth'});},
+ ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
+  const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked';
+  openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
+   <div class="brief-body">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${b.explain?`<p>${esc(b.explain)}</p>`:''}${b.checklist?.length?`<h3>Checklist</h3><ol>${b.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${b.questions?.length?`<h3>Needs a maintainer decision</h3><ul>${b.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}${!b.explain&&!b.checklist?.length&&!i.reason?'<p class="muted">This run recorded no brief.</p>':''}</div>
+   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="dropIssue" data-url="${esc(i.url)}" data-num="${esc(i.number)}">${icon('x')}Drop</button><button type="button" class="button ghost" data-do="closeModal">Close</button>${blocked?'':`<button type="button" class="button primary" data-do="launchIssues" data-plan="${esc(run.id)}" data-url="${esc(i.url)}">${icon('rocket')}Move forward</button>`}</footer></div>`,{label:'dialog-title'});},
+ dropIssue:t=>{const url=t.dataset.url,num=t.dataset.num;
+  openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('x')}</span><div><h2 id="dialog-title">Drop #${esc(num)}?</h2><p>It leaves the Research tab, and later triage skips it. Its runs and brief stay in the history. Nothing on GitHub changes: no comment, label or assignment.</p></div></header><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmDropIssue" data-url="${esc(url)}" data-num="${esc(num)}">${icon('x')}Drop #${esc(num)}</button></footer></div>`,{label:'dialog-title'});},
+ confirmDropIssue:async t=>{const p=project();if(!p)return;t.disabled=true;
+  try{await api('/api/issues/drop',{project:p.id,issue:t.dataset.url});modal.close();document.querySelector('.issue-dock')?.remove();issueDockId=null;await load();toast(`Dropped #${t.dataset.num}.`);}
+  catch(e){toast(e.message,'error');t.disabled=false;}},
  toggleDetails:t=>{const k=t.dataset.key;detailsState.set(k,!isOpen(k));render();},
  dismissReviewDock:t=>{reviewDockDismissed.add(t.dataset.id);render();},
  toggleIssuePick:()=>{const p=project();if(!p)return;const open=!issuePickOpen(p);try{localStorage.setItem('pulsar-issue-pick',open?'open':'closed');}catch{}if(!open)issuePicks.delete(p.id);render();(open?document.querySelector('#issue-pick-form .field'):document.querySelector('.issue-pick-open'))?.focus();},

@@ -157,3 +157,11 @@ test('a green CodeRabbit status with a paused review is not a pass',()=>{
  const stale=readiness(basePR({isDraft:false,reviews:[older]}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review paused'}}));
  assert.equal(row(stale,'coderabbit').state,'stale');assert.match(row(stale,'coderabbit').reason,/last review was on cccccc/);
 });
+
+test('a gate seen on other PRs is expected only on PRs into the same base',async()=>{
+ const {expectedGates}=await import('../public/readiness.js');
+ const advisor={evidence:{linked:[{name:'Advisor after CI PR #1'}]}};
+ const prs=[{id:'a',repo:'NVIDIA/NemoClaw',baseRefName:'main',...advisor},{id:'b',repo:'NVIDIA/NemoClaw',baseRefName:'v1',evidence:{linked:[]}},{id:'c',repo:'other/repo',baseRefName:'v1',...advisor}];
+ assert.deepEqual(expectedGates(prs,{id:'x',repo:'nvidia/nemoclaw',baseRefName:'v1'}),[]);
+ assert.deepEqual(expectedGates(prs,{id:'y',repo:'NVIDIA/NemoClaw',baseRefName:'main'}),['Advisor after CI']);
+});
