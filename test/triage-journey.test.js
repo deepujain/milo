@@ -14,6 +14,7 @@ test('triage reasons sort into one category each, claims before competing PRs',(
  assert.equal(triageReason('Active open PR #725 covers this; competing work.'),'overlap');
  assert.equal(triageReason('Needs maintainer agreement on the design.'),'decision');
  assert.equal(triageReason('Already fixed on main by #700.'),'fixed');
+ assert.equal(triageReason('No details: the issue has no description.'),'blank');
  assert.equal(triageReason('Something else entirely.'),'other');
 });
 
@@ -24,13 +25,13 @@ test('ruled-out lanes count the blocked issues by reason',()=>{
  assert.match(lanes[0].reason,/#1 Issue 1/);
 });
 
-test('a finished triage walks every station it reached and ends by handing issues to Launch',()=>{
+test('a finished triage walks every station it reached and ends by handing issues to Research',()=>{
  const f=triageFrames(run);
  assert.deepEqual(f.map(x=>x[0]),[0,1,TJ_RULED,TJ_STATIONS.length-1]);
  assert.equal(f[0][1],'50 open issues listed');
  assert.equal(f[1][3],'4 of 50');
  assert.match(f[1][2],/46 not reached/);
- assert.equal(f.at(-1)[1],'2 handed to Launch');assert.equal(f.at(-1)[3],'1 to build · 1 to research');assert.equal(f.at(-1)[4],'emerald');
+ assert.equal(f.at(-1)[1],'2 handed to Research');assert.equal(f.at(-1)[3],'1 ready · 1 to research');assert.equal(f.at(-1)[4],'emerald');
 });
 
 test('no candidates says what to do next, and a running triage shows where it is',()=>{

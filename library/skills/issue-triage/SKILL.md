@@ -21,6 +21,12 @@ screen newest first.
 
 ## Gates
 
+An issue with no description and no comment saying what is wrong, how to
+reproduce it or what done looks like is blocked, never needs-assessment: begin
+the reason with "No details:". Research cannot recover what the reporter never
+wrote. Pulsar rules out blank issues before screening; apply the same rule to any
+that reach you.
+
 An issue is ready only when every gate passes:
 
 1. Ownership: not assigned to another contributor, and no claim comment ("I will
@@ -64,3 +70,10 @@ Cite the evidence for every verdict: assignee, PR number, maintainer comment,
 label or commit. Begin the summary with how many issues were listed, skipped as
 assigned, screened and not reached. A source that cannot be read is an access gap
 with the exact missing permission, not an empty result.
+
+A linked file that returns Not Found is not automatically an access gap: GitHub
+answers 404 for private repositories too. If the repository itself reads, the
+file moved or was deleted. Search that repository for the same file name, then
+read and cite it from its new path. If it is gone, write "Stale link: <url>" in
+the issue's reason and carry on. Report an access gap only when access would
+fix it.

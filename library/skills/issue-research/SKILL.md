@@ -30,6 +30,12 @@ exist. Read-only: no edits, branches, pushes, comments, labels or assignments.
    - questions: decisions a maintainer must make or record before work starts.
 6. Status is ready only when every gate passes and work can start now; otherwise
    blocked or needs-assessment with the exact reason.
+   An issue whose report gives no problem, reproduction or expected result is
+   blocked: begin the reason with "No details:". Do not write a checklist for
+   work nobody has described.
+7. A linked document that returns Not Found from a repository you can read has
+   moved or gone: search that repository for the file name and cite its new
+   path, or note "Stale link: <url>". It is not an access gap.
 
 ## Claiming
 

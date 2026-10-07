@@ -56,16 +56,16 @@ repository, last sync, slot usage, **Refresh**, **Skills** and the project's
 policy chips. The tabs are:
 
 - **Triage:** screens open issues read-only and ranks them. Its journey
-  (Listed, Screened, Ruled out, Launch) shows why issues were ruled out, and
-  the Next bar sends the rest to Launch. Each triage run shows its harness and
-  can be stopped.
-- **Launch:** research and launch issue work. **Pick an issue** looks up an
-  issue by number or URL. Each issue follows a journey (Research, You, Build,
-  Tests, PR); issues Triage handed over wait at Research. Research writes a
-  brief, you **Move forward**, and the launch
-  implements and tests it, then its PR continues in Live and Pull requests. The
-  launch dialog can assign the issue to you and, where the project allows it,
-  post a claim comment you write first.
+  (Listed, Screened, Ruled out, Research) shows why issues were ruled out, and
+  the Next bar sends the rest to the Research tab. Each triage run shows its
+  harness and can be stopped.
+- **Research:** research and launch issue work. **Pick an issue** looks up an
+  issue by number or URL. Each issue follows a journey (Research, You, Launch);
+  issues Triage handed over wait at Research. Research writes a brief, you
+  **Move forward**, and Launch builds and tests it in a worktree and opens the
+  PR, which continues in Live and Pull requests. The launch dialog can assign
+  the issue to you and, where the project allows it, post a claim comment you
+  write first.
 - **Live:** every open PR at its real stage on one journey (Issue, Repair,
   Checks, PR, CI, Review, Queue, main), with PRs in motion first and problems
   looping back to Repair. Captions say what each PR waits on, from GitHub data.
@@ -84,7 +84,8 @@ policy chips. The tabs are:
 - **Receipts:** the MERGE-O-MATIC 40 prints your merged PRs (see
   [Receipts](#receipts)).
 
-With **All projects**, Workspace shows Launch, Live, Pull requests and Receipts.
+With **All projects**, Workspace shows Launch (the Research tab's batch form),
+Live, Pull requests and Receipts.
 Pull requests runs Reload, Repair or Learn across projects; Launch runs Top up,
 Launch or Train.
 

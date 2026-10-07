@@ -555,7 +555,7 @@ function workspaceTabs(prCount,p=null){
  const asked=p?reviewRequestsFor(p).length:0;
  if(!p||p.provider==='github')loadAssigned(receiptScope(p));
  const mine=assigned.get(receiptScope(p))?.data;
- const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],['issues','rocket','Launch',launchNow]];
+ const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],p?['issues','book','Research',launchNow]:['issues','rocket','Launch',launchNow]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
@@ -769,7 +769,7 @@ function prRowProgress(pr){
  if(!run){const from=launchedFrom(pr),launch=from&&state.runs.find(r=>r.issueTask==='implement'&&r.issueUrls?.includes(from.url));
   if(!launch)return '<span class="muted">No runs yet</span>';
   const [label,tone]=launch.status==='running'?['Running','purple']:runState(launch);
-  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Launch tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
+  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Research tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
  if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
@@ -966,7 +966,7 @@ function issueHeroLine(run,ready,selected,unsure=[]){
  if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
  return `Pulsar skips issues assigned to others and checks up to ${TRIAGE_BATCH} open issues for ownership, overlap and readiness. Read-only.`;
 }
-/* Triage screens issues and ends with candidates. Starting work on them hands them to the Launch tab. */
+/* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
 function triageWorkspace(p){
  const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),ready=eligibleIssues(p),unsure=researchableIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
  const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null;
@@ -977,7 +977,7 @@ function triageWorkspace(p){
   <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Check the next ${Math.min(TRIAGE_BATCH,triageLeft(more))} of the ${triageLeft(more)} issues the last triage did not reach">${icon('search')}Triage ${Math.min(TRIAGE_BATCH,triageLeft(more))} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
  </section></div>
- ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Launch.'):''}
+ ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
  ${triageJourney(triage,p)}
  ${triageDock(p,lastTriage,ready,unsure,more)}
  ${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}`;
@@ -991,14 +991,14 @@ function triageDock(p,last,ready,unsure,more){
  if(ready.length)acts.push(`<button class="dock-action primary" data-do="triagePick" data-kind="ready" ${dis} title="${esc(`Launch ${nums(ready)}. Launch rechecks ownership, overlap and gates first.`)}">${icon('rocket')}<span>Launch ${plural(ready.length,'candidate')}</span></button>`);
  if(unsure.length)acts.push(`<button class="dock-action ${ready.length?'':'primary'}" data-do="triagePick" data-kind="research" ${dis} title="${esc(`Research ${nums(unsure)} on current main. Read-only; it pauses with a brief for you.`)}">${icon('search')}<span>Research ${nums(unsure)}</span></button>`);
  acts.push(left?`<button class="dock-action ${acts.length?'':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''}>${icon('search')}<span>Triage ${left} more</span></button>`:`<button class="dock-action ${acts.length?'':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('refresh')}<span>Triage again</span></button>`);
- const what=ready.length||unsure.length?'Continue in Launch':left?'Nothing ready yet':'No candidates';
+ const what=ready.length||unsure.length?'Continue in Research':left?'Nothing ready yet':'No candidates';
  return `<div class="action-dock issue-dock triage-dock" role="toolbar" aria-label="Next step after triage">
   <div class="dock-count"><strong>Next</strong><span>${esc(what)}</span></div>
   <div class="dock-actions">${acts.join('')}</div>
   <button class="link-button dock-close" data-do="dismissTriageDock" data-id="${esc(last.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
-/* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it hands to Launch ── */
+/* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it hands to Research ── */
 const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
 const TJ_SHOWN=6;
 function triageJourney(triage,p){
@@ -1013,18 +1013,19 @@ function triageJourney(triage,p){
 function issueWorkspace(p){
  const runs=issueRuns(p),work=runs.filter(r=>r.issueTask!=='discover'),busy=isBusy(),block=issueLaunchBlock(p),pickOpen=issuePickOpen(p);
  return `<div class="review-top issue-top ${pickOpen?'':'solo'}"><section class="issue-hero panel">
-  <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief, you move forward, and the launch implements and tests it. Its PR then continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
+  <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief and you move forward. Launch then builds and tests it and opens the PR, which continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
  </section>
  ${pickOpen?issuePickPanel(p,busy,block):''}</div>
- ${!work.length&&!pickableIssues(p).length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
+ ${!work.length&&!pickableIssues(p).length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and research or start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
  ${issueJourney(runs,p)}
  ${issueRunTable(work,p,{key:`${p.id}:launch`,title:'Research and launches',first:false})}
  ${issueDock(p)}`;
 }
 /* ── Issue journey: one issue from triage to its PR, built from the triage, research and launch runs that touched it ── */
-/* Triage hands a candidate to Launch; Launch hands the PR to Live and Pull requests, which start at the PR. */
-const IJ_CFG={kind:'issue',checks:-1,stations:[['book','Research','brief'],['user','You','approve'],['wrench','Build','worktree'],['terminal','Tests','local checks'],['pr','PR','to Live']]};
-const IJ_PR=4;
+/* Triage hands an issue to Research; Research ends at Launch, which builds, tests and opens the PR, then hands it to
+   Live and Pull requests, which start at the PR. */
+const IJ_CFG={kind:'issue',checks:-1,ignite:2,stations:[['book','Research','brief'],['user','You','approve'],['rocket','Launch','to Live']]};
+const IJ_PR=2;
 const IJ_SHOWN=8;
 function ijFrames(url,runs,p){
  const has=r=>r.issueUrls?.includes(url)||(r.issueShortlist?.issues||[]).some(i=>i.url===url);
@@ -1040,16 +1041,14 @@ function ijFrames(url,runs,p){
   f.push([1,'You moved forward',exactTime(launch.startedAt),'approved']);
  }else if(launch)f.push([1,'You launched it',`Without research · ${exactTime(launch.startedAt)}`,'you']);
  if(!launch)return f;
+ // Launch builds in a worktree, runs the checks and opens the PR; the caption says how far it got.
  const cmds=(launch.progress||[]).filter(s=>s.kind==='command').map(s=>String(s.text).split('\n')[0]),tests=cmds.filter(c=>RJ_VALIDATE.test(c));
- if(cmds.some(c=>/\bgit (worktree|checkout|switch)\b/.test(c)))f.push([2,'Worktree ready','An isolated worktree from the current default branch','worktree']);
- if(tests.length){const s=[...new Set(tests.flatMap(rjScripts))];f.push([3,`Ran ${s.slice(0,3).join(', ')||plural(tests.length,'check')}`,plural(tests.length,'validation command'),plural(tests.length,'run')]);}
- // The PR is the handoff: from here the PR's own journey runs in Live and Pull requests.
+ const scripts=[...new Set(tests.flatMap(rjScripts))],work=[cmds.some(c=>/\bgit (worktree|checkout|switch)\b/.test(c))&&'Built in an isolated worktree',tests.length&&`ran ${scripts.slice(0,3).join(', ')||plural(tests.length,'check')}`].filter(Boolean).join(', ');
  const pr=issuePR(url,p.repo);
- if(pr)return [...f,[IJ_PR,`PR #${pr.number} handed to Live`,pr.state==='MERGED'?'Merged. Its journey to main is in Live.':`Opened${pr.isDraft?' as a draft':''}. CI, review and merge continue in Live and Pull requests.`,pr.state==='MERGED'?'merged':'in Live','emerald',pr.url]];
- const next=Math.min(3,Math.max(2,f.at(-1)[0]+1));
- if(launch.status==='running')return [...f,[next,`${IJ_CFG.stations[next][1]}…`,rjBrief(said(launch))||'The agent is working','now','amethyst']];
- if(launch.savedWork&&!launch.abandonedAt)return [...f,[3,'Saved locally','Not published yet. Publishing opens the PR and hands it to Live.','saved','topaz']];
- return [...f,[Math.max(2,f.at(-1)[0]),launch.status==='completed'?'Launch blocked':'Launch failed',entry(launch)?.reason||launch.error||'','blocked','ruby']];
+ if(pr)return [...f,[IJ_PR,`PR #${pr.number} launched to Live`,pr.state==='MERGED'?'Merged. Its journey to main is in Live.':`${work?`${work}. `:''}Opened${pr.isDraft?' as a draft':''}. CI, review and merge continue in Live and Pull requests.`,pr.state==='MERGED'?'merged':'in Live','emerald',pr.url]];
+ if(launch.status==='running')return [...f,[IJ_PR,'Launching…',rjBrief(said(launch))||work||'Building in an isolated worktree','now','amethyst']];
+ if(launch.savedWork&&!launch.abandonedAt)return [...f,[IJ_PR,'Saved locally',`${work?`${work}. `:''}Not published yet. Publishing opens the PR and hands it to Live.`,'saved','topaz']];
+ return [...f,[IJ_PR,launch.status==='completed'?'Launch blocked':'Launch failed',entry(launch)?.reason||launch.error||'','blocked','ruby']];
 }
 const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&(x.closingIssuesReferences||[]).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
 // Issues Triage handed over that nothing has started yet wait at Research, so the tab shows what comes next.
@@ -1195,7 +1194,7 @@ function launchResult(run,p){
  if(run.savedWork&&!run.abandonedAt)return badge('Saved locally','purple');
  return esc(issueRunResult(run));
 }
-/* Triage runs list in the Triage tab; research and launch runs in the Launch tab, one row per issue with its PR. */
+/* Triage runs list in the Triage tab; research and launch runs in the Research tab, one row per issue with its PR. */
 function issueRunTable(runs,p,{key,title,first}){
  if(!runs.length)return '';
  const launch=key.endsWith(':launch'),showOlder=olderIssueRuns.has(key),keep=launch?Math.max(4,runs.filter(r=>r.status==='running').length):1;
@@ -1484,7 +1483,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true"></svg>
-   <ol class="jl-stations">${cfg.stations.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===last?'crown':''} ${i===cfg.checks?'has-island':''}" style="left:${i*step}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${cfg.kind==='triage'&&i===last?'<i class="tj-flame" aria-hidden="true"><b></b></i>':''}</li>`).join('')}</ol>
+   <ol class="jl-stations">${cfg.stations.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===last?'crown':''} ${i===cfg.checks?'has-island':''}" style="left:${i*step}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===cfg.ignite?'<i class="tj-flame" aria-hidden="true"><b></b></i>':''}</li>`).join('')}</ol>
    ${cfg.checks>=0?`<div class="jl-island" style="left:${cfg.checks*step}%;top:${Y+ISLAND.top}px" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes"></ol><span class="jl-island-dots"></span></div>`:''}
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
@@ -1520,11 +1519,11 @@ function rjApply(root,from=null){
  const p=rj.play[key],step=p&&p.id===e.id?Math.min(p.i,e.frames.length-1):e.frames.length-1;
  const fr=e.frames[step],node=fr[0],seen=new Map(e.frames.slice(0,step+1).map(x=>[x[0],x])),tone=fr[4]||(step===e.frames.length-1?e.tone:'amethyst');
  const stage=root.querySelector('.jl-stage');stage.dataset.tone=tone;stage.classList.toggle('idle',!e.running&&!p);
- const triage=rjCfg(key).kind==='triage',top=rjLast(key);
+ const ig=rjCfg(key).ignite;
  root.querySelectorAll('.jl-station').forEach((el,i)=>{
   const hit=seen.get(i),sub=el.querySelector('.jl-label small');
-  // Launch: the rocket lights once the pointer lands on it, and stays on the pad.
-  if(triage){if(i!==node)el.classList.remove('ignite');else if(i===top&&(from==null||from===node)&&!rj.lanes.get(key)?.flying)el.classList.add('ignite');}
+  // Launch: the rocket lights once the pointer lands on it, and stays on the pad; a blocked launch stays dark.
+  if(ig!=null){if(i!==node||tone==='ruby')el.classList.remove('ignite');else if(i===ig&&(from==null||from===node)&&!rj.lanes.get(key)?.flying)el.classList.add('ignite');}
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node);
   el.classList.toggle('where',Boolean(hit));sub.textContent=hit?.[3]||sub.dataset.sub;
   const broken=i===node&&tone==='ruby'&&!['not approved','autopilot'].includes(fr[3])&&!/comment posted$/.test(fr[3]||'')&&fr[0]!==RJ_LAST;
@@ -2330,7 +2329,7 @@ function jlLayout(root){
 }
 addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
 function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');
- const key=root.dataset.rj;if(key&&rjCfg(key)?.kind==='triage'&&i===rjLast(key))el.classList.add('ignite');}
+ const key=root.dataset.rj;if(key&&rjCfg(key)?.ignite===i&&root.querySelector('.jl-stage')?.dataset.tone!=='ruby')el.classList.add('ignite');}
 function jlSetLit(root,u){const from=Number(root.dataset.litFrom)||0,rect=root.querySelector('.jl-lit-clip rect');rect?.setAttribute('x',from*1000);rect?.setAttribute('width',Math.max(0,Math.max(0,u,Number(root.dataset.litMin)||0)-from)*1000);root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
 /* The page re-renders on fresh data, so a flight lives on the lane and a rebuilt journey adopts it instead of restarting or snapping. */
 function jlAdopt(root){
@@ -2637,7 +2636,7 @@ function readinessStations(pr,subs){
  if(approved.length&&!bad&&!busy){subs[JS.review]=`approved by ${nameList(approved.map(l=>'@'+l))}`;tones[JS.review]='pass';}
  return {tones,titles};
 }
-// The issue whose Pulsar launch opened this PR, the point where the Launch tab's issue journey handed it to Live.
+// The issue whose Pulsar launch opened this PR, the point where the Research tab's issue journey handed it to Live.
 function launchedFrom(pr){
  const urls=(pr.closingIssuesReferences||[]).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
  const url=urls.find(u=>state.runs.some(r=>r.issueTask==='implement'&&r.issueUrls?.includes(u)));
@@ -2653,9 +2652,9 @@ function liveFrame(pr,run,local,worktree=local){
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
  const {tones:subTones,titles:stationTitles}=readinessStations(pr,subs);
  const lc=localChecks(last,pr);if(lc.total)subs[JS.local]=localCheckNote(lc);
- // A launched PR's journey before the PR is the Launch tab's; Repair and Checks light up here only for a later repair.
+ // A launched PR's journey before the PR is the Research tab's; Repair and Checks light up here only for a later repair.
  const from=launchedFrom(pr),before=from&&!last?JS.pr:0;
- if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched, implemented and tested in the Launch tab. Repair and Checks light up here if the PR needs a repair.`;
+ if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Checks light up here if the PR needs a repair.`;
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
@@ -3826,7 +3825,7 @@ const submits={
   if(comment||assign){const n=Number(form.dataset.number);await api('/api/issues/claim',{project:p.id,number:n,body:form.elements.claimText?.value||'',comment,assign});
    toast(assign&&comment?`Assigned #${n} to you and posted the claim comment.`:assign?`Assigned #${n} to you.`:`Claim comment posted on #${n}.`);}
   const run=research?await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},'Researching. Pulsar pauses with a brief and checklist for you.'):await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:form.elements.publish.checked,...(form.dataset.plan?{planRunId:form.dataset.plan}:{})},'Launch started. Follow it below or in Activity.');
-  // Starting work hands the issue from Triage to Launch.
+  // Starting work hands the issue from Triage to Research.
   expandedIssueRuns.add(run.id);if(picked)issuePicks.delete(p.id);else issueSelections.set(p.id,[]);modal.close();
   if(ui.tab!=='issues'){ui.tab='issues';writeRoute(true);}render();
  }),

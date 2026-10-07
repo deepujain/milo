@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {issuePool,poolPrompt} from '../lib/issue-pool.js';
+import {issuePool,poolPrompt,withBlank,BLANK_REASON} from '../lib/issue-pool.js';
 import {commandPrompt} from '../lib/commands.js';
 
 test('triage skips issues assigned to others and screens the rest, keeping linked PRs as overlap hints',()=>{
@@ -12,7 +12,7 @@ test('triage skips issues assigned to others and screens the rest, keeping linke
     {number:3,assignees:[],closedByPullRequestsReferences:[{number:9,repository:repo},{number:7,repository:{owner:{login:'fork'},name:'gateway-api'}}]},
     {number:4,assignees:[]}];
   const pool=issuePool(list,'deepujain','kubernetes-sigs/gateway-api');
-  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}],blank:[]});
   const text=poolPrompt(pool);
   assert.match(text,/listed 4 open issues/);assert.match(text,/1 are assigned to other contributors: skip them/);
   assert.match(text,/#4, #3 \(linked PR #9\), #2/);assert.doesNotMatch(text,/#1\b/);
@@ -40,7 +40,7 @@ test('every project triage applies the same gates; a maintainer may accept needs
 test('triage more leaves out every issue earlier runs checked and says so',()=>{
   const list=[1,2,3,4].map(number=>({number,assignees:number===4?[{login:'x'}]:[]}));
   const pool=issuePool(list,'me','o/r',[1,3]);
-  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:2,candidates:[{number:2,linked:[]}]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:2,candidates:[{number:2,linked:[]}],blank:[]});
   assert.match(poolPrompt(pool),/2 more were checked in earlier triage runs and are left out/);
   assert.doesNotMatch(poolPrompt(issuePool(list,'me','o/r')),/earlier triage runs/);
 });
@@ -57,4 +57,28 @@ test('triage screens newest first and skips issues another contributor\'s open P
   assert.match(text,/do not reorder screening by priority lanes/);
   const skill=readFileSync('library/skills/issue-triage/SKILL.md','utf8').replace(/\s+/g,' ');
   assert.match(skill,/Reproduce first:/);assert.match(skill,/Ranking orders the issues marked ready; it never changes the screening order/);
+});
+
+test('an issue with no description and no detailed comment is ruled out before screening, whatever the agent says',()=>{
+  const list=[
+    {number:688,title:'nvidia',body:'',assignees:[]},
+    {number:5,title:'Template only',body:'<!-- Describe the bug -->\n',assignees:[]},
+    {number:6,title:'Blank body, detailed comment',body:'',comments:[{body:'Running scan on a symlinked skill dir crashes with ENOENT on main.'}],assignees:[]},
+    {number:7,title:'Real report',body:'The scanner crashes on symlinked directories.',assignees:[]},
+    {number:8,title:'Body not read',assignees:[]}];
+  const pool=issuePool(list,'me','o/r');
+  assert.deepEqual(pool.blank.map(b=>b.number),[688,5]);
+  assert.deepEqual(pool.candidates.map(c=>c.number),[8,7,6]);
+  const agent={summary:'',accessGaps:[],skills:[],issues:[{url:'https://github.com/o/r/issues/688',number:688,title:'nvidia',status:'needs-assessment',reason:'Needs research',brief:{explain:'x',checklist:['a'],questions:[]}}]};
+  const out=withBlank(agent,pool.blank,'o/r');
+  assert.deepEqual(out.issues.map(i=>[i.number,i.status]),[[688,'blocked'],[5,'blocked']]);
+  assert.equal(out.issues[0].reason,BLANK_REASON);assert.equal(out.issues[0].brief,undefined);
+  assert.equal(out.issues[1].url,'https://github.com/o/r/issues/5');
+});
+
+test('a linked file that 404s in a readable repository is a stale link, not an access gap',()=>{
+  const spec={issueTask:'discover',readOnly:true,scope:[{repo:'o/r'}],prs:[],issueUrls:[]};
+  const text=commandPrompt(spec,'/r');
+  assert.match(text,/GitHub also answers 404 for private repositories/);
+  assert.match(text,/Stale link: <url>/);
 });

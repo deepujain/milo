@@ -307,11 +307,12 @@ export function rjMatrix(entry,stations){
  });
 }
 
-/* ── Triage journey: one triage run from the issue list to the candidates it hands to Launch ── */
-export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['rocket','Launch','to the Launch tab']];
+/* ── Triage journey: one triage run from the issue list to the candidates it hands to Research ── */
+export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['book','Research','to the Research tab']];
 export const TJ_RULED=2;
 // Why an issue was ruled out, from the triage reason. The first match wins, so a claim that also has a PR counts as claimed.
 export const TRIAGE_REASONS=[
+ {id:'blank',label:'No details',icon:'file',test:/^No details:|\b(empty|no) (body|description)\b|title only|only the title/i},
  {id:'claimed',label:'Claimed',icon:'user',test:/\b(claimed|assigned to|assignee|self-assigned|is working on)\b/i},
  {id:'overlap',label:'Competing PR',icon:'pr',test:/\b(open|draft|active|competing)\b[^.]{0,30}\bPR\b|\bPR #\d+\b[^.]{0,40}\b(implements|fixes|addresses|covers)\b|competing work/i},
  {id:'fixed',label:'Already fixed',icon:'check',test:/already (fixed|resolved|implemented|merged)|no longer reproduc|fixed on main|not reproducible|works on current main/i},
@@ -339,10 +340,10 @@ export function triageFrames(run,{brief=t=>t}={}){
  const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.',listed!=null?`${listed} listed`:'listed']];
  f.push([1,`${issues.length} screened`,unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
  if(out.length)f.push([2,`${out.length} ruled out`,triageLanes(issues).sort((x,y)=>parseInt(y.word)-parseInt(x.word)).map(l=>`${l.label}: ${parseInt(l.word)}`).join(' · '),`${out.length} ruled out`,'muted']);
- // Triage ends by handing issues to Launch. Research is Launch's first station, so it is named here, not run here.
+ // Triage ends by handing issues to the Research tab; research itself runs there, not here.
  const nums=l=>l.slice(0,4).map(i=>`#${i.number}`).join(', ')+(l.length>4?'…':'');
- const chip=[ready.length&&`${ready.length} to build`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
- f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} handed to Launch`,[ready.length&&`Ready to build: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. Research rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
+ const chip=[ready.length&&`${ready.length} ready`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
+ f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} handed to Research`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
   :[3,'Nothing to hand over',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
  return f;
 }
