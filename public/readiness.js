@@ -7,11 +7,15 @@ import {latestChecks,reviewDisposition} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 const CATEGORIES=[
- ['governance','Governance and DCO',/\bdco\b|sign-?off|\bcla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|\bhash\b/i],
+ ['governance','Governance and DCO',/\bdco\b|sign-?off|\bcla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|maintainer edits/i],
+ ['automation','Automation and routing',/^automation\b|dispatch|(^|\s)changes$|paths?-filter/i],
  ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
- ['build','Build, images and E2E',/\bimages?\b|docker|container|\be2e\b|qualif|arm64|amd64|platform|podman|smoke|activation|install/i],
- ['security','Security and static analysis',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|static|\blint|typecheck|mypy|ruff|eslint|pre-commit|format/i],
- ['ci','CI and tests',/./],
+ ['security','Security scanning',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|shellcheck|\bhash(es)?\b|dependency review/i],
+ ['images','Container images',/\bimages?\b|docker|container|arm64|amd64|activation|startup/i],
+ ['e2e','E2E',/\be2e\b|end-to-end|qualif|podman|smoke|rootless|platform/i],
+ ['static','Static checks',/static|\blint|typecheck|type-check|mypy|ruff|eslint|pre-commit|format|(^|\s)checks$/i],
+ ['build','Build',/\bbuild\b|compile|package|artifact|bundle/i],
+ ['ci','Tests',/./],
 ];
 export const CHECK_CATEGORIES=CATEGORIES.map(([id,name])=>[id,name]);
 export const category=c=>CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);

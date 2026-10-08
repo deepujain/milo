@@ -46,8 +46,9 @@ reviewed. A gate you did not read is `missing`, never `passed`.
    need a re-check after the update.
 2. **Commit signatures.** Every PR commit verified by GitHub's commit API.
    Local `%G?` is not evidence.
-3. **CI by group.** Governance and DCO, Documentation, Build/images/E2E,
-   Security and static analysis, CI and tests. Name any failing check. A check
+3. **CI by group.** Governance and DCO, Automation and routing, Documentation,
+   Security scanning, Container images, E2E, Static checks, Build, Tests. Name
+   any failing check. A check
    that never created a run (`action_required`) is not passed.
 4. **PR Review Advisor** (when the base has `pr-review-advisor.yaml`). It
    publishes from a `workflow_run`, so

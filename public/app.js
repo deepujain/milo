@@ -2258,7 +2258,7 @@ const JOURNEY_MODES={
  chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,5]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
 /* Issue, repair and checks happen locally; the PR, CI, review and queue on GitHub. Problems loop back to Repair. */
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI',''],['eye','Review','bots and people'],['layers','Queue','merge gates'],['merge','main','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI','GitHub Actions'],['eye','Review','bots and people'],['layers','Queue','merge gates'],['merge','main','']];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_STEP=100/JL_LAST;
 const JS={issue:0,change:1,local:2,pr:3,ci:4,review:5,queue:6,main:7};
 const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
@@ -2299,8 +2299,9 @@ const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','m
 const stationX=i=>`${i*JL_STEP}%`;
 function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
 const islandText=c=>c.gate?c.word:c.state==="skip"?"skipped":c.state==="run"?`${c.passed}/${c.ran} · ${c.running} running`:`${c.passed}/${c.ran} passed`;
-const islandTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
-const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.mins||c.note?`<em>${esc(c.mins||c.note)}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
+const islandTitle=c=>`${laneTitle(c)}${c.whereNote?` ${c.whereNote}`:""}`;
+const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
+const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}</i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
@@ -2326,7 +2327,7 @@ function islandLanePaint(cur,st){
   if(st.counts(c))sum+=p;
   const li=lanes[k];if(li){
    li.querySelector(".jl-lane-lit").style.width=`${reach*lit}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
-   const s=li.querySelector("small"),text=c.state==="skip"?"skipped":done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
+   const s=li.querySelector("small"),text=c.state==="skip"?(c.gate&&c.word||"skipped"):done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
@@ -2607,25 +2608,58 @@ function keptLocal(run,pr){
  const r=(run.prResults||[]).find(x=>x.prId===pr.id);
  return !(r?.pushed>0)&&(!r?.headAfter||r.headAfter===pr.headRefOid);
 }
-/* Local checks are the test, lint and build commands the agent ran in its latest Checks pass that ran any, counted by
-   exit code. They are commands, not individual test cases; a command counts once it finishes. current: that pass is the
-   one in progress now. */
-function localChecks(run,pr){
- const logs=run&&prRunActivity(run,pr)?.logs||[];
- const result=l=>{if(!isCommandEntry(run,l))return null;const t=String(l.text||''),exit=/Exit: (\d+)\s*$/.exec(t)?.[1];return exit!=null&&/^Running (tests|lint)/.test(humanCommand(t.split('\n')[0]))?exit:null;};
- let i=logs.length-1,current=true;
- while(i>=0){
-  while(i>=0&&logs[i].stage!=='checks'){i--;current=false;}
-  const exits=[];while(i>=0&&logs[i].stage==='checks'){const e=result(logs[i]);if(e!=null)exits.push(e);i--;}
-  if(exits.length)return {total:exits.length,failed:exits.filter(e=>e!=='0').length,current};
-  current=false;
+/* The local pre-flight, in the same groups CI uses, so a check that would fail on GitHub can be caught first. One
+   command can cover several groups: validate:pr runs the pre-commit hooks, the build and the type checks. */
+const LOCAL_CHECKS=[
+ ['l-static','Static checks','scan',/\bvalidate:pr\b|\bprek\b|pre-commit|\b(?:npm|pnpm|yarn)(?: run)? (?:lint|typecheck|format|check)\b|\btsc\b|eslint|oxlint|oxfmt|prettier|\bruff\b|\bmypy\b|shellcheck|hadolint|go vet|cargo (?:clippy|fmt)/],
+ ['l-build','Build','zap',/\bvalidate:pr\b|\b(?:npm|pnpm|yarn)(?: run)? build\b|build:cli|cargo build|go build/],
+ ['l-tests','Tests','check',/\b(?:npm|pnpm|yarn)(?: run)? test(?!:e2e|:live)\b|vitest|\bjest\b|pytest|go test|cargo test|node --test/],
+ ['l-budgets','Budgets and policy','file',/growth-guardrails|test-size:check|e2e:assertions:check|e2e-phases:check|commitlint|installer-hash/],
+ ['l-e2e','E2E and images','layers',/test:e2e(?![\w-]*:check)|test:live|\be2e:(?!assertions)|docker (?:buildx )?build\b|podman build/],
+ ['l-docs','Docs','book',/docs:(?:strict|validate|build)|markdownlint|mkdocs|sphinx-build/],
+ ['l-review','Local AI review','sparkles',/review:local|coderabbit (?:review|--)/],
+];
+// Segments that only read files or talk to git or GitHub, so a file name such as .pre-commit-config.yaml is not a run.
+const READ_ONLY=/^(?:cat|rg|grep|sed|awk|git|gh|ls|head|tail|nl|find|wc|jq|echo|printf|cd|test|diff|ps|command|which|ln|mkdir|mv|cp|rm|sleep|\[)\b/;
+const localKinds=cmd=>{const inner=/^\/bin\/\w+ -lc (['"])([\s\S]*)\1$/.exec(cmd)?.[2]??cmd.replace(/^(?:\/bin\/\w+ -lc|\$)\s*['"]?/,'');
+ const segs=inner.replace(/\\"/g,'"').replace(/'[^']*'|"[^"]*"/g,'Q').replace(/\S+\.(?:test|spec)\.\w+/g,'').split(/&&|\|\||;|\|/).map(s=>s.trim()).filter(s=>s&&!READ_ONLY.test(s));
+ return LOCAL_CHECKS.filter(([,,,re])=>segs.some(s=>re.test(s)));};
+/* Check commands in a run's log for this PR, in order. A command starts with its shell line; long output arrives in more
+   entries, and the exit code is at the end of the last one. block numbers each stretch of one stage. */
+function checkCommands(run,pr){
+ const logs=run&&prRunActivity(run,pr)?.logs||[],out=[];let cur=null,block=0,prev=null;
+ for(const l of logs){
+  if(l.stage!==prev){block++;prev=l.stage;}
+  if(!isCommandEntry(run,l))continue;
+  const t=String(l.text||''),exit=/Exit: (\d+)\s*$/.exec(t)?.[1];
+  if(/^(?:\/bin\/\w+ -lc |\$ )/.test(t)){const cmd=t.split('\n')[0].trim();cur=localKinds(cmd).length?{cmd,exit:null,stage:l.stage,block}:null;if(cur)out.push(cur);}
+  if(cur&&exit!=null&&cur.exit==null){cur.exit=exit;cur=null;}
  }
- return {total:0,failed:0,current:false};
+ return out;
+}
+/* Local checks are the check commands the agent ran in its latest Checks pass that ran any, counted by exit code. They
+   are commands, not individual test cases; a command counts once it finishes. current: that pass is the one in
+   progress now. */
+function localChecks(run,pr){
+ const done=checkCommands(run,pr).filter(c=>c.stage==='checks'&&c.exit!=null);if(!done.length)return {total:0,failed:0,current:false};
+ const block=done.at(-1).block,mine=done.filter(c=>c.block===block),logs=prRunActivity(run,pr).logs;
+ return {total:mine.length,failed:mine.filter(c=>c.exit!=='0').length,current:logs.at(-1)?.stage==='checks'&&run.status==='running'};
+}
+/* The newest run on this PR that ran any local check, so a later read-only status run does not hide the repair's checks. */
+const localRecordCache=new WeakMap();
+function localRecord(pr){
+ for(const r of state.runs){
+  if(r.kind!=='command'||r.issueTask||!runCoversPR(r,pr))continue;
+  let m=localRecordCache.get(r);if(!m||m.at!==r.lastActivityAt){m={at:r.lastActivityAt,prs:new Map()};localRecordCache.set(r,m);}
+  if(!m.prs.has(pr.id))m.prs.set(pr.id,checkCommands(r,pr));
+  if(m.prs.get(pr.id).length)return {run:r,cmds:m.prs.get(pr.id)};
+ }
+ return null;
 }
 const localCheckNote=c=>`${c.total-c.failed}/${c.total} passed`;
 /* CI sub-stations: the PR's own checks grouped the way the readiness table groups them. */
-const CI_SHORT={governance:'Governance',docs:'Docs',build:'Build and E2E',security:'Security',ci:'Tests'};
-const CI_ICON={governance:'file',docs:'book',build:'zap',security:'shield',ci:'check'};
+const CI_SHORT={governance:'Governance',automation:'Automation',docs:'Docs',security:'Security',images:'Images',e2e:'E2E',static:'Static checks',build:'Build',ci:'Tests'};
+const CI_ICON={governance:'file',automation:'loop',docs:'book',security:'shield',images:'layers',e2e:'rocket',static:'scan',build:'zap',ci:'check'};
 /* Each category's timeline runs from the first check that started to the last one that finished (now while any runs).
    ticks and fticks are where on it each pass and failure landed, end is where the category finished, all as 0 to 1. */
 const clockMins=ms=>ms<6e4?'<1m':`${Math.round(ms/6e4)}m`;
@@ -2688,19 +2722,19 @@ function gateRun(pr,x){
  return x.kind==='gate'?linked.find(w=>String(w.name||'').startsWith(x.name)&&w.jobs?.total):null;
 }
 function gateLanes(pr,station){
- return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x);
+ return readyRows(pr).filter(x=>x.kind!=='checks'&&STATION_OF(x)===station&&GATE_STATE[x.state]).map(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=station===JS.review&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
   if(run){const j=run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
    const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
-   return {id:x.id,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||'sparkles',state,reason:why,waiting:x.state==='pending',
+   return {...at,id:x.id,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||'sparkles',state,reason:why,waiting:x.state==='pending',
     passed:good,failed:fail,running:state==='run'?rest:0,skipped:state==='run'?0:rest,ran:good+fail+(state==='run'?rest:0),
     ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,good+fail)),fticks:Array.from({length:fail},(_,i)=>.8+.2*(i+1)/fail),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};}
-  return {id:x.id,gate:true,who:x.id==='human'&&ok?humanVerdict(pr).approvers:[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
+  return {...at,id:x.id,gate:true,who:x.id==='human'&&ok?humanVerdict(pr).approvers:[],name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||(x.kind==='gate'?'sparkles':'check'),state,word:gateWord(x),reason:x.reason,waiting:x.state==='pending',
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
-   contribution policy and related work at Issue, a changelog entry and base drift at PR, the repair's proof and each local
-   check the agent ran at Checks, and reviewer follow-up at Queue. */
+   contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
+   at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
 const plainLane=(id,name,icon,state,word,reason)=>({id,gate:true,name,label:name,icon,state,word,reason,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:state==='pass'?[1]:[],fticks:state==='fail'?[1]:[],end:state==='skip'?0:1,mins:''});
 const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM|AI[- ]assisted|AI[- ]generated|coding agent)\b/;
 const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||'')?'pass':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED)$/i.test(c.conclusion||c.state||'')?'fail':'run';
@@ -2712,12 +2746,20 @@ function issueLanes(pr){
  for(const [id,rx,name] of [['dco',/\bdco\b/i,'DCO sign-off'],['cla',/\bcla\b/i,'CLA']])if(policy.has(id)){const c=rollup.find(c=>rx.test(c.name||c.context||'')),st=policyCheck(c);out.push(plainLane(id,name,'shield',st||'warn',st==='pass'?'passed':st==='fail'?'failed':st==='run'?'running':'no check',c?`${c.name||c.context} on GitHub.`:`This project requires ${name}; no ${name} check reported on this head.`));}
  return out;
 }
+/* One lane per local check group, from every check command the newest run with any recorded for this PR, at any stage.
+   A command run again counts by its latest exit. A group with no command is "not run": Pulsar has no local record of
+   it, which is not the same as passing. */
 function localLanes(run,pr){
- const logs=run&&prRunActivity(run,pr)?.logs||[],out=[];
- let i=logs.length-1;while(i>=0&&logs[i].stage!=='checks')i--;
- for(;i>=0&&logs[i].stage==='checks';i--){const l=logs[i];if(!isCommandEntry(run,l))continue;const t=String(l.text||''),exit=/Exit: (\d+)\s*$/.exec(t)?.[1],what=humanCommand(t.split('\n')[0]);
-  if(exit!=null&&/^Running (tests|lint)/.test(what))out.unshift(plainLane(`local-${i}`,what.replace(/^Running /,'').replace(/^./,c=>c.toUpperCase()).slice(0,60),'terminal',exit==='0'?'pass':'fail',exit==='0'?'passed':`exit ${exit}`,t.split('\n')[0].slice(0,300)));}
- return out;
+ const rec=localRecord(pr),live=rec?.run.status==='running',seen=new Map(),when=rec?` (Pulsar run ${relative(rec.run.startedAt)})`:'';
+ for(const c of rec?.cmds||[])if(c.exit!=null||live){seen.delete(c.cmd);seen.set(c.cmd,c.exit);}
+ const runs=[...seen];
+ return LOCAL_CHECKS.map(([id,name,ic])=>{
+  const mine=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id));
+  if(!mine.length)return plainLane(id,name,ic,'skip',rec?'not run':'no record',rec?`No command in this group ran in the latest local checks${when}.`:run?'No Pulsar run on this PR ran a local check command.':'No Pulsar run has worked on this PR, so there is no local record.');
+  const bad=mine.filter(([,e])=>e!=null&&e!=='0'),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length;
+  const state=bad.length?'fail':busy.length?'run':'pass',word=bad.length?`${bad.length} failed`:busy.length?'running':`${ok}/${mine.length} passed`;
+  return plainLane(id,name,ic,state,word,`Ran locally${when}.\n${mine.map(([cmd,e])=>`${cmd.replace(/^\/bin\/\w+ -lc /,'').slice(0,140)}: ${e==null?'running':e==='0'?'passed':`exit ${e}`}`).join('\n')}`);
+ });
 }
 const BOT=l=>/\[bot\]$|^(coderabbitai|copilot|github-actions|dependabot)/i.test(l||'');
 /* Reviewers whose latest review asks for something (changes requested, or a comment with a body), each with whether the
@@ -2729,22 +2771,23 @@ function reviewerAsks(pr){
  const asked=new Set((pr.reviewRequests||[]).map(r=>String(r.login||'').toLowerCase()));
  return [...latest].filter(([,r])=>r.state==='CHANGES_REQUESTED'||r.state==='COMMENTED'&&String(r.body||'').trim()).map(([who,r])=>({who,changes:r.state==='CHANGES_REQUESTED',answered:mine.some(t=>t>Date.parse(r.submittedAt)),requested:asked.has(who.toLowerCase())}));
 }
-// What the other stations do not show: whether reviewers were answered and asked again, and whether commits are signed.
+// What the other stations do not show: whether reviewers were answered and asked again, whether the base moved, and
+// whether GitHub's branch protection would let it merge.
 function queueLanes(pr){
  const out=[],asks=reviewerAsks(pr),open=asks.filter(a=>!a.answered),names=l=>nameList(l.map(a=>'@'+a.who));
  if(asks.length)out.push(plainLane('q-answered','Reviewers answered','message',open.length?'warn':'pass',open.length?`${open.length} waiting`:`${asks.length} answered`,open.length?`No reply from you since the latest review by ${names(open)}.`:`You replied after the latest review by ${names(asks)}.`));
  const changes=asks.filter(a=>a.changes),notAsked=changes.filter(a=>!a.requested);
  if(changes.length)out.push(plainLane('q-rereview','Re-review requested','user',notAsked.length?'warn':'pass',notAsked.length?'not requested':'requested',notAsked.length?`${names(notAsked)} requested changes and has not been asked to review again.`:`${names(changes)} has been asked to review again.`));
- const sig=readyRows(pr).find(x=>x.id==='signatures');
- if(sig&&GATE_STATE[sig.state])out.push(plainLane('q-signatures','Signed commits','shield',GATE_STATE[sig.state],gateWord(sig),sig.reason));
+ if(pr.mergeStateStatus==='BEHIND')out.push(plainLane('behind','Up to date with base','merge','warn','behind base','The base branch has moved; update the branch before it can merge.'));
+ const gate=pr.state==='MERGED'?['pass','merged','GitHub merged it.']:{CLEAN:['pass','can merge','GitHub reports every required check and review is satisfied.'],BLOCKED:['warn','blocked','GitHub reports a required review or check is not satisfied yet.'],UNSTABLE:['warn','unstable','Mergeable, but a check that is not required is failing.']}[pr.mergeStateStatus];
+ if(gate)out.push(plainLane('q-merge','Branch protection','layers',...gate));
  return out;
 }
-// What the PR station adds for a contribution: a changelog entry where the project asks for one, and a base that moved.
+// What the PR station adds for a contribution: a changelog entry where the project asks for one.
 function prLanes(pr){
  const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id)),out=[];
  if(policy.has('changelog')&&Array.isArray(pr.files)){const hit=pr.files.find(f=>/(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY)(?:\.\w+)?$|(?:^|\/)changelog\.d\//i.test(f.path||''));
   out.push(plainLane('changelog','Changelog entry','file',hit?'pass':'warn',hit?'included':'none',hit?`${hit.path} is in this PR.`:'This project asks for a changelog entry for user-visible changes; none is in this PR.'));}
- if(pr.mergeStateStatus==='BEHIND')out.push(plainLane('behind','Up to date with base','merge','warn','behind base','The base branch has moved; update the branch before asking for review.'));
  return out;
 }
 const PROOF_NAME={reproduce:'Reproduced on base',fixed:'Fixed on head',exercised:'Exercised',acceptance:'Acceptance',unchanged:'Behavior unchanged'};
@@ -2765,7 +2808,10 @@ function relatedLane(pr){
  return [plainLane('related','Related work','link','warn',list,`${who} pointed to ${list}. Check whether either must land first, and say so in the PR or cover both orders with a test.`)];
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
-const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'||r.kind==='gate'&&/ after CI$/.test(r.name||'')?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
+const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
+/* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
+   workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
+const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
 const READY_BAD=['failed','blocked','missing','stale'];
 function readinessStations(pr,subs){
  const rows=readyRows(pr),tones={},titles={};
@@ -2805,6 +2851,8 @@ function liveFrame(pr,run,local,worktree=local){
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
  const {tones:subTones,titles:stationTitles}=readinessStations(pr,subs);
  const lc=localChecks(last,pr);if(lc.total)subs[JS.local]=localCheckNote(lc);
+ else{const latest=new Map();for(const c of localRecord(pr)?.cmds||[])if(c.exit!=null){latest.delete(c.cmd);latest.set(c.cmd,c.exit);}
+  if(latest.size)subs[JS.local]=localCheckNote({total:latest.size,failed:[...latest.values()].filter(e=>e!=='0').length});}
  // A launched PR's journey before the PR is the Research tab's; Repair and Checks light up here only for a later repair.
  const from=launchedFrom(pr),before=from&&!last?JS.pr:0;
  if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Checks light up here if the PR needs a repair.`;
