@@ -69,6 +69,12 @@ test('evidence from an older head cannot make the PR green',()=>{
  assert.equal(row(x,'gate:Advisor after CI').state,'stale');assert.equal(x.summary.state,'blocked');assert.equal(x.canMarkReady,false);
  const old=readiness(basePR({reviews:[{author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-09-30T00:00:00Z'}]}),facts({coderabbitConfig:true}));
  assert.equal(row(old,'coderabbit').state,'stale');
+ const rabbitCheck=(conclusion,description)=>({__typename:'CheckRun',name:'CodeRabbit',status:'COMPLETED',conclusion,description});
+ const green=readiness(basePR({reviews:[{author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-09-30T00:00:00Z'}],statusCheckRollup:[rabbitCheck('SUCCESS',null)]}),facts({coderabbitConfig:true}));
+ assert.equal(row(green,'coderabbit').state,'passed','a green CodeRabbit check on the head is a pass even without a new written review');
+ assert.match(row(green,'coderabbit').reason,/no new written review since ccccccc/);
+ const pausedCheck=readiness(basePR({reviews:[{author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-09-30T00:00:00Z'}],statusCheckRollup:[rabbitCheck('SUCCESS','Review paused')]}),facts({coderabbitConfig:true}));
+ assert.equal(row(pausedCheck,'coderabbit').state,'stale','a paused review is not a pass');
 });
 
 test('optional, not applicable and unknown are distinct',async()=>{

@@ -115,6 +115,7 @@ function rabbitRow(pr,facts){
  const offBase=facts.defaultBranch&&pr.baseRefName&&pr.baseRefName!==facts.defaultBranch;
  if(offBase&&!current&&(skipped||!status&&!reviews.length))return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:`Does not review PRs into ${pr.baseRefName}: CodeRabbit auto-reviews PRs into ${facts.defaultBranch}.${skipped?` It reported: ${status.description}.`:''}`,url:status?.url||'',at:status?.at||''};
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
+ const rolled=(pr.statusCheckRollup||[]).find(c=>rabbitName(c.name||c.context)),rolledGreen=Boolean(rolled)&&/^success$/i.test(rolled.conclusion||rolled.state||'')&&!/paus|skip/i.test(rolled.description||'');
  if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
  else if(current){state='passed';reason='Reviewed this head.';}
  else if(status&&skipped){state='skipped';reason=status.description;}
@@ -123,6 +124,8 @@ function rabbitRow(pr,facts){
  // CodeRabbit keeps its status green while its review is paused: that is not a review of this head.
  else if(status?.state==='success'&&/paus/i.test(status.description||'')){state=earlier?'stale':'pending';reason=`Status is green but the review is paused${earlier?`; last review was on ${short(earlier.commit?.oid)}`:''}.`;url=earlier?.url||url;at=earlier?.submittedAt||at;}
  else if(status?.state==='success'){state='passed';reason=status.description||'Review check passed on this head.';}
+ // CodeRabbit often turns its check green on a later commit without writing a new review; the check is on this head.
+ else if(rolledGreen){state='passed';reason=`Check is green on this head; no new written review${earlier?` since ${short(earlier.commit?.oid)}`:''}.`;url=rolled.detailsUrl||rolled.targetUrl||url;at=rolled.completedAt||at;}
  else if(earlier){state='stale';reason=`Last review was on ${short(earlier.commit?.oid)}, not this head.`;url=earlier.url||'';at=earlier.submittedAt||'';}
  else {state='pending';reason='No review on this head yet.';}
  // A review that skips drafts runs after promotion; that is expected, not a pass.
