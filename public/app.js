@@ -1600,7 +1600,7 @@ function rjVisit(root,key,from){
  if(!cats)return 0;
  const wait=rjFlyMs(from,at),i=p.i,gates=cats.every(c=>c.gate);
  p.island=setTimeout(()=>{const q=rj.play[key],cur=document.querySelector(`[data-rj="${key}"]`);
-  if(q===p&&q.i===i&&cur)jlIsland(cur,cats,{num:e.id,station:at,step:100/rjLast(key),summary:true,label:fr[3]});},wait);
+  if(q===p&&q.i===i&&cur)jlIsland(cur,cats,{num:e.id,station:at,step:100/rjLast(key),summary:true,label:fr[3],tone:fr[4]});},wait);
  p.reveal=setTimeout(()=>{const cur=document.querySelector(`[data-rj="${key}"]`);if(rj.play[key]===p&&p.i===i){p.revealed=i;if(cur)rjApply(cur);}},wait+islandTimes(1,gates).home);
  return wait+islandMsFor(cats);
 }
@@ -1647,12 +1647,20 @@ function rjMount(){
   if(e&&(demo||!rj.seen.has(first))&&!rj.play[key]&&!reducedMotion()){rj.seen.add(first);rjStart(key);}
  });
 }
+// Each station's lanes carry the reason for its colour: a gate the review never confirmed, and how much of the change it read.
+const unconfirmedLane=l=>l.state==='pass'&&l.agent!=='confirmed green'?{...l,state:'warn',gate:true,word:'green, unconfirmed',reason:`Green on GitHub; the review ${l.agent}.`}:l;
+function filesLane(code){
+ if(!code?.changed)return [];
+ const all=code.diff||code.opened.length>=code.changed,word=code.diff?'read the diff':`${code.opened.length}/${code.changed} files`;
+ return [{id:'files-read',name:'Changed files read',label:'Changed files read',icon:'file',state:all?'pass':'warn',gate:true,word,passed:0,failed:0,running:0,skipped:0,ran:0,ticks:[],fticks:[],end:.05,
+  reason:all?'The review read every changed line.':`The review opened ${code.opened.length} of the ${code.changed} changed files and did not read the diff.`}];
+}
 function reviewJourneyEntries(rows,titleOf,requesterOf){
  return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),g=peerGates.get(r.url),frames=rjFrames(r,requester,github,!github&&(!g||g.loading)),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?.lanes||said,[RJ_CODE]:rjAreas(r.result),[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):said,[RJ_CODE]:[...filesLane(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files})),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -2270,11 +2278,11 @@ const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
 function islandLabel(cur,st,final=false){
  const {el,sub}=stationLabel(cur,st.station);if(!sub)return;
- delete sub.dataset.counting;sub.classList.remove("jl-pass","jl-fail");
+ delete sub.dataset.counting;sub.classList.remove("jl-pass","jl-fail","jl-warn");
  if(final){const p=st.prev;el.classList.toggle("where",p.where);sub.textContent=stationShort(p.text);sub.className=p.cls;return;}
  const back=["merge","home","closing"].includes(st.phase);
  el.classList.add("where");sub.textContent=st.label?(back?stationShort(st.label):"checking"):`${st.count}/${st.total} ${st.unit}`;
- if(st.tau>=1&&!st.running)sub.classList.add((st.label?st.prev.cls==="jl-pass":st.count===st.total)?"jl-pass":"jl-fail");
+ if(st.tau>=1&&!st.running){const cls=st.label?st.prev.cls:st.count===st.total?"jl-pass":"jl-fail";if(cls)sub.classList.add(cls);}
 }
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
 // The lane gem's rounded tip sits LANE_TIP px from its centre; lanes end there and a finished dot parks with its edge on it.
@@ -2331,7 +2339,7 @@ function jlIslandClose(root){
  isl.classList.remove("open","ready","split","racing");delete isl.dataset.num;cur.querySelector(".jl-track")?.classList.remove("island-open");
 }
 const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&st.num===num&&st.phase!=="closed");};
-function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP,summary=station===JS.ci,label=""}={}){
+function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP,summary=station===JS.ci,label="",tone=null}={}){
  jlIslandClose(root);
  if(!root.querySelector(".jl-island")||!cats?.length||reducedMotion())return 0;
  root.querySelector(".jl-island").style.left=`${station*step}%`;
@@ -2343,7 +2351,7 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP,summary=s
  const running=cats.some(c=>c.state==="run"),done=!gates&&!running&&summary?`${counted.reduce((t,c)=>t+c.passed,0)}/${counted.reduce((t,c)=>t+c.ran,0)} passed`:"";
  const st=lane.island={running,cats,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,counts,
   total:counted.reduce((t,c)=>t+c.ran,0),unit:gates?"clear":"passed",label,key:`${root.dataset.key||"guide"}:${num}:${station}`,
-  prev:label?{text:label,where:true,cls:cats.every(c=>c.state==="pass")?"jl-pass":"jl-fail"}:done?{text:done,where:true,cls:counted.every(c=>c.passed===c.ran)?"jl-pass":"jl-fail"}:{text:sub?.textContent||"",where:Boolean(el?.classList.contains("where")),cls:sub?.className||""}};
+  prev:label?{text:label,where:true,cls:tone==="ruby"?"jl-fail":tone==="topaz"?"jl-warn":tone==="amethyst"?"":cats.every(c=>c.state==="pass")?"jl-pass":"jl-fail"}:done?{text:done,where:true,cls:counted.every(c=>c.passed===c.ran)?"jl-pass":"jl-fail"}:{text:sub?.textContent||"",where:Boolean(el?.classList.contains("where")),cls:sub?.className||""}};
  const later=(ms,fn)=>timers.push(setTimeout(()=>{if(lane.island===st)fn();},ms));
  const phase=p=>()=>{st.phase=p;jlIslandPaint(root);};
  jlIslandPaint(root);

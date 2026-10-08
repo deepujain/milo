@@ -16,6 +16,13 @@ import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
 test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'pulsar-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',PULSAR_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
 test('diagnostics strip terminal colors and credentials',()=>{assert.equal(cleanDiagnostic('\x1b[31merror sk-secret Bearer token'),'error [redacted] Bearer [redacted]');});
+test('a long command output keeps the command line',()=>{
+ const out=cleanDiagnostic(`/bin/zsh -lc 'cat evidence/12764.diff'\n${'+ line\n'.repeat(4000)}Exit: 0`);
+ assert.ok(out.length<=12000);
+ assert.equal(out.split('\n')[0],`/bin/zsh -lc 'cat evidence/12764.diff'`);
+ assert.equal(out.split('\n')[1],'…');
+ assert.ok(out.endsWith('Exit: 0'));
+});
 
 test('connection check uses runtime path and ChatGPT login status, including stderr',async()=>{
  const {codexConnection}=await import('../lib/agent-runtime.js');

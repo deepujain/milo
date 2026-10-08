@@ -877,6 +877,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.where .jl-label small{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 16%,transparent);color:var(--tone);opacity:1;font-weight:600}
 .jl-station.pushed .jl-label small{background:var(--emerald-soft);color:var(--emerald-ink)}
 .jl-station.where .jl-label small.jl-pass{background:var(--emerald-soft);color:var(--emerald);transition:background .3s,color .3s}
+.jl-station.where .jl-label small.jl-warn{background:var(--topaz-soft);color:var(--topaz-ink);transition:background .3s,color .3s}
 .jl-station.where .jl-label small.jl-fail{background:var(--ruby-soft);color:var(--ruby);transition:background .3s,color .3s}
 .jl-station.done .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
