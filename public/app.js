@@ -2676,6 +2676,57 @@ function gateLanes(pr,station){
    passed:ok?1:0,failed:bad?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:ok?[1]:[],fticks:bad?[1]:[],end:state==='skip'?0:1,mins:''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
+/* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
+   contribution policy and related work at Issue, each local check the agent ran, and reviewer follow-up at Queue. */
+const plainLane=(id,name,icon,state,word,reason)=>({id,gate:true,name,label:name,icon,state,word,reason,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:state==='pass'?[1]:[],fticks:state==='fail'?[1]:[],end:state==='skip'?0:1,mins:''});
+const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM|AI[- ]assisted|AI[- ]generated|coding agent)\b/;
+const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||'')?'pass':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED)$/i.test(c.conclusion||c.state||'')?'fail':'run';
+function issueLanes(pr){
+ const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id));
+ const issues=pr.closingIssuesReferences||[],rollup=pr.statusCheckRollup||[];
+ const out=[plainLane('issue','Linked issue','inbox',issues.length?'pass':policy.has('issue-first')?'fail':'warn',issues.length?issues.map(i=>`#${i.number}`).join(', '):'none linked',issues.length?'The PR closes it on merge.':policy.has('issue-first')?'This project asks for an issue discussed before the PR.':'No issue is linked with Fixes or Closes.')];
+ if(policy.has('ai-disclosure')){const ok=AI_MENTION.test(pr.body||'');out.push(plainLane('ai-disclosure','AI disclosure','sparkles',ok?'pass':'fail',ok?'in description':'not found',ok?'The PR description says how AI helped, as this project requires.':'This project requires the PR description to say how AI helped; none was found.'));}
+ for(const [id,rx,name] of [['dco',/\bdco\b/i,'DCO sign-off'],['cla',/\bcla\b/i,'CLA']])if(policy.has(id)){const c=rollup.find(c=>rx.test(c.name||c.context||'')),st=policyCheck(c);out.push(plainLane(id,name,'shield',st||'warn',st==='pass'?'passed':st==='fail'?'failed':st==='run'?'running':'no check',c?`${c.name||c.context} on GitHub.`:`This project requires ${name}; no ${name} check reported on this head.`));}
+ return out;
+}
+function localLanes(run,pr){
+ const logs=run&&prRunActivity(run,pr)?.logs||[],out=[];
+ let i=logs.length-1;while(i>=0&&logs[i].stage!=='checks')i--;
+ for(;i>=0&&logs[i].stage==='checks';i--){const l=logs[i];if(!isCommandEntry(run,l))continue;const t=String(l.text||''),exit=/Exit: (\d+)\s*$/.exec(t)?.[1],what=humanCommand(t.split('\n')[0]);
+  if(exit!=null&&/^Running (tests|lint)/.test(what))out.unshift(plainLane(`local-${i}`,what.replace(/^Running /,'').replace(/^./,c=>c.toUpperCase()).slice(0,60),'terminal',exit==='0'?'pass':'fail',exit==='0'?'passed':`exit ${exit}`,t.split('\n')[0].slice(0,300)));}
+ return out;
+}
+const BOT=l=>/\[bot\]$|^(coderabbitai|copilot|github-actions|dependabot)/i.test(l||'');
+/* Reviewers whose latest review asks for something (changes requested, or a comment with a body), each with whether the
+   author has replied since and whether a re-review is requested. Inline thread replies count as a reply. */
+function reviewerAsks(pr){
+ const me=String(pr.author?.login||'').toLowerCase(),latest=new Map();
+ for(const r of pr.reviews||[]){const who=r.author?.login;if(!who||who.toLowerCase()===me||BOT(who))continue;latest.set(who,r);}
+ const mine=[...(pr.comments||[]),...(pr.reviews||[])].filter(c=>String(c.author?.login||'').toLowerCase()===me).map(c=>Date.parse(c.createdAt||c.submittedAt)).filter(Number.isFinite);
+ const asked=new Set((pr.reviewRequests||[]).map(r=>String(r.login||'').toLowerCase()));
+ return [...latest].filter(([,r])=>r.state==='CHANGES_REQUESTED'||r.state==='COMMENTED'&&String(r.body||'').trim()).map(([who,r])=>({who,changes:r.state==='CHANGES_REQUESTED',answered:mine.some(t=>t>Date.parse(r.submittedAt)),requested:asked.has(who.toLowerCase())}));
+}
+// What the other stations do not show: whether reviewers were answered and asked again, and whether commits are signed.
+function queueLanes(pr){
+ const out=[],asks=reviewerAsks(pr),open=asks.filter(a=>!a.answered),names=l=>nameList(l.map(a=>'@'+a.who));
+ if(asks.length)out.push(plainLane('q-answered','Reviewers answered','message',open.length?'warn':'pass',open.length?`${open.length} waiting`:`${asks.length} answered`,open.length?`No reply from you since the latest review by ${names(open)}.`:`You replied after the latest review by ${names(asks)}.`));
+ const changes=asks.filter(a=>a.changes),notAsked=changes.filter(a=>!a.requested);
+ if(changes.length)out.push(plainLane('q-rereview','Re-review requested','user',notAsked.length?'warn':'pass',notAsked.length?'not requested':'requested',notAsked.length?`${names(notAsked)} requested changes and has not been asked to review again.`:`${names(changes)} has been asked to review again.`));
+ const sig=readyRows(pr).find(x=>x.id==='signatures');
+ if(sig&&GATE_STATE[sig.state])out.push(plainLane('q-signatures','Signed commits','shield',GATE_STATE[sig.state],gateWord(sig),sig.reason));
+ return out;
+}
+// Other issues and PRs that reviewers point to: their merge order or overlap can matter, as with a fix that depends on another.
+function relatedLane(pr){
+ const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,...(pr.closingIssuesReferences||[]).map(i=>i.number)]),seen=new Map();
+ const repo=String(pr.repo||'').toLowerCase().replace('/','\\/');
+ for(const c of [...(pr.reviews||[]),...(pr.comments||[])]){const who=c.author?.login;if(!who||who.toLowerCase()===me||BOT(who))continue;
+  const text=String(c.body||''),nums=[...text.matchAll(/(?:^|[\s(])#(\d{1,7})\b/g),...text.matchAll(new RegExp(`github\\.com\\/${repo}\\/(?:issues|pull)\\/(\\d+)`,'gi'))].map(m=>Number(m[1]));
+  for(const n of nums)if(!own.has(n)&&!seen.has(n))seen.set(n,who);}
+ if(!seen.size)return [];
+ const list=[...seen.keys()].slice(0,4).map(n=>`#${n}`).join(', '),who=nameList([...new Set(seen.values())].map(l=>'@'+l));
+ return [plainLane('related','Related work','link','warn',list,`${who} pointed to ${list}. Check whether either must land first, and say so in the PR or cover both orders with a test.`)];
+}
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
 const STATION_OF=r=>r.kind==='checks'||r.id==='promotion'||r.kind==='gate'&&/ after CI$/.test(r.name||'')?JS.ci:['merge','pull-ref','signatures'].includes(r.id)?JS.pr:JS.review;
 const READY_BAD=['failed','blocked','missing','stale'];
@@ -2723,7 +2774,7 @@ function liveFrame(pr,run,local,worktree=local){
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:prIslands(pr),draft:Boolean(pr.isDraft),before};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:localLanes(last,pr),[JS.queue]:queueLanes(pr)},draft:Boolean(pr.isDraft),before};
  if(pr.state==='CLOSED'&&!pr.mergedAt&&run?.status!=='running')return {...base,station:JS.pr,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){

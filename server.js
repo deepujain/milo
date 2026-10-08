@@ -157,7 +157,8 @@ async function gh(args) {
 function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
 function event(type, message, id, extra) { store.event(type, message, id, extra); broadcast(); }
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels,reviews,reviewRequests';
-async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', fields])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+// One PR's view also reads its comments, so the journey can tell whether each reviewer was answered.
+async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments`])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
 // A Repair's own size, only when it is exact: every commit between the two heads is the PR author's own non-merge
 // commit. A branch that merged main also carries every upstream change, so there it is left out and Live shows the PR
 // total before and after instead.
