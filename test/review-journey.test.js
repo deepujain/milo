@@ -129,8 +129,14 @@ test('code review coverage uses the PR file list, a git -C diff and clone-relati
  const partial=rjCodeReview({...run,progress:run.progress.slice(0,2)},null,{files:['src/lib/actions/inference-set.ts']});
  assert.equal(partial.diff,false,'a diff of one path is not the PR diff');
  assert.deepEqual(partial.opened,['src/lib/actions/inference-set.ts'],'but that file counts as seen');
- const code=rjCodeReview(run,null,{files:['src/lib/state/paths.ts','src/lib/actions/inference-set.ts','docs/reference/commands.mdx']});
- assert.equal(code.diff,true,'git -C <dir> diff of the whole range is the PR diff');
+ const files=['src/lib/state/paths.ts','src/lib/actions/inference-set.ts','docs/reference/commands.mdx'];
+ assert.equal(rjCodeReview(run,null,{files}).diff,false,'a diff saved to a file nobody opened was not read');
+ run.progress.push(c('13:00.000',"/bin/zsh -lc 'sed -n 1,400p evidence/all.diff'\nExit: 0"));
+ const code=rjCodeReview(run,null,{files});
+ assert.equal(code.diff,true,'git -C <dir> diff of the whole range is the PR diff once it is read');
+ const two={scope:['NVIDIA/NemoClaw'],reviewUrls:['u/1','u/2'],status:'completed',progress:[c('14:00.000',"/bin/zsh -lc 'git -C repo diff main...HEAD --stat'\n a.ts | 2 +\n b.ts | 3 +\nExit: 0")]};
+ assert.equal(rjCodeReview(two),null,'a run over several PRs does not guess one PR\'s files from its diff stats');
+ assert.deepEqual(rjCodeReview({...two,progress:[]},null,{files:['a.ts']}).opened,[],'a finished review that opened nothing still shows 0 of N');
  assert.deepEqual(code.opened.sort(),['src/lib/actions/inference-set.ts','src/lib/state/paths.ts'],'repo/ is the clone folder, not part of the path');
  assert.equal(code.context,1,'vitest.config.ts was read for context, outside the change');
  const rows=Object.fromEntries(rjCodeRows(code).map(r=>[r.name,r]));

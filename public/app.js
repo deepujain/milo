@@ -1405,7 +1405,7 @@ function rjGithubGates(r,agent){
  const head=r.result?.head,moved=head&&pr.headRefOid&&!pr.headRefOid.startsWith(head.slice(0,7))?pr.headRefOid.slice(0,7):null;
  return lanes.length?{lanes,moved}:null;
 }
-function rjFrames(r,requester,github=null){
+function rjFrames(r,requester,github=null,loading=false){
  const run=r.run,x=r.result,n=r.number,cmds=(run.progress||[]).filter(s=>s.kind==='command').map(s=>String(s.text).split('\n')[0]);
  const skills=[...new Set([...runSkills(run),...(x?.skills||[])])],checks=rjChecks(run,x),scripts=checks.map(c=>c.name);
  const head=x?.head?.slice(0,7),rec=x?reviewRec(x):'',approved=rec==='approve';
@@ -1419,6 +1419,8 @@ function rjFrames(r,requester,github=null){
   const title=bad.length?`${nameList(bad.map(l=>l.label||l.name))} ${bad.length===1?'is':'are'} not green on GitHub`:`${ok} of ${plural(shown.length,'PR lane')} green on GitHub`;
   const detail=[github.moved?`GitHub now shows head ${github.moved}, newer than the reviewed ${head}; these lanes are for the newer head`:'',`The review confirmed ${confirmed} of ${shown.length}`,...shown.map(l=>`${l.label||l.name}: ${l.state==='pass'?'green':l.word||l.state} (review: ${l.agent})`)].filter(Boolean).join(' · ');
   f.push([RJ_GATES,title,detail,`${ok}/${shown.length} green`,bad.length?'ruby':github.moved||ok<shown.length||confirmed<shown.length?'topaz':null]);
+ }else if(loading){
+  f.push([RJ_GATES,'Reading the PR gates on GitHub','The gates GitHub reports now, compared with what the review confirmed','checking']);
  }else if(x||gates.some(g=>g.word!=='not checked')){
   const title=red.length?`${nameList(red.map(g=>g.name))} ${red.length===1?'is':'are'} not green`:open.length?`${green} of ${plural(gates.filter(g=>g.state!=='skip').length,'PR gate')} confirmed green`:'Every PR gate is green on this head';
   f.push([RJ_GATES,title,gates.map(g=>`${g.name}: ${g.state==='pass'?'green':g.state==='fail'?'failing':g.word}`).join(' · '),`${green}/${gates.filter(g=>g.state!=='skip').length} green`,red.length?'ruby':open.length?'topaz':null]);
@@ -1431,7 +1433,7 @@ function rjFrames(r,requester,github=null){
   const title=code?.changed?`Read ${n} of ${plural(code.changed,'changed file')}${code.diff?' and the diff':''}`:n?`Read ${plural(n,'source file')}${code?.diff?' and the diff':''}`:code?.diff?'Read the diff':`Judged ${plural(judged.length,'area')}`;
   const named=(code?.opened||[]).slice(0,4).join(', ')+(n>4?` and ${n-4} more`:'');
   const verdicts=judged.length?`${judged.filter(a=>a.state==='pass').length} of ${plural(areas.length,'area')} pass${weak.length?`; ${weak.map(a=>`${a.name} ${a.word||a.state}`).join(', ')}`:''}`:'No verdict per area';
-  f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length?'topaz':null]);
+  f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length||code?.changed&&!code.opened.length&&!code.diff?'topaz':null]);
  }
  const steps=rjProofSteps(x),lanes=[...steps,...checks],base=checks.filter(c=>c.word==='fails on base too');
  if(lanes.length){
@@ -1601,6 +1603,7 @@ function rjVisit(root,key,from){
  return wait+islandMsFor(cats);
 }
 function rjStop(key){
+ clearTimeout(rjWaits.get(key));rjWaits.delete(key);
  const p=rj.play[key];if(p){clearTimeout(p.timer);clearTimeout(p.island);clearTimeout(p.reveal);}delete rj.play[key];
  const root=document.querySelector(`[data-rj="${key}"]`);if(root&&jlRoot(root).island)jlIslandClose(root);
 }
@@ -1612,7 +1615,12 @@ function rjReplayLast(key,n){
 }
 // queue: ids of the reviews still to play after this one, oldest first (Replay → Last N reviews).
 // at: the frame to start on; from: the station the pointer flies from to reach it.
-function rjStart(key,queue=[],{at=0,from=null}={}){
+// GitHub's gates replace the review's own record when they load, so playback waits briefly for them.
+const rjWaits=new Map();
+function rjStart(key,queue=[],{at=0,from=null}={},tries=0){
+ clearTimeout(rjWaits.get(key));rjWaits.delete(key);
+ const e0=rjEntry(key),g=e0?.url&&!rjRegistry.get(key)?.demo?peerGates.get(e0.url):undefined;
+ if(e0?.url&&!rjRegistry.get(key)?.demo&&(!g||g.loading)&&tries<20){loadPeerGates(e0.url);rjWaits.set(key,setTimeout(()=>rjStart(key,queue,{at,from},tries+1),150));return;}
  rjStop(key);const e=rjEntry(key);if(!e)return;
  rj.play[key]={id:e.id,i:Math.min(at,e.frames.length-1),queue};
  const root=document.querySelector(`[data-rj="${key}"]`);if(root){rjMarkChips(root,key);rjApply(root,from);}
@@ -1638,7 +1646,7 @@ function rjMount(){
  });
 }
 function reviewJourneyEntries(rows,titleOf,requesterOf){
- return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),frames=rjFrames(r,requester,github),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
+ return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),g=peerGates.get(r.url),frames=rjFrames(r,requester,github,!github&&(!g||g.loading)),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
@@ -1740,12 +1748,12 @@ function reviewDock(id=reviewDockId){
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;}
  const post=(event,tone,label)=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon(REVIEW_EVENT[event].icon)}<span>${label}</span></button>`;
- // Three GitHub operations, never folded together: leaving a PR unapproved is a comment, not a request for changes.
- const want=rec==='approve'?'APPROVE':rec==='request-changes'?'REQUEST_CHANGES':'COMMENT';
- const actions=['APPROVE','REQUEST_CHANGES','COMMENT'].sort((a,b)=>(b===want)-(a===want)).map(ev=>post(ev,ev===want?REVIEW_EVENT[ev].tone:'',REVIEW_EVENT[ev].button)).join('');
+ // Only the agent's recommendation is offered; leaving a PR unapproved is a comment, not a request for changes. The post window edits the text.
+ const want=rec==='approve'?'APPROVE':rec==='request-changes'?'REQUEST_CHANGES':'COMMENT',tone=want==='COMMENT'?'amber':REVIEW_EVENT[want].tone;
+ const actions=post(want,tone,REVIEW_EVENT[want].button);
  return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
-  <div class="dock-count" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${ok?'Approved':rec==='request-changes'?'Changes needed':'Not approved'}${x.outsideArea?' · optional':''}</span></div>
-  <div class="dock-actions">${actions}<button class="dock-action" data-do="editReview" data-id="${esc(id)}" title="Open the proposed comment">${icon('edit')}<span>Edit comment</span></button>${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
+  <div class="dock-count is-${ok?'emerald':rec==='request-changes'?'ruby':'topaz'}" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${ok?'Approved':rec==='request-changes'?'Changes needed':'Not approved'}${x.outsideArea?' · optional':''}</span></div>
+  <div class="dock-actions">${actions}${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
@@ -3669,7 +3677,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    modal.querySelector('.skill-dialog').innerHTML=`${head(src)}${s.description?`<p class="skill-desc">${esc(s.description)}</p>`:''}${s.policy?.length?policyChips({},s.policy):''}<div class="skill-body md">${markdown(s.body)}</div>`;
   }catch(e){const box=modal.querySelector('.skill-dialog');if(box)box.innerHTML=`${head()}<p class="error-text">${esc(e.message)}</p>`;}
  },
- rjPick:t=>{const key=t.dataset.key,id=t.dataset.id;if(!rjRegistry.has(key))return;rj.sel[key]=id;rjStop(key);reviewDockDismissed.delete(id);if(reviewDockId===id)reviewDockId=null;issueDockDismissed.delete(id);if(key.startsWith('issue-')){issueDockId=null;document.querySelector('.issue-dock')?.remove();}
+ rjPick:t=>{const key=t.dataset.key,id=t.dataset.id;if(!rjRegistry.has(key))return;rj.sel[key]=id;rjStop(key);reviewDockDismissed.delete(id);if(reviewDockId){reviewDockId=null;document.querySelector('.review-dock')?.remove();}issueDockDismissed.delete(id);if(key.startsWith('issue-')){issueDockId=null;document.querySelector('.issue-dock')?.remove();}
   const root=document.querySelector(`[data-rj="${key}"]`);if(!root)return;
   rjMarkChips(root,key);
   const e=rjEntry(key);if(e)root.querySelector('.jl-stage').dataset.tone=e.tone;

@@ -155,7 +155,7 @@ export function rjProofSteps(result=null){
   return lane(`proof-${s}`,PROOF_STEPS[s][0],PROOF_STEPS[s][1],state,{word,reason:[why,p.detail].filter(Boolean).join(' '),at:.1+i*.1});});
 }
 
-const SOURCE=/(?:^|[\s'"=:(])((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:mts|cts|ts|tsx|js|mjs|cjs|jsx|py|go|rs|java|kt|rb|sh|ya?ml|json|toml|c|cc|cpp|h|hpp|swift|scala|sql|css|html|md))(?=$|[\s'"`:;,)|>])/g;
+const SOURCE=/(?:^|[\s'"=:(])((?:[\w.@+-]+\/)*[\w.@+-]+\.(?:mts|cts|ts|tsx|js|mjs|cjs|jsx|py|go|rs|java|kt|rb|sh|ya?ml|json|toml|c|cc|cpp|h|hpp|swift|scala|sql|css|html|mdx?))(?=$|[\s'"`:;,)|>])/g;
 const READS=/\b(?:sed|cat|nl|head|tail|less|bat|rg|grep|awk)\b|\bgit\s+(?:-C\s+\S+\s+)?(?:show|diff|blame|log\s+-p)\b|\bgh\s+pr\s+diff\b/;
 const NOT_CODE=/(?:^|\/)(?:skills|agents|node_modules|\.git)\/|\.log$|(?:^|\/)(?:review-report|SKILL)\.md$/i;
 const STAT=/^\s*((?:[\w.@+-]+\/)*[\w.@+-]+\.[\w]+)\s+\|\s+(?:\d+|Bin)/gm;
@@ -164,13 +164,16 @@ const STAT=/^\s*((?:[\w.@+-]+\/)*[\w.@+-]+\.[\w]+)\s+\|\s+(?:\d+|Bin)/gm;
    review found. Only what the run recorded; reading a file is not proof of judging every line of it. */
 export function rjCodeReview(run,result=null,{files=null}={}){
  const cmds=commands(run),changed=new Set(Array.isArray(files)?files:[]);
- if(!changed.size)for(const c of cmds)if(/--stat\b|--name-only\b|--name-status\b/.test(c.line))for(const m of c.text.slice(c.line.length).matchAll(STAT))changed.add(m[1]);
+ // A run that reviewed several PRs lists all their files, so only a single-PR run can stand in for GitHub's file list.
+ if(!changed.size&&(run.reviewUrls||[]).length<=1)for(const c of cmds)if(/--stat\b|--name-only\b|--name-status\b/.test(c.line))for(const m of c.text.slice(c.line.length).matchAll(STAT))changed.add(m[1]);
  // Paths inside the clone carry its folder name (NemoClaw/src/x.ts or repo/src/x.ts); they are the same file as src/x.ts.
  const clone=String(run.scope?.[0]?.repo||run.scope?.[0]||'').split('/')[1],bare=p=>p.replace(new RegExp(`^(?:${clone?`${clone.replace(/[.]/g,'\\.')}|`:''}repo|head|candidate|pr)/`),'');
  const read=new Set();
  for(const c of cmds)if(READS.test(c.line))for(const m of c.line.matchAll(SOURCE))if(!NOT_CODE.test(m[1]))read.add(bare(m[1]));
  // A diff limited to paths (git diff base...HEAD -- file) shows only those files, which count as opened, not the whole diff.
- const diff=cmds.some(c=>/\bgit\s+(?:-C\s+\S+\s+)?diff\b(?![^;|&]*--(?:stat|name-only|name-status|check)\b)(?![^;|&]*\s--\s)|\bgh\s+pr\s+diff\b(?![^;|&]*--name-only)/.test(c.line));
+ // A diff written to a file counts as read only when a later command opens that file.
+ const DIFF=/\bgit\s+(?:-C\s+\S+\s+)?diff\b(?!.*--(?:stat|name-only|name-status|check)\b)(?!.*\s--\s)|\bgh\s+pr\s+diff\b(?!.*--name-only)/;
+ const diff=cmds.some(c=>c.line.split(/;|&&|\|\|/).some(seg=>{if(!DIFF.test(seg))return false;const out=seg.match(/>\s*([^\s;|&>]+)/)?.[1];if(!out)return true;const file=out.split('/').pop();return cmds.some(o=>o!==c&&o.line.includes(file)&&READS.test(o.line));}));
  const hit=f=>[...read].some(r=>r===f||r.endsWith(`/${f}`)||f.endsWith(`/${r}`));
  // Without the PR's file list, only source files count: the agent's own JSON notes, docs and base copies are not the change.
  const opened=changed.size?[...changed].filter(hit):[...read].filter(f=>!/^(?:\.\.\/|\.tmp\/|base\/|trusted\/|advisor\/|template-source\/)|\.(?:json|md|ya?ml|toml)$/.test(f));
@@ -180,7 +183,7 @@ export function rjCodeReview(run,result=null,{files=null}={}){
   const after=text.slice(text.indexOf(m[0])+m[0].length).split('\n'),items=[];for(const l of after.slice(1)){if(/^\s*[-*]\s/.test(l))items.push(l);else if(l.trim()||items.length)break;}
   return items.length||(m[1].trim()?1:0);};
  const fresh=section('New findings')??section('Findings'),earlier=section('Earlier findings'),fixed=(text.match(/^\s*[-*].*\bfixed\b/gim)||[]).length;
- if(!opened.length&&!diff)return null;
+ if(!opened.length&&!diff&&!(changed.size&&run.status!=='running'))return null;
  const context=changed.size?[...read].filter(f=>!opened.includes(f)&&!NOT_CODE.test(f)).length:0;
  return {changed:changed.size,files:[...changed],opened,context,diff,findings:fresh,earlier,fixed:Math.min(fixed,earlier??fixed)};
 }

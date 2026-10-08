@@ -177,9 +177,9 @@ test('posting refuses own-PR approvals, changed heads and unacknowledged contrad
  await assert.rejects(post({body:'See /Users/x/notes.md',localReference:t=>/\/Users\//.test(t)?'/Users/x/notes.md':null}),e=>e.status===400);
 });
 
-test('the dock offers Post comment, Request changes and Approve as separate actions',async()=>{
+test('the dock offers only the recommended action, and a comment is never folded into another event',async()=>{
  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/\['APPROVE','REQUEST_CHANGES','COMMENT'\]\.sort/);
+ assert.match(app,/const actions=post\(want,tone,REVIEW_EVENT\[want\]\.button\)/);assert.doesNotMatch(app,/<span>Edit comment<\/span>/);
  for(const b of ['Post comment','Request changes','Approve'])assert.ok(app.includes(`button:'${b}'`),b);
  assert.match(app,/without approving or requesting changes/);
  assert.match(app,/name="acknowledged"/);assert.match(app,/body,inline,acknowledged\}/);
