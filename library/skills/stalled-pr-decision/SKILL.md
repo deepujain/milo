@@ -59,8 +59,10 @@ Choose one decision and say why the others do not apply:
 - `escalate-decision`: name the question, the options and a recommendation.
 - `close`: name the commit or PR that makes this one obsolete, or show that
   maintainers could not review or help unblock it: Pulsar's history shows several
-  Reload, Loop or Repair runs on the same head with nothing pushed, review or help
-  was already asked for, and no maintainer has responded since. Draft a short,
+  Reload, Loop or Repair runs on the same head with nothing pushed, or nothing has
+  happened on GitHub for weeks; the PR visibly needed a maintainer (a review
+  request, a question, or a maintainer-only step such as approving its workflow
+  runs); and no maintainer has responded since. Draft a short,
   polite closing comment in `comment` for the user to post: thank the reviewers,
   say the PR is being closed because it could not get the review or help it needs,
   and offer to reopen or rebase it later. Never post it yourself.

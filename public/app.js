@@ -2018,16 +2018,19 @@ function handoffComment(pr,x,{focus=''}={}){
  return lines.join('\n');
 }
 // A PR is stalled when Pulsar's work on it stopped changing anything: repeated runs without a push, or many runs
-// overall. Returns the reason, or null.
-const PUSHING=['repair','loop','autopilot','chain'];
+// overall, or nothing at all has happened on GitHub for two weeks. Project-wide runs count through their per-PR
+// results. Returns the reason, or null.
+const PUSHING=['repair','loop','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
  if(pr.state!=='OPEN')return null;
  const still=noProgressRuns(pr);
  if(still>=3)return `No progress across the last ${still} Reload, Loop and Repair runs: same commit, nothing pushed.`;
- const runs=state.runs.filter(r=>(r.prIds||[]).includes(pr.id)&&PUSHING.includes(r.action)&&r.status!=='running');
+ const runs=state.runs.filter(r=>((r.prIds||[]).includes(pr.id)||r.prResults?.some(x=>x.prId===pr.id))&&PUSHING.includes(r.action)&&r.status!=='running'&&!r.intent);
  const idle=[];for(const r of runs){if(r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0))break;idle.push(r);}
  if(idle.length>=2)return `The last ${idle.length} Pulsar runs on it pushed nothing.`;
  if(runs.length>=4)return `${runs.length} Pulsar runs so far and it is still not merge-ready.`;
+ const quiet=Math.floor((Date.now()-Date.parse(pr.updatedAt||''))/864e5);
+ if(quiet>=QUIET_DAYS)return `Nothing has happened on GitHub for ${quiet} days: no commits, reviews or comments.`;
  return null;
 }
 // Mirrors lib/pr-progress.js: Reload, Repair and Loop runs that found the PR on the same head with nothing pushed.
