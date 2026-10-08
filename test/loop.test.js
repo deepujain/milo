@@ -52,6 +52,13 @@ test('work someone else owns ends the Loop as blocked with the owner',()=>{
  assert.equal(loopDecision({entry:null,pr:pr(),round:1}).stop,'blocked');
 });
 
+test('green checks on a head that now conflicts with the base resume the agent, not ready for review',()=>{
+ const d=loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1});
+ assert.equal(d.resume,true);assert.match(d.message,/conflicts with its base branch/);
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'UNKNOWN'}),round:1}).wait,true);
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE'}),round:1}).stop,'rfr');
+});
+
 test('a merged or closed PR ends the Loop',()=>{
  assert.equal(loopDecision({entry:ready,pr:pr([],{state:'MERGED'}),round:1}).stop,'merged');
 });
