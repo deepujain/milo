@@ -60,9 +60,12 @@ This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
 skill, then this adapter, then Pulsar common: where the upstream skill is
 stricter or more specific it wins, and this adapter adds only Pulsar deltas.
-Maintainer skills explain labels, routing and review expectations; read them
-for meaning and never act as a maintainer. No project skill authorizes a
-write the current Pulsar command does not allow.
+Maintainer skills explain labels, routing and review expectations; reading them
+does not grant authority for maintainer-owned decisions. A platform banner that
+says “maintainer approval” does not prohibit routine CI execution approval when
+the current task authorizes it and the authenticated account has the required
+access. Apply the shared [workflow-gate procedure](../../references/pr-lifecycle.md#resolve-workflow-gates-before-escalating).
+No project skill authorizes a write the current Pulsar command does not allow.
 
 - **Triage:** `.agents/skills/nemoclaw-maintainer-cross-issue-sweep` (overlap check), `.agents/skills/nemoclaw-maintainer-triage`, `.agents/skills/nemoclaw-maintainer-verify-stale` (maintainer, meaning only)
 - **Research and plan:** `.agents/skills/nemoclaw-contributor-onboard`, `.agents/skills/nemoclaw-contributor-plan-issue`

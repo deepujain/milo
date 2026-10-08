@@ -186,13 +186,24 @@ available. If the goal service cannot resume or accept the existing goal, do
 not claim it is active; state the precise control-plane limitation and continue
 any safe, authorized work in the current turn.
 
+**Verify the blocker before handing work back.** Apply the
+[workflow-gate procedure](../references/pr-lifecycle.md#resolve-workflow-gates-before-escalating)
+before marking Loop blocked or naming another maintainer as the next owner.
+Check effective account access and existing task authority, perform supported
+routine CI approvals when authorized, and read back the result. A role label or
+approval banner alone does not establish missing authority. Check every agreed
+workstream for remaining useful work and obey the goal service's blocked-audit
+rules; do not turn a fixable gate into a request to restart the goal.
+
 For Loop, establish the finish line from the project's readiness matrix before
 acting. Satisfy all draft-exit requirements before promoting a draft. Read back
 the promotion, then continue through checks that run only after promotion and
 all required automated-review, E2E, signature, mergeability/base, and unresolved-
 finding stations. Keep station and substation evidence tied to the same exact
-head and applicable base. Every pushed head invalidates its prior CI/review
-evidence; recollect and continue the loop. End at RFR, not approval or merge.
+head and applicable base. A pushed or externally updated head needs fresh
+applicable evaluation; retain prior results as historical proof without claiming
+they validate the new commit. Recollect and continue the loop. End at RFR, not
+approval or merge.
 
 Keep the Loop goal active across agent turns and context continuations; do not
 treat turn boundaries, completed one-shot delegates, or an overnight gap as goal
@@ -222,9 +233,10 @@ blocked, and name every parallel owner with its current state. Then group the
 update by PR, issue, or customer problem and finish all facts for that topic
 before moving to the next: product impact, completed work, current work,
 remaining boundary, blocker and owner, delegated owner/state, lesson, and next
-actions for the agent and user. Resume or start independent authorized work
-before reporting; do not present stale agents as running or scatter one topic
-across question-by-question sections.
+actions for the agent and user. Status and diagnosis requests are read-only:
+leave existing work running, but do not start or resume work solely to improve
+the report. Do not present stale agents as running or treat a saved blocked
+goal as proof that no agent or hosted job is executing.
 
 **A completed failure is active work, not stable state.** A required gate that
 is failed, unavailable, skipped, stale, or missing must produce a concrete next

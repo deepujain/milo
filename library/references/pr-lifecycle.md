@@ -68,6 +68,34 @@ identifiers already collected, and resume after the stated reset or a verified
 access change. Batch independent reads when the provider supports it, but
 re-read every mutation target and final delivery fact after access returns.
 
+## Resolve workflow gates before escalating
+
+An `action_required` result or “maintainer approval” banner is a gate to
+investigate, not proof that someone else must act. During authorized execution:
+
+1. Verify the current PR head, exact run, event, workflow purpose, and the
+   authenticated account's effective repository permissions in the same tool
+   environment. Read the platform's actual reason; do not infer a fork policy
+   or missing access from the banner alone.
+2. When existing task authority covers routine PR CI and the account can approve
+   that run, use the supported approval operation without asking the user again.
+   Approving workflow execution is distinct from submitting an approving code
+   review, waiving a check, merging, deployment, or live-provider qualification.
+   Those actions retain their own boundaries. Access alone does not grant scope.
+3. Read back the run state. If an approval reports “not waiting” or the head
+   moved, reconcile once against current state before deciding the action failed.
+   Do not restart a run that is already queued or running, approve superseded
+   runs, or retry an unchanged denial repeatedly.
+4. Escalate only the remaining concrete requirement: missing permission,
+   unavailable supported approval mechanism, separate human-only authorization,
+   or unapproved environment/resources. Record the exact evidence and next owner.
+
+Before marking a goal blocked, check this gate against available authority and
+all independent workstreams, then apply the goal service's blocked-audit rules.
+Report saved goal state, live agent/process state, and hosted CI state separately.
+A goal-control limitation does not stop work independently authorized by the
+current request; status or diagnosis requests still do not authorize a restart.
+
 ## Preserve the candidate and publication contract
 
 A new commit requires fresh applicable evaluation. Refresh relevant base evidence
@@ -75,6 +103,13 @@ without assuming every advance requires a rebase. A behind count is not a
 conflict or a universal failure. Integrate the actual target branch only when
 policy, a conflict, a dependency, or the requested final gate requires it.
 Respect the project's frequency limit and history-preservation rules.
+
+Check effective up-to-date requirements and workflow concurrency before changing
+the head during evaluation. A new run may cancel its predecessor. Keep prior
+passing results as historical evidence, but do not count them as validation of
+the replacement commit. Similarly, an outstanding `CHANGES_REQUESTED` review
+does not prove its code finding remains unfixed: verify the finding separately
+and report published repair, current validation, and human re-review distinctly.
 
 Before a push, preserve concurrent remote changes and use the project's required
 conditional-write and readback procedure. A lease protects a ref race; it does
