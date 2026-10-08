@@ -108,3 +108,15 @@ test('a Loop run exits at ready for review or names why not, and says when it wa
  assert.equal(journeySteps({...base,status:'completed',loop:{end:{kind:'rfr'}}}).at(-1).state,'finished');
  assert.equal(loopBand({action:'repair'}),null);
 });
+
+test('a repair reports its proof per PR, and unknown steps or states are dropped',async()=>{
+ const {parsePrNext}=await import('../public/live-journey.js');
+ const out='```pulsar-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
+ assert.deepEqual(parsePrNext(out,[7])[7].proof,[{step:'reproduce',state:'passed',detail:'double-wrapped capsule gives two blocks on base'},{step:'fixed',state:'passed',detail:'one block on head'}]);
+});
+
+test('a changelog rule comes only from a project that asks for one',async()=>{
+ const {policyLabels}=await import('../lib/policy.js');
+ assert.ok(policyLabels('Add a concise `CHANGELOG.md` entry under Unreleased.').some(p=>p.id==='changelog'));
+ assert.ok(!policyLabels('Do not add broad docs/changelog churn for internal-only fixes.').some(p=>p.id==='changelog'));
+});

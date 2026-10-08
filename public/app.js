@@ -1662,11 +1662,11 @@ function filesLane(code){
   reason:all?'The review read every changed line.':`The review opened ${code.opened.length} of the ${code.changed} changed files and did not read the diff.`}];
 }
 function reviewJourneyEntries(rows,titleOf,requesterOf){
- return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),g=peerGates.get(r.url),frames=rjFrames(r,requester,github,!github&&(!g||g.loading)),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
+ return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),g=peerGates.get(r.url),loading=!github&&(!g||g.loading),frames=rjFrames(r,requester,github,loading),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):said,[RJ_CODE]:[...filesLane(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files})),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files})),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -2677,7 +2677,8 @@ function gateLanes(pr,station){
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.review]:gateLanes(pr,JS.review)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
-   contribution policy and related work at Issue, each local check the agent ran, and reviewer follow-up at Queue. */
+   contribution policy and related work at Issue, a changelog entry and base drift at PR, the repair's proof and each local
+   check the agent ran at Checks, and reviewer follow-up at Queue. */
 const plainLane=(id,name,icon,state,word,reason)=>({id,gate:true,name,label:name,icon,state,word,reason,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:state==='pass'?[1]:[],fticks:state==='fail'?[1]:[],end:state==='skip'?0:1,mins:''});
 const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM|AI[- ]assisted|AI[- ]generated|coding agent)\b/;
 const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||'')?'pass':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED)$/i.test(c.conclusion||c.state||'')?'fail':'run';
@@ -2715,6 +2716,20 @@ function queueLanes(pr){
  const sig=readyRows(pr).find(x=>x.id==='signatures');
  if(sig&&GATE_STATE[sig.state])out.push(plainLane('q-signatures','Signed commits','shield',GATE_STATE[sig.state],gateWord(sig),sig.reason));
  return out;
+}
+// What the PR station adds for a contribution: a changelog entry where the project asks for one, and a base that moved.
+function prLanes(pr){
+ const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id)),out=[];
+ if(policy.has('changelog')&&Array.isArray(pr.files)){const hit=pr.files.find(f=>/(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY)(?:\.\w+)?$|(?:^|\/)changelog\.d\//i.test(f.path||''));
+  out.push(plainLane('changelog','Changelog entry','file',hit?'pass':'warn',hit?'included':'none',hit?`${hit.path} is in this PR.`:'This project asks for a changelog entry for user-visible changes; none is in this PR.'));}
+ if(pr.mergeStateStatus==='BEHIND')out.push(plainLane('behind','Up to date with base','merge','warn','behind base','The base branch has moved; update the branch before asking for review.'));
+ return out;
+}
+const PROOF_NAME={reproduce:'Reproduced on base',fixed:'Fixed on head',exercised:'Exercised',acceptance:'Acceptance',unchanged:'Behavior unchanged'};
+const PROOF_LANE={passed:['pass','passed'],failed:['fail','failed'],'not-run':['warn','not run'],'env-blocked':['warn','environment blocked']};
+// What the repair proved, from the agent's result: the same proof a review asks for, shown before the local runs.
+function proofLanes(run,pr){
+ return (run?.prNext?.[pr.number]?.proof||[]).map((p,i)=>{const [st,word]=PROOF_LANE[p.state];return plainLane(`proof-${i}`,PROOF_NAME[p.step],'flask',st,word,p.detail||'');});
 }
 // Other issues and PRs that reviewers point to: their merge order or overlap can matter, as with a fix that depends on another.
 function relatedLane(pr){
@@ -2774,7 +2789,7 @@ function liveFrame(pr,run,local,worktree=local){
  // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:localLanes(last,pr),[JS.queue]:queueLanes(pr)},draft:Boolean(pr.isDraft),before};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.pr]:[...gateLanes(pr,JS.pr),...prLanes(pr)],[JS.local]:[...proofLanes(last,pr),...localLanes(last,pr)],[JS.queue]:queueLanes(pr)},draft:Boolean(pr.isDraft),before};
  if(pr.state==='CLOSED'&&!pr.mergedAt&&run?.status!=='running')return {...base,station:JS.pr,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
