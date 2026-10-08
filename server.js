@@ -2,7 +2,7 @@ import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
-import {parseReviews} from './lib/review-results.js';
+import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {assignedQuery,normalizeAssigned} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
@@ -51,6 +51,7 @@ const REVIEW_SKILL = process.env.PULSAR_REVIEW_SKILL || join(homedir(), '.codex/
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
+{let changed=false;for(const run of store.state.runs)if(run.reviewResults?.reviews)run.reviewResults.reviews=run.reviewResults.reviews.map(x=>{const y=recheckHeld(x);if(y!==x)changed=true;return y;});if(changed)store.save();}
 const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });

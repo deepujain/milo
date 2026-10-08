@@ -1433,15 +1433,15 @@ function rjFrames(r,requester,github=null,loading=false){
   const title=code?.changed?`Read ${n} of ${plural(code.changed,'changed file')}${code.diff?' and the diff':''}`:n?`Read ${plural(n,'source file')}${code?.diff?' and the diff':''}`:code?.diff?'Read the diff':`Judged ${plural(judged.length,'area')}`;
   const named=(code?.opened||[]).slice(0,4).join(', ')+(n>4?` and ${n-4} more`:'');
   const verdicts=judged.length?`${judged.filter(a=>a.state==='pass').length} of ${plural(areas.length,'area')} pass${weak.length?`; ${weak.map(a=>`${a.name} ${a.word||a.state}`).join(', ')}`:''}`:'No verdict per area';
-  f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length||code?.changed&&!code.opened.length&&!code.diff?'topaz':null]);
+  f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length||code?.changed&&code.opened.length<code.changed&&!code.diff?'topaz':null]);
  }
  const steps=rjProofSteps(x),lanes=[...steps,...checks],base=checks.filter(c=>c.word==='fails on base too');
  if(lanes.length){
   const weak=steps.filter(s=>s.state!=='pass'),said=s=>s.name.charAt(0).toLowerCase()+s.name.slice(1);
-  const proven=!steps.length?'':weak.length?`Proof: ${weak.map(s=>`${said(s)} ${s.word||s.state}`).join(', ')}`:`Proof: ${steps.map(said).join(', then ')}`;
+  const proven=!steps.length?'':weak.length?`Proof: ${weak.map(s=>`${said(s)}: ${s.word||s.state}`).join(', ')}`:`Proof: ${steps.map(said).join(', then ')}`;
   // Each lane counts once by what it showed: a reproduced defect, an inherited failure or a blocked step is never a pass.
   const tally=rjTally(lanes),bad=lanes.some(l=>l.state==='fail');
-  f.push([RJ_CHECKS,steps.length&&!weak.length&&steps[0].id==='proof-reproduce'?'Reproduced on base, fixed on head':checks.length?`Ran ${scripts.slice(0,3).join(', ')}${scripts.length>3?` and ${scripts.length-3} more`:''}`:proven||'Proof',[proven,checks.length&&plural(checks.length,'check'),base.length&&`${nameList(base.map(c=>c.name))} also ${base.length===1?'fails':'fail'} on the base commit with the same targets`].filter(Boolean).join(' · '),tally,bad?'ruby':weak.length||lanes.some(l=>l.state!=='pass')?'topaz':null]);
+  f.push([RJ_CHECKS,steps.length&&!weak.length&&steps[0].id==='proof-reproduce'?'Reproduced on base, fixed on head':checks.length?`Ran ${plural(checks.length,'check')}${(()=>{const p=checks.filter(c=>c.state==='pass').length,b=checks.filter(c=>c.state==='fail').length;return `: ${p} passed${b?`, ${b} failed`:''}${checks.length-p-b?`, ${checks.length-p-b} not passed`:''}`;})()}`:proven||'Proof',[proven,checks.length&&plural(checks.length,'check'),base.length&&`${nameList(base.map(c=>c.name))} also ${base.length===1?'fails':'fail'} on the base commit with the same targets`].filter(Boolean).join(' · '),tally,bad?'ruby':weak.length||lanes.some(l=>l.state!=='pass')?'topaz':null]);
  }
  if(run.status==='completed'&&x){
   const cov=rjCoverage(x),missed=cov.filter(c=>!c.covered);
@@ -1451,12 +1451,14 @@ function rjFrames(r,requester,github=null,loading=false){
   const area=x.outsideArea?'Outside your area: no comment needed from you.':'',hist=findingHistory(prRounds(r.url,x)),open=hist.filter(h=>OPEN_STATES.includes(h.state));
   const findings=hist.length?`Findings: ${Object.entries(hist.reduce((m,h)=>(m[h.state]=(m[h.state]||0)+1,m),{})).map(([k,n])=>`${n} ${FINDING_WORD[k]||k.replace('-',' ')}`).join(', ')}.`:'';
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
-  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held&&`The agent recommended approval, but Pulsar held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),[`code: ${code}`,merge&&`merge: ${merge.replace(/ on .*$/,'')}`].filter(Boolean).join('\n'),tone]);
+  // The decision's colour carries on to your turn: green for an approval, amber for a comment, red for changes.
+  const dTone=approved?'emerald':x.recommendation==='request-changes'?'ruby':'topaz';
+  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held&&`The agent recommended approval, but Pulsar held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
   else if(posted)f.push([RJ_YOU,`You ${POSTED_AS[x.posted.event]||'commented'}`,`You read the draft, could edit it, and confirmed posting${x.posted.verified===false?`. GitHub recorded it as ${x.posted.state||'unknown'}.`:''}`,`${POSTED_AS[x.posted.event]||'commented'}\nreview posted`,tone]);
-  else{const s=reviewStale(r.url,x.head);f.push(s?[RJ_YOU,'Code changed',`${staleText(s,x.head)} This draft can no longer be posted; review again.`,'review again','topaz']:x.outsideArea?[RJ_YOU,'Your call',`Outside your area, so no action is needed. ${x.comment?'A draft is ready if you want to post it.':'No comment was drafted; write one if you want to post.'}`,'optional',null]:[RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn','topaz']);}
+  else{const s=reviewStale(r.url,x.head);f.push(s?[RJ_YOU,'Code changed',`${staleText(s,x.head)} This draft can no longer be posted; review again.`,'review again','topaz']:x.outsideArea?[RJ_YOU,'Your call',`Outside your area, so no action is needed. ${x.comment?'A draft is ready if you want to post it.':'No comment was drafted; write one if you want to post.'}`,'optional',null]:[RJ_YOU,'Your turn',`Draft ready for you to read, edit and post. ${x.summary||''}`.trim(),'your turn',dTone]);}
   if(posted){const out=x.posted.event==='APPROVE'?'approved':x.posted.event==='REQUEST_CHANGES'?'changes requested':'commented, not approved';
   f.push([RJ_YOU+1,`${out[0].toUpperCase()+out.slice(1)} on GitHub`,`Posted ${auto?'by Autopilot as you':'by you'} ${relative(x.posted.at)}`,out,tone,x.posted.url||x.reviewUrl||r.url]);}
  }else if(run.status==='completed')f.push([RJ_DECISION,'No decision returned','The agent finished without a result for this PR','none','ruby']);

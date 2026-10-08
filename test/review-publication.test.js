@@ -349,3 +349,16 @@ test('a defect reproduced on the base proves the fix and never holds an approval
   r.checks[0].head=head;
   assert.equal(contradictions(r,{event:'APPROVE'}).some(c=>c.id==='approve-defect'),true,'the same defect on the reviewed head still holds');
 });
+
+test('a held approval never posts an approving first line, and a hold a fixed rule no longer makes is lifted',async()=>{
+  const {heldComment,recheckHeld}=await import('../lib/review-results.js');
+  assert.equal(heldComment('LGTM.\n\nWhy it is right.','Not approved: the approval rule shows CI green failed.'),'Not approved yet: the approval rule shows CI green failed.\n\nWhy it is right.');
+  assert.equal(heldComment('Not yet: one blocking issue.','x'),'Not yet: one blocking issue.','a non-approving line stays');
+  const head='a'.repeat(40);
+  const saved={url:'https://github.com/o/r/pull/5',head,recommendation:'comment',held:'Not approved: Approving while regression shows a defect on the reviewed head.',comment:'LGTM.',areas:[],policy:{source:'rule',gates:[{name:'CI',state:'passed'}]},checks:[{name:'regression',state:'defect-reproduced',head:'b'.repeat(40)}]};
+  const lifted=recheckHeld(saved);
+  assert.equal(lifted.recommendation,'approve');assert.equal(lifted.held,undefined);assert.equal(lifted.comment,'LGTM.');
+  const real=recheckHeld({...saved,checks:[{name:'regression',state:'defect-reproduced',head}]});
+  assert.equal(real.recommendation,'comment');assert.match(real.comment,/^Not approved yet: regression shows a defect/);assert.equal(real.approvedComment,'LGTM.');
+  assert.equal(recheckHeld({...saved,posted:{event:'COMMENT'}}).held,saved.held,'a posted review stays as GitHub has it');
+});

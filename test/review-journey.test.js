@@ -146,3 +146,9 @@ test('code review coverage uses the PR file list, a git -C diff and clone-relati
  const blind=rjCodeRows(rjCodeReview({scope:['NVIDIA/NemoClaw'],progress:[run.progress[1]]},null,{files:['docs/x.md','src/lib/state/paths.ts']}));
  assert.equal(blind.find(r=>r.name==='docs/x.md').status,'not seen','no diff and not opened is not seen');
 });
+
+test('a file only counted with wc in a compound command is not opened',async()=>{
+  const {rjCodeReview}=await import('../public/review-journey.js');
+  const run={scope:['o/r'],status:'completed',progress:[{kind:'command',at:'2026-10-05T04:10:00Z',text:"/bin/zsh -lc \"wc -l repo/docs/a.mdx; sed -n '1,9p' repo/src/b.ts\"\nExit: 0"}]};
+  assert.deepEqual(rjCodeReview(run,null,{files:['docs/a.mdx','src/b.ts']}).opened,['src/b.ts']);
+});

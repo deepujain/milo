@@ -169,7 +169,8 @@ export function rjCodeReview(run,result=null,{files=null}={}){
  // Paths inside the clone carry its folder name (NemoClaw/src/x.ts or repo/src/x.ts); they are the same file as src/x.ts.
  const clone=String(run.scope?.[0]?.repo||run.scope?.[0]||'').split('/')[1],bare=p=>p.replace(new RegExp(`^(?:${clone?`${clone.replace(/[.]/g,'\\.')}|`:''}repo|head|candidate|pr)/`),'');
  const read=new Set();
- for(const c of cmds)if(READS.test(c.line))for(const m of c.line.matchAll(SOURCE))if(!NOT_CODE.test(m[1]))read.add(bare(m[1]));
+ // Each part of a compound command counts on its own: wc -l on a file next to a sed of another file is not reading it.
+ for(const c of cmds)for(const seg of c.line.split(/;|&&|\|\||\|/))if(READS.test(seg))for(const m of seg.matchAll(SOURCE))if(!NOT_CODE.test(m[1]))read.add(bare(m[1]));
  // A diff limited to paths (git diff base...HEAD -- file) shows only those files, which count as opened, not the whole diff.
  // A diff written to a file counts as read only when a later command opens that file.
  const DIFF=/\bgit\s+(?:-C\s+\S+\s+)?diff\b(?!.*--(?:stat|name-only|name-status|check)\b)(?!.*\s--\s)|\bgh\s+pr\s+diff\b(?!.*--name-only)/;
