@@ -39,7 +39,7 @@ out the others.
 | Tooling or process gap | A gate that cannot pass for any code, such as an advisor that cannot select the job it asks for, or a check misconfigured for forks | No: hand off with the gap named |
 | Dependency | A prerequisite PR or issue not yet merged, or an epic decision pending | No: wait or stack |
 | Maintainer decision | A design, scope or policy question only a maintainer can settle | No: escalate it |
-| Review bandwidth | Every gate the branch rules require passes, threads are resolved, and nobody has reviewed | No: request review |
+| Review bandwidth | Every gate the branch rules require passes, threads are resolved, and nobody has reviewed | No: request review, or close when review was already requested and nothing moved |
 | Obsolete | Main already contains the fix, or another PR supersedes this one | No: close with the evidence |
 
 A red check is a code defect only when a code change can turn it green. If the
@@ -57,7 +57,13 @@ Choose one decision and say why the others do not apply:
   repair missed it; never for the same finding twice.
 - `wait-dependency`: name the dependency, its owner and what unblocks it.
 - `escalate-decision`: name the question, the options and a recommendation.
-- `close`: name the commit or PR that makes this one obsolete.
+- `close`: name the commit or PR that makes this one obsolete, or show that
+  maintainers could not review or help unblock it: Pulsar's history shows several
+  Reload, Loop or Repair runs on the same head with nothing pushed, review or help
+  was already asked for, and no maintainer has responded since. Draft a short,
+  polite closing comment in `comment` for the user to post: thank the reviewers,
+  say the PR is being closed because it could not get the review or help it needs,
+  and offer to reopen or rebase it later. Never post it yourself.
 
 `run-evidence` and `handoff-review` often go together: start the evidence and
 request review at the same time, so the reviewer sees the result when it lands.

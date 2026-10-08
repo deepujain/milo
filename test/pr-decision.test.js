@@ -22,7 +22,7 @@ test('Decide is one PR, read-only, and loads the stalled-pr-decision skill with 
   assert.match(prompt,/holds maintain permission on owner\/repo/);
   assert.match(prompt,/Read-only: no edits, pushes, comments, review requests, workflow dispatches/);
   assert.match(prompt,/pulsar-decision JSON/);
-  assert.match(prompt,/"focus":"For a handoff only, one sentence/);assert.doesNotMatch(prompt,/"comment":/);
+  assert.match(prompt,/"focus":"For a handoff only, one sentence/);assert.match(prompt,/"comment":"For close only: /,'a comment is drafted only to close, never for a handoff');
 });
 
 test('a decision keeps a one-line focus note and drops local paths from it',()=>{

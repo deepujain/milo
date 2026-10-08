@@ -490,7 +490,7 @@ function projectsPage(){
  <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
  ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
 }
-const HOME_BATCH=['status','repair','learn','topup','launch','train'];
+const HOME_BATCH=['status','repair','loop','learn','topup'];
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
 }
@@ -802,16 +802,16 @@ function actionDock(p,selected){
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
-function standingChoices(p){
+function standingChoices(p,action){
  const repo=String(p?.repo||'').toLowerCase();
- return (state.standing||[]).filter(s=>!s.repos||s.repos.includes(repo));
+ return (state.standing||[]).filter(s=>(!s.repos||s.repos.includes(repo))&&(!s.commands||s.commands.includes(action)));
 }
 function standingSection(action,p,picked){
- if(!['repair','loop','autopilot'].includes(action)||!state.capabilities?.standing)return '';
- const choices=standingChoices(p),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
+ if(!['repair','loop','autopilot','status'].includes(action)||!state.capabilities?.standing)return '';
+ const choices=standingChoices(p,action),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
  return `<section class="dialog-section"><label class="field-label" for="action-standing">Standing instructions</label>
   <select class="field" id="action-standing" name="standing" data-change="standingPick">${choices.map(s=>`<option value="${esc(s.id)}" ${s.id===value?'selected':''}>${esc(s.label)}</option>`).join('')}<option value="none" ${value==='none'?'selected':''}>None</option></select>
-  <p class="hint">The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the run’s permissions.</p>
+  <p class="hint">${action==='status'?'Every Reload asks for this report. It stays read-only and never resumes stopped work.':'The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the run’s permissions.'}</p>
   <details class="advanced standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
 }
 function actionDialog(action,prefs={}){
@@ -1843,7 +1843,7 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0]){
 }
 function batchDialog(action){
  const d=ui.batch;d.command=action;
- const chosen=state.projects.filter(p=>p.queueTracked!==false&&d.ids.has(p.id)),runnable=chosen.filter(p=>!batchSkip(p,action)),meta=ACTIONS[action],writes=['repair','launch','train','topup'].includes(action);
+ const chosen=state.projects.filter(p=>p.queueTracked!==false&&d.ids.has(p.id)),runnable=chosen.filter(p=>!batchSkip(p,action)),meta=ACTIONS[action],writes=['repair','loop','launch','train','topup'].includes(action);
  openModal(`<form id="batch-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon(meta.icon)}</span><div><h2 id="dialog-title">${meta.label}</h2><p>${esc(action==='status'?'Refresh PRs, checks and reviews. Read-only.':action==='repair'?'Fix existing PRs and validate the repairs. No new PRs.':action==='learn'?'Study PR outcomes and improve project guidance.':meta.desc)}</p></div></header>
   <div class="dialog-cols"><div class="dialog-col">
@@ -1855,6 +1855,7 @@ function batchDialog(action){
     ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most three agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+   ${action==='status'?standingSection('status',null,d.standing):''}
   </div></div>
   ${agentLine()}
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
@@ -2021,11 +2022,27 @@ function handoffComment(pr,x,{focus=''}={}){
 const PUSHING=['repair','loop','autopilot','chain'];
 function prStall(pr){
  if(pr.state!=='OPEN')return null;
+ const still=noProgressRuns(pr);
+ if(still>=3)return `No progress across the last ${still} Reload, Loop and Repair runs: same commit, nothing pushed.`;
  const runs=state.runs.filter(r=>(r.prIds||[]).includes(pr.id)&&PUSHING.includes(r.action)&&r.status!=='running');
  const idle=[];for(const r of runs){if(r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0))break;idle.push(r);}
  if(idle.length>=2)return `The last ${idle.length} Pulsar runs on it pushed nothing.`;
  if(runs.length>=4)return `${runs.length} Pulsar runs so far and it is still not merge-ready.`;
  return null;
+}
+// Mirrors lib/pr-progress.js: Reload, Repair and Loop runs that found the PR on the same head with nothing pushed.
+function noProgressRuns(pr){
+ let n=0,head=null;
+ for(const r of state.runs){
+  if(!['status',...PUSHING].includes(r.action)||r.status==='running'||r.intent||r.reviewTask||r.issueTask)continue;
+  const x=r.prResults?.find(p=>p.prId===pr.id);
+  if(!x&&!(r.prIds||[]).includes(pr.id))continue;
+  if(x?.pushed>0||(x?.headBefore&&x?.headAfter&&x.headBefore!==x.headAfter))break;
+  const h=x?.headAfter||x?.head||null;
+  if(h&&head&&h!==head)break;
+  head||=h;n++;
+ }
+ return n;
 }
 function latestDecision(pr){return state.runs.find(r=>r.intent==='decide'&&(r.prIds||[]).includes(pr.id));}
 const DECISION_LABEL={'handoff-review':'Hand off for review','run-evidence':'Produce the missing evidence','repair':'Repair once more','wait-dependency':'Wait for a dependency','escalate-decision':'Escalate a maintainer decision','close':'Close as obsolete'};
@@ -2047,12 +2064,14 @@ function decisionPanel(pr,p){
  const asked=requestedReviewers(pr);
  const go=(d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review'))&&asked.length?`<span class="hint">${icon('eye')}Review requested from ${esc(nameList(asked))}.</span>`
   :d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review')?`<button class="button primary small" data-do="decisionHandoff" data-id="${esc(pr.id)}" ${busy?'disabled':''}>${icon('eye')}Request review with these findings</button>`
-  :d.decision==='repair'?`<button class="button primary small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('wrench')}Repair in workspace</button>`:'';
+  :d.decision==='repair'?`<button class="button primary small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('wrench')}Repair in workspace</button>`
+  :d.decision==='close'&&d.comment?`<button class="button primary small" data-do="copy" data-text="${esc(d.comment)}" title="Pulsar never posts it. Copy it, edit it if you like, and post it on the PR yourself.">${icon('copy')}Copy closing comment</button>`:'';
  return `<section class="drawer-section decision"><header class="row-between"><h3>Decision</h3><small>${esc(relative(run.finishedAt||run.startedAt))}${run.decisionHead?` · on <code>${esc(run.decisionHead.slice(0,7))}</code>`:''}</small></header>
   <div class="decision-card tone-${stale?'muted':d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}${stale?' decision-stale':''}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}${stale?' · superseded':''}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
   ${stale?`<p class="hint">${icon('alert')}${esc(staleNote(pr))}</p>`:''}
+  ${d.decision==='close'&&d.comment&&!stale?`<h4>Proposed closing comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}
   <div class="row-actions">${stale?'':go}${decideBtn(stale?'Decide again':'Re-decide',stale?'primary':'ghost')}</div></div>
-  <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
+  <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment&&d.decision!=='close'?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
 // Repositories where GitHub refused this user's reviewer request, for this session.
@@ -3970,9 +3989,9 @@ const submits={
  }),
  'issue-publish-form':form=>submitForm(form,async()=>{const run=await startCommand({target:ui.projectId,resumeRunId:form.dataset.run},'Resuming your contribution.');expandedIssueRuns.add(run.id);modal.close();render();}),
  'batch-form':form=>submitForm(form,async()=>{
-  const d=ui.batch,data=new FormData(form);d.publish=data.has('publish');if(data.has('next'))d.next=data.get('next')==='true';
+  const d=ui.batch,data=new FormData(form);d.publish=data.has('publish');if(data.has('next'))d.next=data.get('next')==='true';d.standing=data.has('standing')?data.get('standing'):undefined;
   const projectIds=state.projects.filter(p=>p.queueTracked!==false&&d.ids.has(p.id)&&!batchSkip(p,d.command)).map(p=>p.id);
-  const batch=d.command==='topup'?await api('/api/top-up',{projectIds,publish:d.publish}):await api('/api/project-runs',{command:d.command,projectIds,next:d.next,publish:['repair','launch','train'].includes(d.command)&&d.publish});
+  const batch=d.command==='topup'?await api('/api/top-up',{projectIds,publish:d.publish}):await api('/api/project-runs',{command:d.command,projectIds,next:d.next,publish:['repair','loop','launch','train'].includes(d.command)&&d.publish,...(d.command==='status'&&d.standing!==undefined?{standing:d.standing}:{})});
   d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),

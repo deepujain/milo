@@ -117,4 +117,20 @@ test('standing instructions default per project, can be turned off, and stay wit
   assert.throws(()=>commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
   const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Loop and Autopilot');
+  assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],standing:'status-report'},ps,'',known),/do not apply to this project/,'the status report is for Reload only');
+});
+
+test('every Reload carries the read-only status report, for one PR, a project or all projects',()=>{
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+  for(const data of [{command:'status',target:'a',prIds:['p1']},{command:'status',target:'a'},{command:'status',target:'all'}]){
+    const spec=commandSpec(data,projects,'',known);
+    assert.equal(spec.standing?.id,'status-report',JSON.stringify(data));
+    const p=commandPrompt(spec,'/lib');
+    assert.match(p,/STANDING INSTRUCTIONS \(Status report\)[\s\S]*stalled-work diagnosis/);
+    assert.match(p,/each open PR in this run's scope/);assert.match(p,/This run is read-only/);
+    assert.doesNotMatch(p,/Authorization means this run's permissions/);
+  }
+  assert.equal(commandSpec({command:'status',target:'a',standing:'none'},projects,'',known).standing,null);
+  assert.equal(commandSpec({command:'status',target:'a',issueTask:'discover',issueUrls:[]},projects,'',known).standing,null,'triage keeps its own prompt');
+  assert.equal(commandSpec({command:'status',target:'a',prIds:['p1'],intent:'explain'},projects,'',known).standing,null);
 });
