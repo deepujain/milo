@@ -6,10 +6,15 @@ const BAT=`<svg viewBox="0 0 40 20" aria-hidden="true"><path d="M20 6c1.2-2.2 2.
 const GEM=c=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5L22 12 12 22.5 2 12z" fill="${c}"/><path d="M12 1.5L16 12 12 22.5 8 12z" fill="#ffffff" fill-opacity=".35"/><path d="M2 12h20" stroke="#ffffff" stroke-opacity=".5" stroke-width=".8"/></svg>`;
 
 const GEMS=['#34d399','#a78bfa','#fbbf24','#60a5fa','#f472b6'];
+// Iso glow pieces: an isometric cube, lit on top, in sodium amber and warm white.
+const CUBE=c=>`<svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1 25 8 13 15 1 8z" fill="${c}"/><path d="M1 8l12 7v14L1 22z" fill="${c}" fill-opacity=".55"/><path d="M25 8 13 15v14l12-7z" fill="${c}" fill-opacity=".3"/><path d="M13 1 25 8v14l-12 7L1 22V8zM1 8l12 7 12-7M13 15v14" fill="none" stroke="#fff6dd" stroke-opacity=".7" stroke-width=".8" stroke-linejoin="round"/></svg>`;
+const AMBERS=['#ffc24a','#ffd27a','#ffe3a3','#f4a82a','#fff1cc'];
+const cubes=(n=18)=>Array.from({length:n},(_,i)=>({html:CUBE(AMBERS[i%AMBERS.length]),size:14+Math.random()*16,spin:Math.random()*120-60,kind:'cube'}));
 
 /* Each theme picks its pieces. Every piece gets a spray angle, how far it sprays, its size and spin, and a fly-away
    direction: up and out for most. */
 function pieces(style){
+ if(style==='iso-glow')return cubes();
  if(style==='halloween')return [
   ...Array.from({length:14},()=>({html:PUMPKIN,size:36+Math.random()*18,spin:Math.random()*80-40,kind:'pumpkin'})),
   ...Array.from({length:5},()=>({html:BAT,size:38+Math.random()*14,spin:0,kind:'bat'}))];
@@ -68,8 +73,8 @@ export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
   {transform:'translate(-50%,-160%) scale(1)',opacity:1,offset:.8},
   {transform:'translate(-50%,-220%) scale(.96)',opacity:0}],{duration:3600,easing:'ease-out',fill:'both'}).onfinish=()=>note.remove();
  Array.from({length:16},(_,i)=>{
-  const sparkle=!candy&&i%2===1,el=doc.createElement('span'),size=candy?26+Math.random()*12:sparkle?12+Math.random()*10:14+Math.random()*10,c=(candy?CANDIES:GEMS)[i%5];
-  el.innerHTML=candy?CANDY(c):sparkle?SPARKLE(c):GEM(c);el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
+  const sparkle=!candy&&i%2===1,el=doc.createElement('span'),size=candy?26+Math.random()*12:sparkle?12+Math.random()*10:14+Math.random()*10,iso=style==='iso-glow',c=(candy?CANDIES:iso?AMBERS:GEMS)[i%5];
+  el.innerHTML=candy?CANDY(c):iso?CUBE(c):sparkle?SPARKLE(c):GEM(c);if(iso)el.style.filter='drop-shadow(0 0 5px rgba(255,194,74,.8))';el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
   Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${size}px`,height:`${size*(candy?.5:1)}px`,margin:`${-size/2}px 0 0 ${-size/2}px`,display:'block',willChange:'transform,opacity'});
   root.append(el);
   const dx=(Math.random()-.5)*260,rise=120+Math.random()*130,sway=(Math.random()-.5)*50,spin=candy?Math.random()*300-150:sparkle?Math.random()*90-45:Math.random()*240-120;
@@ -90,6 +95,7 @@ const candies=()=>[
 
 /* An approved review: pumpkins and the witch at Halloween, colourful candies otherwise, spraying off the station. */
 export function approvedBurst(anchor,style='normal',opts={}){
+ if(style==='iso-glow')return landingBurst(anchor,style,{...opts,list:cubes(),ring:'#ffc24a'});
  return style==='halloween'?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:candies(),ring:'#ec4899'});
 }
 
@@ -115,12 +121,12 @@ export function rejectedBurst(anchor,style='normal',{doc=document}={}){
  }
  const big=34,lift=-70;
  for(const side of ['l','r']){
-  const el=piece(root,doc,HALF(side,'#e11d48'),x,y,big,big*.92),out=side==='l'?-1:1;
+  const el=piece(root,doc,style==='iso-glow'?CUBE('#ff6b57'):HALF(side,'#e11d48'),x,y,big,big*.92),out=side==='l'?-1:1;
   el.animate([{transform:'translate(0,0) scale(.3)',opacity:0},{transform:`translate(0,${lift}px) scale(1.15)`,opacity:1,offset:.2},
    {transform:`translate(0,${lift}px) scale(1.1)`,opacity:1,offset:.38},{transform:`translate(${out*6}px,${lift+2}px) rotate(${out*8}deg) scale(1.1)`,opacity:1,offset:.46},
    {transform:`translate(${out*34}px,${lift+150}px) rotate(${out*55}deg) scale(1)`,opacity:0}],{duration:2600,easing:'ease-in',fill:'both'}).onfinish=()=>el.remove();
  }
- Array.from({length:8},(_,i)=>{const s=12+Math.random()*8,c=HEARTS[i%HEARTS.length],el=piece(root,doc,HALF(i%2?'l':'r',c),x,y,s,s*.92);
+ Array.from({length:8},(_,i)=>{const s=12+Math.random()*8,c=HEARTS[i%HEARTS.length],el=piece(root,doc,style==='iso-glow'?CUBE('#8c8a85'):HALF(i%2?'l':'r',c),x,y,s,s*.92);
   const dx=(Math.random()-.5)*220,top=-40-Math.random()*60,spin=Math.random()*160-80;
   el.animate([{transform:'translate(0,0) scale(.3)',opacity:0},{transform:`translate(${dx*.5}px,${top}px) scale(1)`,opacity:.9,offset:.3},
    {transform:`translate(${dx}px,${top+140}px) rotate(${spin}deg) scale(.8)`,opacity:0}],{duration:2200+Math.random()*600,delay:900+i*60,easing:'ease-in',fill:'both'}).onfinish=()=>el.remove();});
@@ -140,6 +146,7 @@ export function landingBurst(anchor,style='normal',{doc=document,win=window,ride
  list.forEach((p,i)=>{
   const el=doc.createElement('span');el.innerHTML=p.html;
   Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${p.size}px`,height:`${p.size}px`,margin:`${-p.size/2}px 0 0 ${-p.size/2}px`,display:'block',willChange:'transform,opacity'});
+  if(p.kind==='cube')el.style.filter='drop-shadow(0 0 6px rgba(255,194,74,.85))';
   if(style==='halloween'&&!given)el.style.filter=p.kind==='bat'?'drop-shadow(0 0 5px rgba(192,132,252,.8))':'drop-shadow(0 0 6px rgba(251,146,60,.85))';
   if(p.kind==='bat')el.firstElementChild.animate([{transform:'scaleY(1)'},{transform:'scaleY(.35)'},{transform:'scaleY(1)'}],{duration:220,iterations:Infinity});
   el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';

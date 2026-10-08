@@ -26,6 +26,14 @@ export const LOOPS={
       [at(3,0),64,2],[at(3,2),68,2],[at(3,4),71,2],[at(3,6),76,2],[at(3,8),74,2],[at(3,10),71,2],[at(3,12),68,2],[at(3,14),71,2]]},
     {voice:'theremin',gain:.12,notes:[[0,76,14],[16,77,14],[32,74,14],[48,80,12]]}
   ]},
+  'iso-glow':{title:'Neon grid',bpm:92,steps:64,swing:.08,filter:3400,tracks:[
+    {voice:'kick',gain:.42,hits:bars('x.......x.......',4)},
+    {voice:'hat',gain:.08,hits:bars('..x...x...x...x.',4)},
+    {voice:'sub',gain:.45,notes:[[0,45,12],[16,41,12],[32,36,12],[48,43,12]]},
+    ...[[57,60,64,69],[53,57,60,65],[48,52,55,60],[55,59,62,67]].flatMap((chord,bar)=>[
+      {voice:'pluck',gain:.34,notes:[0,1,2,3,2,1,2,3].map((n,i)=>[at(bar,i*2),chord[n],1])},
+      {voice:'keys',gain:.09,notes:[[at(bar,0),chord[1],14],[at(bar,0),chord[2],14]]}])
+  ]},
   normal:{title:'Chill keys',bpm:76,steps:64,swing:.22,filter:2600,tracks:[
     {voice:'kick',gain:.5,hits:bars('x......x..x.....',4)},
     {voice:'brush',gain:.3,hits:bars('....x.......x...',4)},

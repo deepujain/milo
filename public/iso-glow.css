@@ -1,0 +1,172 @@
+/* ── Iso glow style ─────────────────────────────────────
+   <html data-style="iso-glow">: a monochrome hairline drawing on a dark panel, set in mono. One accent, sodium amber,
+   and live things glow in it: lit parts fill solid and bloom, everything else is a dark face with a grey hairline.
+   The gems keep their meanings inside one light: in motion is lit amber, needs you is pale amber, done is warm white,
+   info is grey. Broken stays a dim red, the one other hue, so a failure is never mistaken for progress.
+   Diamonds become isometric cubes, and journey stations become hairline figures from iso-figures.js.
+   Iso Glow Light is pale drafting paper with deep amber so text stays AA. The receipt keeps its own colours. */
+.jl-iso{display:none}
+
+[data-style="iso-glow"]{
+ --font:var(--mono);
+ --radius:10px;--radius-sm:6px;--radius-lg:12px;
+ --bg:#efede7;--bg-glow:#f7e2b4;
+ --surface:#f8f7f3;--surface-2:#f3f1ec;--surface-3:#e9e6df;
+ --line:#d6d2c8;--line-strong:#b9b4a8;
+ --ink:#1d1c1a;--ink-2:#3d3b37;--muted:#66635d;
+ --amethyst:#c98a00;--amethyst-soft:#c98a001f;--amethyst-ink:#7a4d00;
+ --topaz:#b8862a;--topaz-soft:#b8862a1c;--topaz-ink:#6e4a10;
+ --emerald:#1d1c1a;--emerald-soft:#1d1c1a10;--emerald-ink:#1d1c1a;
+ --sapphire:#7c7972;--sapphire-soft:#7c79721a;--sapphire-ink:#4b4944;
+ --ruby:#c0392b;--ruby-soft:#c0392b17;--ruby-ink:#a12a1e;
+ --muted-soft:#1d1c1a0d;
+ --accent:var(--amethyst);--accent-ink:#1d1c1a;--accent-hi:#e0a100;
+ --focus:0 0 0 1px var(--amethyst),0 0 8px #e0a10066;
+ --glow:0 0 5px #e0a10066,0 0 16px #e0a10033;
+ --iso-line:#8f8a7e;--iso-face:#f8f7f3;--iso-top:#fbfaf7;--iso-side:#ebe8e1;--iso-pane:#e2ded5;
+ --shadow:none;--shadow-lg:0 0 0 1px var(--line-strong);
+}
+[data-style="iso-glow"][data-theme="dark"]{
+ --bg:#0e0f11;--bg-glow:#3a2a0a;
+ --surface:#141518;--surface-2:#17181c;--surface-3:#1d1f23;
+ --line:#2a2c31;--line-strong:#3c3f46;
+ --ink:#ebe9e3;--ink-2:#c6c3bc;--muted:#8e8b85;
+ --amethyst:#ffc24a;--amethyst-soft:#ffc24a1c;--amethyst-ink:#ffd27a;
+ --topaz:#ffe3a3;--topaz-soft:#ffe3a316;--topaz-ink:#ffe3a3;
+ --emerald:#f2efe6;--emerald-soft:#f2efe612;--emerald-ink:#f2efe6;
+ --sapphire:#a8a6a0;--sapphire-soft:#a8a6a014;--sapphire-ink:#c6c3bc;
+ --ruby:#ff6b57;--ruby-soft:#ff6b571a;--ruby-ink:#ff9a8a;
+ --muted-soft:#ffffff0b;
+ --accent-ink:#1a1405;--accent-hi:#ffe3a3;
+ --focus:0 0 0 1px var(--amethyst),0 0 10px #ffc24a88;
+ --glow:0 0 8px #ffc24a99,0 0 26px #ffc24a40;
+ --iso-line:#6b6e76;--iso-face:#16171a;--iso-top:#1c1d21;--iso-side:#111214;--iso-pane:#23252a;
+ --shadow:none;--shadow-lg:0 0 0 1px var(--line-strong);
+}
+
+/* Page: a plain dark panel; the only light is a warm halo, like a lit figure's */
+[data-style="iso-glow"] body{font-size:13px;background:radial-gradient(1000px 520px at 50% -18%,var(--bg-glow),transparent 64%),var(--bg)}
+[data-style="iso-glow"] .topbar{background:color-mix(in srgb,var(--bg) 88%,transparent);border-bottom:1px solid var(--line)}
+[data-style="iso-glow"] :is(h1,h2,h3,h4){font-weight:500;letter-spacing:0}
+[data-style="iso-glow"] .hero h1{font-size:26px}
+[data-style="iso-glow"] .hero h1 span{background:none;color:var(--amethyst-ink);text-shadow:var(--glow)}
+[data-style="iso-glow"] code{background:var(--surface-3);border-color:var(--line)}
+
+/* Labels: uppercase, spaced, like a plate caption */
+[data-style="iso-glow"] :is(.brand,.nav-item,.tabs [role="tab"],.button,.panel-head h3,.jl-label strong,.jl-status,.hero-gem small,.dock-action,.segmented button,.sm-name,.badge,.jl-lane-label b){text-transform:uppercase;letter-spacing:.08em;font-weight:500}
+[data-style="iso-glow"] :is(.nav-item,.tabs [role="tab"],.button,.segmented button,.dock-action,.badge){font-size:11.5px}
+[data-style="iso-glow"] .brand{font-size:14px;letter-spacing:.14em}
+[data-style="iso-glow"] .jl-label strong{font-size:11px}
+[data-style="iso-glow"] .jl-lane-label b{font-size:10.5px}
+
+/* Hairline surfaces: flat and opaque, no lift */
+[data-style="iso-glow"] :is(.panel,.run-card,.project-card,.hero-gem,.timeline-item,.run-strip,.segmented,.jl-ticket,.decision-card,.list-toolbar,.style-menu,.jl-menu-list){box-shadow:none;border-color:var(--line)}
+[data-style="iso-glow"] :is(.project-card,.hero-gem,.button):hover{transform:none}
+[data-style="iso-glow"] :is(.project-card,.hero-gem):hover{box-shadow:none;border-color:var(--line-strong)}
+[data-style="iso-glow"] .hero-gem strong{font-weight:500}
+[data-style="iso-glow"] .jl-rider{filter:none;animation:none}
+[data-style="iso-glow"] .jl-ticket.stacked{box-shadow:0 5px 0 -1px var(--surface-3),0 9px 0 -2px var(--line)}
+
+/* What is live glows: a lit edge and bloom, never a raised shadow */
+[data-style="iso-glow"] :is(.run-card.tone-amethyst,.run-strip.tone-amethyst,.timeline-item.tone-amethyst,.project-card.is-running){border-color:var(--amethyst);box-shadow:var(--glow);animation:none}
+[data-style="iso-glow"] .spin{color:var(--amethyst);filter:drop-shadow(0 0 4px var(--amethyst))}
+[data-style="iso-glow"] :is(.capacity i){background:var(--amethyst);box-shadow:var(--glow)}
+[data-style="iso-glow"] .jl-wave.lit,[data-style="iso-glow"] .jl-orbit.live{filter:drop-shadow(0 0 6px var(--tone))}
+
+/* Nav, tabs and toggles: a lit hairline instead of a raised chip */
+[data-style="iso-glow"] .nav-item.active{background:none;color:var(--amethyst-ink);box-shadow:inset 0 -1px 0 var(--amethyst),0 6px 10px -8px var(--amethyst)}
+[data-style="iso-glow"] .nav-item.active .icon{color:var(--amethyst)}
+[data-style="iso-glow"] .tabs [role="tab"][aria-selected="true"]::after{height:1px;border-radius:0;background:var(--amethyst);box-shadow:var(--glow)}
+[data-style="iso-glow"] .segmented button[aria-pressed="true"]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong)}
+[data-style="iso-glow"] :is(.field,.search,.select-pill):is(:focus,:focus-within){border-color:var(--amethyst);box-shadow:var(--glow)}
+[data-style="iso-glow"] input[type="checkbox"]{accent-color:var(--amethyst)}
+
+/* Buttons. A primary action is a lit key: solid amber with dark ink and bloom. Everything else is a hairline plate. */
+[data-style="iso-glow"] :is(.button.primary,.dock-action.primary,.jl-ask button){background:var(--amethyst);border:1px solid var(--accent-hi);color:var(--accent-ink);box-shadow:var(--glow);text-shadow:none}
+[data-style="iso-glow"] :is(.button.primary,.dock-action.primary,.jl-ask button):hover:not(:disabled){background:var(--accent-hi);color:var(--accent-ink);box-shadow:0 0 10px var(--amethyst),0 0 30px #ffc24a55}
+[data-style="iso-glow"] :is(.dock-action.success,.dock-action.success:hover:not(:disabled)){background:var(--surface);border:1px solid var(--emerald);color:var(--emerald-ink)}
+[data-style="iso-glow"] .dock-action.amber:hover:not(:disabled){background:var(--topaz-soft);color:var(--topaz-ink);box-shadow:inset 0 0 0 1px var(--topaz)}
+[data-style="iso-glow"] .button:focus-visible{box-shadow:var(--focus)}
+
+/* Chips and marks that used fixed hues */
+[data-style="iso-glow"] :is(.avatar,.ws-all-icon,.dialog-icon){background:var(--surface-3);color:var(--amethyst-ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+[data-style="iso-glow"] :is(.avatar.active,.avatar:hover){box-shadow:inset 0 0 0 1px var(--amethyst),var(--glow)}
+[data-style="iso-glow"] :is(.jl-epic,.epic-tag){color:var(--amethyst-ink)}
+[data-style="iso-glow"] .epic-tag{background:var(--amethyst-soft)}
+[data-style="iso-glow"] .skill-src.src-pulsar{--sc:var(--amethyst)}
+[data-style="iso-glow"] .thanks-note{background:var(--surface);color:var(--amethyst-ink);border:1px solid var(--amethyst);box-shadow:var(--glow)}
+[data-style="iso-glow"] .decision-card:is(.tone-sapphire,.tone-topaz){background:var(--surface)}
+[data-style="iso-glow"] :is(.rocket-flame,.tj-flame b){filter:hue-rotate(10deg) saturate(.8)}
+
+/* The brand: a cube lit on top, with a halo while something runs */
+[data-style="iso-glow"] .brand{position:relative}
+[data-style="iso-glow"] .brand-mark{opacity:0;width:22px}
+[data-style="iso-glow"] .brand::before{content:"";position:absolute;left:3px;top:50%;width:21px;height:24px;margin-top:-12px;
+ clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+ background:conic-gradient(from -60deg,var(--amethyst-ink) 0 120deg,var(--iso-line) 0 240deg,var(--line-strong) 0)}
+[data-style="iso-glow"] .brand::after{content:"";position:absolute;left:-8px;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;z-index:-1;
+ background:radial-gradient(circle,#ffc24a55,transparent 65%);opacity:.5;transition:opacity .4s}
+[data-style="iso-glow"] .brand:has(.brand-mark.is-live)::after{opacity:1}
+
+/* Every diamond becomes an isometric cube. The colour still comes from each mark's own state rules; the shading on
+   top makes the three faces, lit from above. */
+[data-style="iso-glow"] :is(.badge i,.gem-dot,.nav-live,.run-status-running i,.live-label i,.jl-tab-gem,.jl-fact i,.jl-ticket-gem,.jl-findings i,.jl-layers i,.jl-dots button,.jl-live-dot,.jl-diffbar i,.jl-slow i){
+ transform:none;border-radius:0;width:8px;height:9px;box-shadow:none;
+ clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+ background-image:conic-gradient(from -60deg,#ffffff59 0 120deg,#0000 0 240deg,#00000066 0)}
+[data-style="iso-glow"] :is(.jl-tab-gem,.jl-dots button){width:10px;height:11.5px}
+[data-style="iso-glow"] .jl-dots button.on{transform:scale(1.3)}
+[data-style="iso-glow"] .jl-ticket-gem{width:12px;height:14px}
+[data-style="iso-glow"] .hero-gem::after{transform:none;border-radius:0;width:24px;height:28px;right:12px;top:12px;
+ clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+ background:conic-gradient(from -60deg,color-mix(in srgb,var(--tone) 70%,var(--surface)) 0 120deg,color-mix(in srgb,var(--tone) 38%,var(--surface)) 0 240deg,color-mix(in srgb,var(--tone) 18%,var(--surface)) 0)}
+[data-style="iso-glow"] .hero-gem:hover::after{transform:translateY(-3px)}
+
+/* Island lanes: a cube at each finish line, lit in its result */
+[data-style="iso-glow"] .jl-lane .jl-gem{--cube:var(--iso-line);width:20px;height:23px;border:0;border-radius:0;transform:translate(-50%,-50%);
+ clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+ background:conic-gradient(from -60deg,color-mix(in srgb,var(--cube) 100%,#fff 18%) 0 120deg,var(--cube) 0 240deg,color-mix(in srgb,var(--cube) 62%,#000) 0)}
+[data-style="iso-glow"] .jl-lane .jl-gem::before,[data-style="iso-glow"] .jl-lane .jl-gem .icon{display:none}
+[data-style="iso-glow"] .jl-island .jl-lane.on.is-pass .jl-gem{--cube:var(--emerald);background:conic-gradient(from -60deg,var(--cube) 0 120deg,color-mix(in srgb,var(--cube) 70%,var(--surface)) 0 240deg,color-mix(in srgb,var(--cube) 42%,var(--surface)) 0)}
+[data-style="iso-glow"] .jl-island .jl-lane.on.is-fail .jl-gem{--cube:var(--ruby);background:conic-gradient(from -60deg,var(--cube) 0 120deg,color-mix(in srgb,var(--cube) 70%,var(--surface)) 0 240deg,color-mix(in srgb,var(--cube) 42%,var(--surface)) 0)}
+[data-style="iso-glow"] .jl-island .jl-lane.on.is-warn .jl-gem{--cube:var(--topaz);background:conic-gradient(from -60deg,var(--cube) 0 120deg,color-mix(in srgb,var(--cube) 70%,var(--surface)) 0 240deg,color-mix(in srgb,var(--cube) 42%,var(--surface)) 0)}
+[data-style="iso-glow"] .jl-island :is(.jl-lane.live,.jl-lane.on.is-run) .jl-gem{--cube:var(--amethyst);background:conic-gradient(from -60deg,var(--accent-hi) 0 120deg,var(--cube) 0 240deg,color-mix(in srgb,var(--cube) 60%,#000) 0)}
+[data-style="iso-glow"] .jl-island .jl-lane.is-skip .jl-gem{opacity:.45}
+[data-style="iso-glow"] .jl-island-pill{border-radius:14px}
+[data-style="iso-glow"] .jl-lane-label small{border-radius:4px}
+
+/* Journey stations: hairline figures. The gem stays in place, invisible, as the anchor for bursts and the orb. */
+[data-style="iso-glow"] .jl-station:has(.iso-fig)>.jl-gem{opacity:0}
+[data-style="iso-glow"] .jl-station:has(.iso-fig)::before,[data-style="iso-glow"] .jl-station:has(.iso-fig)::after{display:none}
+[data-style="iso-glow"] .jl-iso{display:block;position:absolute;left:0;top:0;width:78px;transform:translate(-50%,-64%);pointer-events:none;transition:filter .4s,opacity .3s}
+[data-style="iso-glow"] .jl-station.crown .jl-iso{width:88px}
+.iso-fig{display:block;width:100%;height:auto;overflow:visible}
+.iso-fig path{vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.iso-f{fill:var(--iso-face);stroke:var(--iso-line);stroke-width:1}
+.iso-f.iso-t{fill:var(--iso-top)}
+.iso-f.iso-s{fill:var(--iso-side)}
+.iso-f.iso-plate{stroke:color-mix(in srgb,var(--iso-line) 75%,transparent)}
+.iso-lit,.iso-pane{fill:var(--iso-pane);stroke:var(--iso-line);stroke-width:.6;transition:fill .4s,stroke .4s}
+.iso-d{fill:none;stroke:var(--iso-line);stroke-width:1}
+[data-style="iso-glow"] .jl-label{top:34px}
+[data-style="iso-glow"] .jl-station.go:hover .jl-iso{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--amethyst) 60%,transparent))}
+[data-style="iso-glow"] .jl-station.done .iso-f{stroke:color-mix(in srgb,var(--iso-line) 55%,var(--ink-2))}
+[data-style="iso-glow"] .jl-station.done :is(.iso-lit,.iso-hot){fill:color-mix(in srgb,var(--amethyst) 62%,var(--iso-face));stroke:color-mix(in srgb,var(--amethyst) 70%,var(--iso-line))}
+[data-style="iso-glow"] .jl-station.active .iso-f{stroke:color-mix(in srgb,var(--iso-line) 40%,var(--ink))}
+[data-style="iso-glow"] .jl-station.active :is(.iso-lit,.iso-hot){fill:var(--amethyst);stroke:var(--accent-hi)}
+[data-style="iso-glow"] .jl-station.active .jl-iso{filter:drop-shadow(0 0 4px var(--amethyst)) drop-shadow(0 0 14px var(--amethyst)) drop-shadow(0 0 34px color-mix(in srgb,var(--amethyst) 60%,transparent))}
+[data-style="iso-glow"] .jl-station.failed :is(.iso-lit,.iso-hot){fill:var(--ruby);stroke:var(--ruby-ink)}
+[data-style="iso-glow"] .jl-station.failed .jl-iso{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ruby) 70%,transparent))}
+[data-style="iso-glow"] .jl-station.off .jl-iso{opacity:.45}
+[data-style="iso-glow"] .jl-station.off .iso-f{stroke-dasharray:2 2}
+[data-style="iso-glow"] .jl-station.ignite .jl-iso{animation:tj-rumble .12s linear infinite}
+@media (prefers-reduced-motion:no-preference){
+ [data-style="iso-glow"] .jl-station.active .iso-lit{animation:iso-flicker 2.4s ease-in-out infinite}
+}
+@keyframes iso-flicker{0%,100%{opacity:1}47%{opacity:1}50%{opacity:.82}53%{opacity:1}}
+
+/* T button and its menu */
+[data-style="iso-glow"] :is(.style-toggle[aria-expanded="true"],.music-toggle[aria-pressed="true"]){background:var(--amethyst-soft);color:var(--amethyst-ink);box-shadow:inset 0 0 0 1px var(--amethyst)}
+[data-style="iso-glow"] .sm-item:is(:hover,:focus-visible){background:var(--amethyst-soft);box-shadow:inset 0 0 0 1px var(--amethyst)}
+.sm-icon.is-iso svg{width:26px;height:26px;overflow:visible}
+[data-style="iso-glow"] .jl-station.done .jl-iso{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--amethyst) 45%,transparent))}

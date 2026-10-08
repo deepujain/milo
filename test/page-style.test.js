@@ -64,13 +64,13 @@ test('a chosen style persists and is applied before first paint on the next load
   assert.equal(next.api.set('bogus'),'normal','unknown values fall back to Normal');
 });
 
-test('the menu offers Normal and Halloween as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','halloween']);
+test('the menu offers Normal, Halloween and Iso glow as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','halloween','iso-glow']);
   for(const current of STYLES){
     const html=menuMarkup(current);
-    const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
+    const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="([\w-]+)"/g)].map(m=>[m[2],m[1]]);
     assert.deepEqual(items,STYLES.map(s=>[s,String(s===current)]));
-    assert.equal((html.match(/tabindex="-1"/g)||[]).length,2,'items are reached with the arrow keys, not Tab');
+    assert.equal((html.match(/tabindex="-1"/g)||[]).length,3,'items are reached with the arrow keys, not Tab');
     assert.match(toggleLabel(current),new RegExp(`Page style: ${STYLE_NAMES[current]}\\.`));
   }
   assert.match(menuMarkup('normal'),/sm-icon is-normal[^>]*>Aa</);
@@ -90,7 +90,8 @@ test('arrow keys, Home and End move focus through the menu and wrap; opening foc
   assert.equal(openFocus('halloween'),1);
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
-  assert.equal(openFocus('normal','last'),1);
+  assert.equal(openFocus('normal','last'),2);
+  assert.equal(openFocus('iso-glow'),2);
 });
 
 test('the bat starts and ends hidden at the lantern and circles it',()=>{
@@ -101,4 +102,18 @@ test('the bat starts and ends hidden at the lantern and circles it',()=>{
   const xs=f.slice(3,-2).map(x=>Number(/translate\(([-\d.]+)px/.exec(x.transform)[1]));
   assert.ok(Math.min(...xs)<g.cx-g.w/2&&Math.max(...xs)>g.cx+g.w/2,'the loop passes both sides of the letter');
   assert.ok(Number(/,([-\d.]+)px\)/.exec(f.at(-1).transform)[1])<0,'it leaves off the top of the page');
+});
+
+test('Iso glow persists in light and dark without the Halloween patches',()=>{
+  const b=boot({'pulsar-theme':'dark'});
+  assert.equal(b.api.set('iso-glow'),'iso-glow');
+  assert.equal(b.root.dataset.style,'iso-glow');
+  assert.equal('patches' in b.root.dataset,false,'stitched patches belong to Halloween only');
+  assert.equal(b.meta.content,'#0e0f11');
+  assert.equal(boot({...b.stored(),'pulsar-theme':'light'}).meta.content,'#efede7');
+  const from=boot({'pulsar-style':'halloween'});
+  from.api.set('iso-glow');
+  assert.equal('patches' in from.root.dataset,false,'switching from Halloween drops the patches');
+  assert.match(menuMarkup('iso-glow'),/sm-icon is-iso/);
+  assert.equal(STYLE_NAMES['iso-glow'],'Iso glow');
 });
