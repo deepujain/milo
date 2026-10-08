@@ -1,6 +1,6 @@
 import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
+import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
@@ -926,11 +926,12 @@ function journeyStrip(run){
  if(!run||run.issueTask||!['autopilot','loop','repair','chain'].includes(run.action))return '';
  const steps=journeySteps(run),active=steps.find(s=>['active','finished','failed','stopped'].includes(s.state));
  const chosen=steps.find(s=>s.id===journeySelection.get(run.id))||active||steps[0];
- const names={active:'In progress',visited:'Done',waiting:'Not reached',finished:'Finished',failed:'Failed',stopped:'Stopped'};
+ const names={active:'In progress',visited:'Done',waiting:'Not reached',finished:'Finished',failed:'Failed',stopped:'Stopped',blocked:'Needs someone else'};
+ const band=loopBand(run);
  const icons={prepare:'terminal',review:'eye',repair:'wrench',checks:'check',delivery:'rocket',result:'gem'};
  const legacy=!run.progress?.length;
  const logs=chosen.logs.length?chosen.logs:legacy&&chosen.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
- return `<div class="journey" aria-label="Run stages">${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${names[s.state]}</small></button>`).join('')}</div>
+ return `<div class="journey ${band?'is-loop':''}" aria-label="Run stages" style="--steps:${steps.length}">${band?`<div class="journey-loop-back ${band.waiting?'is-waiting':''}" title="Review, repair and checks repeat in the same agent conversation until the PR is ready for review"><span>${icon('loop')}${esc(band.text)}${band.waiting?` · ${esc(band.waiting)}`:''}</span></div>`:''}${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${esc(s.note||names[s.state])}</small></button>`).join('')}</div>
  <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`;
 }
 function blockCallout(run){
@@ -1412,7 +1413,12 @@ function rjFrames(r,requester,github=null,loading=false){
  const posted=Boolean(x?.posted),tone=approved?'emerald':'ruby';
  const lv=run.reviewLevels?.[r.url],level=lv?`${REVIEW_LEVEL_NAME[lv.level]} review: ${lv.reason}`:'';
  const f=[[0,requester?`@${requester} asked you to review #${n}`:`Review of #${n} started`,`${exactTime(run.startedAt)}${run.autoReview?` · ${run.autoReview==='autopilot'?'Autopilot':'Copilot'}`:''}${level?` · ${level}`:''}`,requester?`@${requester}`:'you']];
- if(cmds.some(c=>RJ_CHECKOUT.test(c)))f.push([1,head?`Checked out head ${head}`:`Checked out #${n}`,'In a scratch clone, never your checkout',head||'clone']);
+ if(cmds.some(c=>RJ_CHECKOUT.test(c))){
+  // While the review runs there is no result yet: the commit comes from this PR's checkout command, then GitHub's head.
+  const mine=(run.progress||[]).filter(s=>s.kind==='command'&&new RegExp(`pull/${n}/head|pr\\s+checkout\\s+${n}\\b`).test(String(s.text))).map(s=>String(s.text));
+  const sha=head||mine.map(t=>t.match(/HEAD is now at ([0-9a-f]{7,40})\b/)?.[1]||t.match(/checkout\s+(?:--detach\s+)?([0-9a-f]{7,40})\b/)?.[1]).find(Boolean)?.slice(0,7)||peerGates.get(r.url)?.pr?.headRefOid?.slice(0,7);
+  f.push([1,sha?`Checked out commit ${sha}`:`Checked out #${n}`,'In a scratch clone, never your checkout',sha||`#${n}`]);
+ }
  const gates=rjGates(run,x),green=gates.filter(g=>g.state==='pass').length,red=gates.filter(g=>g.state==='fail'),open=gates.filter(g=>g.state==='warn');
  if(github){
   const L=github.lanes,shown=L.filter(l=>l.state!=='skip'),ok=shown.filter(l=>l.state==='pass').length,bad=shown.filter(l=>l.state==='fail'),confirmed=shown.filter(l=>l.agent==='confirmed green').length;

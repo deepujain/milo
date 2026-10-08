@@ -4,7 +4,21 @@ export function journeySteps(run){
  steps.push(['result','Result']);
  const events=run.progress||[];
  const current=run.status==='running'?(events.at(-1)?.stage||(run.agentStartedAt?'review':'prepare')):'result';
- return steps.map(([id,label])=>({id,label,state:id===current?(run.status==='running'?'active':run.status==='completed'?'finished':run.status==='failed'?'failed':'stopped'):events.some(e=>e.stage===id)?'visited':'waiting',logs:events.filter(e=>e.stage===id)}));
+ const out=steps.map(([id,label])=>({id,label,state:id===current?(run.status==='running'?'active':run.status==='completed'?'finished':run.status==='failed'?'failed':'stopped'):events.some(e=>e.stage===id)?'visited':'waiting',logs:events.filter(e=>e.stage===id)}));
+ if(run.action!=='loop')return out;
+ // A Loop exits at ready for review, or at the reason it could not get there.
+ const end=run.loop?.end,result=out.at(-1),checks=out.find(s=>s.id==='checks');
+ result.label=LOOP_EXIT[end?.kind]||'Ready for review';
+ if(end&&!['rfr','draft','merged'].includes(end.kind)&&result.state==='finished')result.state='blocked';
+ if(run.status==='running'&&run.loop?.state==='waiting'&&checks)checks.note='Waiting on GitHub';
+ return out;
+}
+export const LOOP_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
+// What the Loop band says: the round, and what Pulsar is waiting for while the agent is paused.
+export function loopBand(run){
+ if(run?.action!=='loop')return null;
+ const l=run.loop,round=l?.round||1,max=l?.max||5;
+ return {round,max,text:`Round ${round} of ${max}`,waiting:run.status==='running'&&l?.state==='waiting'?l.waitingFor||'Waiting on GitHub':''};
 }
 export function addProgress(run,stage,text,kind){
  run.progress||=[];

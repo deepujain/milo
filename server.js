@@ -4,9 +4,10 @@ import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
+import {loopDecision,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
-import {cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
@@ -529,7 +530,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const dropped=Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...dropped]):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank};store.save();}
-   const prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   let prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   if(spec.command==='loop'&&spec.prs.length===1)prompt+=LOOP_FIRST;
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
@@ -539,19 +541,25 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!dirs.includes(w)&&!saved.includes(w))saved.push(w);}catch{}
    }
    const cmd=scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
-   const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe']});processes.set(run.id,child);
-   child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt=new Date().toISOString();addProgress(run,'review',`${worker.label} started. Reading project guidance and reviewing the selected work.`);store.save();broadcast();});
-   let buffer='';const track=reportTracker();timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
+   // One agent turn. A Loop calls it again to resume the same conversation for the next round.
+   const once=async(c,label)=>{
+   const child=spawn(runtime.binary,c.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
+   child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
+   let buffer='';const track=reportTracker();clearTimeout(timer);timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
-   child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
+   child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
+   processes.set(run.id,null);return code;
+   };
+   const code=await once(cmd,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
    if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
-   run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
+   const looping=spec.command==='loop'&&spec.prs.length===1;
+   if(!looping)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo))throw new Error('The project was not added: no adapter for it was found afterwards. Open the agent log for the blocker.');}
    if(spec.decide){
@@ -568,6 +576,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    // Refresh the same scoped PRs after the agent finishes; prose reports are not status data.
    const scoped=spec.issueTask?[]:store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
+   const refreshScoped=async()=>{
    run.prResults=[];
    const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
    if(spec.prs.length)run.prNext=parsePrNext(run.output,scoped.map(p=>p.number))||undefined;
@@ -575,9 +584,66 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const refreshFailures=run.prResults.filter(r=>r.error);
    if(refreshFailures.length){run.error=`${refreshFailures.length} of ${scoped.length} PRs could not refresh. ${refreshFailures[0].error}`;if(spec.command==='status')run.status='failed';}
    store.save();broadcast();
+   };
+   await refreshScoped();
+   if(looping){
+    await loopRounds({run,spec,worker,once,refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
+    if(run.status==='running')run.status='completed';
+   }
  }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
  finally{addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.save();broadcast();if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  return run;
+}
+/* Review activity by others since a Loop round ended: reviews that ask for something, inline comments, and comments
+   from people. Your own comments and approvals are not work for the agent. */
+async function loopActivity(pr,since,me){
+ const base=`repos/${pr.repo}`,mine=u=>String(u?.login||'').toLowerCase()===String(me||'').toLowerCase();
+ const get=path=>gh(['api',path]).then(JSON.parse).catch(()=>[]);
+ const [reviews,inline,comments]=await Promise.all([get(`${base}/pulls/${pr.number}/reviews?per_page=100`),get(`${base}/pulls/${pr.number}/comments?since=${since}&per_page=100`),get(`${base}/issues/${pr.number}/comments?since=${since}&per_page=100`)]);
+ const after=t=>Date.parse(t)>Date.parse(since);
+ return [
+  ...reviews.filter(r=>after(r.submitted_at)&&!mine(r.user)&&(r.state==='CHANGES_REQUESTED'||r.state==='COMMENTED'&&String(r.body||'').trim())).map(r=>({kind:'review',state:r.state,author:r.user?.login,body:r.body,url:r.html_url})),
+  ...inline.filter(c=>after(c.created_at)&&!mine(c.user)).map(c=>({kind:'comment',author:c.user?.login,body:c.body,path:c.path,line:c.line,url:c.html_url})),
+  ...comments.filter(c=>after(c.created_at)&&!mine(c.user)&&c.user?.type!=='Bot').map(c=>({kind:'comment',author:c.user?.login,body:c.body,url:c.html_url})),
+ ];
+}
+/* Rounds 2 and later of a Loop: wait on GitHub while only CI or reviewers remain, resume the same conversation when
+   there is new work, and stop at RFR, a blocker someone else owns, the round cap, a repeated problem, or Stop. */
+async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs}){
+ const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
+ const me=await githubIdentity().catch(()=>'');
+ run.loop={round:1,max:LOOP_MAX_ROUNDS,state:'working',rounds:[]};
+ let since=new Date().toISOString(),waitedFrom=0;
+ const stopped=()=>run.status==='stopped'||shuttingDown;
+ const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
+ for(;;){
+  if(stopped())return;
+  const activity=await loopActivity(pr,since,me);
+  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS});
+  if(d.wait){
+   if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
+   run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
+   if(Date.now()-waitedFrom<LOOP_WAIT_MS){await nap(LOOP_POLL_MS);if(stopped())return;try{Object.assign(pr,await fetchPR(pr));}catch{}continue;}
+   d={stop:'blocked',reason:`${d.reason} for more than ${LOOP_WAIT_MS/3600000} hours.`};
+  }
+  delete run.loop.waitingFor;
+  if(d.stop){
+   run.loop.state='done';run.loop.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid};
+   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
+   store.save();broadcast();return;
+  }
+  if(!run.threadId){run.loop.state='done';run.loop.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
+  run.loop.rounds.push({round:run.loop.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
+  run.loop.round++;run.loop.state='working';store.save();broadcast();
+  const prompt=resumePrompt({round:run.loop.round,message:d.message});
+  appendRunLog(dataDir,run.id,'prompt',prompt);
+  const code=await once(agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,prompt}),`Round ${run.loop.round} of ${LOOP_MAX_ROUNDS}: resumed ${worker.label} in the same conversation. ${d.message.split('\n')[0]}`);
+  if(stopped())return;
+  run.exitCode=code;
+  if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.loop.round}.`);
+  since=new Date().toISOString();
+  await refreshScoped();
+ }
 }
 function json(res, status, data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
 async function body(req) { let raw=''; for await(const part of req) { raw+=part; if(raw.length>16384) throw new Error('Request is too large.'); } return raw?JSON.parse(raw):{}; }
@@ -878,6 +944,9 @@ const server = http.createServer(async(req,res)=>{
       try{out=await postReview({run,review,event:data.event,body:data.body,inline:Array.isArray(data.inline)?data.inline:undefined,acknowledged:data.acknowledged===true,gh,post:rawGh,identity:githubIdentity,localReference:t=>localReference(t,{work:false}),outbox:join(dataDir,'review-outbox')});}
       catch(e){if(e instanceof PostError)return json(res,e.status,{error:e.message,...(e.contradictions?{contradictions:e.contradictions}:{})});throw e;}
       review.posted=out.posted;review.verdict={APPROVE:'approved',REQUEST_CHANGES:'changes-requested',COMMENT:'commented'}[out.posted.event];review.reviewUrl=out.posted.url;review.comment=out.body;review.inline=out.inline;
+      // GitHub drops a direct request once you review; its search index lags, so the list drops it now and resyncs later.
+      const rr=store.state.reviewRequests;if(rr?.items)rr.items=rr.items.filter(i=>!(i.url===data.url&&i.direct));
+      setTimeout(()=>{void syncReviewRequests();},30000).unref();
       event('comment',out.message);store.save();broadcast();
       return json(res,200,review.posted);
     }
