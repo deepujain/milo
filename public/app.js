@@ -2263,7 +2263,7 @@ const JOURNEY_MODES={
  chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,5]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
 /* Issue, repair and checks happen locally; the PR, CI, review and queue on GitHub. Problems loop back to Repair. */
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI','GitHub Actions'],['eye','Review','bots and people'],['layers','Queue','merge gates'],['merge','main','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local'],['terminal','Checks','local'],['pr','PR','opened'],['github','CI','GitHub Actions'],['eye','Review','bots and people'],['layers','Queue','merge gates'],['merge','Land','']];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
 const JS={issue:0,change:1,local:2,pr:3,ci:4,review:5,queue:6,main:7};
 const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
@@ -3050,7 +3050,7 @@ function jlTrack({key,arcs,at,chain=false}){
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${i*JL_STEP}%;top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${JL_SELF*JL_STEP}%;top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small>after landing</small></span></li></ol>
+   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${i*JL_STEP}%;top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${JL_SELF*JL_STEP}%;top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:`${at*JL_STEP}%`};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span></span>
@@ -3067,7 +3067,7 @@ function selfState(pr){
  if(run?.status==='running')return {cls:'active where',sub:'learning',run};
  if(run?.status==='completed'){const l=selfLessons(run),n=l?l.filter(x=>x.state==='adopted'||x.state==='merged').length:null;return {cls:'done where',sub:n==null?'reviewed':n?`${n} adopted`:'no new rules',run};}
  if(run&&landed)return {cls:'fail where',sub:'stopped, retry',run};
- return landed?{cls:'ready where',sub:'ready'}:{cls:'off',sub:'after landing'};
+ return landed?{cls:'ready where',sub:'ready'}:{cls:'off',sub:''};
 }
 function jlSelfPaint(root,pr){
  const el=root.querySelector('.jl-self');if(!el||!pr)return;
