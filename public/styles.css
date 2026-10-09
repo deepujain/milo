@@ -1027,7 +1027,6 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-pick.on{border-color:var(--tone);background:var(--tone-soft);color:var(--ink)}
 .jl-pick.on span{color:var(--tone-ink)}
 .jl-pick{position:relative;overflow:hidden}
-.jl-pick.auto::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;border-radius:2px;background:var(--tone);transform-origin:left;animation:jl-fill var(--dwell,8s) linear var(--dwell-at,0s) forwards}
 /* Idle PRs: open, no run and no recent local work. Calmer chip and a resting active gem. */
 .jl-pick.idle{border-style:dashed;color:var(--muted)}
 .jl-pick.idle .gem-dot{opacity:.55}
@@ -1037,7 +1036,6 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-stage.idle .jl-station.active .jl-gem{animation:none;box-shadow:0 0 0 4px var(--tone-soft)}
 .jl-stage.idle .jl-station.active::before{animation-duration:4.8s;animation-delay:1.2s;border-color:color-mix(in srgb,var(--tone) 45%,transparent)}
 .jl-live-dot.quiet{background:var(--muted);animation:none}
-@keyframes jl-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .jl-diff{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;white-space:nowrap}
 .jl-diff[hidden],.jl-ticket.has-diff .jl-findings,.jl-ticket.has-diff .jl-commits{display:none}
 .jl-diff b{font-family:var(--mono);font-weight:700;display:inline-block}
@@ -1657,3 +1655,8 @@ dialog.ctx-drawer{width:min(720px,100vw)}
 .jl-self.fail .jl-label small{background:var(--ruby-soft);color:var(--ruby-ink)}
 @keyframes jl-self-pulse{50%{box-shadow:0 0 0 6px var(--amethyst-soft)}}
 @media (prefers-reduced-motion:reduce){.jl-self.active .jl-gem{animation:none}}
+.ctx-live{display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--emerald-soft);color:var(--emerald-ink);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.ctx-live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--emerald);animation:ctx-blink 1.4s ease-in-out infinite}
+@keyframes ctx-blink{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.ctx-live::before{animation:none}}
+.run-live-line .button{margin-left:auto;flex:none}

@@ -53,7 +53,7 @@ function legend(c,focus){
  return `<ul class="ctx-legend">${ORDER.filter(k=>c.totals[k]>0).map(k=>`<li><button type="button" class="ctx-key${focus===k?' on':''}${focus&&focus!==k?' dim':''}" data-do="ctxRegion" data-region="${k}" title="${esc(REGIONS[k].note)}" aria-pressed="${focus===k}"><i style="background:${REGIONS[k].color}"></i><span>${esc(REGIONS[k].label)}</span><b>${tok(c.totals[k])}</b><em>${pct(c.totals[k],c.peak)}%</em></button></li>`).join('')}</ul>`;
 }
 
-function fillChart(c,rows,sel,focus){
+function fillChart(c,rows,sel,focus,live=false){
  const W=600,H=190,pad=4,n=rows.length,x=i=>pad+(n>1?i/(n-1):0)*(W-2*pad),y=v=>H-pad-v/c.window*(H-2*pad);
  const keys=ORDER.filter(k=>c.totals[k]>0),base=rows.map(()=>0);
  const areas=keys.map(k=>{
@@ -65,7 +65,7 @@ function fillChart(c,rows,sel,focus){
  const colW=(W-2*pad)/Math.max(1,n-1);
  const cols=rows.map((r,i)=>i?`<rect x="${(x(i)-colW/2).toFixed(1)}" y="0" width="${colW.toFixed(1)}" height="${H}" class="ctx-col" data-do="ctxStep" data-i="${i}"><title>${esc(`Request ${i+1} at ${clock(r.t)}: ${tok(r.at)} tokens (${pct(r.at,c.window)}%), +${tok(c.steps[i-1].d)}`)}</title></rect>`:'').join('');
  const cursor=sel?`<line x1="${x(sel)}" x2="${x(sel)}" y1="0" y2="${H}" class="ctx-cursor"/><circle cx="${x(sel)}" cy="${y(rows[sel].at)}" r="4" class="ctx-dot"/>`:'';
- return `<svg class="ctx-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context fill over each model request">${lines}${areas}${cursor}${cols}</svg><div class="ctx-axis-row"><span>Start</span><span>${n} requests over ${clock(c.seconds)}</span><span>End</span></div>`;
+ return `<svg class="ctx-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context fill over each model request">${lines}${areas}${cursor}${cols}</svg><div class="ctx-axis-row"><span>Start</span><span>${n} requests over ${clock(c.seconds)}</span><span>${live?'Now':'End'}</span></div>`;
 }
 
 function stepDetail(c,rows,i){
@@ -74,15 +74,15 @@ function stepDetail(c,rows,i){
  return `<section class="ctx-step"><header><b>Request ${i+1}</b><span>${clock(s.t)} in</span><span>${s.d<0?`${tok(-s.d)} freed`:`+${tok(s.d)}`}</span><span>${tok(s.at)} total (${pct(s.at,c.window)}%)</span><span class="ctx-nav"><button type="button" class="button ghost small" data-do="ctxStep" data-i="${Math.max(1,i-1)}" ${i<=1?'disabled':''} aria-label="Previous request">&lsaquo;</button><button type="button" class="button ghost small" data-do="ctxStep" data-i="${Math.min(rows.length-1,i+1)}" ${i>=rows.length-1?'disabled':''} aria-label="Next request">&rsaquo;</button></span></header>${parts?`<div class="ctx-chips">${parts}</div>`:''}${s.cmds.length?`<ul class="ctx-cmds">${s.cmds.map(x=>`<li><code>${esc(x)}</code></li>`).join('')}</ul>`:'<p class="hint">Only the agent\'s own writing was added here.</p>'}</section>`;
 }
 
-export function contextView(c,{title='',sel=0,focus=''}={}){
+export function contextView(c,{title='',sel=0,focus='',live=false}={}){
  if(!c||c.error)return `<div class="drawer-head"><div><small>Context window</small><h2 id="dialog-title">No context record</h2></div></div><p class="hint" style="margin-top:14px">${esc(c?.error||'Loading…')}</p>`;
  const rows=contextSeries(c);
- const pick=sel||c.steps.reduce((m,s,i)=>s.d>(c.steps[m-1]?.d??-Infinity)?i+1:m,1);
+ const pick=Math.min(sel,rows.length-1)||(live?rows.length-1:c.steps.reduce((m,s,i)=>s.d>(c.steps[m-1]?.d??-Infinity)?i+1:m,1));
  const top=c.steps.map((s,i)=>({s,i:i+1})).filter(x=>x.s.d>0).sort((a,b)=>b.s.d-a.s.d).slice(0,5);
  const health=contextHealth(c);
- return `<div class="drawer-head"><div><small>Context window${title?` · ${esc(title)}`:''}</small><h2 id="dialog-title">What filled the agent's memory</h2><div class="drawer-meta"><span class="ctx-stat"><b>${tok(c.peak)}</b> peak of ${tok(c.window)}</span><span class="ctx-stat"><b>${pct(c.peak,c.window)}%</b> used</span><span class="ctx-stat"><b>${tok(c.first)}</b> before the first command</span><span class="ctx-stat"><b>${c.requests}</b> requests</span></div></div></div>
+ return `<div class="drawer-head"><div><small>Context window${title?` · ${esc(title)}`:''}${live?' <span class="ctx-live">Live</span>':''}</small><h2 id="dialog-title">What filled the agent's memory</h2><div class="drawer-meta"><span class="ctx-stat"><b>${tok(c.peak)}</b> peak of ${tok(c.window)}</span><span class="ctx-stat"><b>${pct(c.peak,c.window)}%</b> used</span><span class="ctx-stat"><b>${tok(c.first)}</b> before the first command</span><span class="ctx-stat"><b>${c.requests}</b> requests</span></div></div></div>
  <section class="ctx-block">${memoryBar(c,focus)}${legend(c,focus)}</section>
- <section class="ctx-block"><h3 class="ctx-h">Fill over the run</h3><p class="hint">Each column is one model request. Click a column to see what it added.</p>${fillChart(c,rows,pick,focus)}${stepDetail(c,rows,pick)}</section>
+ <section class="ctx-block"><h3 class="ctx-h">Fill over the run</h3><p class="hint">Each column is one model request. Click a column to see what it added.${live?' The chart grows as the run continues.':''}</p>${fillChart(c,rows,pick,focus,live)}${stepDetail(c,rows,pick)}</section>
  <section class="ctx-block"><h3 class="ctx-h">Health</h3><ul class="ctx-health">${health.map(h=>`<li class="${h.tone}"><b>${esc(h.title)}</b><span>${esc(h.text)}</span>${h.items?`<ul>${h.items.map(x=>`<li><code>${esc(x)}</code></li>`).join('')}</ul>`:''}</li>`).join('')}</ul></section>
  ${top.length?`<section class="ctx-block"><h3 class="ctx-h">Largest additions</h3><ol class="ctx-top">${top.map(({s,i})=>{const k=ORDER.filter(r=>s.by[r]).sort((a,b)=>s.by[b]-s.by[a])[0];return `<li><button type="button" class="ctx-top-row${i===pick?' on':''}" data-do="ctxStep" data-i="${i}"><i style="background:${REGIONS[k]?.color||'var(--muted)'}"></i><b>+${tok(s.d)}</b><span>${esc(s.cmds[0]||REGIONS[k]?.label||'Agent writing')}</span></button></li>`;}).join('')}</ol></section>`:''}
  <p class="hint ctx-foot">Measured from the Codex session log: each request's input tokens are exact; the split between regions follows the size of each command's output.</p>`;

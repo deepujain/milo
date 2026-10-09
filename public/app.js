@@ -876,8 +876,10 @@ function runLiveLine(run){
  const entries=run.progress||[],stage=entries.at(-1)?.stage;
  const note=[...entries].reverse().find(e=>e.stage!=='result'&&!isCommandEntry(run,e));
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
- return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span></p>`;
+ return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span>${contextButton(run)}</p>`;
 }
+const hasContext=run=>Boolean(run?.threadId&&run.agent!=='cursor');
+const contextButton=(run,cls='button ghost small')=>hasContext(run)?`<button type="button" class="${cls}" data-do="runContext" data-run="${esc(run.id)}" title="What filled the agent's context window during this run${run.status==='running'?', updating while it runs':''}">${icon('layers')}<span>Context</span></button>`:'';
 /* Contradictions between the review's evidence and what is about to be posted, such as approving over an open finding.
    Posting needs a tick to confirm they were read; the server checks the same list and rereads CI before it posts. */
 function reviewClash(x,event,body){
@@ -905,7 +907,7 @@ function reviewMissed(x,body){
  const missed=rjCoverage(x,body).filter(c=>!c.covered);if(!missed.length)return '';
  return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
 }
-const runDownloads=run=>`<span class="run-downloads">${run.threadId&&run.agent!=='cursor'?`<button type="button" class="button ghost small" data-do="runContext" data-run="${esc(run.id)}" title="What filled the agent's context window during this run">${icon('layers')}Context</button>`:''}<a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/report.txt" download title="The agent report as a text file">${icon('download')}Report .txt</a><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/log.txt" download title="Every message, command and output the agent produced, as a text file">${icon('download')}Full log .txt</a></span>`;
+const runDownloads=run=>`<span class="run-downloads">${contextButton(run)}<a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/report.txt" download title="The agent report as a text file">${icon('download')}Report .txt</a><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/log.txt" download title="Every message, command and output the agent produced, as a text file">${icon('download')}Full log .txt</a></span>`;
 function runResult(run,report=runReport(run),scoped=false){
  if(run.status==='running')return runLiveLine(run);
  const explain=runAction(run)==='explain';
@@ -1134,14 +1136,9 @@ function liveDockAt(entry){
  const cur=document.querySelector('.live-dock');
  if(ui.page!=='workspace'||ui.tab!=='live'||jl.livePr!==entry.pr.id){cur?.remove();return;}
  const a=liveAct(entry),key=a&&`${entry.pr.id}:${a.kind}:${entry.pr.headRefOid}`;
- if(!a||liveDockDismissed.has(key)){cur?.remove();liveDockKey=null;liveRelease(entry.pr.id);return;}
+ if(!a||liveDockDismissed.has(key)){cur?.remove();liveDockKey=null;return;}
  cur?.remove();liveDockKey=key;
  document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',liveDock(entry,a));
- if(jl.hold!==entry.pr.id){jl.hold=entry.pr.id;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;document.querySelector('#journey-live .jl-pick.auto')?.classList.remove('auto');}
-}
-function liveRelease(id){
- if(jl.hold!==id)return;
- jl.hold=null;if(!jl.rotateTimer)jlRotateSchedule();
 }
 function ijDockAt(key,e,step){
  if(step!==e.frames.length-1||!e.act||issueDockId===e.id||issueDockDismissed.has(e.id))return;
@@ -2495,7 +2492,7 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  return dur;
 }
 const LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
-const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',livePicked:false,rotateTimer:0,rotateAt:0,rotateMs:0,liveSeen:new Map()};
+const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map()};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
@@ -2956,9 +2953,10 @@ function jlReplayButton(entry){
  const replay=`<div class="jl-menu"><button type="button" class="jl-replay" data-do="jlReplayCommits" data-n="${most}" title="${esc(tip(most))}">${icon('refresh')}<span>Replay</span></button>${menu('jlReplayCommits')}</div>`;
  const record=rec?`<div class="jl-menu"><button type="button" class="jl-replay jl-record on" data-do="jlRecord" title="Stop and save the recording"><i class="jl-rec-dot"></i><span>Stop <time>${rec.clock}</time></span></button></div>`
   :`<div class="jl-menu"><button type="button" class="jl-replay jl-record" data-do="jlRecord" data-n="${most}" title="Records this card while it replays, then saves a video. The browser asks to share this tab.">${'<i class="jl-rec-dot"></i>'}<span>Record</span></button>${menu('jlRecord')}</div>`;
- return `<div class="jl-acts">${replay}${record}</div>`;
+ const ctx=contextButton(state.runs.find(r=>hasContext(r)&&runCoversPR(r,entry.pr)),'jl-replay');
+ return `<div class="jl-acts">${ctx?`<div class="jl-menu">${ctx}</div>`:''}${replay}${record}</div>`;
 }
-function jlPlayCommits(n){jl.livePicked=true;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;journeyApply(true,{from:0,history:n>1?n:false});}
+function jlPlayCommits(n){journeyApply(true,{from:0,history:n>1?n:false});}
 // From the top of the page (app bar, project header and tabs) down to the bottom of the journey card.
 function jlRecBounds(){
  const card=document.getElementById('journey-live')?.getBoundingClientRect();if(!card)return null;
@@ -3098,7 +3096,7 @@ function journeyLive({compact=false,project=null}={}){
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
  // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
  const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''} ${e.pr.id===jl.livePr&&jlRotating(live)?'auto':''}" style="--dwell:${e.pr.id===jl.livePr&&jl.rotateTimer?jl.rotateMs:jlDwell(e)}ms;--dwell-at:-${e.pr.id===jl.livePr&&jl.rotateTimer?Math.min(jl.rotateMs,Date.now()-jl.rotateAt):0}ms" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''}" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
@@ -3317,7 +3315,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.pr?f.diff:rp.diff):i>=JS.pr?(sz?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_SPAN;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});jlRotateSchedule(JL_HOLD);};
+  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_SPAN;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
   const legs=[];
   if(commits?.length){
    // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
@@ -3442,39 +3440,12 @@ function journeyRerender(){
  const compact=root.classList.contains('compact'),project=state.projects.find(p=>p.id===root.dataset.project)||null;
  const html=journeyLive({compact,project});
  if(!html){root.remove();return;}
- root.outerHTML=html;journeyApply();if(!jl.rotateTimer)jlRotateSchedule();else jlDwellBar();
+ root.outerHTML=html;journeyApply();
 }
-/* With several live PRs and no chip picked, the live journey rotates through them. In-motion PRs dwell longer than idle ones. */
-const JL_ROTATE=16000,JL_ROTATE_IDLE=12000,JL_HOLD=6000;
-// A PR whose action bar is up waits for you: rotation holds on it until the bar is dismissed or the step is no longer yours.
-const jlRotating=live=>!jl.livePicked&&!jl.rotateDone&&live.length>1&&!reducedMotion()&&(!jl.hold||jl.hold!==jl.livePr);
-const jlDwell=e=>e?.motion===false?JL_ROTATE_IDLE:JL_ROTATE;
 function jlLiveNow(){
  const root=document.getElementById('journey-live');if(!root)return null;
  const compact=root.classList.contains('compact');if(!compact&&jl.mode!=='live')return null;
  return compact?liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:true}):liveEntries();
-}
-function jlRotateSchedule(delay){
- clearTimeout(jl.rotateTimer);jl.rotateTimer=0;
- const now=jlLiveNow()||[];
- if(!jlRotating(now))return;
- jl.rotateTimer=setTimeout(()=>{
-  jl.rotateTimer=0;const live=jlLiveNow()||[],r=document.getElementById('journey-live')?.getBoundingClientRect();
-  if(!jlRotating(live))return;
-  const island=(jlRoots.get('guide')?.islandEnd||0)-Date.now();if(island>0){jlRotateSchedule(island+1200);return;}
-  const root=document.getElementById('journey-live');
-  if(document.hidden||!r||r.bottom<0||r.top>innerHeight||(root&&jlRoot(root).replay)){jlRotateSchedule();return;}
-  // One pass through the PRs, then it stays on the last one rather than wrapping back to the first.
-  const i=live.findIndex(e=>e.pr.id===jl.livePr);if(i>=live.length-1){jl.rotateDone=true;journeyRerender();return;}jl.livePr=live[i+1].pr.id;journeyRerender();
- },jl.rotateMs=delay??jlDwell(now.find(e=>e.pr.id===jl.livePr)));
- jl.rotateAt=Date.now();
- jlDwellBar();
-}
-// Re-renders replace the chip, which would restart its fill; resume it from the running countdown instead.
-function jlDwellBar(){
- const chip=document.querySelector('#journey-live .jl-pick.auto');if(!chip)return;
- chip.style.setProperty('--dwell',`${jl.rotateMs}ms`);
- chip.style.setProperty('--dwell-at',`-${Math.min(jl.rotateMs,Date.now()-jl.rotateAt)}ms`);
 }
 function restartAnimation(el,cls){if(!el)return;el.classList.remove('hop','hop-back','swap');void el.offsetWidth;el.classList.add(cls);}
 // Fires once the orb has settled on main after any replay or flight; a newer journey on this lane cancels it.
@@ -3506,7 +3477,7 @@ function journeyMode(mode,{advanceCycle=false,user=false}={}){
  const root=document.getElementById('journey-live');if(!root||root.classList.contains('compact'))return;
  root.outerHTML=journeyLive();
  document.querySelector('#journey-live .jl-stage')?.classList.add('enter');
- journeyApply(mode==='live'?true:false);journeySchedule();jlRotateSchedule();
+ journeyApply(mode==='live'?true:false);journeySchedule();
 }
 function journeySchedule(){
  clearTimeout(jl.timer);jl.timer=0;
@@ -3526,9 +3497,9 @@ function journeyTick(){
 }
 function journeyMount(){
  if(['guide','workspace'].includes(ui.page))loadLiveActivity();
- if(!document.getElementById('journey-live')){clearTimeout(jl.timer);jl.timer=0;clearTimeout(jl.rotateTimer);jl.rotateTimer=0;return;}
+ if(!document.getElementById('journey-live')){clearTimeout(jl.timer);jl.timer=0;return;}
  if(jl.playing===null)jl.playing=!reducedMotion();
- journeyApply();if(!jl.timer)journeySchedule();if(!jl.rotateTimer)jlRotateSchedule();else jlDwellBar();
+ journeyApply();if(!jl.timer)journeySchedule();
  const root=document.getElementById('journey-live');if(jlRoot(root).island)jlIslandPaint(root);
 }
 
@@ -3734,11 +3705,18 @@ const actions={
  nav:t=>go(t.dataset.page),
  runContext:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;
-  const view=ctxView={id:run.id,title:run.command||runAction(run)||'',data:null,sel:0,focus:''};
+  const view=ctxView={id:run.id,title:run.command||runAction(run)||'',data:null,sel:0,focus:'',live:false};
   const draw=()=>contextView(view.data,view);
   openModal(draw(),{kind:'drawer ctx-drawer',label:'dialog-title',render:draw});
-  try{view.data=await api(`/api/runs/${encodeURIComponent(run.id)}/context`);}catch(err){view.data={error:err.message};}
-  if(ctxView===view)refreshModal();
+  const open=()=>ctxView===view&&modal.open;
+  // While the run is live the session log keeps growing, so the drawer rereads it until the run ends.
+  for(;;){
+   view.live=state.runs.find(r=>r.id===run.id)?.status==='running';
+   try{view.data=await api(`/api/runs/${encodeURIComponent(run.id)}/context`);}catch(err){if(!view.data||view.data.error)view.data={error:err.message};}
+   if(!open())return;refreshModal();
+   if(!view.live)return;
+   await new Promise(r=>setTimeout(r,5000));if(!open())return;
+  }
  },
  ctxStep:t=>{if(!ctxView?.data)return;ctxView.sel=+t.dataset.i;refreshModal();},
  ctxRegion:t=>{if(!ctxView?.data)return;ctxView.focus=ctxView.focus===t.dataset.region?'':t.dataset.region;refreshModal();},
@@ -3792,7 +3770,7 @@ const actions={
  toggleReadiness:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(ui.readyOpen.has(id))ui.readyOpen.delete(id);else{ui.readyOpen.add(id);if(readinessCache.get(id)?.head!==pr?.headRefOid)loadReadiness(id);}render();},
  markReady:t=>markReadyDialog(t.dataset.id),
  liveMarkReady:t=>{const id=t.dataset.id;t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{const x=readinessCache.get(id);if(x?.canMarkReady)markReadyDialog(id);else{toast(x?.failed||x?.summary?.detail||'This PR is not ready to mark yet.');t.disabled=false;}});},
- dismissLiveDock:()=>{if(liveDockKey)liveDockDismissed.add(liveDockKey);document.querySelector('.live-dock')?.remove();liveRelease(jl.livePr);},
+ dismissLiveDock:()=>{if(liveDockKey)liveDockDismissed.add(liveDockKey);document.querySelector('.live-dock')?.remove();},
  confirmMarkReady:async t=>{
   const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;if(err)err.textContent='';
   try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/ready`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();toast(`#${fresh.number} is ready for review. Post-promotion checks are tracked below.`);prDetail(id);}
@@ -3902,7 +3880,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  toggleReviewRun:t=>{const key=t.dataset.id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
  editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
- followLive:t=>{jl.livePr=t.dataset.id;jl.livePicked=true;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
+ followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  dismissTriageDock:t=>{triageDockDismissed.add(t.dataset.id);render();},
@@ -3978,7 +3956,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    if(only&&!commentOnly&&(denied||String(f.elements.comment.value||'').trim())){only.hidden=false;if(denied)only.classList.replace('ghost','primary');}
   }
  },
- jlLivePick:t=>{jl.livePicked=true;if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
+ jlLivePick:t=>{if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
  jlNext:()=>{const last=jl.step===journeyScenes[jl.mode].length-1;if(last)journeyMode(jl.mode);else journeyGo(jl.step+1);},
  jlBack:()=>journeyGo(jl.step-1),
