@@ -81,6 +81,32 @@ evidence.
 6. Keep the next project sweep using the new rule. If the rule proves wrong or
    becomes stale, revise or remove it with evidence.
 
+## Regularized learning
+
+Learning edits the guidance every future run loads, so it can overfit and bloat
+like any self-modifying system. Constrain each Learn pass:
+
+1. **Generalize or reject.** A candidate rule must not name a single PR, issue,
+   branch, commit, contributor, or file that only one PR touched. Rewrite it as
+   the condition and action that would apply to the next unrelated PR, or keep
+   it in the learning log only. A shared reference rule needs supporting
+   outcomes from at least two projects or two unrelated subsystems.
+2. **Small, traceable edits.** Make at most three guidance edits per Learn pass.
+   Each edit cites the outcome that motivated it and the failure it would have
+   prevented. Prefer tightening an existing rule over adding a new one.
+3. **Pay for the context.** Every line is loaded into every run. Add lines only
+   when the rule changes a decision that current guidance gets wrong; state that
+   decision in the learning log. An edit that only restates, emphasizes, or
+   duplicates guidance elsewhere is rejected.
+4. **Prune in every pass.** Each Learn pass also reviews the touched file for
+   rules that duplicate another layer, describe a problem fixed upstream,
+   reference a PR or workflow that no longer exists, or have not applied in
+   recent outcomes. Remove or merge at least one such rule when found, and
+   record the removal with its reason. Report net line change per file.
+
+Report every candidate in the Learn row as adopted, logged only, merged into an
+existing rule, or rejected, with the reason.
+
 ## Learning log shape
 
 Use `projects/<slug>/references/learning-log.md` for a project-specific ledger:

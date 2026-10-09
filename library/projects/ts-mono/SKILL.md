@@ -37,9 +37,8 @@ Every ts-mono Repair uses the shared
 
 ## Bootstrap status
 
-Bootstrapped 2026-09-09 at `main` commit `ddd4db7e`; refreshed 2026-09-19 at
-`main` commit `f5a3ce3a` with a live working checkout at `~/workspace/ts-mono`
-(origin `deepujain/ts-mono`, upstream `meridianlabs-ai/ts-mono`).
+Working checkout at `~/workspace/ts-mono` (origin `deepujain/ts-mono`,
+upstream `meridianlabs-ai/ts-mono`).
 Refresh live contribution policy, PR overlap, required checks, and fork state
 before every sweep. See the bootstrap report for sources, inferences, and
 remaining live-GitHub unknowns.

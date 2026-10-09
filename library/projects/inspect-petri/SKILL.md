@@ -55,26 +55,16 @@ gh search prs --repo meridianlabs-ai/inspect_petri '<issue-number> in:title,body
 gh search prs --repo meridianlabs-ai/inspect_petri '<key error text or feature phrase>' --state open
 ```
 
-At the start of every repeated sweep, reconcile the previous or recent authored
-PR set with the current open set. For every PR that disappeared, query its exact
-state and merge/close timestamps, then inspect final comments, reviews, timeline,
-linked issue, overlapping PRs, and any replacement commit. Record merged PRs as
-merged. For a PR closed without merge, establish whether it was duplicate,
-superseded, out of scope, policy-blocked, abandoned, or unresolved, and say
-whether the contribution survived in another PR. If the closure yields a
-reusable testing, design, review, or workflow lesson, add the smallest durable
-rule at the correct place in this skill, validate it, and commit/push the skill
-repository. Do not overfit unexplained closures; report `no skill change needed`
-when there is no reusable lesson. Include a departed-PR table before the open-PR
-table whenever anything merged or closed since the previous sweep.
+At the start of every repeated sweep, reconcile departed authored PRs as the
+shared [queue procedure](../../references/contribution-queues.md) and
+[continuous learning loop](../../references/continuous-learning.md) require.
+Include a departed-PR table before the open-PR table whenever anything merged
+or closed since the previous sweep.
 
-Latest observed state from the 2026-05-08 UTC sweep:
-
-- #60 rescore existing logs with a different judge -> PR #88 merged.
-- #49 reusable target tool definitions -> PR #87 closed; maintainer said this is already supported in Petri 3.0 via seed tools.
-- #23 image input tool / multimodal audit messages -> PR #89 closed; issue remains open, but maintainer feedback says generic multimodal input plumbing is not currently useful enough for the main package without stronger scenario/research evidence.
-
-Refresh this before acting. If #23 is still the only open issue, do not reopen the generic image-message PR. Prefer either no-op/status reporting, or a narrower research-backed contribution that demonstrates image-specific seeds/scenarios reducing eval-awareness or enabling realistic computer-use screenshots.
+Do not reopen a generic contribution a maintainer declined as not useful enough
+for the main package. Prefer status reporting or a narrower, research-backed
+contribution. Read [lessons](references/lessons.md) for the closed multimodal
+and seed-tool PRs before reworking those areas.
 
 ## Contribution loop
 

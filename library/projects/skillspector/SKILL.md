@@ -27,13 +27,10 @@ slots to the live target/cap. Both use the shared [sweep output contract](../../
 
 ## Bootstrap status
 
-Bootstrap snapshot: 2026-09-19 (refreshed 2026-09-19; prior snapshot 2026-08-31).
-Contribution-ready on this host: working checkout at `~/workspace/skillspector`,
-`gh` authenticated as `deepujain` (device flow, 2026-09-19, `repo` scope), Python
-3.12.3, `uv` 0.12.17, `make install-dev` clean, ruff lint and format-check green.
+Contribution-ready on this host with a working checkout at
+`~/workspace/skillspector`; the bootstrap report records the verified toolchain.
 Refresh before selecting work: public issue and PR volume is high and project
-policy or overlap can change quickly. Read the
-[learning log](references/learning-log.md) and [queue policy](references/queue-policy.md).
+policy or overlap can change quickly.
 
 ## Repository-specific contribution contract
 
@@ -55,15 +52,14 @@ policy or overlap can change quickly. Read the
   where applicable, fixtures. Preserve public CLI/JSON/SARIF contracts.
 - Graph-proxy / lazy-export tests: simulate submodule clobber and package restore
   directly; do not rely on `patch.dict(sys.modules)` mid-suite when the compiled
-  graph may already be loaded (#436, 2026-09-02). Temporarily clear any cached `lazy_graph.__dict__["invoke"]` before assertions,
+  graph may already be loaded. Temporarily clear any cached `lazy_graph.__dict__["invoke"]` before assertions,
   then restore its exact prior value or absence on teardown; CLI monkeypatch undo
   can cache the real bound method on the shared singleton. A raw pop without
-  restoration leaks fixture state (#436 review, fixed in f176df0).
+  restoration leaks fixture state (see the learning log).
 - Public PR CI runs lint, format, unit coverage, DCO, and conditional Docker
   smoke tests. Address current maintainer feedback in that PR’s repair workstream;
   pending review or CI on it does not block independent qualified replenishment.
-- Local `gh` CLI is authenticated as `deepujain` (device flow completed
-  2026-09-19; OAuth token scopes `gist`, `read:org`, `repo`): use it as the
+- Local `gh` CLI is authenticated as `deepujain`: use it as the
   primary path for repository, issue, PR, check, and fork-branch operations.
   If the CLI token later expires, check the connected GitHub integration for
   read operations and user-fork branch updates; it is sufficient to update an

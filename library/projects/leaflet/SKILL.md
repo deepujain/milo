@@ -125,16 +125,11 @@ use live required-review and CI state for RFM without implying merge authority.
 - Target five healthy open contributions unless live repository policy or the
   user sets a lower cap. Launch only with independently validated, non-overlapping
   work; record evidence-backed blockers instead of manufacturing quota work.
-- Publish independently validated, non-overlapping Leaflet PRs until the lower
-  of the configured target and live contributor maximum is reached. Do not add
-  a time-based publication throttle or wait for an earlier PR's CI or review.
-- Check the live authored open queue and contributor maximum immediately before
-  each publication; a stale count can exceed the project limit.
-- Compare every prospective title and body with recent authored Leaflet PRs.
-  Repeated paragraph order or interchangeable sentence scaffolding is a stop
-  signal. Write from the distinct failure, root cause, owning change, preserved
-  behavior, focused regression, and risk; do not use cosmetic paraphrasing to
-  make a shared template look different.
+- Publish until the lower of the configured target and the
+  live contributor maximum, checked immediately before each publication. Pacing and PR
+  description distinctness follow the shared
+  [queue procedure](../../references/contribution-queues.md) and
+  [contribution protocol](../../references/contribution-quality.md).
 - Refresh issue and PR state immediately before implementation and again before
   push or PR creation.
 
@@ -146,4 +141,3 @@ use live required-review and CI state for RFM without implying merge authority.
 - fill leaflet
 - train leaflet
 - status leaflet
-- fill leaflet

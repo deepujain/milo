@@ -67,13 +67,12 @@ update this mapping rather than flattening the project into generic checks.
 
 ## GitHub access path
 
-Public web and HTTPS clone are usable for read evidence. A GitHub device login
-completed on 2026-09-14, creating a reusable account-level `gh` session for
-`deepujain`; the contributor fork is `git@github.com:deepujain/SkillEvaluator.git`.
-Fork creation, SSH push, pull-request creation, and read APIs were verified with
-PRs #142 and #143. Upstream approval allowed all three workflows to pass on
-their original heads. A later maintainer merge from `main` created new
-`action_required` runs on both branches, so treat approvals and green checks as
+Public web and HTTPS clone are usable for read evidence. A reusable
+account-level `gh` session exists for `deepujain`; the contributor fork is
+`git@github.com:deepujain/SkillEvaluator.git`. Fork creation, SSH push,
+pull-request creation, and read APIs are verified (evidence in the learning log).
+A maintainer merge from `main` creates new `action_required` runs after an
+earlier upstream approval, so treat approvals and green checks as
 head-specific: preserve remote maintainer commits, refresh the PR head, and do
 not carry an older head's success forward.
 

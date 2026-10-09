@@ -140,7 +140,7 @@ review. CodeRabbit success does not replace human approval.
 
 The GitHub connector returned organization SAML denial on the bootstrap host;
 authenticated `gh` succeeded outside its network sandbox. Public HTTPS clone
-succeeded. Authenticated HTTPS fork push and PR creation were verified on PR #2239.
+succeeded. Authenticated HTTPS fork push and PR creation were verified (see the learning log).
 Contributor label updates were denied; request required labels from a maintainer.
 Do not infer an authentication failure from a sandbox DNS error.
 

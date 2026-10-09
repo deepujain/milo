@@ -45,6 +45,22 @@ This reference summarizes sampled PyTorch PR patterns observed on May 6, 2026. R
 - `@pytorchbot label "release notes: <module>"` or `@pytorchbot label "topic: not user facing"` can fix missing PR categorization.
 - `@pytorchbot merge` is usually maintainer-driven and triggers broader trunk land checks.
 
+## High-probability merge patterns
+
+- Good PRs explain root cause in a few concrete sentences, link the issue or repro, include a focused patch, and show exact tests.
+- Project-member PRs that land fast often say what broke, why it broke, what path is intentionally unchanged, and which alternative was rejected. Copy that clarity, not their authority or maintainer-only shortcuts.
+- Merged bug fixes usually include a regression test in the same subsystem as the changed code. Add tests before review where possible.
+- Accepted test plans are specific: exact command, exact test class or `-k` selector, `-v` output when useful, and backend/RC validation when the fix is platform-specific.
+- Dr. CI, HUD, and bot comments are part of review. Resolve label-bot feedback quickly, and do not dismiss red jobs without HUD/trunk/maintainer evidence.
+- Docs reviewers may ask for screenshots. Treat rendered screenshots as standard evidence for docs PRs, especially generated API pages.
+- Terse approvals are common when the PR body, tests, labels, and CI evidence are already strong.
+- EasyCLA identity issues are avoidable: use a GitHub-linked email and valid coauthor trailers only.
+- Native/codegen/API changes trigger extra scrutiny around forward compatibility, BC, generated files, and platform coverage.
+- Release/cherry-pick PRs and ghstack bodies are useful context but not templates for new contributor PRs. Preserve stack/cherry-pick metadata when present; otherwise keep PRs standalone and reviewable.
+- Closed-unmerged PRs are negative examples to apply immediately: redundant docs, unsupported subsystems, dead CI checks, and validation added at the wrong layer should change issue selection or implementation before another reviewer has to close the PR.
+- Stale PRs are marked and can be auto-closed after inactivity. Respond promptly, or ask for `no-stale` only when a maintainer agrees.
+- Stale-label removal is maintainer-gated for non-writers. A stale label on multiple waiting docs PRs is a queue-health blocker; avoid opening new PRs until a human/maintainer decides whether to refresh, close, or request no-stale.
+
 ## Pre-submit checklist distilled from history
 
 - Issue is `actionable`, linked, and not already solved by an open PR.

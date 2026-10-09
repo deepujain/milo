@@ -27,17 +27,11 @@ also fills eligible slots. Use the shared [sweep output contract](../../referenc
 
 ## Bootstrap status
 
-Bootstrap snapshot: 2026-09-20.
 Working checkout at `~/workspace/superset` (origin `deepujain/superset` fork,
-upstream `apache/superset`, synced to upstream `master` at `4511c138`; shallow
-clone, depth 50). `gh` authenticated as `deepujain` (device flow, 2026-09-19,
-OAuth scopes `gist`, `read:org`, `repo`).
-Toolchain verified on this host: Python 3.12.3 (meets `>=3.11`), Node v24.20.0
-(meets `^24.16.0`). Not yet proven: `npm` is 10.9.4 while `superset-frontend`
-engines require `^11.13.0`; `docker`, `pre-commit`, and `uv` are not installed
-on this host, so the `docker compose` dev lane, the pre-commit lane, and any
-uv-based lane are unproven until the first real contribution. Do not claim
-contribution-readiness for lanes not yet run.
+upstream `apache/superset`; shallow clone). The
+[bootstrap report](references/bootstrap-report.md) records the host toolchain
+and which lanes (npm engine, `docker compose`, pre-commit, uv) remain unproven.
+Do not claim contribution-readiness for lanes not yet run.
 
 ## Repository-specific contribution contract
 
@@ -74,8 +68,7 @@ contribution-readiness for lanes not yet run.
   issues. The Admin role is fully trusted; the operator owns deployment-time
   decisions; the codebase enforces the role/capability matrix. Authorization
   uses Flask-AppBuilder decorators.
-- Local `gh` CLI is authenticated as `deepujain` (device flow completed
-  2026-09-19; OAuth scopes `gist`, `read:org`, `repo`): use it as the primary
+- Local `gh` CLI is authenticated as `deepujain`: use it as the primary
   path for repository, issue, PR, check, and fork-branch operations. If the
   token later expires, re-check `gh auth status` before falling back to the
   connected GitHub integration for reads. Do not assume either client can
@@ -84,7 +77,7 @@ contribution-readiness for lanes not yet run.
 - Queue target: 5 authored open PRs (Pulsar default; no user-confirmed project
   override exists for superset). See references/queue-policy.md.
 
-## Readiness check categories (derived 2026-09-20 from live required workflows)
+## Readiness check categories (derived from live required workflows)
 
 Ordered categories for the readiness matrix; rows follow the shared sweep
 output contract's universal tail:

@@ -87,7 +87,6 @@ only NeMo-Fabric. Review dependency installation scope before executing setup.
 Use `no_uv=true` only when the environment is already synchronized.
 Run `git diff --check`; CI pre-commit uses
 `uv run --no-sync pre-commit run --all-files --show-diff-on-failure` after setup.
-No upstream build or runtime tests were executed during this local adapter bootstrap.
 
 ## Issue selection
 

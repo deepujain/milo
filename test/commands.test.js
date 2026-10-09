@@ -111,9 +111,10 @@ test('standing instructions default per project, can be turned off, and stay wit
   assert.match(p,/STANDING INSTRUCTIONS \(PR lifecycle\)[\s\S]*Merge queue\/gates/);assert.match(p,/Authorization means this run's permissions/);
   const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
   assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/nemoclaw-contributor-create-pr/);
+  for(const s of [other,nemo])assert.match(commandPrompt(s,'/lib'),/Lock each PR to its accepted outcome[\s\S]*Only a maintainer can change the lock/,'every lifecycle set carries the scope lock');
   assert.equal(commandSpec({command:'loop',target:'n',prIds:['p2'],standing:'pr-lifecycle'},ps,'',known).standing.id,'pr-lifecycle');
   const off=commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'none'},ps,'',known);
-  assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS/);
+  assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS|Lock each PR/);
   assert.throws(()=>commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
   const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Loop and Autopilot');

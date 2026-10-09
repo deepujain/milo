@@ -84,11 +84,8 @@ the contributor docs change):
    `dev@hadoop.apache.org` list. Silence is not rejection; unclaimed issues
    are simply never triaged.
 
-Verified gap 2026-09-20: of the nine authored open PRs, eight had their JIRA
-in status Open with no assignee (HDFS-17179 was assigned to someone else),
-and none were marked Patch Available. Only HADOOP-19991 was assigned to the
-contributor. That missing JIRA workflow is the no-movement explanation.
-
+A missing JIRA workflow is the usual explanation for a PR with no movement; the
+[bootstrap report](references/bootstrap-report.md) records the observed gap.
 JIRA hygiene is part of repair: a PR is not reviewable until its JIRA is
 assigned to the contributor and marked Patch Available. Moving JIRA state and
 posting review-request comments speak as the contributor, so they need the
@@ -126,9 +123,6 @@ the exact actions (which issue, which transition, comment text) for approval.
 
 ## Review expectations
 
-- Drive the JIRA-first process above: claim the issue, mark Patch Available,
-  and request review explicitly. A green Yetus run with an Open, unassigned
-  JIRA gets no human review.
 - Explain the current failure, the root cause, and why the patch is minimal.
 - Include a focused unit test for behavioral fixes and list exact Maven
   commands in the PR body.
@@ -143,21 +137,15 @@ the exact actions (which issue, which transition, comment text) for approval.
 
 - Maintain owned open PRs before taking new work.
 - Target five healthy open contributions unless live repository policy or the
-  user sets a lower cap. At bootstrap (2026-09-20) the authored queue held nine
-  open PRs, over the target: repair and maintain them all, but add no new PRs
-  until the queue drops below the cap. Launch only with independently validated,
-  non-overlapping work; record evidence-backed blockers instead of
-  manufacturing quota work.
-- Publish independently validated, non-overlapping Hadoop PRs until the lower
-  of the configured target and live contributor maximum is reached. Do not add
-  a time-based publication throttle or wait for an earlier PR's CI or review.
-- Check the live authored open queue and contributor maximum immediately before
-  each publication; a stale count can exceed the project limit.
-- Compare every prospective title and body with recent authored Hadoop PRs.
-  Repeated paragraph order or interchangeable sentence scaffolding is a stop
-  signal. Write from the distinct failure, root cause, owning change, preserved
-  behavior, focused test, and risk; do not use cosmetic paraphrasing to make a
-  shared template look different.
+  user sets a lower cap. When the authored queue is over the cap, repair and
+  maintain every PR but add no new PRs until it drops below the cap. Launch only
+  with independently validated, non-overlapping work; record evidence-backed
+  blockers instead of manufacturing quota work.
+- Publish until the lower of the configured target and the
+  live contributor maximum, checked immediately before each publication. Pacing and PR
+  description distinctness follow the shared
+  [queue procedure](../../references/contribution-queues.md) and
+  [contribution protocol](../../references/contribution-quality.md).
 - Refresh JIRA, issue, and PR state immediately before implementation and again
   before push or PR creation.
 
@@ -169,4 +157,3 @@ the exact actions (which issue, which transition, comment text) for approval.
 - fill hadoop
 - train hadoop
 - status hadoop
-- fill hadoop

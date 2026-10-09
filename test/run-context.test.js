@@ -1,0 +1,65 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {measureContext,classify} from '../lib/run-context.js';
+import {contextHealth,contextSeries,contextView} from '../public/run-context-view.js';
+
+let n=0;
+const at=()=>new Date(Date.UTC(2026,9,8,10,0,n++)).toISOString();
+const item=payload=>JSON.stringify({timestamp:at(),type:'response_item',payload});
+const tokens=(input,output,window=100000)=>JSON.stringify({timestamp:at(),type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens:input,output_tokens:output},model_context_window:window}}});
+const call=(id,cmds)=>item({type:'custom_tool_call',call_id:id,name:'exec',input:cmds.map(([c,cap])=>`text(await tools.exec_command({cmd:${JSON.stringify(c)},"max_output_tokens":${cap}}));`).join('\n')});
+const output=(id,parts)=>item({type:'custom_tool_call_output',call_id:id,output:[{type:'input_text',text:'Script completed\nWall time 0.1 seconds\nOutput:\n'},...parts.map(([chars,original])=>({type:'input_text',text:JSON.stringify({exit_code:0,original_token_count:original,output:'x'.repeat(chars)})}))]});
+
+const session=()=>[
+ JSON.stringify({timestamp:at(),type:'session_meta',payload:{}}),
+ item({type:'message',role:'user',content:[{type:'input_text',text:'p'.repeat(4000)}]}),
+ call('a',[['cat library/pulsar/SKILL.md',5000],['gh pr view 1 --json body',5000]]),
+ output('a',[[3000,700],[1000,250]]),
+ tokens(3000,100),
+ call('b',[['npm run typecheck',2000]]),
+ output('b',[[8000,9000]]),
+ tokens(7100,200),
+ call('c',[['npm run typecheck',2000]]),
+ output('c',[[8000,9000]]),
+ tokens(12300,100),
+ tokens(12300,100),
+ tokens(6000,50),
+].join('\n');
+
+test('a command output is charged to the request that first carries it, split by output size',()=>{
+ const c=measureContext(session());
+ assert.equal(c.window,100000);
+ assert.deepEqual(c.boot,{codex:2000,prompt:1000});
+ assert.deepEqual(c.steps[0].by,{pulsar:3000,github:1000,agent:100});
+ assert.deepEqual(c.steps[1].by,{checks:5000,agent:200});
+ assert.equal(c.steps.length,3,'a repeated token count for the same request is ignored');
+ assert.equal(c.peak,12300);
+ assert.equal(c.compactions,1,'a drop in input tokens is a compaction');
+ assert.equal(Object.values(c.totals).reduce((a,b)=>a+b,0),c.peak);
+});
+
+test('cuts and repeated commands are reported',()=>{
+ const c=measureContext(session());
+ assert.deepEqual(c.cuts.map(x=>[x.original,x.kept]),[[9000,2000],[9000,2000]]);
+ assert.deepEqual(c.repeats.map(x=>[x.cmd,x.count,x.tokens]),[['npm run typecheck',2,2000]]);
+});
+
+test('commands are classified by what they read',()=>{
+ assert.equal(classify('cat library/projects/nemoclaw/SKILL.md'),'adapter');
+ assert.equal(classify('sed -n 1,80p library/references/commands.md'),'pulsar');
+ assert.equal(classify('cat repo/AGENTS.md'),'project');
+ assert.equal(classify('gh api repos/o/r/pulls/1'),'github');
+ assert.equal(classify('npx tsc --noEmit'),'checks');
+ assert.equal(classify('apply_patch'),'edit');
+ assert.equal(classify('rg -n foo src'),'code');
+});
+
+test('the view draws one column per request and flags a cut output',()=>{
+ const c=measureContext(session());
+ assert.equal(contextSeries(c).length,c.steps.length+1);
+ assert.equal(contextHealth(c).find(h=>h.title==='Cut outputs').tone,'warn');
+ const html=contextView(c,{});
+ assert.equal((html.match(/class="ctx-col"/g)||[]).length,c.steps.length);
+ assert.doesNotMatch(html,/\u2014/);
+ assert.match(contextView({error:'Only Codex runs record a context log.'}),/Only Codex runs/);
+});

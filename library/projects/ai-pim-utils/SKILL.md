@@ -39,7 +39,7 @@ Commands: make help; go test ./path/to/package/...; make test; make check; make 
 
 ## Access and selection
 
-SSH Git reads work. HTTPS Git has no usable credentials. glab 1.119.0 is installed but this host is unauthenticated; browser OAuth also requires a configured application ID. Do not equate SSH clone access with issue API access. Read live issue bodies/comments, ownership and overlapping work before classifying candidates as viable. Current source identifies active #889 and blocked nSpect v2 adoption; avoid independent work across those boundaries without coordination.
+SSH Git reads work. HTTPS Git has no usable credentials. glab 1.119.0 is installed but this host is unauthenticated; browser OAuth also requires a configured application ID. Do not equate SSH clone access with issue API access. Read live issue bodies/comments, ownership and overlapping work before classifying candidates as viable. The bootstrap report lists active migrations and blocked adoption work found in source; avoid independent work across those boundaries without coordination.
 
 ## Refresh
 
