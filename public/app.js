@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks} from './pr-status.js';
+import {groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
@@ -689,8 +689,8 @@ function projectWorkspace(p){
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
-const PR_GROUP_TONE={you:'amber',motion:'purple',waiting:'muted'};
-const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',motion:'A Pulsar run or CI is working on it',waiting:'A reviewer, maintainer or upstream PR has it, longest wait first'};
+const PR_GROUP_TONE={you:'amber',motion:'purple',watching:'blue',waiting:'muted'};
+const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',motion:'A Pulsar run or CI is working on it',watching:'Another agent owns these. Pulsar only reports their checks',waiting:'A reviewer, maintainer or upstream PR has it, longest wait first'};
 function prWorkspace(p){
  const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
@@ -751,11 +751,11 @@ function workspaceRow(pr){
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Pulsar shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.asked?.length?`<em class="pr-next-who">from ${esc(nameList(next.asked.map(l=>'@'+l)))}</em>`:''}${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Pick reviewers and post a handoff comment">${icon('eye')}Request review</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
-  <div class="pr-progress">${prRowProgress(pr)}</div>
+  <div class="pr-progress">${pr.state==='OPEN'&&pr.watch?watchProgress(pr):prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}${prHarness(pr)}</div>`:''}`;
 }
@@ -764,6 +764,12 @@ function readinessChip(pr){
  const asked=r?.state==='handoff'?requestedReviewers(pr):[];
  const label=asked.length?'Review requested':r?.label,detail=asked.length?`Every applicable gate passed on this head. Waiting on ${asked.join(', ')}.`:r?.detail;
  return `<button type="button" class="tag tone-${READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(label||'Readiness')}</button>`;
+}
+// Which checks are still running or failed on the head, each linked to its GitHub run.
+function watchProgress(pr){
+ const w=watchReport(pr),links=xs=>xs.slice(0,3).map(c=>`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`).join(', ')+(xs.length>3?` +${xs.length-3}`:'');
+ const line=w.failing.length?`${gemDot('red')}<span>${links(w.failing)}</span>`:w.running.length?`${gemDot('purple')}<span>${links(w.running)}</span>`:`${gemDot(w.tone)}<span>${esc(w.label)}</span>`;
+ return `<small class="pr-progress-k">${w.failing.length?'Failing':w.running.length?'Running':'Checks'}</small><span class="watch-checks">${line}</span><small>checked ${relative(pr.observedAt)}</small>`;
 }
 function prRowProgress(pr){
  const run=state.runs.filter(r=>!r.issueTask&&!r.reviewTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
@@ -786,6 +792,8 @@ function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
  if(!selected.length)return 'Select pull requests first.';
  if(p.contributionPaused&&!['status','explain'].includes(action))return 'Contributions are paused for this project.';
+ const watched=open.filter(pr=>pr.watch);
+ if(watched.length&&!['status','explain'].includes(action))return `${watched.map(pr=>'#'+pr.number).join(', ')} ${watched.length>1?'are':'is'} watched: another agent owns ${watched.length>1?'them':'it'}. Stop watching to run ${ACTIONS[action]?.label||action} on ${watched.length>1?'them':'it'}.`;
  if(['repair','loop','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
@@ -1946,10 +1954,10 @@ function prDetail(id){
   const p=projectByRepo(pr.repo),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr);
   const e=evidenceCache.get(id);
   return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
-  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}</div>
+  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Pulsar suggest and run work on this PR again':'Another agent owns this PR: Pulsar shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
-  ${pr.state==='OPEN'?decisionPanel(pr,p):''}
+  ${pr.state==='OPEN'&&!pr.watch?decisionPanel(pr,p):''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
   ${prHarness(pr)}
   ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
@@ -2524,11 +2532,13 @@ function liveEntries(p,{all=false}={}){
   const frame=withStep(rowStatus(idleFrame(pr,local),pr),liveStep(pr));
   out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
+ for(const e of out)if(e.pr.watch&&e.pr.state==='OPEN'){const w=watchReport(e.pr);e.frame={...e.frame,status:w.label,caption:w.detail,captionHtml:null,detail:'',step:null,note:'watching',idleFor:null};}
  return orderLive(out);
 }
 /* The one next step the Live caption offers: a comment for a maintainer, a Repair retry the last run asked for, or a note
    that the PR waits on a fix elsewhere. */
 function liveStep(pr){
+ if(pr.watch)return null;
  const ask=maintainerAsk(pr);
  if(ask)return {kind:'comment',title:ask.close?`${ask.title}. ${nextAction(pr).detail}`:ask.title,label:ask.close?'Close with comment':'Add comment'};
  const n=nextAction(pr);
@@ -2553,6 +2563,7 @@ function idleFrame(pr,local){
    GitHub access block keeps its own words, since no next step can run until it is fixed. */
 function statusLine(pr){
  const failed=prSignals(pr).ci.failed;
+ if(pr.watch&&pr.state==='OPEN')return failed?`${plural(failed,'check')} failing`:watchReport(pr).label;
  return [nextAction(pr).label,failed&&`${plural(failed,'check')} failing`].filter(Boolean).join(' · ');
 }
 function rowStatus(frame,pr){
@@ -2936,6 +2947,7 @@ function liveFrame(pr,run,local,worktree=local){
 // While a run is working on a PR, that run is the next step; the advice it will replace is not shown.
 const RUN_VERBS={repair:'Repairing',loop:'Looping',autopilot:'On autopilot',chain:'Working the chain',explain:'Explaining',status:'Fetching status',learn:'Learning',review:'Reviewing',deep:'Deep reviewing',fix:'Preparing a local repair'};
 function prNext(pr){
+ if(pr.state==='OPEN'&&pr.watch)return watchReport(pr);
  const run=pr.state==='OPEN'&&state.runs.find(r=>r.status==='running'&&runCoversPR(r,pr));
  if(!run)return nextAction(pr);
  const stage=run.progress?.at(-1)?.stage,pushed=runPushedPR(run,pr);
@@ -2994,7 +3006,7 @@ function jlCommitFact({pr,run}){
 }
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
-const nextLabel=next=>next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
+const nextLabel=next=>next.watching?'Watching · another agent owns it':next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
 function pushedTag(pr){
  const n=pushedOnHead(state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr)),pr);
  return n?`pushed ${plural(n,'commit')}`:'';
@@ -3030,7 +3042,7 @@ async function loadLiveActivity(force=false){
  }catch{liveLocal.at=Date.now();}
  finally{liveLocal.loading=false;}
 }
-setInterval(()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity();if(!document.hidden)receiptMount();},30000);
+setInterval(()=>{if(!document.hidden&&(['guide','workspace'].includes(ui.page)||ui.page==='prs'&&state.prs.some(pr=>pr.watch&&pr.state==='OPEN')))loadLiveActivity();if(!document.hidden)receiptMount();},30000);
 
 function journeyResolve(){
  const live=liveEntries();
@@ -3767,6 +3779,7 @@ const actions={
   const i=journeyScenes[jl.mode].findIndex(q=>q[0]===s);if(i<0)return;
   jl.playing=true;journeyGo(i);
  },
+ watchPR:async t=>{const on=t.dataset.value==='on';try{await api(`/api/prs/${t.dataset.id}/watch`,{watch:on});await load();toast(on?'Watching only. Pulsar shows this PR’s checks and will not act on it.':'Stopped watching. Pulsar can suggest and run work on this PR again.');}catch(e){toast(e.message,'error');}},
  toggleReadiness:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(ui.readyOpen.has(id))ui.readyOpen.delete(id);else{ui.readyOpen.add(id);if(readinessCache.get(id)?.head!==pr?.headRefOid)loadReadiness(id);}render();},
  markReady:t=>markReadyDialog(t.dataset.id),
  liveMarkReady:t=>{const id=t.dataset.id;t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{const x=readinessCache.get(id);if(x?.canMarkReady)markReadyDialog(id);else{toast(x?.failed||x?.summary?.detail||'This PR is not ready to mark yet.');t.disabled=false;}});},

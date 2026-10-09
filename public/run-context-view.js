@@ -2,7 +2,7 @@
 // the user picks, health checks and the largest additions. Data comes from /api/runs/:id/context.
 
 export const REGIONS={
- codex:{label:'Codex system and tools',color:'#64748b',note:'Codex base instructions, tool definitions and the environment block, loaded before the first request.'},
+ codex:{label:'Codex system and tools',color:'#0ea5e9',note:'Codex base instructions, tool definitions and the environment block, loaded before the first request.'},
  prompt:{label:'Pulsar prompt',color:'var(--amethyst)',note:'The command prompt Pulsar sends, plus any follow-up prompts in later rounds.'},
  pulsar:{label:'Pulsar skills',color:'var(--sapphire)',note:'Shared Pulsar guidance the agent read from the library.'},
  adapter:{label:'Project adapter',color:'#6366f1',note:'The project adapter and its references under library/projects.'},

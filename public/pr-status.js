@@ -241,10 +241,32 @@ export function projectChecks(pr){
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }
 
-/* The open-PR list in three sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), and what
-   waits on someone else. A wait that has gone quiet long enough to ask about moves up to Needs you. */
-export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['waiting','Waiting on others']];
+/* A watched PR belongs to an agent working outside Pulsar. Pulsar only reports its checks on the current head, from
+   GitHub's check list: the same counts the CI badge shows, plus which checks are still running or failed. */
+export function watchReport(pr){
+ const {ci}=prSignals(pr),own=latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
+ const named=test=>own.filter(test).map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||`${pr.url}/checks`}));
+ const failing=named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED');
+ const running=named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state)));
+ const counted=ci.total-ci.skipped;
+ const label=!ci.total?'No checks reported yet'
+  :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`
+  :ci.failed&&ci.pending?`${ci.failed} failing · ${ci.pending} running`
+  :ci.failed?`${ci.failed} failing · ${ci.passed}/${counted} passed`
+  :ci.pending?`${ci.passed}/${counted} passed · ${ci.pending} running`
+  :ci.label==='Passed'?`All ${ci.passed} checks passed`:`Checks ${ci.label.toLowerCase()}`;
+ const list=(xs,max=4)=>xs.slice(0,max).map(x=>x.name).join(', ')+(xs.length>max?` and ${xs.length-max} more`:'');
+ const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&'Nothing is running on this head.',
+  'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
+ return {owner:'Agent',watching:true,label,detail,action:null,tone:ci.failed?'red':ci.pending||ci.approvalRequired?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
+}
+
+/* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), what an
+   agent outside Pulsar owns (watched, never acted on), and what waits on someone else. A wait that has gone quiet long
+   enough to ask about moves up to Needs you. */
+export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['watching','Watching'],['waiting','Waiting on others']];
 export function prGroup(next,{ask=null}={}){
+ if(next?.watching)return 'watching';
  if(next?.running||next?.owner==='Pulsar')return 'motion';
  if(next?.owner==='You'||ask)return 'you';
  if(next?.owner==='CI')return 'motion';
@@ -259,6 +281,7 @@ export function prGroupOrder(group,a,b){
   return block(a)-block(b)||(a.pr.isDraft?1:0)-(b.pr.isDraft?1:0)||since(a.pr)-since(b.pr);
  }
  if(group==='motion')return (b.next?.running?1:0)-(a.next?.running?1:0)||since(b.pr)-since(a.pr);
+ if(group==='watching')return a.pr.number-b.pr.number;
  return since(a.pr)-since(b.pr);
 }
 export function groupPRs(prs,{next,ask=()=>null}){

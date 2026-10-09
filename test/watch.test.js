@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {watchReport,prGroup,groupPRs} from '../public/pr-status.js';
+
+const pr=checks=>({id:'a',number:12889,url:'https://github.com/o/r/pull/12889',state:'OPEN',headRefOid:'h',watch:{since:'2026-10-09T00:00:00Z'},statusCheckRollup:checks});
+
+test('a watched PR reports its checks exactly, with running and failing names',()=>{
+ const w=watchReport(pr([{name:'lint',conclusion:'SUCCESS',status:'COMPLETED'},{name:'e2e',status:'IN_PROGRESS'},{name:'unit',conclusion:'FAILURE',status:'COMPLETED',detailsUrl:'https://x/unit'},{name:'docs',conclusion:'SKIPPED',status:'COMPLETED'}]));
+ assert.equal(w.label,'1 failing · 1 running');
+ assert.deepEqual(w.failing,[{name:'unit',url:'https://x/unit'}]);
+ assert.deepEqual(w.running.map(c=>c.name),['e2e']);
+ assert.match(w.detail,/Failing: unit\. Running: e2e\./);
+ assert.equal(w.action,null,'Pulsar never proposes an action on a watched PR');
+ assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'e2e',status:'QUEUED'}])).label,'1/2 passed · 1 running');
+ assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'docs',conclusion:'SKIPPED'}])).label,'All 1 checks passed');
+ assert.equal(watchReport(pr([])).label,'No checks reported yet');
+});
+
+test('watched PRs get their own group, never Needs you',()=>{
+ assert.equal(prGroup(watchReport(pr([{name:'unit',conclusion:'FAILURE'}])),{ask:{title:'x'}}),'watching');
+ const groups=groupPRs([pr([])],{next:watchReport});
+ assert.deepEqual(groups.map(g=>g.id),['you','motion','watching','waiting']);
+ assert.equal(groups.find(g=>g.id==='watching').rows.length,1);
+});
+
+test('the server refuses Pulsar writes on watched PRs and keeps project-wide agents off them',async()=>{
+ const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const watchedPRs=spec\.readOnly\?\[\]:store\.state\.prs\.filter\(p=>p\.watch&&specPRIds\.includes\(p\.id\)\)/);
+ assert.match(server,/\(\?:ready\|request-review\|rerun-gate\|comment\)\$\/\.exec\(url\.pathname\);\n\s*if\(handsOff&&/);
+ assert.match(server,/'\\nHands off: '/);
+ assert.match(server,/\.sort\(\(a,b\)=>\(b\.watch\?1:0\)-\(a\.watch\?1:0\)\)/,'watched PRs are refreshed first');
+ assert.match(server,/async function startRun\(pr, action\) \{[\s\S]{0,300}if \(pr\.watch\) throw/,'per-PR runs refuse watched PRs');
+ assert.match(server,/!watched\.has\(i\.url\)/,'automatic reviews skip watched PRs');
+});
