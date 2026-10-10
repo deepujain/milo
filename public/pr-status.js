@@ -246,8 +246,10 @@ export function projectChecks(pr){
 export function watchReport(pr){
  const {ci}=prSignals(pr),own=latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
  const named=test=>own.filter(test).map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||`${pr.url}/checks`}));
- const failing=named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED');
- const running=named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state)));
+ const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
+ const gate=(test)=>(evidence?.linked||[]).filter(test).map(w=>({name:/^Advisor\b/.test(w.name||'')?'PR Review Advisor':String(w.name||'Gate').replace(/ PR #\d+ head .*$/,''),url:w.url||`${pr.url}/checks`}));
+ const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion))];
+ const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed')];
  const counted=ci.total-ci.skipped;
  const label=!ci.total?'No checks reported yet'
   :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`

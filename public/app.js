@@ -767,8 +767,8 @@ function readinessChip(pr){
 }
 // Which checks are still running or failed on the head, each linked to its GitHub run.
 function watchProgress(pr){
- const w=watchReport(pr),links=xs=>xs.slice(0,3).map(c=>`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`).join(', ')+(xs.length>3?` +${xs.length-3}`:'');
- const line=w.failing.length?`${gemDot('red')}<span>${links(w.failing)}</span>`:w.running.length?`${gemDot('purple')}<span>${links(w.running)}</span>`:`${gemDot(w.tone)}<span>${esc(w.label)}</span>`;
+ const w=watchReport(pr),[xs,tone]=w.failing.length?[w.failing,'red']:[w.running,'purple'];
+ const line=xs.length?xs.slice(0,2).map(c=>`<span>${gemDot(tone)}<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.name)}">${esc(c.name)}</a></span>`).join('')+(xs.length>2?`<em>and ${xs.length-2} more</em>`:''):`<span>${gemDot(w.tone)}${esc(w.label)}</span>`;
  return `<small class="pr-progress-k">${w.failing.length?'Failing':w.running.length?'Running':'Checks'}</small><span class="watch-checks">${line}</span><small>checked ${relative(pr.observedAt)}</small>`;
 }
 function prRowProgress(pr){
@@ -3006,7 +3006,7 @@ function jlCommitFact({pr,run}){
 }
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
-const nextLabel=next=>next.watching?'Watching · another agent owns it':next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
+const nextLabel=next=>next.watching?'Checks on this head':next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
 function pushedTag(pr){
  const n=pushedOnHead(state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr)),pr);
  return n?`pushed ${plural(n,'commit')}`:'';
@@ -3139,6 +3139,7 @@ function harnessLoad(id){
 }
 // The run's agent, then the three skill layers it reads: Pulsar, the project adapter, and the repository's own guidance.
 function prHarness(pr){
+ if(pr.watch&&pr.state==='OPEN')return '';
  const p=harnessProject(pr);if(!p)return '';
  const h=harnessLoad(p.id),d=h.data,run=state.runs.find(r=>r.kind==='command'&&r.agent&&!r.issueTask&&runCoversPR(r,pr));
  const agent=run?runAgentLabel(run)||AGENT_NAMES[run.agent]||'Agent':AGENT_NAMES[selectedAgent()];

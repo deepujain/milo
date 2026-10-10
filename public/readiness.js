@@ -199,7 +199,7 @@ export function readiness(pr,facts={}){
  else{
   const open=afterGate.filter(r=>!done(r));
   const asked=askedOf(pr);
-  summary=open.length?{state:'review-running',label:'Ready for review · checks running',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
+  summary=open.length?{state:'review-running',label:'Out of draft · not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
    :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every applicable gate passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
    :{state:'handoff',label:'Human-review handoff ready',detail:`Every applicable gate passed on this head. Human review is next.${unread}`};
  }

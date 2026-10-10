@@ -15,6 +15,8 @@ test('a watched PR reports its checks exactly, with running and failing names',(
  assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'e2e',status:'QUEUED'}])).label,'1/2 passed · 1 running');
  assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'docs',conclusion:'SKIPPED'}])).label,'All 1 checks passed');
  assert.equal(watchReport(pr([])).label,'No checks reported yet');
+ const gated={...pr([{name:'e2e',status:'IN_PROGRESS'}]),evidence:{head:'h',linked:[{name:'Advisor after CI PR #12889 head h base b gate true',status:'completed',conclusion:'failure',url:'https://x/advisor'}]}};
+ assert.deepEqual(watchReport(gated).failing,[{name:'PR Review Advisor',url:'https://x/advisor'}],'a failed linked gate is named, not just counted');
 });
 
 test('watched PRs get their own group, never Needs you',()=>{
