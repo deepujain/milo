@@ -67,6 +67,13 @@ if(name==='gh') {
  const first=await fetch(base+'/api/state'),tag=first.headers.get('ETag');await first.arrayBuffer();
  assert.ok(tag,'state carries an ETag');
  assert.equal((await fetch(base+'/api/state',{headers:{'If-None-Match':tag}})).status,304,'an unchanged state is not sent again');
+ const rev=first.headers.get('X-State-Rev'),epoch=first.headers.get('X-State-Epoch');
+ assert.ok(rev&&epoch,'state names its revision');
+ assert.equal((await fetch(`${base}/api/state?since=${rev}&epoch=${epoch}`)).status,304,'nothing newer than the revision held');
+ const fallback=await fetch(`${base}/api/state?since=${rev}&epoch=other`);
+ assert.equal(fallback.headers.get('X-State-Delta'),null,'another server start sends the full state');assert.ok(Array.isArray((await fallback.json()).runs));
+ const script=await fetch(base+'/app.js'),stag=script.headers.get('ETag');await script.arrayBuffer();
+ assert.equal((await fetch(base+'/app.js',{headers:{'If-None-Match':stag}})).status,304,'an unchanged file is not sent again');
  const done=(await request('/api/state')).data.runs[0];
  assert.ok(Array.isArray((await request(`/api/runs/${done.id}/progress`)).data.progress),'a run serves its full progress');
  assert.equal((await request('/api/runs/missing/progress')).status,404);

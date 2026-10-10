@@ -31,6 +31,14 @@ test('a gate that ran for the head wins over its later skipped gate-off run', ()
   assert.equal(w.conclusion, 'success');
 });
 
+test('workflow_run pages after the first are read together when GitHub gives the total', async () => {
+  let open = 0, most = 0;
+  const gh = async args => { const page = Number(/&page=(\d+)/.exec(args[1])[1]); open++; most = Math.max(most, open); await new Promise(r => setTimeout(r, 5)); open--; return JSON.stringify({total_count: 1250, workflow_runs: Array.from({length: page < 13 ? 100 : 50}, (_, i) => ({id: page * 1000 + i}))}); };
+  const runs = await workflowRunsSince('repos/o/r', '2026-01-01T00:00:00Z', gh);
+  assert.equal(runs.length, 1000, 'still stops at ten pages');
+  assert.equal(runs[0].id, 1000);assert.equal(runs[999].id, 10099, 'pages stay in order');
+  assert.equal(most, 9);
+});
 test('workflow_run lookup pages back past the first hundred runs', async () => {
   const asked = [];
   const gh = async args => { asked.push(args[1]); const page = Number(/&page=(\d+)/.exec(args[1])[1]); return JSON.stringify({workflow_runs: Array.from({length: page < 3 ? 100 : 4}, (_, i) => ({id: page * 1000 + i}))}); };

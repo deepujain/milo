@@ -4,6 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,existsSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStore} from '../lib/store.js';
+import {mergeState} from '../public/state-merge.js';
 import {slimEntry,slimProgress} from '../public/run-progress.js';
 import {rjChecks,rjCodeReview} from '../public/review-journey.js';
 
@@ -48,5 +49,29 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
   store=createStore(dir);
   assert.equal(store.state.prs.length,50);assert.equal(store.state.runs[0].progress[0].slim,long.text.length);
   assert.deepEqual(store.fullProgress(store.state.runs[0]),[long]);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('a reader holding a revision gets only the runs, PRs and keys that changed, and merges to the full state',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pulsar-store-'));
+ try{
+  const store=createStore(dir);
+  store.state.prs.push({id:'a',n:1},{id:'b',n:2});store.state.runs.push({id:'r1',status:'running',progress:[]},{id:'r2',status:'completed'});store.save();
+  let page=JSON.parse(store.serialized());const rev=store.rev;
+  assert.equal(store.delta(rev),null,'nothing newer');
+  store.state.runs[0].progress.push({kind:'note',text:'hi'});store.state.runs.unshift({id:'r0',status:'running'});store.state.prs.splice(1,1);store.state.settings.workspace='/w';store.save();
+  const delta=JSON.parse(store.delta(rev));
+  assert.deepEqual(delta.runs.items.map(r=>r.id).sort(),['r0','r1']);
+  assert.deepEqual(delta.prs.items,[]);assert.deepEqual(delta.prs.ids,['a']);
+  assert.deepEqual(Object.keys(delta.set),['settings']);
+  const kept=page.runs[1],next=mergeState(page,delta);
+  assert.deepEqual(next,JSON.parse(store.serialized()),'the merge equals the full state');
+  assert.equal(next.runs[2],kept,'an unchanged run keeps its object');
+  assert.equal(mergeState({runs:[]},delta),null,'a run the page never held asks for the full state');
+  delete store.state.celebrations;store.save();
+  const less=mergeState(next,JSON.parse(store.delta(delta.rev)));
+  assert.ok(!('celebrations' in less),'a removed key leaves the page');
+  const at=store.rev;store.state.prs.length=0;store.save();
+  assert.deepEqual(mergeState(less,JSON.parse(store.delta(at))).prs,[],'a removed PR leaves the page');
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

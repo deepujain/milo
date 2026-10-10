@@ -43,7 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
 import { projectSkillPath } from './lib/issue-skills.js';
-import { readFile, mkdir, realpath, access, rm } from 'node:fs/promises';
+import { readFile, mkdir, realpath, access, rm, stat } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
@@ -664,13 +664,20 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true},standing:standingCatalog()});
 function stateBody(){
   const fresh=stateCache?.version===store.version;
   if(fresh&&Date.now()-stateCache.at<5000)return stateCache;
-  const base=fresh?JSON.stringify(store.state):store.serialized();
-  const text=`${base.slice(0,-1)},${JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true},standing:standingCatalog()}).slice(1)}`;
+  const base=fresh?store.refresh():store.serialized();
+  const text=`${base.slice(0,-1)},${stateExtras().slice(1)}`;
   const etag=stateCache?.text===text?stateCache.etag:`"${createHash('sha1').update(text).digest('base64url')}"`;
-  return stateCache={version:store.version,at:Date.now(),text,etag};
+  return stateCache={version:store.version,at:Date.now(),text,etag,rev:store.rev};
+}
+// A page holding revision n of this server's state gets only the runs, PRs and keys that changed after it.
+function stateDelta(url){
+  const since=Number(url.searchParams.get('since'));
+  if(url.searchParams.get('epoch')!==store.epoch||!Number.isInteger(since)||since<0||since>store.rev)return undefined;
+  return store.delta(since,stateExtras().slice(1,-1));
 }
 // Local worktree activity and GitHub's live status for Live. Both answer from their last reading while a newer one runs;
 // only the first reading after a start is waited for, and the server takes it at startup.
@@ -746,8 +753,14 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
     if(url.pathname==='/api/state' && req.method==='GET'){
       const body=stateBody();
-      if(req.headers['if-none-match']===body.etag){res.writeHead(304,{ETag:body.etag,'Cache-Control':'no-cache'});return res.end();}
-      res.writeHead(200,{'Content-Type':'application/json',ETag:body.etag,'Cache-Control':'no-cache'});return res.end(body.text);
+      if(url.searchParams.has('since')){
+        const delta=stateDelta(url);
+        if(delta===null){res.writeHead(304,{'Cache-Control':'no-cache'});return res.end();}
+        if(delta){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-cache','X-State-Delta':'1'});return res.end(delta);}
+      }
+      const head={ETag:body.etag,'Cache-Control':'no-cache','X-State-Rev':String(body.rev),'X-State-Epoch':store.epoch};
+      if(req.headers['if-none-match']===body.etag){res.writeHead(304,head);return res.end();}
+      res.writeHead(200,{'Content-Type':'application/json',...head});return res.end(body.text);
     }
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
@@ -1083,10 +1096,13 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/patches.css':'patches.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/patches.css':'patches.css','/halloween.css':'halloween.css','/style-menu.js':'style-menu.js','/halloween.js':'halloween.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/fonts/graduate.ttf':'fonts/graduate.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
-    const content=await readFile(join(root,'public',files[url.pathname]));
-    res.writeHead(200,{'Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
+    // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
+    const path=join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
+    if(req.headers['if-none-match']===tag){res.writeHead(304,{ETag:tag,'Cache-Control':'no-cache'});return res.end();}
+    const content=await readFile(path);
+    res.writeHead(200,{ETag:tag,'Cache-Control':'no-cache','Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'"});res.end(content);
   } catch(e) { json(res,400,{error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.message}); }
 });
 backfillAgentNext();
@@ -1122,18 +1138,20 @@ server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://loca
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 async function liveReadiness(pr,cached=true,{asked=[]}={}){
   const load=async()=>{const fresh=withAsked(await fetchPR(pr),asked);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
+  const branch=defaultBranchMemo(pr.repo,async()=>(await gh(['api',`repos/${pr.repo}`,'--jq','.default_branch'])).trim()).catch(()=>'');
   const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
-  const defaultBranch=await defaultBranchMemo(pr.repo,async()=>(await gh(['api',`repos/${pr.repo}`,'--jq','.default_branch'])).trim()).catch(()=>'');
+  const defaultBranch=await branch;
+  const view={...latest,...fresh,evidence},stacked=stackedParent(view).catch(()=>null);
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
-  const view={...latest,...fresh,evidence},r=readiness(view,facts);
+  const r=readiness(view,facts);
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
   const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
-  const parent=await stackedParent(view).catch(()=>null);
+  const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows);
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
@@ -1170,8 +1188,8 @@ async function peerReadiness(repo,number){
   const tracked=store.state.prs.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===number);
   if(tracked)return (await liveReadiness(tracked,true)).pr;
   return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
-    const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number}),evidence=await fetchEvidence(fresh,gh);
-    const facts=await readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))});
+    const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
+    const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))})]);
     const view={...fresh,evidence},r=readiness(view,facts);
     const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,at:new Date().toISOString()}};

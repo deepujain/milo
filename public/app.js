@@ -14,6 +14,7 @@ import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
+import {mergeState} from './state-merge.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
 
@@ -324,13 +325,20 @@ function notifyErrors(next){
  if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
 }
 
-// The server tags each state body; an unchanged one comes back as 304 and the page keeps what it has.
-let stateTag='';
+/* After the first load the page asks only for what changed since the revision it holds; unchanged runs and PRs keep
+   their objects, so the work cached against them stays. A server restart, or a change that cannot be merged, takes the
+   full state again. */
+let stateTag='',stateRev=null,stateEpoch='';
 async function fetchState(){
- const r=await fetch('/api/state',{cache:'no-store',headers:stateTag&&loaded?{'If-None-Match':stateTag}:{}});
+ const since=loaded&&stateEpoch&&stateRev!==null?`?since=${stateRev}&epoch=${encodeURIComponent(stateEpoch)}`:'';
+ const r=await fetch(`/api/state${since}`,{cache:'no-store',headers:!since&&stateTag&&loaded?{'If-None-Match':stateTag}:{}});
  if(r.status===304)return null;
  if(!r.ok)throw new Error('Something went wrong.');
- const next=await r.json();stateTag=r.headers.get('ETag')||'';return next;
+ const next=await r.json();
+ if(r.headers.get('X-State-Delta')){const merged=mergeState(state,next);if(merged){stateRev=next.rev;return merged;}stateRev=null;stateTag='';return fetchState();}
+ stateTag=r.headers.get('ETag')||'';stateEpoch=r.headers.get('X-State-Epoch')||'';
+ const rev=Number(r.headers.get('X-State-Rev'));stateRev=stateEpoch&&Number.isInteger(rev)?rev:null;
+ return next;
 }
 async function load(background=false){
  try{
