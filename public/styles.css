@@ -753,9 +753,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-tab:not(.active) .jl-tab-bar b{width:0!important}
 .jl-tab.live-tab small{color:var(--emerald-ink);font-weight:650}
 .jl-tab.live-tab.active{border-color:color-mix(in srgb,var(--emerald) 55%,var(--line));background:var(--emerald-soft)}
-.jl-stage{--pos:0;--tone:var(--amethyst);--tone-soft:var(--amethyst-soft);position:relative;padding:16px 26px 20px;border-top:1px solid var(--line);
+.jl-stage{--pos:0;--tone:var(--amethyst);--tone-soft:var(--amethyst-soft);position:relative;isolation:isolate;padding:16px 26px 20px;border-top:1px solid var(--line);
  background:
-  radial-gradient(520px 220px at calc(var(--pos) * 1%) 62%,color-mix(in srgb,var(--tone) 11%,transparent),transparent 70%),
   radial-gradient(1.2px 1.2px at 12% 22%,color-mix(in srgb,var(--ink) 40%,transparent),transparent),
   radial-gradient(1px 1px at 31% 12%,color-mix(in srgb,var(--ink) 30%,transparent),transparent),
   radial-gradient(1.4px 1.4px at 47% 30%,color-mix(in srgb,var(--ink) 35%,transparent),transparent),
@@ -810,8 +809,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-sha.playing code{box-shadow:inset 0 0 0 1.5px var(--amethyst),0 0 8px var(--amethyst)}
 .jl-track{padding:0 40px}
 /* height must equal JL_H in app.js, or the stretched rail drifts off the gem centres */
-.jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom .55s cubic-bezier(.34,1.3,.5,1)}
-.jl-track.island-open .jl-inner{margin-bottom:calc(72px + var(--n,5) * 44px)}
+/* The island's room opens at once and closes after its pill has shrunk: animating the margin would lay the whole page
+   out again every frame, and the orb and lanes would stutter while it ran. */
+.jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom 0s linear .35s}
+.jl-track.island-open .jl-inner{margin-bottom:calc(72px + var(--n,5) * 44px);transition:none}
 /* A re-render rebuilds the journey mid-animation; the open lanes and the diving orb are restored where they were, not replayed. */
 .jl-track.island-restore,.jl-track.island-restore *{transition:none!important}
 .jl-station.go{cursor:pointer}
@@ -840,7 +841,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
 .jl-lane-label small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
 .jl-lane-track{position:absolute;left:8px;top:-1px;width:calc(var(--tw,300px) - 24px);height:2px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--line-strong) 0 3px,transparent 3px 8px)}
-.jl-lane-lit{position:absolute;left:0;top:0;height:2px;width:0;border-radius:2px;background:var(--tone);box-shadow:0 0 6px var(--tone)}
+.jl-lane-lit{position:absolute;left:0;top:0;height:2px;width:100%;transform:scaleX(0);transform-origin:left;will-change:transform;border-radius:2px;background:var(--tone);box-shadow:0 0 6px var(--tone)}
 .jl-lane.on b,.jl-lane.live b{color:var(--ink-2)}
 .jl-lane.is-pass .jl-lane-lit{background:var(--emerald);box-shadow:0 0 6px var(--emerald)}
 .jl-lane.is-fail .jl-lane-lit{background:var(--ruby);box-shadow:0 0 6px var(--ruby)}
@@ -858,9 +859,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
 .jl-island.flip .jl-lane-label{left:auto;right:calc(var(--tw,300px) + 22px);justify-items:end}
 .jl-island.flip .jl-lane-track{left:calc(16px - var(--tw,300px))}
-.jl-island.flip .jl-lane-lit{left:auto;right:0}
+.jl-island.flip .jl-lane-lit{left:auto;right:0;transform-origin:right}
 .jl-island-dots{position:absolute;left:0;top:0;z-index:3}
-.jl-lane-dot{position:absolute;left:0;top:30px;width:0;height:0;opacity:0;transition:left .45s cubic-bezier(.4,0,.2,1),top .45s cubic-bezier(.4,0,.2,1),opacity .25s}
+.jl-lane-dot{position:absolute;left:0;top:0;translate:0 30px;width:0;height:0;opacity:0;will-change:translate;transition:translate .45s cubic-bezier(.4,0,.2,1),opacity .25s}
 .jl-island.split .jl-lane-dot{opacity:1}
 .jl-island.split .jl-lane-dot.skip{opacity:0}
 .jl-island.racing .jl-lane-dot{transition:opacity .25s}
@@ -870,7 +871,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane-bat,.jl-witch{display:none}
 .jl-orb.jl-diving.jl-split{opacity:0}
 @media (prefers-reduced-motion:reduce){.jl-island,.jl-track.island-open .jl-inner{display:none;margin-bottom:0}}
-.jl-sky{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.jl-sky{position:absolute;inset:0;width:100%;height:100%;overflow:visible;will-change:transform}
 .jl-wave{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:1 7;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .jl-wave.lit{stroke:var(--tone);stroke-width:2.5;stroke-dasharray:none;filter:drop-shadow(0 0 5px var(--tone));transition:stroke .4s}
 .jl-orbit{fill:none;stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:4 5;vector-effect:non-scaling-stroke;opacity:.9;transition:stroke .3s,opacity .3s}
@@ -915,9 +916,12 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-burst{position:absolute;left:0;top:0;width:0;height:0}
 .jl-burst i{position:absolute;width:8px;height:8px;border-radius:1.5px;background:var(--c);transform:rotate(var(--a)) translateX(0) rotate(45deg);animation:jl-pop var(--t) cubic-bezier(.1,.7,.3,1) forwards}
 @keyframes jl-pop{to{transform:rotate(var(--a)) translateX(var(--d)) rotate(220deg) scale(.4);opacity:0}}
-.jl-orb{position:absolute;width:0;height:0;z-index:3;pointer-events:none;opacity:0;transform:scale(.35);transition:opacity .3s,transform .3s var(--ease)}
+.jl-orb{position:absolute;width:0;height:0;z-index:3;pointer-events:none;opacity:0;transform:scale(.35);transition:opacity .3s,transform .3s var(--ease);will-change:translate}
+/* The glow under the orb sits on its own layer behind the stage content, so following the orb repaints nothing else. */
+.jl-glow{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;border-radius:inherit}
+.jl-glow i{position:absolute;left:calc(var(--pos) * 1%);top:62%;width:1040px;height:440px;margin:-220px 0 0 -520px;background:radial-gradient(520px 220px at 50% 50%,color-mix(in srgb,var(--tone) 11%,transparent),transparent 70%);will-change:transform}
 .jl-orb.flying,.jl-orb.peeking{opacity:1;transform:none}
-.jl-orb.jl-diving{opacity:1;transform:none;transition:left .55s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),opacity .3s,transform .3s var(--ease)}
+.jl-orb.jl-diving{opacity:1;transform:none;transition:left .55s cubic-bezier(.45,0,.2,1),translate .45s cubic-bezier(.45,0,.2,1),opacity .3s,transform .3s var(--ease)}
 .jl-island-orb{display:none}
 .jl-orb i{position:absolute;left:0;top:0;border-radius:50%}
 .jl-orb-core{width:16px;height:16px;margin:-8px 0 0 -8px;background:radial-gradient(circle at 38% 34%,#fff 0 22%,var(--tone) 60%,color-mix(in srgb,var(--tone) 50%,transparent));box-shadow:0 0 16px 5px color-mix(in srgb,var(--tone) 65%,transparent)}
@@ -928,14 +932,14 @@ input[type="radio"]{accent-color:var(--amethyst)}
 @keyframes jl-ring{from{transform:scale(.8);opacity:.9}to{transform:scale(2.6);opacity:0}}
 .jl-trail{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .4s}
 .jl-trail.flying{opacity:1}
-.jl-trail i{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tone);filter:blur(1px)}
+.jl-trail i{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tone);filter:blur(1px);will-change:translate}
 .jl-trail i:nth-child(1){opacity:.55;transform:scale(.9)}.jl-trail i:nth-child(2){opacity:.45;transform:scale(.8)}.jl-trail i:nth-child(3){opacity:.36;transform:scale(.7)}.jl-trail i:nth-child(4){opacity:.28;transform:scale(.6)}
 .jl-trail i:nth-child(5){opacity:.2;transform:scale(.5)}.jl-trail i:nth-child(6){opacity:.14;transform:scale(.42)}.jl-trail i:nth-child(7){opacity:.09;transform:scale(.35)}.jl-trail i:nth-child(8){opacity:.05;transform:scale(.3)}
-.jl-rider{--x:0;--stub:70px;position:absolute;top:0;left:calc(var(--x) * 1%);width:270px;transform:translateX(calc(var(--x) * -1%));z-index:4;filter:drop-shadow(0 10px 22px rgb(0 0 0 / .28));animation:jl-box 1.6s ease-in-out infinite}
+.jl-rider{--x:0;--stub:70px;position:absolute;top:0;left:calc(var(--x) * 1%);width:270px;transform:translateX(calc(var(--x) * -1%));will-change:translate;z-index:4;filter:drop-shadow(0 10px 22px rgb(0 0 0 / .28));animation:jl-box 1.6s ease-in-out infinite}
 @keyframes jl-box{50%{filter:drop-shadow(0 10px 22px rgb(0 0 0 / .28)) drop-shadow(0 0 9px color-mix(in srgb,var(--tone) 55%,transparent))}}
 .jl-rider .jl-ticket{animation:jl-box-edge 1.6s ease-in-out infinite}
 @keyframes jl-box-edge{50%{border-color:color-mix(in srgb,var(--tone) 75%,var(--line-strong))}}
-.jl-pin{position:absolute;top:64px;height:40px;width:2px;background:repeating-linear-gradient(to bottom,var(--tone) 0 4px,transparent 4px 8px);opacity:.8;transform:translateX(-1px);z-index:1;animation:jl-pin-flow .7s linear infinite}
+.jl-pin{position:absolute;top:64px;height:40px;width:2px;background:repeating-linear-gradient(to bottom,var(--tone) 0 4px,transparent 4px 8px);opacity:.8;transform:translateX(-1px);will-change:translate;z-index:1;animation:jl-pin-flow .7s linear infinite}
 @keyframes jl-pin-flow{to{background-position:0 8px}}
 .jl-ticket{--notch:radial-gradient(circle 7px at var(--stub) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 7px at var(--stub) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;display:grid;grid-template-columns:var(--stub) minmax(0,1fr);min-height:62px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-strong);-webkit-mask:var(--notch);mask:var(--notch)}
 .jl-ticket.stacked{box-shadow:0 5px 0 -1px var(--surface-3),0 9px 0 -2px var(--line)}

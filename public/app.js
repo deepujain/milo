@@ -5,7 +5,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,f
 import {groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
-import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD} from './review-evidence.js';
+import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
@@ -324,14 +324,19 @@ function notifyErrors(next){
  if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
 }
 
-let lastSignature='';
+// The server tags each state body; an unchanged one comes back as 304 and the page keeps what it has.
+let stateTag='';
+async function fetchState(){
+ const r=await fetch('/api/state',{cache:'no-store',headers:stateTag&&loaded?{'If-None-Match':stateTag}:{}});
+ if(r.status===304)return null;
+ if(!r.ok)throw new Error('Something went wrong.');
+ const next=await r.json();stateTag=r.headers.get('ETag')||'';return next;
+}
 async function load(background=false){
  try{
-  const next=await api('/api/state');
+  const next=await fetchState();
+  if(!next){if(!background)render();return;}
   next.batches||=[];
-  const signature=JSON.stringify(next);
-  if(background&&signature===lastSignature)return;
-  lastSignature=signature;
   notifyErrors(next);
   state=next;loaded=true;
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
@@ -396,7 +401,7 @@ function render(){
  journeyMount();receiptMount();rjMount();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
-document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);},true);
+document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
 const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity']];
 function shell(){
@@ -772,7 +777,7 @@ function watchProgress(pr){
  return `<small class="pr-progress-k">${w.failing.length?'Failing':w.running.length?'Running':'Checks'}</small><span class="watch-checks">${line}</span><small>checked ${relative(pr.observedAt)}</small>`;
 }
 function prRowProgress(pr){
- const run=state.runs.filter(r=>!r.issueTask&&!r.reviewTask).map(r=>prRunActivity(r,pr)).find(Boolean)?.run;
+ const run=state.runs.find(r=>!r.issueTask&&!r.reviewTask&&runCoversPR(r,pr));
  if(!run){const from=launchedFrom(pr),launch=from&&state.runs.find(r=>r.issueTask==='implement'&&r.issueUrls?.includes(from.url));
   if(!launch)return '<span class="muted">No runs yet</span>';
   const [label,tone]=launch.status==='running'?['Running','purple']:runState(launch);
@@ -923,11 +928,24 @@ function runResult(run,report=runReport(run),scoped=false){
  const missing=scoped&&runReport(run)?'The report does not mention this PR.':run.status==='completed'?`The agent finished without writing ${explain?'an explanation':'a report'}.`:`The agent stopped before writing ${explain?'an explanation':'a report'}.`;
  return `<p class="run-result-missing">${icon('alert')}${missing}</p>${runDownloads(run)}`;
 }
-function agentLogEntry(run,log,key){
+/* A finished run's state keeps each command's first line; opening its output reads the full progress once. */
+const fullProgress=new Map();
+function loadFullProgress(id){
+ if(fullProgress.has(id))return;
+ fullProgress.set(id,null);
+ api(`/api/runs/${encodeURIComponent(id)}/progress`).then(({progress})=>{fullProgress.set(id,progress||[]);render();refreshModal();},()=>fullProgress.delete(id));
+}
+function fullEntry(run,log){
+ if(!log.slim)return log;
+ return fullProgress.get(run.id)?.find(f=>f.at===log.at&&f.stage===log.stage&&f.kind===log.kind)||log;
+}
+function agentLogEntry(run,entry,key){
+ const log=fullEntry(run,entry),waiting=log.slim;
  const text=String(log.text||''),lines=text.split('\n'),time=`<time>${esc(exactTime(log.at))}</time>`;
- if(!isCommandEntry(run,log)||lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
+ if(!isCommandEntry(run,log)||!waiting&&lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
  const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
- return `<div class="log-entry is-command">${time}<pre>${esc(head)}</pre><details class="log-more" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>Show full output (${lines.length} ${lines.length===1?'line':'lines'})</summary><pre>${esc(text)}</pre></details></div>`;
+ const open=isOpen(key);if(open&&waiting)loadFullProgress(run.id);
+ return `<div class="log-entry is-command">${time}<pre>${esc(head)}</pre><details class="log-more" data-key="${esc(key)}" ${waiting?`data-full-run="${esc(run.id)}"`:''} ${open?'open':''}><summary>Show full output${waiting?'':` (${lines.length} ${lines.length===1?'line':'lines'})`}</summary><pre>${waiting?'Loading the full output…':esc(text)}</pre></details></div>`;
 }
 function agentLog(run,entries,key,openByDefault=false){
  const shown=entries.filter(e=>e.text).slice(-40);
@@ -1344,8 +1362,8 @@ function reviewDecision(r){
 function runSkills(run){
  const seen=new Set();
  // Entries trimmed before the first line was kept start mid-output, so their "first line" may quote other repos' skills.
- const cut=t=>t.length>=12000&&t.split('\n',2)[1]!=='…';
- for(const s of run.progress||[])if(s.kind==='command'&&!cut(String(s.text)))for(const m of String(s.text).split('\n')[0].matchAll(/skills\/([\w.-]+)\/[\w.-]+(?:\/[\w.-]+)*\.(?:md|sh|js|ts|py|json)\b/g))if(m[1]!=='_shared')seen.add(m[1]);
+ const cut=s=>s.cut||String(s.text).length>=12000&&String(s.text).split('\n',2)[1]!=='…';
+ for(const s of run.progress||[])if(s.kind==='command'&&!cut(s))for(const m of String(s.text).split('\n')[0].matchAll(/skills\/([\w.-]+)\/[\w.-]+(?:\/[\w.-]+)*\.(?:md|sh|js|ts|py|json)\b/g))if(m[1]!=='_shared')seen.add(m[1]);
  return seen;
 }
 /* ── Review journey: the Live constellation for one PR review, built from what the run recorded ── */
@@ -1377,7 +1395,7 @@ const staleText=(s,reviewed)=>`${s.by?`@${s.by} pushed`:'New commits:'} ${s.now.
    review agent confirmed it. Loaded once per PR when its journey is shown; null until then. */
 const peerGates=new Map();
 function loadPeerGates(url){
- if(!url||peerGates.has(url))return;
+ if(!/\/pull\/\d+$/.test(url||'')||peerGates.has(url))return;
  peerGates.set(url,{loading:true});
  api(`/api/reviews/gates?url=${encodeURIComponent(url)}`).then(({pr})=>{peerGates.set(url,{pr});render();refreshModal();},e=>{peerGates.set(url,{failed:e.message});});
 }
@@ -1511,7 +1529,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
   return `<button class="jl-pick tone-${e.tone} ${on?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" data-num="${esc(e.num)}" aria-pressed="${on}">${gemDot(e.tone,g.some(x=>x.running)?'pulse':'')}<b>${demo?esc(e.chip):esc(e.badge||`#${e.num}`)}</b><span>${esc(demo?e.kicker:e.chip)}</span>${g.length>1?`<small class="jl-idle">${g.length} reviews</small>`:''}</button>`;}).join('');
  return `<section class="jl jl-journey panel compact rj" id="rj-${esc(key)}" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="${cfg.kind==='triage'?'Triage journey':'Review journey'}">
  <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong>${text?`<span class="muted">${esc(text)}</span>`:''}</header>
- <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}">
+ <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?(cfg.kind==='triage'?'Triaging':'Reviewing'):'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts">${cfg.kind==='review'?`<button type="button" class="jl-replay" data-do="rjMatrix" data-key="${esc(key)}" title="Every step and check of this review">${icon('check')}<span>Readiness matrix</span></button>`:''}<div class="jl-menu rj-menu"></div></div></div></div>
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
@@ -1530,20 +1548,22 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
 </section>`;
 }
 function rjEntry(key){const reg=rjRegistry.get(key);return reg?.entries.find(e=>e.id===rj.sel[key])||reg?.entries[0];}
-function rjPlace(root,u){const x=u*100;root.querySelector('.jl-rider')?.style.setProperty('--x',x);const pin=root.querySelector('.jl-pin'),orb=root.querySelector('.jl-orb');if(pin)pin.style.left=x+'%';if(orb){orb.style.left=x+'%';orb.style.top=JL_Y+'px';}jlSetLit(root,u);}
+function rjPlace(root,u){const x=u*100,rider=root.querySelector('.jl-rider'),pin=root.querySelector('.jl-pin'),orb=root.querySelector('.jl-orb');if(rider){rider.style.setProperty('--x',x);rider.style.translate='';}if(pin){pin.style.left=x+'%';pin.style.translate='';}if(orb&&!jlRoot(root).island){orb.style.left=x+'%';orb.style.top=JL_Y+'px';orb.style.translate='';orb.glide=null;}jlSetLit(root,u);}
 function rjFly(root,key,from,to){
  const lane=rj.lanes.get(key)||{};rj.lanes.set(key,lane);cancelAnimationFrame(lane.raf);lane.flying=false;
  const last=rjLast(key);
  if(from===to||reducedMotion()){rjPlace(root,to/last);jlPing(root,to);return;}
  lane.flying=true;
- const dur=Math.min(1500,520+Math.abs(to-from)*280),t0=performance.now(),orb=root.querySelector('.jl-orb'),trail=[...root.querySelectorAll('.jl-trail i')],hist=[];
- orb?.classList.add('flying');root.querySelector('.jl-trail')?.classList.add('flying');
+ const dur=Math.min(1500,520+Math.abs(to-from)*280),t0=performance.now(),hist=[],orbOn=r=>!jlRoot(r).island;
+ let E=glideEls(root),G=glideStart(E,{x:from/last*100,y:JL_Y},orbOn(root));
+ E.orb?.classList.add('flying');root.querySelector('.jl-trail')?.classList.add('flying');
  const frame=now=>{
   const cur=document.querySelector(`[data-rj="${key}"]`);if(!cur){lane.flying=false;return;}
+  if(cur!==E.r){E=glideEls(cur);G=glideStart(E,G,orbOn(cur),false);glideAdopt(cur);}
   const raw=Math.min(1,(now-t0)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,u=(from+(to-from)*t)/last;
-  rjPlace(cur,u);hist.unshift(u*100);hist.length=Math.min(hist.length,trail.length*2);
-  cur.querySelectorAll('.jl-trail i').forEach((el,i)=>{el.style.left=hist[Math.min(hist.length-1,i*2)]+'%';el.style.top=JL_Y+'px';});
-  if(raw<1)lane.raf=requestAnimationFrame(frame);else{lane.flying=false;cur.querySelector('.jl-orb')?.classList.remove('flying');cur.querySelector('.jl-trail')?.classList.remove('flying');jlPing(cur,to);}
+  hist.unshift({x:u*100,y:JL_Y});hist.length=Math.min(hist.length,E.trail.length*2);
+  glideMove(E,G,{x:u*100,y:JL_Y},raw,orbOn(cur),hist);jlSetLit(cur,u);
+  if(raw<1)lane.raf=requestAnimationFrame(frame);else{lane.flying=false;glideEnd(E,hist);rjPlace(cur,to/last);cur.querySelector('.jl-orb')?.classList.remove('flying');cur.querySelector('.jl-trail')?.classList.remove('flying');jlPing(cur,to);}
  };
  lane.raf=requestAnimationFrame(frame);
 }
@@ -1593,7 +1613,7 @@ function rjApply(root,from=null){
  const list=!p&&n>1?`<div class="jl-menu-list" role="menu">${Array.from({length:n},(_,i)=>n-i).map(k=>`<button type="button" role="menuitem" data-do="rjReplay" data-key="${esc(key)}" data-n="${k}" title="${esc(k===1?'Plays the latest review of this PR.':`Plays the last ${k} reviews of this PR, oldest first, ending on the latest.`)}">${what(k)}</button>`).join('')}</div>`:'';
  root.querySelector('.rj-menu').innerHTML=`<button type="button" class="jl-replay rj-play" data-do="rjPlay" data-key="${esc(key)}" aria-pressed="${Boolean(p)}" title="${p?'Pause':n>1?`Plays the last ${n} reviews of this PR, oldest first`:'Plays this review from the start'}">${icon(p?'stop':'refresh')}<span>${p?'Pause':'Replay'}</span></button>${list}`;
  const last=rjLast(key),review=rjCfg(key).kind==='review';
- if(jlRoot(root).island){const u=node/last;root.querySelector('.jl-rider')?.style.setProperty('--x',u*100);const pin=root.querySelector('.jl-pin');if(pin)pin.style.left=u*100+'%';jlSetLit(root,u);jlIslandPaint(root);return;}
+ if(jlRoot(root).island){const u=node/last,rider=root.querySelector('.jl-rider');if(rider){rider.style.setProperty('--x',u*100);rider.style.translate='';}const pin=root.querySelector('.jl-pin');if(pin){pin.style.left=u*100+'%';pin.style.translate='';}jlSetLit(root,u);jlIslandPaint(root);return;}
  if(from!=null&&from!==node)rjFly(root,key,from,node);else if(!rj.lanes.get(key)?.flying)rjPlace(root,node/last);
  if(p&&p.id===e.id&&review)rjCelebrate(root,key,e,step,from);
  if(!rjRegistry.get(key)?.demo&&(p&&p.id===e.id||reducedMotion()))setTimeout(()=>review?rjDockAt(e,step):ijDockAt(key,e,step),rjFlyMs(from,node));
@@ -1676,7 +1696,8 @@ function reviewJourneyEntries(rows,titleOf,requesterOf){
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}))},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks:rjChecks(r.run,r.result),islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files})),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...rjChecks(r.run,r.result)]},
+  const code=rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}),checks=rjChecks(r.run,r.result);
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),level:r.run.reviewLevels?.[r.url]||null,skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks]},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Pulsar review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -1773,10 +1794,12 @@ function reviewDock(id=reviewDockId){
   <div class="dock-actions"><span ${why?`title="${esc(why)}"`:''}><button class="dock-action primary" data-do="reviewRequested" data-url="${esc(url)}" ${why?'disabled':''}>${icon('refresh')}<span>${why?`Review again · ${esc(b.short)}`:'Review again'}</span></button></span></div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;}
- const post=(event,tone,label)=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon(REVIEW_EVENT[event].icon)}<span>${label}</span></button>`;
- // Only the agent's recommendation is offered; leaving a PR unapproved is a comment, not a request for changes. The post window edits the text.
+ const post=(event,tone,label,extra='')=>`<button class="dock-action ${tone}" data-do="postReview" data-event="${event}" data-rec="${esc(rec)}" data-run="${esc(run.id)}" data-number="${esc(x.number)}"${extra}>${icon(REVIEW_EVENT[event].icon)}<span>${label}</span></button>`;
+ /* The agent's recommendation is offered first; leaving a PR unapproved is a comment, not a request for changes. When the
+    code passed and only an approval-rule gate held it back, the maintainer may approve anyway. The post window edits the text. */
  const want=rec==='approve'?'APPROVE':rec==='request-changes'?'REQUEST_CHANGES':'COMMENT',tone=want==='COMMENT'?'amber':REVIEW_EVENT[want].tone;
- const actions=post(want,tone,REVIEW_EVENT[want].button);
+ const anyway=want==='COMMENT'&&!x.outsideArea&&!contradictions(x,{event:'APPROVE'}).some(c=>['approve-open','approve-defect'].includes(c.id));
+ const actions=post(want,tone,REVIEW_EVENT[want].button)+(anyway?post('APPROVE','success','Approve anyway',' data-anyway="1" title="The code passed review. Approve past the approval-rule gate the review held on, naming what must still be green before merge."'):'');
  return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
   <div class="dock-count is-${ok?'emerald':rec==='request-changes'?'ruby':'topaz'}" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${ok?'Approved':rec==='request-changes'?'Changes needed':'Not approved'}${x.outsideArea?' · optional':''}</span></div>
   <div class="dock-actions">${actions}${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
@@ -2346,14 +2369,14 @@ function islandLanePaint(cur,st){
   const reach=c.waiting?0:c.state==="run"?.86*tau:c.end>0?Math.min(1,tau/c.end):tau>0?1:0,p=racing?c.ticks.filter(t=>t<=tau+1e-9).length:0,f=racing?c.fticks.filter(t=>t<=tau+1e-9).length:0,done=racing&&c.state!=="skip"&&tau>=c.end-1e-9;
   sum+=c.ran>0?Math.min(p,c.ran):done?lanePassed(c):0;
   const li=lanes[k];if(li){
-   li.querySelector(".jl-lane-lit").style.width=`${reach*lit}px`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
+   li.querySelector(".jl-lane-lit").style.transform=`scaleX(${lit?reach:0})`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
    const s=li.querySelector("small"),text=c.state==="skip"?(c.gate&&c.word||"skipped"):done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?"checking":`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
   const d=dots[k];if(d){
    const at=phase==="fan"?[0,islandLaneY(k)]:phase==="race"?[dir*reach*tw,islandLaneY(k)]:[0,ISLAND.fork];
-   d.style.left=`${at[0]}px`;d.style.top=`${at[1]}px`;d.classList.toggle("rest",phase==="race"&&done);
+   d.style.translate=`${at[0]}px ${at[1]}px`;d.classList.toggle("rest",phase==="race"&&done);
   }
  });
  st.count=sum;islandLabel(cur,st);
@@ -2375,13 +2398,13 @@ function jlIslandPaint(root){
  isl.classList.toggle("open",islandOpen(st));isl.classList.toggle("ready",LANES_SHOWN.includes(st.phase));
  isl.classList.toggle("split",SPLIT.includes(st.phase));isl.classList.toggle("racing",st.phase==="race");
  islandLanePaint(cur,st);
- if(orb){const o=islandOrb(st);orb.classList.remove("flying","rev");orb.classList.add("jl-diving");orb.classList.toggle("jl-split",SPLIT.includes(st.phase));orb.style.opacity="";orb.style.left=`calc(${sx} + ${o.x}px)`;orb.style.top=`${o.y}px`;}
+ if(orb){glideRelease(orb);const o=islandOrb(st);orb.classList.remove("flying","rev");orb.classList.add("jl-diving");orb.classList.toggle("jl-split",SPLIT.includes(st.phase));orb.style.opacity="";orb.style.left=sx;orb.style.top=`${JL_Y}px`;orb.style.translate=`${o.x}px ${o.y-JL_Y}px`;}
  return {cur,isl};
 }
 function jlIslandClose(root){
  const lane=jlRoot(root),cur=document.getElementById(root.id)||root,isl=cur.querySelector(".jl-island");
  const orb=cur.querySelector(".jl-orb.jl-diving"),was=lane.island;
- if(orb){orb.classList.remove("jl-split");orb.style.opacity="";orb.style.left=was&&lane.orbAt==null?`${was.station*was.step}%`:stationX(lane.orbAt??was?.station??JS.ci);orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
+ if(orb){glideRelease(orb);orb.classList.remove("jl-split");orb.style.opacity="";orb.style.translate="";orb.style.left=was&&lane.orbAt==null?`${was.station*was.step}%`:stationX(lane.orbAt??was?.station??JS.ci);orb.style.top=`${JL_Y}px`;setTimeout(()=>{if(!lane.island)orb.classList.remove("jl-diving");},520);}
  if(was){cancelAnimationFrame(was.raf);islandLabel(cur,was,true);if(was.prev.text)jlCounted.set(was.key,was.prev.text);}
  (lane.islandTimers||[]).forEach(clearTimeout);lane.islandTimers=[];lane.island=null;lane.islandEnd=0;
  if(!isl)return;
@@ -2434,13 +2457,58 @@ function jlLayout(root){
  return g;
 }
 addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
-function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');
+// The ping restarts once a frame has drawn without it; reading layout to restart it now would stall a flight passing the station.
+function jlPing(root,i){const el=root.querySelectorAll('.jl-station')[i];if(!el)return;el.classList.remove('ping');requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('ping')));
  const key=root.dataset.rj;if(key&&rjCfg(key)?.ignite===i&&root.querySelector('.jl-stage')?.dataset.tone!=='ruby')el.classList.add('ignite');}
-function jlSetLit(root,u){const from=Number(root.dataset.litFrom)||0,rect=root.querySelector('.jl-lit-clip rect');rect?.setAttribute('x',from*1000);rect?.setAttribute('width',Math.max(0,Math.max(0,u,Number(root.dataset.litMin)||0)-from)*1000);root.querySelector('.jl-stage')?.style.setProperty('--pos',u*100);}
+// The stage glow follows the orb on its own layer; a custom property on the stage would restyle and repaint all of it.
+function jlSetLit(root,u){const from=Number(root.dataset.litFrom)||0,rect=root.querySelector('.jl-lit-clip rect');rect?.setAttribute('x',from*1000);rect?.setAttribute('width',Math.max(0,Math.max(0,u,Number(root.dataset.litMin)||0)-from)*1000);const glow=root.querySelector('.jl-glow i');if(glow)glow.style.left=`${u*100}%`;}
+/* A flight moves the orb, its trail, the pin and the ticket with translate from where it began, so the compositor glides
+   them at subpixel precision; left and top snap to whole pixels and lay the track out again every frame. An orb still
+   gliding back from an island starts the flight where it is and eases into the rail. */
+const glideEls=r=>({r,rider:r.querySelector('.jl-rider'),pin:r.querySelector('.jl-pin'),orb:r.querySelector('.jl-orb'),trail:[...r.querySelectorAll('.jl-trail i')]});
+function glideStart(E,p,orbOn,measure=true){
+ const G={x:p.x,y:p.y,W:E.r.querySelector('.jl-inner')?.clientWidth||1000,RW:E.rider?.offsetWidth||0,ox:0,oy:0};
+ const was=measure&&orbOn&&E.orb?.classList.contains('jl-diving')?E.orb.getBoundingClientRect():null;
+ if(E.rider){E.rider.style.setProperty('--x',p.x);E.rider.style.translate='';}
+ if(E.pin){E.pin.style.left=p.x+'%';E.pin.style.translate='';}
+ for(const el of E.trail){el.style.left=p.x+'%';el.style.top=p.y+'px';el.style.translate='';}
+ if(E.orb&&orbOn){
+  E.orb.classList.remove('jl-diving','jl-split');E.orb.style.translate='';E.orb.style.left=p.x+'%';E.orb.style.top=p.y+'px';E.orb.glide={x:p.x,y:p.y};
+  if(was){const now=E.orb.getBoundingClientRect();G.ox=was.left-now.left;G.oy=was.top-now.top;}
+ }
+ return G;
+}
+// A journey rebuilt mid-flight shows its orb and trail flying at once, not fading in from hidden.
+function glideAdopt(r){
+ const els=[r.querySelector('.jl-orb'),r.querySelector('.jl-trail')].filter(Boolean);
+ for(const el of els){el.style.transition='none';el.classList.add('flying');}
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{for(const el of els)el.style.transition='';}));
+}
+// An island taking the orb mid-flight first pins it where the flight has it, so the dive starts from there.
+function glideRelease(orb){
+ if(!orb?.glide)return;
+ const {x,y}=orb.glide;orb.glide=null;
+ orb.style.transition='none';orb.style.left=x+'%';orb.style.top=y+'px';orb.style.translate='';void orb.offsetLeft;orb.style.transition='';
+}
+function glideMove(E,G,p,raw,orbOn,trail){
+ const px=x=>(x-G.x)/100*G.W,back=raw<.3?(1-raw/.3)**2:0;
+ if(E.rider)E.rider.style.translate=`${(p.x-G.x)/100*(G.W-G.RW)}px 0`;
+ if(E.pin)E.pin.style.translate=`${px(p.x)}px 0`;
+ if(E.orb&&orbOn){
+  if(!E.orb.glide){E.orb.classList.remove('jl-diving','jl-split');E.orb.style.left=G.x+'%';E.orb.style.top=G.y+'px';G.ox=G.oy=0;}
+  E.orb.style.translate=`${px(p.x)+G.ox*back}px ${p.y-G.y+G.oy*back}px`;E.orb.style.opacity=p.o??'';E.orb.glide={x:p.x,y:p.y};
+ }
+ E.trail.forEach((el,i)=>{const h=trail[Math.min(trail.length-1,i*2)];if(h)el.style.translate=`${px(h.x)}px ${h.y-G.y}px`;});
+}
+function glideEnd(E,trail){
+ for(const el of [E.rider,E.pin])if(el)el.style.translate='';
+ if(E.orb?.glide){E.orb.style.translate='';E.orb.glide=null;}
+ E.trail.forEach((el,i)=>{const h=trail[Math.min(trail.length-1,i*2)];el.style.translate='';if(h){el.style.left=h.x+'%';el.style.top=h.y+'px';}});
+}
 /* The page re-renders on fresh data, so a flight lives on the lane and a rebuilt journey adopts it instead of restarting or snapping. */
 function jlAdopt(root){
  const fl=jlRoot(root).flight;if(!fl)return false;
- if(fl.root!==root){fl.root=root;root.querySelector('.jl-orb')?.classList.add('flying');root.querySelector('.jl-trail')?.classList.add('flying');}
+ if(fl.root!==root){fl.root=root;glideAdopt(root);}
  return true;
 }
 /* A station the PR has not reached: the orb glides there for a look and comes back to where the PR is. */
@@ -2464,10 +2532,11 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  const lane=jlRoot(root);
  if(from===to&&lane.flight?.to===to&&jlAdopt(root))return Math.max(1,lane.flight.dur-(performance.now()-lane.flight.t0));
  cancelAnimationFrame(lane.raf);lane.flight=null;
- const els=r=>({r,rider:r.querySelector('.jl-rider'),pin:r.querySelector('.jl-pin'),orb:r.querySelector('.jl-orb'),trailBox:r.querySelector('.jl-trail'),trail:[...r.querySelectorAll('.jl-trail i')],g:jlGeom(r)});
+ const els=r=>({...glideEls(r),trailBox:r.querySelector('.jl-trail'),g:jlGeom(r)});
  let E=els(root);
  const place=p=>{E.rider?.style.setProperty('--x',p.x);if(E.pin)E.pin.style.left=p.x+'%';if(E.orb&&!lane.island){E.orb.style.left=p.x+'%';E.orb.style.top=p.y+'px';E.orb.style.opacity=p.o??'';}};
- const end=()=>{lane.flight=null;place({x:to*JL_STEP,y:E.g.Y});if(mark)jlSetLit(E.r,to/JL_SPAN);E.orb?.classList.remove('flying');E.trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(E.r,to);};
+ const hist=[];let G=null;
+ const end=()=>{lane.flight=null;glideEnd(E,hist);place({x:to*JL_STEP,y:E.g.Y});if(mark)jlSetLit(E.r,to/JL_SPAN);E.orb?.classList.remove('flying');E.trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(E.r,to);};
  if(from===to||reducedMotion()||!E.rider){end();return 0;}
  const dur=(viaOrbit?1350:Math.min(1600,560+Math.abs(to-from)*300))*speed;
  /* The orb emerges from the gem centre, leaves along the rail (or from the gem's left point onto the orbit arc) and merges back into the destination gem. */
@@ -2484,16 +2553,15 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  };
  E.orb?.classList.add('flying');E.orb?.classList.toggle('rev',to<from);E.trailBox?.classList.add('flying');
  const fl=lane.flight={root,to,dur,t0:performance.now()};
- const hist=[];let passed=Math.floor(from);
+ G=glideStart(E,point(0),!lane.island);let passed=Math.floor(from);
  const frame=now=>{
   if(lane.flight!==fl)return;
-  if(fl.root!==E.r)E=els(fl.root);
+  if(fl.root!==E.r){E=els(fl.root);G=glideStart(E,G,!lane.island,false);}
   if(!E.rider?.isConnected){lane.flight=null;return;}
   const raw=Math.min(1,Math.max(0,now-fl.t0)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
-  place(p);if(mark)jlSetLit(E.r,p.u);fl.at=p.u*JL_SPAN;
-  if(mark&&!viaOrbit&&to>from){const k=Math.floor(p.u*JL_SPAN+1e-6),sts=E.r.querySelectorAll('.jl-station');while(passed<Math.min(k,to-1)){passed++;jlPing(E.r,passed);if(!sts[passed].classList.contains('off'))sts[passed].classList.add('done');}}
   hist.unshift(p);hist.length=Math.min(hist.length,E.trail.length*2);
-  E.trail.forEach((el,i)=>{const h=hist[Math.min(hist.length-1,i*2)];el.style.left=h.x+'%';el.style.top=h.y+'px';});
+  glideMove(E,G,p,raw,!lane.island,hist);if(mark)jlSetLit(E.r,p.u);fl.at=p.u*JL_SPAN;
+  if(mark&&!viaOrbit&&to>from){const k=Math.floor(p.u*JL_SPAN+1e-6),sts=E.r.querySelectorAll('.jl-station');while(passed<Math.min(k,to-1)){passed++;jlPing(E.r,passed);if(!sts[passed].classList.contains('off'))sts[passed].classList.add('done');}}
   if(raw<1)lane.raf=requestAnimationFrame(frame);else end();
  };
  lane.raf=requestAnimationFrame(frame);
@@ -2505,7 +2573,7 @@ const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
-function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&prRunActivity(r,pr)&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
+function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT)&&runCoversPR(r,pr));}
 // PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
 // PRs closed without merging follow those, over the same week.
 function closedThisWeek(pr){
@@ -2517,7 +2585,17 @@ function landedThisWeek(pr){
  if(pr.state!=='MERGED'||!(Date.parse(pr.mergedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
  const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
 }
+/* One render asks for the Live list several times: the tab count, the board and its dock. The list is kept while the
+   state, local activity and sign-in are the same, for a moment, since elapsed times in it move. */
+let liveMemo={map:new Map()};
 function liveEntries(p,{all=false}={}){
+ const login=connections.github?.login;
+ if(liveMemo.state!==state||liveMemo.local!==liveLocal.items||liveMemo.login!==login||Date.now()-liveMemo.at>2000)liveMemo={state,local:liveLocal.items,login,at:Date.now(),map:new Map()};
+ const key=`${p?.id||''}|${all}`;
+ if(!liveMemo.map.has(key))liveMemo.map.set(key,liveList(p,all));
+ return [...liveMemo.map.get(key)];
+}
+function liveList(p,all){
  const out=[];
  for(const pr of state.prs){
   const owner=projectByRepo(pr.repo);
@@ -3117,7 +3195,7 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Live journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}">
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -3916,10 +3994,13 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   if(open)document.getElementById('review-text')?.focus();else document.querySelector('.review-link-open')?.focus();},
  toggleReviewRounds:t=>{const url=t.dataset.id;reviewRoundsOpen.has(url)?reviewRoundsOpen.delete(url):reviewRoundsOpen.add(url);render();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
- postReview:t=>{
+ postReview:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;
-  const ev=REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}`,body=reviewEdits.get(key)??reviewDraft(x);
-  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewInlineFields(x)}${reviewMissed(x,reviewAllText(body,x))}<div data-clash>${reviewClash(x,ev,reviewAllText(body,x))}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
+  const anyway=t.dataset.anyway==='1',ev=anyway?'APPROVE':REVIEW_EVENT[t.dataset.event]?t.dataset.event:'COMMENT',E=REVIEW_EVENT[ev],key=`rc-${run.id}-${x.number}${anyway?'-anyway':''}`;
+  let body=reviewEdits.get(key);
+  if(body==null&&anyway){t.disabled=true;let live={};try{const {pr}=await api(`/api/reviews/gates?url=${encodeURIComponent(x.url)}`);if(pr?.headRefOid&&x.head&&pr.headRefOid.startsWith(x.head.slice(0,7)))live=watchReport({...pr,url:x.url});}catch{}t.disabled=false;body=approveAnywayText(x,live);}
+  body??=reviewDraft(x);
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}${anyway?' anyway':''}</h2><p>Pulsar ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${anyway?', past the gate the review held approval on. The text names what must still be green before merge':E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewInlineFields(x)}${reviewMissed(x,reviewAllText(body,x))}<div data-clash>${reviewClash(x,ev,reviewAllText(body,x))}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
   const ta=modal.querySelector('#review-body'),form=modal.querySelector('#review-form');
   form?.addEventListener('input',e=>{if(e.target.name==='acknowledged')return;const all=reviewAllText(ta.value,x,inlineEdits(form,x)),old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,all);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)(modal.querySelector('.review-inline-edit')||ta).insertAdjacentHTML('afterend',html);
    const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,all);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
@@ -4142,4 +4223,9 @@ stream.addEventListener('open',()=>{clearTimeout(rebootTimer);const o=document.g
 let devHandler=null;const devQueue=[],onDev=e=>devHandler?devHandler(e):devQueue.push(e);
 stream.addEventListener('dev-hello',onDev);stream.addEventListener('dev-reload',onDev);
 import('./dev-reload.js').then(m=>{devHandler=m.devReload();devQueue.splice(0).forEach(devHandler);},()=>{});
-stream.onmessage=()=>{clearTimeout(backgroundTimer);backgroundTimer=setTimeout(async()=>{if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},300);};
+// Updates arrive in bursts while an agent works: wait for a quiet moment, but never more than a second behind.
+let burstStart=0;
+stream.onmessage=()=>{
+ const now=Date.now();burstStart||=now;clearTimeout(backgroundTimer);
+ backgroundTimer=setTimeout(async()=>{burstStart=0;if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},Math.max(0,Math.min(300,burstStart+1000-now)));
+};

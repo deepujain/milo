@@ -24,7 +24,13 @@ function invoked(text){
 // A run whose output goes to a file named for the base (base-tests.log) or that runs inside a base worktree checks the base commit, not the PR.
 const onBase=line=>/>\s*\S*\bbase[-_.]\S*|(?:\bcd|-C)\s+\S*\bbase\b/i.test(line);
 
+const commandMemo=new WeakMap();
 function commands(run){
+ const list=run.progress,hit=commandMemo.get(run);
+ if(hit?.list===list&&hit.n===list?.length)return hit.value;
+ const value=parseCommands(run);commandMemo.set(run,{list,n:list?.length,value});return value;
+}
+function parseCommands(run){
  return (run.progress||[]).filter(s=>s.kind==='command').map(s=>{const t=String(s.text),line=t.split('\n')[0],m=t.match(/^Exit:\s*(-?\d+)\s*$/m);
   return {text:t,line,run:invoked(t),at:Date.parse(s.at)||0,exit:m?Number(m[1]):null};});
 }

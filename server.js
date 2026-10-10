@@ -38,6 +38,7 @@ import { projectHarness, frontMatter } from './lib/harness.js';
 const harnessCache=new Map();
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
@@ -57,7 +58,7 @@ const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
 {let changed=false;for(const run of store.state.runs)if(run.reviewResults?.reviews)run.reviewResults.reviews=run.reviewResults.reviews.map(x=>{const y=recheckHeld(x);if(y!==x)changed=true;return y;});if(changed)store.save();}
 const liveCache = { at:0, items:[], pending:null };
-const liveStatus = createLiveStatus({ gh:args=>gh(args) });
+const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:items=>applyLiveStatus(items) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
 const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
@@ -464,7 +465,7 @@ async function startRun(pr, action) {
       run.status='completed'; run.finishedAt=new Date().toISOString();
       event('agent',`${action==='fix'?'Local patch ready':'Review complete'} for #${pr.number}. ${action==='fix'?'Nothing has been pushed.':'Report is available in the PR details.'}`,pr.id);
     } catch(e) { run.status=run.status==='stopped'?'stopped':'failed'; run.error=e.message; event('error',run.error,pr.id); }
-    finally { clearTimeout(timer); processes.delete(run.id); store.save(); broadcast(); void archive(run); }
+    finally { clearTimeout(timer); processes.delete(run.id); store.settleProgress(run); store.save(); broadcast(); void archive(run); }
   })();
   return run;
 }
@@ -605,7 +606,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
+ finally{addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  return run;
 }
 /* Review activity by others since a Loop round ended: reviews that ask for something, inline comments, and comments
@@ -659,6 +660,35 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   await refreshScoped();
  }
 }
+/* The page refetches state on every change, so the body is the store's own serialization, kept until the store
+   changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
+   skips it. */
+let stateCache=null;
+function stateBody(){
+  const fresh=stateCache?.version===store.version;
+  if(fresh&&Date.now()-stateCache.at<5000)return stateCache;
+  const base=fresh?JSON.stringify(store.state):store.serialized();
+  const text=`${base.slice(0,-1)},${JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true},standing:standingCatalog()}).slice(1)}`;
+  const etag=stateCache?.text===text?stateCache.etag:`"${createHash('sha1').update(text).digest('base64url')}"`;
+  return stateCache={version:store.version,at:Date.now(),text,etag};
+}
+// Local worktree activity and GitHub's live status for Live. Both answer from their last reading while a newer one runs;
+// only the first reading after a start is waited for, and the server takes it at startup.
+async function liveActivity(){
+  if(!liveCache.at||Date.now()-liveCache.at>20000){
+    liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:async repo=>{
+      const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
+      if(saved)return saved;
+      const project=store.state.projects.find(p=>p.repo===repo);
+      const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
+      return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,exec:noClone}).catch(()=>null))?.directory;
+    }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
+    if(!liveCache.at)await liveCache.pending;
+  }
+  const status=await liveStatus.get(livePRs());
+  applyLiveStatus(status.items);
+  return status;
+}
 function json(res, status, data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
 async function body(req) { let raw=''; for await(const part of req) { raw+=part; if(raw.length>16384) throw new Error('Request is too large.'); } return raw?JSON.parse(raw):{}; }
 const server = http.createServer(async(req,res)=>{
@@ -687,10 +717,15 @@ const server = http.createServer(async(req,res)=>{
       const run=store.state.runs.find(r=>r.id===ctx[1]);if(!run)return json(res,404,{error:'Run not found.'});
       try{return json(res,200,await runContext(run,root));}catch{return json(res,200,{error:'The Codex session log for this run could not be read.'});}
     }
+    const prog=url.pathname.match(/^\/api\/runs\/([\w-]+)\/progress$/);
+    if(prog&&req.method==='GET'){
+      const run=store.state.runs.find(r=>r.id===prog[1]);if(!run)return json(res,404,{error:'Run not found.'});
+      return json(res,200,{progress:store.fullProgress(run)});
+    }
     const dl=url.pathname.match(/^\/api\/runs\/([\w-]+)\/(log|report)\.txt$/);
     if(dl&&req.method==='GET'){
       const run=store.state.runs.find(r=>r.id===dl[1]);if(!run)return json(res,404,{error:'Run not found.'});
-      const text=dl[2]==='log'?await runLogText(dataDir,run):runReportText(run);
+      const text=dl[2]==='log'?await runLogText(dataDir,{...run,progress:store.fullProgress(run)}):runReportText(run);
       res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':`attachment; filename="pulsar-${dl[2]==='log'?'agent-log':'agent-report'}-${run.id.slice(0,8)}.txt"`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
       return res.end(text);
     }
@@ -709,7 +744,11 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{return json(res,200,await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects));}catch{return json(res,404,{error:'Skill document not found.'});}}
-    if(url.pathname==='/api/state' && req.method==='GET') return json(res,200,{...store.state,capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true},standing:standingCatalog()});
+    if(url.pathname==='/api/state' && req.method==='GET'){
+      const body=stateBody();
+      if(req.headers['if-none-match']===body.etag){res.writeHead(304,{ETag:body.etag,'Cache-Control':'no-cache'});return res.end();}
+      res.writeHead(200,{'Content-Type':'application/json',ETag:body.etag,'Cache-Control':'no-cache'});return res.end(body.text);
+    }
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
@@ -904,18 +943,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/commands'&&req.method==='POST')return json(res,202,await startCommand(await body(req)));
     if(url.pathname==='/api/live-activity' && req.method==='GET'){
-      if(!liveCache.at||Date.now()-liveCache.at>20000){
-        liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:async repo=>{
-          const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
-          if(saved)return saved;
-          const project=store.state.projects.find(p=>p.repo===repo);
-          const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
-          return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,exec:noClone}).catch(()=>null))?.directory;
-        }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
-        if(!liveCache.at)await liveCache.pending;
-      }
-      const status=await liveStatus.get(livePRs());
-      applyLiveStatus(status.items);
+      const status=await liveActivity();
       return json(res,200,{items:liveCache.items,observedAt:new Date(liveCache.at).toISOString(),github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
     }
     if(url.pathname==='/api/merged' && req.method==='GET'){
@@ -1253,7 +1281,7 @@ async function autoReview(items){
   }
 }
 setInterval(()=>{void syncReviewRequests();},180000).unref();
-setInterval(()=>{void readRateLimit();},60000).unref();setTimeout(()=>{void readRateLimit();},2000).unref();
+setInterval(()=>{void readRateLimit();},60000).unref();setTimeout(()=>{void liveActivity().catch(()=>{});},1500).unref();setTimeout(()=>{void readRateLimit();},2000).unref();
 setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter(r=>r.kind==='review').slice(0,30))void recordReviewAuthors(r);},5000).unref();
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
@@ -1266,7 +1294,7 @@ function shutdown() {
     if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; }
     child?.kill('SIGTERM');
   }
-  store.save();
+  store.save();store.flush();
   for (const res of clients) res.end();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

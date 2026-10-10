@@ -110,6 +110,24 @@ function policyFixes(gates){
 export const policyOpen=r=>(r?.policy?.gates||[]).filter(g=>g.state==='failed'||g.state==='pending');
 export const hasPolicy=r=>Boolean(r?.policy?.gates?.length);
 
+/* The approval a maintainer posts past the review's recommendation: why the code is right, what must still turn green on
+   this head before merge (running or failing checks, recommended E2E not yet passed), which approval-rule gate it overrides,
+   and that a later code push needs a fresh review. checks is the live {failing,running} report for the head. */
+export function approveAnywayText(r,{failing=[],running=[]}={}){
+ const names=xs=>{const n=[...new Set(xs.map(x=>x.name||x))];return n.length>2?`${n.slice(0,-1).join(', ')} and ${n.at(-1)}`:n.join(' and ');};
+ const why=String(r?.comment||'').split(/\n\s*\n/).slice(1).find(p=>p.trim()&&!/^(?:note|Advisor feedback|Recommended E2E|Tested|issue|suggestion|question|chore)\b/i.test(p.trim()));
+ const e2e=(r?.readiness?.e2e?.items||[]).filter(i=>i.applies!==false&&!['passed','not-applicable'].includes(i.state));
+ const wait=[...running,...e2e];
+ const rule=policyOpen(r);
+ return [
+  `LGTM.${why?` ${why.replace(/\s*No inline comments follow\.?/i,'').trim()}`:''}`,
+  failing.length?`Still failing on this head: ${names(failing)}. Merge only after ${failing.length>1?'they are':'it is'} green.`:'',
+  wait.length?`Merge only after ${wait.length>1?'these are':'this is'} green on this head: ${names(wait)}.`:'',
+  rule.length?`${names(rule)} ${rule.length>1?'are':'is'} ${rule.every(g=>g.state==='pending')?'still pending':'not passing'}. I'm approving past ${rule.length>1?'them':'it'} as a maintainer decision.`:'',
+  'If you push code changes after this, please re-request review so the approval covers what actually merges. A branch update from main is fine.'
+ ].filter(Boolean).join('\n\n');
+}
+
 /* Merge readiness, apart from the code verdict. Blockers say whose problem each one is; a branch update is advice only
    with a reason, and an upstream repair must name its commit and the failures it fixes. */
 export const MERGE_STATES=['ready','update-branch','waiting','blocked'];

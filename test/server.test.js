@@ -64,6 +64,12 @@ if(name==='gh') {
  assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
  if(action==='fix')assert.match(run.patch,/example.js/);
  }
+ const first=await fetch(base+'/api/state'),tag=first.headers.get('ETag');await first.arrayBuffer();
+ assert.ok(tag,'state carries an ETag');
+ assert.equal((await fetch(base+'/api/state',{headers:{'If-None-Match':tag}})).status,304,'an unchanged state is not sent again');
+ const done=(await request('/api/state')).data.runs[0];
+ assert.ok(Array.isArray((await request(`/api/runs/${done.id}/progress`)).data.progress),'a run serves its full progress');
+ assert.equal((await request('/api/runs/missing/progress')).status,404);
  assert.equal((await request('/api/settings',{agent:'other'})).status,400);
  assert.equal((await request('/api/settings',{model:'bad model; rm'})).status,400);
  const saved=(await request('/api/settings',{agent:'cursor',model:'claude-opus-5.5'})).data;assert.equal(saved.agent,'cursor');assert.equal(saved.model,'claude-opus-5.5');

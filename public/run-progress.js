@@ -28,6 +28,26 @@ export function addProgress(run,stage,text,kind){
  run.progress.push({stage,text:kept,at:new Date().toISOString(),...(kind?{kind}:{})});
  if(run.progress.length>250)run.progress.splice(0,run.progress.length-250);
 }
+/* A finished run's commands keep their first line, the exit code and the output lines the review evidence reads:
+   the commit a checkout landed on and the checks a Python wrapper ran. A diff summary keeps its output, whose file
+   list is the evidence. The full text stays in the run's progress file and its log. */
+const SLIM_AT=1200,KEEP_OUTPUT=/--stat\b|--name-only\b|--name-status\b/;
+const CALLS=/subprocess\.(?:run|call|check_call|check_output|Popen)\(\s*\[[^\]]*\]/g,HEADS=/^HEAD is now at .*$/gm,EXIT=/^Exit:.*$/gm;
+export function slimEntry(e){
+ const t=String(e.text??'');
+ if(e.kind!=='command'||e.slim||t.length<=SLIM_AT)return e;
+ const nl=t.indexOf('\n'),line=nl<0?t:t.slice(0,nl);
+ if(KEEP_OUTPUT.test(line))return e;
+ // Entries cut before their first line was kept start mid-output: that line is not a command.
+ const cut=t.length>=12000&&t.split('\n',2)[1]!=='…';
+ const facts=[...(/\bpython3?\b/.test(line)?t.match(CALLS)||[]:[]),...(t.match(HEADS)||[]),...(t.match(EXIT)||[]).slice(-1)];
+ return {...e,text:[line.slice(0,2000),'…',...facts].join('\n'),slim:t.length,...(cut?{cut:true}:{})};
+}
+export function slimProgress(list){
+ if(!list?.length)return list;
+ const out=list.map(slimEntry);
+ return out.some((e,i)=>e!==list[i])?out:list;
+}
 export function stripStage(text){return String(text||'').replace(/\[PULSAR_STAGE:\w+\]\s*/g,'').trim();}
 // The final answer is the agent messages after the last tool call; command output never joins it.
 export function reportTracker(){
@@ -83,7 +103,9 @@ function prTableColumn(paragraph,number){
  return rows.map(r=>`| ${cells(r).filter((_,i)=>keep[i]).join(' | ')} |`).join('\n');
 }
 // Shared batch narration is deliberately excluded from individual PR activity.
-const commandUrls=run=>[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0]);
+// Each page render asks about every PR against every run; state objects are replaced on reload, so answers are kept per object.
+const urlMemo=new WeakMap(),activityMemo=new WeakMap();
+const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.set(run,u={c:run.command,v:[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0])});return u.v;};
 // A project run (pulsar repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
 // and afterwards the PRs it refreshed, which its prResults record.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
@@ -94,6 +116,12 @@ export function runCoversPR(run,pr){
  return run.status==='running'&&pr.state==='OPEN'&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
 }
 export function prRunActivity(run,pr){
+ const sig=`${run.progress?.length}|${run.status}|${run.command}|${run.report?.length}|${run.output?.length}`;
+ let byPR=activityMemo.get(run);if(byPR?.sig!==sig)activityMemo.set(run,byPR={sig,map:new WeakMap()});
+ if(!byPR.map.has(pr))byPR.map.set(pr,runActivity(run,pr));
+ return byPR.map.get(pr);
+}
+function runActivity(run,pr){
  const ids=run.prIds||[];
  const urls=commandUrls(run);
  if(!runCoversPR(run,pr))return null;

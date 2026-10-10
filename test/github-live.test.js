@@ -64,6 +64,19 @@ test('live status is cached, batched and shared across callers', async()=>{
   assert.equal(calls.length,4,'refreshes after the TTL');
 });
 
+test('stale mode answers from the last snapshot while the refresh runs, then reports it', async()=>{
+  let t=0;const {gh,calls}=fakeGh();const updates=[];
+  const live=createLiveStatus({gh,now:()=>t,ttl:60000,stale:true,onUpdate:items=>updates.push(items.size)});
+  const first=await live.get([pr(1)]);
+  assert.equal(first.items.size,1,'the first request waits, there is nothing to show yet');
+  t=61000;const second=await live.get([pr(1),pr(2)]);
+  assert.equal(second.items.size,1,'an expired snapshot is answered at once');
+  assert.equal(calls.length,2,'and its refresh has started');
+  await new Promise(r=>setTimeout(r,0));
+  assert.deepEqual(updates,[1,2]);
+  assert.equal(live.snapshot().items.size,2);
+});
+
 test('low quota backs off and reports it', async()=>{
   let t=0;const {gh,calls}=fakeGh(120);
   const live=createLiveStatus({gh,now:()=>t,ttl:60000,lowWater:500,backoffMs:300000});

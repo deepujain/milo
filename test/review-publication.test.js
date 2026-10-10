@@ -1,5 +1,21 @@
 import {test} from 'node:test';import {readFileSync,mkdtempSync,readdirSync,rmSync} from 'node:fs';import {join as pjoin} from 'node:path';import assert from 'node:assert/strict';
-import {normalizeChecks,normalizeFindings,normalizeGates,normalizeMerge,findingHistory,contradictions,outcomes,tallyText} from '../public/review-evidence.js';
+import {normalizeChecks,normalizeFindings,normalizeGates,normalizeMerge,findingHistory,contradictions,outcomes,tallyText,approveAnywayText} from '../public/review-evidence.js';
+
+test('an approval past the review names what must still be green, the overridden gate and the re-review rule',()=>{
+ const r={comment:'Code looks good. Approval waits on the trusted checker.\n\nThe fallback stays in the same thread group. No inline comments follow.\n\nnote: The checker reports incomplete evidence.\n\nTested: unit tests.',
+  policy:{gates:[{name:'CI green',state:'passed'},{name:'Trusted checker',state:'failed'}]},
+  readiness:{e2e:{items:[{name:'onboard-repair',applies:true,state:'not-run'},{name:'switch',applies:true,state:'passed'},{name:'other',applies:false,state:'not-run'}]}}};
+ const text=approveAnywayText(r,{failing:[{name:'lint'}],running:[{name:'e2e-shard'}]});
+ assert.match(text,/^LGTM\. The fallback stays in the same thread group\.\n/);
+ assert.doesNotMatch(text,/No inline comments|note:|Tested:/);
+ assert.match(text,/Still failing on this head: lint\. Merge only after it is green\./);
+ assert.match(text,/Merge only after these are green on this head: e2e-shard and onboard-repair\./);
+ assert.match(text,/Trusted checker is not passing\. I'm approving past it as a maintainer decision\./);
+ assert.match(text,/please re-request review so the approval covers what actually merges\. A branch update from main is fine\.$/);
+ assert.doesNotMatch(text,/[\u2013\u2014]/);
+ const clean=approveAnywayText({comment:'LGTM.',policy:{gates:[]}});
+ assert.equal(clean,'LGTM.\n\nIf you push code changes after this, please re-request review so the approval covers what actually merges. A branch update from main is fine.');
+});
 import {rjChecks,rjGates,rjProofSteps,rjTally,rjCoverage} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
 import {postReview,PostError,liveCi,gateDrift} from '../lib/review-post.js';
