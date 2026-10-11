@@ -108,7 +108,7 @@ test('standing instructions default per project, can be turned off, and stay wit
   const other=commandSpec({command:'repair',target:'a',prIds:['p1'],publish:true},ps,'',known);
   assert.equal(other.standing.id,'pr-lifecycle');
   const p=commandPrompt(other,'/lib');
-  assert.match(p,/STANDING INSTRUCTIONS \(PR lifecycle\)[\s\S]*Merge queue\/gates/);assert.match(p,/Authorization means this run's permissions/);
+  assert.match(p,/STANDING INSTRUCTIONS \(Goal to merge\)[\s\S]*Autonomously take PR #7 from issue assessment[\s\S]*until GitHub confirms the merge/);assert.doesNotMatch(p,/\{target\}|ISSUE_URL/);assert.match(p,/Authorization means this run's permissions/);
   const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
   assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/nemoclaw-contributor-create-pr/);
   for(const s of [other,nemo])assert.match(commandPrompt(s,'/lib'),/Lock each PR to its accepted outcome[\s\S]*Only a maintainer can change the lock/,'every lifecycle set carries the scope lock');
@@ -134,4 +134,11 @@ test('every Reload carries the read-only status report, for one PR, a project or
   assert.equal(commandSpec({command:'status',target:'a',standing:'none'},projects,'',known).standing,null);
   assert.equal(commandSpec({command:'status',target:'a',issueTask:'discover',issueUrls:[]},projects,'',known).standing,null,'triage keeps its own prompt');
   assert.equal(commandSpec({command:'status',target:'a',prIds:['p1'],intent:'explain'},projects,'',known).standing,null);
+});
+
+test('standing instructions name the run by PR number',async()=>{
+  const {standingTarget}=await import('../lib/standing.js');
+  assert.equal(standingTarget([{url:'https://github.com/o/a/pull/7'}]),'PR #7');
+  assert.equal(standingTarget([{number:7},{number:8},{number:9}]),'PRs #7, #8 and #9');
+  assert.equal(standingTarget([]),"this run's PR");
 });

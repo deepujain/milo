@@ -545,7 +545,7 @@ function drainPRQueue(){
  const queue=store.state.prQueue;
  if(prQueueDrain||!queue)return;
  prQueueDrain=drainQueue(queue,{
-  start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,next:true}),
+  start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true}),
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
   full:()=>processes.size>=MAX_AGENTS,save:()=>{store.save();broadcast();},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,

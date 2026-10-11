@@ -18,6 +18,10 @@ test('a PR queue plans one Repair or Loop per open tracked PR and skips watched 
  assert.throws(()=>queuePlan({items:[{prId:'p6',command:'loop'}]},{prs,projects}),/open PRs/);
  assert.throws(()=>queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p1',command:'repair'}]},{prs,projects}),/twice/);
  assert.throws(()=>queuePlan({items:[]},{prs,projects}),/between 1/);
+ const chosen=queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'close'}],standing:'pr-lifecycle'},{prs,projects});
+ assert.equal(chosen[0].standing,'pr-lifecycle','every fix in the batch carries the chosen standing instructions');
+ assert.equal(chosen[1].standing,undefined,'a comment has none');
+ assert.equal(queuePlan({items:[{prId:'p1',command:'loop'}],standing:''},{prs,projects})[0].standing,undefined,'empty means each project\'s default');
 });
 
 test('the queue starts what fits, waits on busy refusals, fails others, and takes new PRs while it works',async()=>{

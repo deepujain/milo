@@ -2009,6 +2009,17 @@ function prQueueStrip(){
  </div>`;
 }
 const BULK_WHAT={close:'Close with comment',ask:'Ask for review'};
+// One choice for the whole batch: each project's own default, one set every project accepts, or none.
+function bulkStanding(fix){
+ if(!state.capabilities?.standing)return '';
+ const repos=[...new Set(fix.map(({pr})=>pr.repo.toLowerCase()))],sets=(state.standing||[]).filter(s=>s.commands?.includes(ui.bulkFix));
+ const everywhere=sets.filter(s=>repos.every(r=>!s.repos||s.repos.includes(r)));
+ const defaults=[...new Set(repos.map(r=>sets.find(s=>!s.repos||s.repos.includes(r))?.label).filter(Boolean))];
+ const dflt=defaults.length===1?`Project default (${defaults[0]})`:`Each project's default (${defaults.join(', ')})`;
+ return `<section class="dialog-section"><label class="field-label" for="bulk-standing">Standing instructions</label>
+  <select class="field" id="bulk-standing" name="standing"><option value="">${esc(dflt)}</option>${everywhere.map(s=>`<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}<option value="none">None</option></select>
+  <p class="hint">Every ${esc(ACTIONS[ui.bulkFix].label)} in this batch follows it, inside the run's permissions.</p></section>`;
+}
 function bulkDialog(){
  const {fix,close,ask,all}=bulkChosen();if(!all.length)return;
  const serial=ui.bulkMode==='serial',label=ACTIONS[ui.bulkFix].label,comments=[...close,...ask];
@@ -2018,6 +2029,7 @@ function bulkDialog(){
  openModal(`<form id="bulk-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('zap')}</span><div><h2 id="dialog-title">Start on ${plural(all.length,'PR')}</h2><p>${how} ${comments.length?'Each comment is posted as you, and is checked again when its turn comes.':''}</p></div></header>
   <ul class="bulk-list">${(serial?all:[...fix,...close,...ask]).map(row).join('')}</ul>
   ${comments.length?`<details class="advanced bulk-comments"><summary>Comments to post (${comments.length})</summary>${comments.map(({pr,step})=>`<p class="hint"><strong>#${pr.number}</strong> ${esc(step.ask.text)}</p>`).join('')}</details>`:''}
+  ${fix.length?bulkStanding(fix):''}
   ${fix.length?`<section class="dialog-section">${switchRow('publish',true,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}${switchRow('fullAccess',true,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can.')}</section>`:''}
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('zap')}Start</button></footer></form>`,{label:'dialog-title'});
@@ -4320,7 +4332,7 @@ const submits={
  'bulk-form':form=>submitForm(form,async()=>{
   const {all}=bulkChosen(),data=new FormData(form),serial=ui.bulkMode==='serial';
   const items=all.map(({pr,step})=>({prId:pr.id,command:step.kind==='fix'?ui.bulkFix:step.kind}));
-  const q=await api('/api/pr-queue',{items,serial,publish:data.has('publish'),fullAccess:data.has('fullAccess')});
+  const q=await api('/api/pr-queue',{items,serial,publish:data.has('publish'),fullAccess:data.has('fullAccess'),standing:String(data.get('standing')||'')});
   const mine=items.map(i=>q.items.findLast(x=>x.prId===i.prId)).filter(Boolean),skipped=mine.filter(i=>i.status==='skipped');
   ui.bulkPRs=[];modal.close();await load();
   if(skipped.length===mine.length)throw new Error(skipped.map(i=>`#${i.number}: ${i.reason}`).join(' ')||'Nothing started.');
