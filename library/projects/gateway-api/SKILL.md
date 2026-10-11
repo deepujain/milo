@@ -51,7 +51,9 @@ signing requirement was found in the inspected contribution documents.
 New contributors should discuss work before an unsolicited PR. Prefer an
 existing, discussed `good first issue` or `help wanted` issue after inspecting
 its comments, linked PRs, title/error searches and affected paths for overlap.
-Do not post an AI-written claim or discussion request. The bug template scopes
+An issue where maintainers already agreed on the change counts as discussed, so a
+PR for it is not unsolicited. No claim comment or assignment is required before
+a PR. Do not post an AI-written claim or discussion request. The bug template scopes
 this repository to specification, validation and conformance flaws; route
 implementation-specific controller bugs to that implementation.
 

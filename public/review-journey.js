@@ -357,3 +357,12 @@ export function triageFrames(run,{brief=t=>t}={}){
   :[3,'Nothing to hand over',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
  return f;
 }
+
+/* A launch the agent stopped because the project wants the issue claimed in the contributor's own words first (an AI
+   policy that bars AI-written comments). Only the user can clear it, and a retry before the claim stops the same way. */
+const CLAIM_GATE=/\bclaim\b/i,OWN_WORDS=/personally written|human[- ]written|in your own words|yourself|no claim from|AI-written/i;
+export function claimGate(reason){return CLAIM_GATE.test(String(reason||''))&&OWN_WORDS.test(String(reason||''));}
+export function launchStop(reason,num){
+ if(!claimGate(reason))return {caption:'Launch blocked',text:String(reason||''),claim:false};
+ return {caption:'Waiting for your claim',text:`This project wants you to claim #${num} in your own words before any work starts, and does not allow AI-written comments. Post a short comment on the issue saying you are taking it, then retry the launch.`,claim:true};
+}

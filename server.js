@@ -11,7 +11,8 @@ import {loopDecision,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_P
 import {assignedQuery,normalizeAssigned} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
-import {resolveCheckout,savedWorktrees} from './lib/checkouts.js';
+import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
+import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localReference} from './public/public-text.js';
@@ -59,6 +60,27 @@ const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
 // A restart cannot know whether queued PR runs are still wanted.
 if(stopQueue(store.state.prQueue,'Pulsar restarted before it started.'))store.save();
+// A Launch that committed but did not publish leaves its work in a worktree; the UI hands it to Review & publish.
+async function noteSavedWork(run){
+ const claim=savedWorkClaim(run.output);if(!claim)return false;
+ try{
+  const head=(await exec('git',['-C',claim.path,'rev-parse','HEAD'],{timeout:10000})).stdout.trim();
+  if(!head.startsWith(claim.commit))return false;
+  const branch=(await exec('git',['-C',claim.path,'branch','--show-current'],{timeout:10000})).stdout.trim();
+  run.savedWork={commit:head.slice(0,12),path:claim.path,branch};return true;
+ }catch{return false;}
+}
+// A saved worktree that moved (git worktree move) is found again by its branch in the project's checkout.
+async function relocateSavedWork(run){
+ const w=run.savedWork;if(!w?.branch)return false;
+ if(await access(w.path).then(()=>true,()=>false))return false;
+ const checkout=store.state.settings.workspaces?.[String(run.scope?.[0]||'').toLowerCase()];if(!checkout)return false;
+ try{const path=savedWorktrees((await exec('git',['-C',checkout,'worktree','list','--porcelain'],{timeout:10000})).stdout,new Set([w.branch]))[0];
+  if(!path)return false;run.savedWork={...w,path};return true;}catch{return false;}
+}
+(async()=>{let changed=false;const since=Date.now()-14*864e5;
+ for(const r of store.state.runs)if(r.issueTask==='implement'&&r.status==='completed'&&!r.abandonedAt&&Date.parse(r.startedAt)>since)changed=await(r.savedWork?relocateSavedWork(r):noteSavedWork(r))||changed;
+ if(changed){store.save();broadcast();}})();
 {let changed=false;for(const run of store.state.runs)if(run.reviewResults?.reviews)run.reviewResults.reviews=run.reviewResults.reviews.map(x=>{const y=recheckHeld(x);if(y!==x)changed=true;return y;});if(changed)store.save();}
 const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:items=>applyLiveStatus(items) });
@@ -388,6 +410,22 @@ async function recordReviewAuthors(run){
   run.prAuthors={...run.prAuthors,...Object.fromEntries(found.filter(([,l])=>/^[\w-]{1,39}$/.test(l)).map(([u,l])=>[u,l]))};
   run.prTitles={...run.prTitles,...Object.fromEntries(found.filter(([,,t])=>t).map(([u,,t])=>[u,t]))};store.save();broadcast();
 }
+// A short read-only agent turn that copy-edits text the user wrote. It is not a run: nothing is kept, nothing is posted.
+async function tidyText(text){
+ const worker=runAgent(),runtime=await agentRuntime(worker.agent,exec),cwd=join(dataDir,'tidy');await mkdir(cwd,{recursive:true});
+ const cmd=agentCommand({agent:worker.agent,readOnly:true,cwd,model:worker.model,prompt:tidyPrompt(text),ephemeral:true});
+ const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],cwd});
+ let buffer='',last='';const timer=setTimeout(()=>child.kill('SIGTERM'),3*60000);
+ child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
+ child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
+ const code=await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);}).finally(()=>clearTimeout(timer));
+ if(code!==0||!last)throw new Error(`${worker.label} could not tidy the text. Your draft is unchanged.`);
+ const edited=cleanTidy(last),check=lightEdit(text,edited);
+ return check.ok?{text:edited}:{text,kept:true,reason:check.reason};
+}
+// Defaults to the folder holding Pulsar's own checkout, so project worktrees sit beside it. A separate data folder
+// (tests, sandboxes) keeps its worktrees inside it.
+const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.PULSAR_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most MAX_AGENTS run at
@@ -435,7 +473,7 @@ async function startRun(pr, action) {
       const workspace = store.state.settings.workspaces?.[pr.repo.toLowerCase()] || store.state.settings.workspace;
       const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,dataDir,exec});
       const directory=checkout.directory;
-      const work = join(dataDir,'worktrees',run.id);
+      const work = join(worktreeHome(worktreeBase(),pr.repo),`pr-${pr.number}-review-${run.id.slice(0,8)}`);
       await mkdir(dirname(work),{recursive:true});
       await exec('git',['-C',directory,'fetch','--no-tags',checkout.remote,`pull/${pr.number}/head`],{timeout:120000});
       const fetched = (await exec('git',['-C',directory,'rev-parse','FETCH_HEAD'])).stdout.trim();
@@ -522,7 +560,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
   if(!previous||previous.abandonedAt||previous.issueTask!=='implement'||previous.status==='running'||!previous.issueUrls?.length||previous.scope?.length!==1||previous.scope[0]!==project?.repo)throw new Error('Choose a finished contribution run in this project.');
-  data={...data,command:'launch',issueTask:'implement',issueUrls:previous.issueUrls,prIds:[],publish:true,merge:false};
+  if(await relocateSavedWork(previous))store.save();
+  const prBody=typeof data.prBody==='string'?data.prBody.trim():'';
+  if(prBody.length>8000)throw new Error('Keep the PR description under 8000 characters.');
+  data={...data,command:'launch',issueTask:'implement',issueUrls:previous.issueUrls,prIds:[],publish:true,merge:false,prBody:prBody||undefined};
  }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
@@ -536,7 +577,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -566,6 +607,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
      store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=checkout.directory;
      addProgress(run,'prepare',`Checkout ready: ${p.repo}`);run.output+=`Checkout ready: ${p.repo}\n`;store.save();broadcast();
    }
+   const homes=dirs.length?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
+   for(const h of homes)await mkdir(h,{recursive:true});
+   const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const runtime=await agentRuntime(worker.agent,exec);
    run.agent=worker.agent;run.model=worker.model;run.phase=`Starting ${worker.label}`;
@@ -584,13 +628,14 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const dropped=Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...dropped]):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank};store.save();}
-   let prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout. If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Pulsar. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   let prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Pulsar checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Pulsar. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    if(spec.command==='loop'&&spec.prs.length===1)prompt+=LOOP_FIRST;
    if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);prompt+=selfImprovePrompt(await writePRRecord(pr,{dataDir,projects:store.state.projects}),pr,root);}
    if(['status','repair','loop'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const repos=new Set(spec.scope.map(p=>p.repo.toLowerCase())),urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
     prompt+=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
    }
+   if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
@@ -599,7 +644,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!dirs.includes(w)&&!saved.includes(w))saved.push(w);}catch{}
    }
-   const cmd=scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
+   const cmd=scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
    // One agent turn. A Loop calls it again to resume the same conversation for the next round.
    const once=async(c,label)=>{
    const child=spawn(runtime.binary,c.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
@@ -615,7 +660,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);}
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement')await noteSavedWork(run);}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const looping=spec.command==='loop'&&spec.prs.length===1;
    if(!looping)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
@@ -646,7 +691,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    };
    await refreshScoped();
    if(looping){
-    await loopRounds({run,spec,worker,once,refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
+    await loopRounds({run,spec,worker,once,refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
@@ -1104,6 +1149,11 @@ const server = http.createServer(async(req,res)=>{
       if(!after.mine)return json(res,403,{error:`GitHub did not assign #${n} to ${issue.me}. Assigning needs triage access to ${p.repo}.`});
       event('comment',`Assigned #${n} in ${p.repo} to ${issue.me}.`);store.save();
       return json(res,200,after);
+    }
+    if(url.pathname==='/api/text/tidy'&&req.method==='POST'){
+      const text=String((await body(req)).text||'').trim();
+      if(!text||text.length>TIDY_LIMIT)return json(res,400,{error:`Write your draft first, up to ${TIDY_LIMIT} characters.`});
+      return json(res,200,await tidyText(text));
     }
     if(url.pathname==='/api/issues/claim'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');

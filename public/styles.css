@@ -1688,3 +1688,17 @@ dialog.ctx-drawer{width:min(720px,100vw)}
 .bulk-step{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:50%;background:var(--surface-2);font-size:11px;font-weight:650}
 .bulk-comments[open]>p{margin:6px 0}
 .bulk-comments[open]{max-height:240px;overflow:auto}
+.brief-stop{margin:0 0 16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ruby-ink,#e5484d) 40%,transparent);border-radius:10px;background:color-mix(in srgb,var(--ruby-ink,#e5484d) 8%,transparent)}
+.brief-stop.claim{border-color:color-mix(in srgb,var(--topaz-ink) 45%,transparent);background:color-mix(in srgb,var(--topaz-ink) 8%,transparent)}
+.brief-stop h3{margin:0 0 6px}
+.brief-stop p{margin:0 0 8px}
+a.dock-action{text-decoration:none}
+.publish-saved{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.publish-saved small{text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-size:11px}
+.publish-saved p{margin:4px 0}
+.publish-diff{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.publish-diff code{flex:1 1 260px;overflow-wrap:anywhere;font-size:12px}
+#issue-publish-form .check-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
+#issue-publish-form textarea.field{min-height:150px;resize:vertical}
+.tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.tidy-row [hidden]{display:none}
