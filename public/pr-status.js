@@ -340,3 +340,22 @@ export function groupPRs(prs,{next}){
  const rows=prs.map(pr=>{const n=next(pr);return {pr,next:n,group:prGroup(n)};});
  return PR_GROUPS.map(([id,label])=>({id,label,rows:rows.filter(r=>r.group===id).sort((a,b)=>prGroupOrder(id,a,b))}));
 }
+
+/* A project's pulse from your own PRs there. Stale: nothing open, nothing ever merged, and at least one PR closed
+   without merging, so every PR you sent ended closed; new issue work skips it. Fire: a merge in the last FIRE_DAYS,
+   or a person other than you commented on or reviewed one of your open PRs in that time. */
+export const FIRE_DAYS=7;
+const same=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
+export function projectHealth(project,prs=[],now=Date.now()){
+ const mine=prs.filter(pr=>same(pr.repo,project?.repo));
+ const open=mine.filter(pr=>pr.state==='OPEN'),closed=mine.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
+ const merged=Math.max(project?.mergedCount||0,mine.filter(pr=>pr.state==='MERGED'||pr.acceptance).length);
+ const openCount=project?.observedAt&&project.openCount!=null?project.openCount:open.length;
+ if(!openCount&&!merged&&closed.length)return {kind:'stale',label:'Stale',detail:`All ${closed.length} of your PRs here were closed without merging. New issue work skips this project.`};
+ const since=now-FIRE_DAYS*864e5,recent=t=>Date.parse(t||'')>=since;
+ const merges=mine.filter(pr=>(pr.state==='MERGED'||pr.acceptance)&&recent(pr.mergedAt||pr.acceptance?.at)).length;
+ const replies=open.flatMap(pr=>humanReplies(pr)).filter(x=>recent(x.createdAt||x.submittedAt)).length;
+ if(merges||replies)return {kind:'fire',label:'On fire',detail:[merges&&`${merges} merged`,replies&&`${replies} maintainer ${replies===1?'reply':'replies'} on your open PRs`].filter(Boolean).join(' and ')+` in the last ${FIRE_DAYS} days.`};
+ return null;
+}
+export const isStale=(project,prs,now)=>projectHealth(project,prs,now)?.kind==='stale';

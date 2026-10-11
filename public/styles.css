@@ -298,6 +298,7 @@ p{margin:0}
 .capacity.full i{background:linear-gradient(90deg,#fcd34d,var(--topaz))}
 .capacity.empty{background:repeating-linear-gradient(90deg,var(--surface-3) 0 6px,transparent 6px 10px)}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag .icon{width:12px;height:12px;margin-right:4px}
 .logo{position:relative;display:grid;place-items:center;flex:none;border-radius:12px;background:#fff;border:1px solid var(--line);overflow:hidden}
 .logo img{width:78%;height:78%;object-fit:contain}
 .logo-sm{width:28px;height:28px;border-radius:8px}

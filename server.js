@@ -1050,7 +1050,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
-     const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'));
+     const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'),store.state.prs);
      const batch={...plan,id:crypto.randomUUID(),status:'running',startedAt:new Date().toISOString()};
      activeBatch=batch;store.state.batches||=[];store.state.batches.unshift(batch);store.save();broadcast();
      void executeBatch(batch,{start:async item=>{const run=await startCommand({command:batch.command,target:item.projectId,publish:batch.publish,next:batch.next,standing:batch.standing},batch.id);if(item.stopRequested||batch.status!=='running'){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}return run;},wait:async run=>{while(!run.finishedAt&&!shuttingDown)await new Promise(r=>setTimeout(r,200));},save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
