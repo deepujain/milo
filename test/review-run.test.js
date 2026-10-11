@@ -61,6 +61,15 @@ test('only NemoClaw reviews read the peer-review reference, and the file exists'
   const {peerReviewText} = await import('../lib/commands.js');
   const {access} = await import('node:fs/promises');
   assert.match(peerReviewText('NVIDIA/NemoClaw', '/p'), /\/p\/library\/projects\/nemoclaw\/references\/peer-review\.md/);
+  assert.match(peerReviewText('NVIDIA/NemoClaw', '/p'), /GitHub PR review skill at \/p\/library\/projects\/nemoclaw\/skills\/github-pr-review\/SKILL\.md[\s\S]*replace its "post it" step/);
   assert.equal(peerReviewText('apache/airflow', '/p'), '');
   await access(new URL('../library/projects/nemoclaw/references/peer-review.md', import.meta.url));
+});
+
+test('the imported GitHub PR review skill ships with the NemoClaw notes it is wired to',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const skill=await readFile(new URL('../library/projects/nemoclaw/skills/github-pr-review/SKILL.md',import.meta.url),'utf8');
+  assert.match(skill,/^---\nname: github-pr-review\n/);assert.match(skill,/## Verdict rules/);
+  const notes=await readFile(new URL('../library/projects/nemoclaw/references/peer-review.md',import.meta.url),'utf8');
+  assert.match(notes,/skills\/github-pr-review\/SKILL\.md/);assert.doesNotMatch(notes,/issue \(blocking\)/,'the old comment format is gone');
 });

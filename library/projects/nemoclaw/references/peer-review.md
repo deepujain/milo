@@ -15,6 +15,17 @@ route to (`nemoclaw-maintainer-e2e`, `nemoclaw-maintainer-classify-ci-failure`,
 ways: where they are stricter, and where they decide that something is not a
 gate.
 
+Run every NemoClaw review with the GitHub PR review skill in
+`library/projects/nemoclaw/skills/github-pr-review/SKILL.md`. It sets the
+procedure (state, context, discussion, CI check runs, workflow runs, E2E, PR
+Advisor, CodeRabbit, code trace, policy, inline anchors), the verdict rules and
+the review body and inline comment format. NemoClaw's own skills above are its
+policy step: they decide what is a gate and what applies. This file adds only
+what Pulsar needs on top: reading the base, gate names, area mapping and the
+finding states Pulsar tracks. In a Pulsar run the run's permissions replace the
+skill's "post it" step, and its note about orchestration frameworks does not
+apply because the user started the run.
+
 ## Read the PR's base first
 
 NemoClaw has more than one branch line. `main` carries CodeRabbit, the PR
@@ -119,24 +130,16 @@ requires. In NemoClaw:
 - **Docs and naming:** the Documentation contract and generated skills, when
   user-facing behavior changes.
 
-## Decide: NemoClaw's approval rule, and only that
+## Decide
 
-The team reviews with NemoClaw's own skills, so the verdict is theirs. Read
+Use the GitHub PR review skill's verdict rules on the exact head. NemoClaw's
 `.agents/skills/nemoclaw-maintainer-day/MERGE-GATE.md` and the hard gates in
-`PR-REVIEW-PRIORITIES.md` from the trusted default branch, report each hard
-gate and the trusted checker in `policy.gates` under the names those files
-use, and approve exactly when they all pass or do not apply and no finding
-they block on is open. A failure that reproduces on the base is classified the
-way those files say, not charged to the author.
-
-Everything else in this file is advisory under that rule: the gates above that
-the rule does not name, the proof steps and the area verdicts. Report them so
-the user can see them, but never hold an approval or ask the author for
-another revision because of them. Follow the rule on what is not a gate, for
-example live E2E when it is not a default merge gate, Advisor output as review
-input rather than approval authority, and a paused bot. Only a finding the rule
-blocks on gets severity `blocking`. Gates the base does not use never count
-against approval.
+`PR-REVIEW-PRIORITIES.md`, read from the trusted default branch, are the
+repository policy those rules check: report each hard gate and the trusted
+checker in `policy.gates` under the names those files use. Whether E2E applies
+and how a paused bot is handled come from those files. A failure that
+reproduces on the base is classified the way they say, not charged to the
+author. Gates the base does not use never count against approval.
 
 Count each problem once. A merge state GitHub blocks only for the missing
 approving review passes, because the review supplies it. The required-checks
@@ -163,18 +166,8 @@ event, and reads the posted review back.
 
 ## Write the comment about the change
 
-Follow Google's code review guide and Conventional Comments:
-
-1. The verdict as the first line, for example `LGTM.` or `Code looks good.
-   Approval waits only on <the one blocking item>.`
-2. One or two sentences on why the change is right for NemoClaw. On a
-   re-review, say which earlier findings are fixed and how you confirmed it.
-3. One line per item, blocking first: `issue (blocking):` with `file:line`,
-   impact and fix; `suggestion (non-blocking):`; `question (non-blocking):`;
-   `chore (blocking):` for a step before merge that is not a code change;
-   `note:` for something not verified. Only what NemoClaw's approval rule
-   blocks on is blocking.
-4. `Tested:` one line of what ran and passed, and what could not run.
+Use the GitHub PR review skill's review body, re-review body and inline
+comment formats and its style rules.
 
 Put each item about a changed line in `inline`, on that line of the head
 version, with a GitHub suggestion when the fix is small and certain, and
@@ -183,12 +176,9 @@ the same review and moves any that are not on a changed line into the comment
 as `file:line` text.
 
 A failing check the change did not cause (the same check fails on the base)
-is one `chore (blocking)` line: the check's exact GitHub name, that it fails
-on the base too, the upstream PRs that fix it, and "update the branch from
-main and rerun it; no code change is needed".
+is one item in the body: the check's exact GitHub name, that it fails on the
+base too, the upstream PRs that fix it, and "update the branch from main and
+rerun it; no code change is needed".
 
-Keep out of the comment: exact test tallies, ruleset numbers, full SHAs,
-check-by-check lists, and maintainer-only to-dos. A skipped item gets a few
-words and its reason, not a paragraph.
 When the author is a maintainer or team member, never tell them what "a
 maintainer" must do.

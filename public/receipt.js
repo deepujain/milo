@@ -100,8 +100,23 @@ function returnRows(list,grouped){
   return out;
 }
 
+// Reviews you gave on other people's PRs: a side table like returns, never added to any total. A project where you
+// review nothing prints no section.
+const VERDICT={APPROVED:'APPROVED',CHANGES_REQUESTED:'CHANGES',COMMENTED:'COMMENTED',DISMISSED:'DISMISSED'};
+function reviewRows(list,grouped){
+  if(!list?.length)return [];
+  const out=[center('** REVIEWS GIVEN **',{cls:'dept'})];
+  for(const i of list){
+    const name=[seg((VERDICT[i.verdict]||'REVIEWED')+' ','item'),seg('PR#'),seg(String(i.number),'link',i.url)];
+    if(grouped)name.push(seg(' '+String(i.repoLabel||'').toUpperCase()));
+    out.push(...pair(name,i.author?`@${String(i.author).toUpperCase()}`:'').map(r=>({...r,title:i.title})));
+    out.push(...pair(`${count(i.rounds||1,'REVIEW','REVIEWS')}${i.merged?'  MERGED':''}`,i.time||'',{cls:'fine'}));
+  }
+  return out;
+}
+
 // Every printed number comes from GitHub or the local clock. Store names and slogans are decoration.
-// model: {store,contributor,shift,date,time,items,grouped,empty,void,notes}
+// model: {store,contributor,shift,date,time,items,returned,reviewed,grouped,empty,void,notes}
 // items: {repoLabel,number,title,url,time,additions,deletions,changedFiles,commits,checks,reviewers,approvals,fixes,ci,changesRequested,testLines,docLines}
 export function receiptRows(m){
   const rows=[];const add=(...r)=>rows.push(...r.flat());
@@ -116,6 +131,7 @@ export function receiptRows(m){
   }else if(!items.length){
     add(blank(),center('*** NO SALE ***',{size:2,cls:'stamp'}),...m.empty.flatMap(t=>wrap(t,WIDTH).map(l=>center(l))),blank(),
       returnRows(m.returned,m.grouped),m.returned?.length?blank():[],
+      reviewRows(m.reviewed,m.grouped),m.reviewed?.length?blank():[],
       total('','SUBTOTAL','0'),total('','TOTAL','0'),blank());
   }else{
     let dept='';
@@ -146,6 +162,7 @@ export function receiptRows(m){
       }
     }
     add(m.returned?.length?[blank(),...returnRows(m.returned,m.grouped)]:[]);
+    add(m.reviewed?.length?[blank(),...reviewRows(m.reviewed,m.grouped)]:[]);
     const sum=k=>items.reduce((n,i)=>n+(i[k]||0),0);
     const plus=sum('additions'),minus=sum('deletions'),changed=plus+minus;
     // Tax covers only items whose complete file list is known; a partial base is printed as such.
@@ -175,7 +192,7 @@ export function receiptRows(m){
       last.mergeSha||last.headSha?blank():[]);
   }
   for(const n of m.notes||[])add(wrap(n,WIDTH).map(l=>center(l,{cls:'fine'})));
-  add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),m.returned?.length&&!m.void?center(`# ITEMS RETURNED ${m.returned.length}`):[],blank());
+  add(center(`# ITEMS SOLD ${items.length}`,{size:2,cls:'sold'}),m.returned?.length&&!m.void?center(`# ITEMS RETURNED ${m.returned.length}`):[],m.reviewed?.length&&!m.void?center(`# REVIEWS GIVEN ${m.reviewed.length}`):[],blank());
   if(!m.void&&items.length){
     const numbers=items.slice(0,BARCODE_ITEMS).map(i=>'#'+i.number).join(' ');
     add(row('',{kind:'barcode',size:4,seed:numbers}),center(items.length>BARCODE_ITEMS?numbers+' ...':numbers,{cls:'fine'}),blank());

@@ -240,6 +240,7 @@ export function createReceiptUI(host={}){
       shift:kind==='all'?(Number.isFinite(first)?`ALL TIME (SINCE ${new Date(first).toLocaleDateString('en-US',{month:'short',year:'numeric'}).toUpperCase()})`:'ALL TIME'):kind==='year'?(w.until?`YEAR ${w.year}`:`${w.year} TO DATE`):`${day(w.start)} TO ${day(now)}`,
       grouped,items,empty:EMPTY[kind],
       returned:(data?.returned||[]).map(i=>({...i,repoLabel:label(i.repo),time:stamp(new Date(i.closedAt))+' '+clock(new Date(i.closedAt))})),
+      reviewed:(data?.reviewed||[]).map(i=>({...i,repoLabel:label(i.repo),time:stamp(new Date(i.reviewedAt))+' '+clock(new Date(i.reviewedAt))})),
       notes:[data&&entry?.error&&'PRINTED FROM SAVED DATA.',data?.backoff&&'GITHUB QUOTA IS LOW. REPRINTS SLOW DOWN.',data?.truncated&&'SHOWING THE NEWEST 1000 ITEMS PER STORE.',data?.incomplete&&(data.failures?.length?'SOME ITEMS ARE MISSING. GITHUB DID NOT ANSWER EVERY PAGE.':'SOME ITEMS ARE MISSING. GITHUB QUOTA RAN LOW.'),
         data?.detailed&&(data.items||[]).length>data.detailed&&`CHECKS AND FILE SHARES COVER THE NEWEST ${data.detailed} PER STORE.`].filter(Boolean),
       void:!data&&entry?.error?{title:'** VOID **',lines:entry.restart?['THIS REGISTER NEEDS A RESTART.','Restart the local server, then press PRINT.']:entry.input?['THIS REGISTER CANNOT PRINT THAT RANGE.',entry.error]:['COULD NOT REACH GITHUB.',entry.error]}:null};

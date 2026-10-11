@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REPO_BATCH,DETAIL_PAGE,LIGHT_PAGE,mergedWindow,mergedSearch,mergedQuery,parseMerged,closedSearch,parseClosed,createMergedReceipts,githubFailure,isTestPath,isDocPath} from '../lib/merged.js';
+import {REPO_BATCH,DETAIL_PAGE,LIGHT_PAGE,mergedWindow,mergedSearch,mergedQuery,parseMerged,closedSearch,parseClosed,reviewedSearch,reviewedQuery,parseReviewed,createMergedReceipts,githubFailure,isTestPath,isDocPath} from '../lib/merged.js';
 import {WIDTH,receiptRows,rowsText,rowText,itemType,itemStats,storeIdentity,barcode,share} from '../public/receipt.js';
 
 const since='2026-09-29T07:00:00.000Z',now=Date.parse('2026-09-29T20:00:00Z');
@@ -55,7 +55,7 @@ test('parsing keeps real numbers, drops bots and PRs outside the window, and onl
 function fakeGh(remaining=4000){
   const calls=[];
   return {calls,gh:async args=>{
-    const q=args.find(a=>a.startsWith('query='));if(/is:unmerged/.test(q))return JSON.stringify({data:{}});const n=(q.match(/ r\d+:search/g)||[]).length;calls.push(n);
+    const q=args.find(a=>a.startsWith('query='));if(/is:unmerged|reviewed-by:/.test(q))return JSON.stringify({data:{}});const n=(q.match(/ r\d+:search/g)||[]).length;calls.push(n);
     const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:1}};
     for(let i=0;i<n;i++)data[`r${i}`]={issueCount:1,nodes:[node(100+i)]};
     return JSON.stringify({data});
@@ -105,7 +105,7 @@ test('the All range searches every merge, newest first, and continues with curso
 function pagedGh(total,{remaining=4000,fail=()=>{}}={}){
   const calls=[];
   return {calls,gh:async args=>{
-    const q=args.find(a=>a.startsWith('query='));if(/is:unmerged/.test(q))return JSON.stringify({data:{}});calls.push(q);fail(calls.length,q);
+    const q=args.find(a=>a.startsWith('query='));if(/is:unmerged|reviewed-by:/.test(q))return JSON.stringify({data:{}});calls.push(q);fail(calls.length,q);
     const data={rateLimit:{remaining,resetAt:new Date(now+3600e3).toISOString(),cost:2}};
     for(const m of q.matchAll(/ r(\d+):search\(type:ISSUE,first:(\d+)(?:,after:"(\d+)")?,query:"[^"]*repo:([\w./-]+)/g)){
       const from=Number(m[3]||0),count=Math.max(0,Math.min(Number(m[2]),total-from));
@@ -125,7 +125,7 @@ test('All pages through every merge, caps at 1000, caches ten minutes and shares
   assert.match(calls[0],/first:30,query/);assert.match(calls[1],/first:50,after:"30"/);assert.doesNotMatch(calls[1],/statusCheckRollup/);
   assert.equal(a.items.length,250);assert.equal(b.items.length,250);assert.equal(a.truncated,false);assert.equal(a.incomplete,false);
   assert.equal(a.items.filter(i=>i.checks).length,DETAIL_PAGE,'check runs only for the newest 30');
-  assert.equal(a.detailed,DETAIL_PAGE);assert.equal(a.requests,7,'six merged pages plus one returns search');assert.equal(a.cost,12);
+  assert.equal(a.detailed,DETAIL_PAGE);assert.equal(a.requests,8,'six merged pages plus one returns and one reviews search');assert.equal(a.cost,12);
   t+=9*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,6,'cached for ten minutes');
   t+=2*60000;await r.get({login:'me',repos:['a/b'],since:'all'});assert.equal(calls.length,12,'refreshed after ten minutes');
   const big=pagedGh(1500),rb=createMergedReceipts({gh:big.gh,now:()=>now});
@@ -264,4 +264,26 @@ test('PRs closed without merging print as returns and never change the totals',(
   const totals=t=>t.split('\n').filter(l=>/SUBTOTAL|TOTAL|YOU SAVED|ITEMS SOLD/.test(l));
   assert.deepEqual(totals(withReturn),totals(plain),'returns leave every total unchanged');
   assert.match(rowsText(receiptRows({...base,items:[],returned:[{...got.items[0],time:'THU'}]})),/NO SALE[\s\S]*RETURNED UNMERGED[\s\S]*SUBTOTAL +0/);
+});
+
+test('reviews you gave print in their own section, only when submitted in the window, and never change the totals',()=>{
+  const w=mergedWindow(since,null,now),inside=new Date(now-3600e3).toISOString(),before=new Date(Date.parse(since)-864e5).toISOString();
+  assert.match(reviewedSearch('NVIDIA/NemoClaw','me',w),/^is:pr reviewed-by:me -author:me repo:NVIDIA\/NemoClaw updated:>=/);
+  assert.match(reviewedQuery(['a/b'],'me',w),/v0:search\(type:ISSUE,first:50,query:"is:pr reviewed-by:me[\s\S]*reviews\(first:30,author:"me"\)/);
+  assert.throws(()=>reviewedQuery(['a/b'],'me"x',w),/login/);
+  const got=parseReviewed(['a/b'],{v0:{issueCount:3,nodes:[
+    {number:5,title:'fix: a',url:'u5',merged:true,author:{login:'alice'},reviews:{nodes:[{state:'CHANGES_REQUESTED',submittedAt:inside},{state:'APPROVED',submittedAt:inside}]}},
+    {number:6,title:'feat: b',url:'u6',merged:false,author:{login:'bob'},reviews:{nodes:[{state:'COMMENTED',submittedAt:before}]}},
+    {number:7,title:'docs: c',url:'u7',merged:false,author:{login:'carol'},reviews:{nodes:[{state:'PENDING',submittedAt:inside}]}}]}},w);
+  assert.deepEqual(got.items.map(i=>[i.number,i.verdict,i.rounds,i.author,i.merged]),[[5,'APPROVED',2,'alice',true]],'older and pending reviews are left out');
+  assert.equal(got.incomplete,false);
+  const base={store:{name:'X MERGE MART',address:['github.com/a/b']},shift:'TODAY',date:'d',time:'t',empty:['none'],
+    items:[{number:1,title:'fix: y',url:'u1',additions:10,deletions:2,mergedAt:new Date(now).toISOString(),time:'MON 1:00 PM'}]};
+  const plain=rowsText(receiptRows(base)),withReviews=rowsText(receiptRows({...base,reviewed:[{...got.items[0],time:'THU 7:12 AM'}]}));
+  assert.match(withReviews,/\*\* REVIEWS GIVEN \*\*\nAPPROVED PR#5 +@ALICE\n2 REVIEWS  MERGED +THU 7:12 AM/);
+  assert.match(withReviews,/# ITEMS SOLD 1\n *# REVIEWS GIVEN 1/);
+  const totals=t=>t.split('\n').filter(l=>/SUBTOTAL|TOTAL|YOU SAVED|ITEMS SOLD/.test(l));
+  assert.deepEqual(totals(withReviews),totals(plain),'reviews leave every total unchanged');
+  assert.doesNotMatch(plain,/REVIEWS GIVEN/,'no reviews, no section');
+  assert.match(rowsText(receiptRows({...base,items:[],reviewed:[{...got.items[0],time:'THU'}]})),/NO SALE[\s\S]*REVIEWS GIVEN[\s\S]*SUBTOTAL +0/);
 });

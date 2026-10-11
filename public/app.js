@@ -2010,7 +2010,7 @@ function quietBar(shown){
   :`<span class="hint select-hint">${icon('check')}No comment or review from anyone else, people or bots, in ${STALE_DAYS} days. Tick the ones to close.</span>`}
  </div>`;
 }
-const QUIET_CLOSE='Closing this as it has not had review activity in a while. Happy to reopen and rebase if it is still useful.';
+const QUIET_CLOSE="Thanks for maintaining this project. I've kept this PR rebased and up to date, but it hasn't found a reviewer yet, so I'm closing it to keep your queue tidy. Happy to reopen and rebase anytime if it's still useful.";
 function closeQuietDialog(){
  const chosen=quietChosen();if(!chosen.length)return;
  openModal(`<form id="quiet-close-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('x')}</span><div><h2 id="dialog-title">Close ${plural(chosen.length,'PR')}</h2><p>Each PR is reloaded from GitHub first. One with new activity, or that an agent is working on, stays open.</p></div></header>
