@@ -654,6 +654,22 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .pr-line-next{display:grid;font-size:12.5px;font-weight:600;color:var(--ink-2)}
 .pr-line-next small{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .pr-line-next.mine,.pr-line-next.mine small{color:var(--topaz-ink)}
+.pr-line-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line);transition:background .15s}
+.pr-line-row:last-child{border-bottom:0}
+.pr-line-row:hover,.pr-line-row.selected{background:var(--surface-2)}
+.pr-line-row>.row-check{justify-self:end}
+.pr-line-row>.row-check input:disabled{opacity:.35;cursor:not-allowed}
+.pr-line-row>.pr-line{border-bottom:0;padding-left:8px;background:none}
+.bulk-bar{gap:12px;flex-wrap:wrap;padding-left:26px}
+.bulk-count{font-size:13px}
+.bulk-fix{display:inline-flex;align-items:center;gap:8px}
+.bulk-fix small{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.queue-strip{display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:12px;font-size:13px}
+.bulk-list{list-style:none;margin:0 0 12px;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-md,10px)}
+.bulk-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.bulk-list li:last-child{border-bottom:0}
+.bulk-list li small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.bulk-what{font-weight:620;color:var(--topaz-ink)}
 .row-chevron{color:var(--muted);width:16px;height:16px}
 .diffstat{font-family:var(--mono);font-size:12px}
 .diffstat .add{color:var(--emerald-ink)}
@@ -1669,3 +1685,6 @@ dialog.ctx-drawer{width:min(720px,100vw)}
 @keyframes ctx-blink{50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.ctx-live::before{animation:none}}
 .run-live-line .button{margin-left:auto;flex:none}
+.bulk-step{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:50%;background:var(--surface-2);font-size:11px;font-weight:650}
+.bulk-comments[open]>p{margin:6px 0}
+.bulk-comments[open]{max-height:240px;overflow:auto}

@@ -1,4 +1,5 @@
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
+import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
@@ -15,7 +16,7 @@ import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble,currentAgentNext} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
@@ -56,6 +57,8 @@ const REVIEW_SKILL = process.env.PULSAR_REVIEW_SKILL || join(homedir(), '.codex/
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
+// A restart cannot know whether queued PR runs are still wanted.
+if(stopQueue(store.state.prQueue,'Pulsar restarted before it started.'))store.save();
 {let changed=false;for(const run of store.state.runs)if(run.reviewResults?.reviews)run.reviewResults.reviews=run.reviewResults.reviews.map(x=>{const y=recheckHeld(x);if(y!==x)changed=true;return y;});if(changed)store.save();}
 const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:items=>applyLiveStatus(items) });
@@ -391,17 +394,19 @@ function runAgent(){const agent=selectedAgent(store.state.settings);return {agen
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 const MAX_AGENTS=3;
 const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
+// A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
+const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 // Issue Launches each work in their own worktree, so two of them in one repository only clash on the same issue.
 function assertAgentSlot(repos,prIds=[],issueUrls=[]){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
- if(processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
+ if(processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
  const clash=store.state.runs.find(r=>{if(!processes.has(r.id)||r.readOnly||!(r.scope||[]).some(s=>want.has(s.toLowerCase())))return false;if(issueUrls.length&&r.issueTask==='implement'&&r.issueUrls?.length)return r.issueUrls.some(u=>issueUrls.includes(u));const held=runPRIds(r);return !prIds.length||!held.length||held.some(id=>prIds.includes(id));});
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
- if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw new Error(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
- throw new Error(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
+ if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw busyError(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
+ throw busyError(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
 }
 // A team policy that blocks Cursor's Run Everything is remembered so later write runs fail before any preparation.
 function assertCanWrite(worker,readOnly){if(worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked)throw new Error(CURSOR_WRITE_BLOCKED);}
@@ -469,11 +474,50 @@ async function startRun(pr, action) {
   })();
   return run;
 }
+// Posts a comment on the PR as the user, closing it when the latest run recommended closing. Refusals carry an HTTP status.
+async function postAsk(pr,{key,text,close=false}){
+ const refuse=(status,message)=>Object.assign(new Error(message),{status});
+ text=String(text||'').trim();
+ if(!text||text.length>4000)throw refuse(400,'Write a comment of up to 4000 characters.');
+ if(localReference(text))throw refuse(400,`The comment mentions something that is only on this machine ("${localReference(text)}"). Remove it, then post.`);
+ if(typeof key!=='string'||!/^[\w:.-]{1,80}$/.test(key))throw refuse(400,'Invalid request.');
+ if(pr.state!=='OPEN')throw refuse(409,'This PR is no longer open.');
+ if(close&&(currentAgentNext(pr)?.next!=='close'||!key.startsWith('close:')))throw refuse(409,'The latest run no longer recommends closing this PR. Reload it first.');
+ if(close&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))throw refuse(409,'An agent is working on this PR. Wait for it to finish or stop it first.');
+ let posted;try{posted=(await rawGh(['pr',close?'close':'comment',String(pr.number),'-R',pr.repo,close?'--comment':'--body',text])).trim();}
+ catch(e){throw refuse(502,`GitHub did not accept the ${close?'close':'comment'}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
+ const commentUrl=/https:\/\/\S+/.exec(posted)?.[0]||pr.url;
+ pr.asks={...pr.asks,[key]:{at:new Date().toISOString(),url:commentUrl}};
+ if(close)pr.state='CLOSED';
+ event('comment',close?`Commented on and closed #${pr.number}.`:`Posted a comment on #${pr.number}.`,pr.id);
+ return {number:pr.number,url:commentUrl};
+}
+/* A queued close or review ask is judged again when its turn comes: the PR may have moved since it was picked, and the
+   comment posted is the one Pulsar suggests for the PR as it is then. */
+async function postQueuedAsk(item){
+ const skip=message=>Object.assign(new Error(message),{skip:true});
+ const pr=store.state.prs.find(p=>p.id===item.prId);
+ if(!pr||pr.state!=='OPEN')throw skip('No longer open.');
+ const ask=maintainerAsk(pr);
+ if(!ask||Boolean(ask.close)!==(item.command==='close'))throw skip(item.command==='close'?'The latest run no longer recommends closing it.':'No comment is suggested for it now.');
+ return postAsk(pr,{key:ask.key,text:ask.text,close:Boolean(ask.close)});
+}
+let prQueueDrain=null;
+function drainPRQueue(){
+ const queue=store.state.prQueue;
+ if(prQueueDrain||!queue)return;
+ prQueueDrain=drainQueue(queue,{
+  start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,next:true}),
+  post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
+  full:()=>processes.size>=MAX_AGENTS,save:()=>{store.save();broadcast();},
+  wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,
+ }).catch(e=>console.error('PR queue stopped:',e.message)).finally(()=>{prQueueDrain=null;if(store.state.prQueue!==queue)drainPRQueue();});
+}
 // Top up runs belong to its batch but report through their own triage and launch results, not a pulsar-project block.
 async function startCommand(data,batchId=null,{projectReport=true}={}){
- if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw new Error(batchHeldMessage(b));}
+ if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
- if(batchId===null&&processes.size>=MAX_AGENTS)throw new Error(agentLimitMessage());
+ if(batchId===null&&processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
@@ -916,6 +960,17 @@ const server = http.createServer(async(req,res)=>{
       event('gate-rerun',`Reran the failed jobs of ${r.summary.gateName||'the review gate'} on #${pr.number}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false));
     }
+    if(url.pathname==='/api/pr-queue'&&req.method==='POST'){
+     if(shuttingDown)throw new Error('Pulsar is shutting down.');
+     const data=await body(req),items=queuePlan(data,{prs:store.state.prs,projects:store.state.projects,runs:store.state.runs});
+     store.state.prQueue=enqueue(store.state.prQueue,items,{serial:data.serial===true});store.save();broadcast();
+     drainPRQueue();
+     return json(res,202,store.state.prQueue);
+    }
+    if(url.pathname==='/api/pr-queue/stop'&&req.method==='POST'){
+     const n=stopQueue(store.state.prQueue);if(n){store.save();broadcast();}
+     return json(res,200,{stopped:n});
+    }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
      const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'));
@@ -987,21 +1042,9 @@ const server = http.createServer(async(req,res)=>{
     const commentMatch=/^\/api\/prs\/([\w-]+)\/comment$/.exec(url.pathname);
     if(commentMatch && req.method==='POST'){
       const pr=store.state.prs.find(p=>p.id===commentMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
-      const data=await body(req),text=typeof data.body==='string'?data.body.trim():'';
-      if(!text||text.length>4000)return json(res,400,{error:'Write a comment of up to 4000 characters.'});
-      if(localReference(text))return json(res,400,{error:`The comment mentions something that is only on this machine ("${localReference(text)}"). Remove it, then post.`});
-      if(typeof data.key!=='string'||!/^[\w:.-]{1,80}$/.test(data.key))return json(res,400,{error:'Invalid request.'});
-      if(pr.state!=='OPEN')return json(res,409,{error:'This PR is no longer open.'});
-      const close=data.close===true;
-      if(close&&(currentAgentNext(pr)?.next!=='close'||!data.key.startsWith('close:')))return json(res,409,{error:'The latest run no longer recommends closing this PR. Reload it first.'});
-      if(close&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
-      let posted;try{posted=(await rawGh(['pr',close?'close':'comment',String(pr.number),'-R',pr.repo,close?'--comment':'--body',text])).trim();}
-      catch(e){return json(res,502,{error:`GitHub did not accept the ${close?'close':'comment'}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-      const commentUrl=/https:\/\/\S+/.exec(posted)?.[0]||pr.url;
-      pr.asks={...pr.asks,[data.key]:{at:new Date().toISOString(),url:commentUrl}};
-      if(close)pr.state='CLOSED';
-      event('comment',close?`Commented on and closed #${pr.number}.`:`Posted a comment on #${pr.number}.`,pr.id);
-      return json(res,200,{number:pr.number,url:commentUrl});
+      const data=await body(req);
+      try{return json(res,200,await postAsk(pr,{key:data.key,text:typeof data.body==='string'?data.body:'',close:data.close===true}));}
+      catch(e){if(e.status)return json(res,e.status,{error:e.message});throw e;}
     }
     if(url.pathname==='/api/reviews/gates'&&req.method==='GET'){
       const m=/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(url.searchParams.get('url')||'');
@@ -1324,7 +1367,7 @@ process.on('SIGTERM', shutdown);
 // and SIGUSR2 as a restart request that is refused while any agent run is active.
 const dev = process.env.PULSAR_DEV === '1';
 const devBoot = crypto.randomUUID();
-function devBusy() { const runs = processes.size; return { busy: runs > 0 || Boolean(activeBatch), runs, batch: activeBatch?.id || null }; }
+function devBusy() { const runs = processes.size; return { busy: runs > 0 || Boolean(activeBatch) || Boolean(prQueueDrain), runs, batch: activeBatch?.id || null }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

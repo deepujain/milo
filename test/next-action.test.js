@@ -69,7 +69,8 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  const staleWait={...drafted,agentNext:{next:'wait-review',owner:'reviewer',reason:'CI pending.',head:'h',key:agentStateKey(drafted),at:'2026-10-04T00:00:00Z'}};
  assert.equal(nextAction(staleWait).label,'Investigate CI failures','a waiting verdict does not survive a draft with failing checks');
  const unasked={state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED'},ready=r=>({...r,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(r),at:'2026-10-03T00:00:00Z'}});
- assert.deepEqual([nextAction(ready(unasked)).owner,nextAction(ready(unasked)).action],['You','request-review'],'nobody reviews until someone is asked');
+ assert.deepEqual([nextAction(ready({...unasked,maintainer:'write'})).owner,nextAction(ready({...unasked,maintainer:'write'})).action],['You','request-review'],'a maintainer picks the reviewers');
+ assert.deepEqual([nextAction(ready(unasked)).owner,nextAction(ready(unasked)).label,nextAction(ready(unasked)).action],['Reviewer / maintainer','Await a reviewer','request-review'],'a contributor cannot request reviewers, only post a handoff comment');
  assert.equal(nextAction(ready({...unasked,reviewRequests:[{login:'rsliter'}]})).label,'Await required review');
  assert.deepEqual(nextAction(ready({...unasked,reviewRequests:[{login:'ericksoa'},{login:'cv'}]})).asked,['ericksoa','cv'],'the list row can say who has it');
  const quiet={state:'OPEN',headRefOid:'h'};
@@ -156,7 +157,8 @@ test('the journey places an open problem where it sits',()=>{
 test('open PRs group by who acts next and sort inside each group',async()=>{
  const {groupPRs,prGroup}=await import('../public/pr-status.js');
  assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'Pulsar',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
- assert.equal(prGroup({owner:'Reviewer / maintainer'}),'waiting');assert.equal(prGroup({owner:'Reviewer / maintainer'},{ask:{title:'Ask for a review'}}),'you','a quiet wait moves up');
+ assert.equal(prGroup({owner:'Reviewer / maintainer'}),'waiting');for(const owner of ['Reviewer / maintainer','Maintainer'])assert.equal(prGroup({owner},{ask:{title:'Ask a maintainer'}}),'waiting','a comment you could post leaves the step with them');
+ assert.equal(prGroup({owner:'CI',label:'Wait for post-promotion checks'}),'motion');
  const at=d=>`2026-10-0${d}T00:00:00Z`,fail=[{name:'t',status:'COMPLETED',conclusion:'FAILURE'}];
  const prs=[
   {id:'draft',isDraft:true,updatedAt:at(1),n:{owner:'You',label:'Fix 1 Advisor finding'}},

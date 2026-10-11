@@ -88,7 +88,7 @@ export function maintainerAsk(pr,now=Date.now()){
  else if(next.label==='Add required labels'){const checks=failingNames(pr);out=ask('labels','Ask a maintainer to add the required labels',`Could a maintainer add the required labels to this PR? ${checks.length===1?`${checks[0]} is the only failing check`:`${checks.join(' and ')} are the only failing checks`}, and adding labels needs triage access.`);}
  else if(next.label==='Approve CI workflows')out=ask('ci-approval','Ask a maintainer to approve CI',`Could a maintainer approve the CI workflows for the latest commit? They are waiting on approval before the checks can run.`);
  else if(next.label.startsWith('Fixes pushed'))out=ask('rereview','Ask for a re-review',`${changers.length?`${changers.join(' ')} `:''}I pushed fixes for the requested changes. Could you take another look when you have a chance?`);
- else if(next.label==='Await required review'&&!pr.isDraft&&now-(Date.parse(pr.updatedAt||'')||now)>=ASK_QUIET)out=ask('review','Ask for a review',`${users.length?`${users.join(' ')} `:''}${prSignals(pr).ci.label==='Passed'?'Checks are green on the latest commit. ':''}Could ${users.length?'you':'a maintainer'} review this when you have a chance?`);
+ else if(['Await required review','Await a reviewer'].includes(next.label)&&!pr.isDraft&&now-(Date.parse(pr.updatedAt||'')||now)>=ASK_QUIET)out=ask('review','Ask for a review',`${users.length?`${users.join(' ')} `:''}${prSignals(pr).ci.label==='Passed'?'Checks are green on the latest commit. ':''}Could ${users.length?'you':'a maintainer'} review this when you have a chance?`);
  if(!out||pr.asks?.[out.key])return null;
  return out;
 }
@@ -130,9 +130,11 @@ const READINESS_STEPS={
  'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
  'review-running':r=>({owner:'CI',label:'Wait for post-promotion checks',detail:r.detail,action:null,...(r.asked?.length?{asked:r.asked}:{})}),
- // Until someone is asked, nobody is reviewing: picking reviewers and posting the handoff is the author's move.
+ /* Until someone is asked, nobody is reviewing. A maintainer picks the reviewers. GitHub lets only people with triage
+    access request them, so on a contributor's PR the reviewers hold it and the author can only post a handoff comment. */
  'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null,asked:[...new Set(pr.reviewRequests.map(x=>x?.login||x?.name||x?.slug).filter(Boolean))]}
-  :{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'},
+  :pr?.maintainer?{owner:'You',label:'Request review',detail:`${r.detail} No reviewer is requested yet. Pick reviewers and post a handoff comment.`,action:'request-review'}
+  :{owner:'Reviewer / maintainer',label:'Await a reviewer',detail:`${r.detail} No reviewer is requested yet, and only a maintainer can request one. A handoff comment asks for a review.`,action:'request-review'},
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
  'blocked':(r,pr)=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
@@ -267,10 +269,22 @@ export function watchReport(pr){
    agent outside Pulsar owns (watched, never acted on), and what waits on someone else. A wait that has gone quiet long
    enough to ask about moves up to Needs you. */
 export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['watching','Watching'],['waiting','Waiting on others']];
-export function prGroup(next,{ask=null}={}){
+/* What the Pull requests page can start for a PR from its next step: the close the latest run recommended, a Repair or
+   Loop for a fix that is yours, or else the comment Pulsar suggests asking a maintainer or reviewer to act. Null when
+   nothing applies, the PR is watched, or an agent is already on it. */
+export function bulkStep(pr,next=nextAction(pr)){
+ if(pr?.state!=='OPEN'||pr.watch||next?.running)return null;
+ const ask=maintainerAsk(pr);
+ if(ask?.close)return {kind:'close',ask};
+ if(next?.action==='repair'&&(next.owner==='You'||next.fromRun))return {kind:'fix'};
+ if(ask)return {kind:'ask',ask};
+ return null;
+}
+// A comment you could post to nudge a maintainer or reviewer leaves the PR with them: only your own step is Needs you.
+export function prGroup(next){
  if(next?.watching)return 'watching';
  if(next?.running||next?.owner==='Pulsar')return 'motion';
- if(next?.owner==='You'||ask)return 'you';
+ if(next?.owner==='You')return 'you';
  if(next?.owner==='CI')return 'motion';
  return 'waiting';
 }
@@ -286,7 +300,7 @@ export function prGroupOrder(group,a,b){
  if(group==='watching')return a.pr.number-b.pr.number;
  return since(a.pr)-since(b.pr);
 }
-export function groupPRs(prs,{next,ask=()=>null}){
- const rows=prs.map(pr=>{const n=next(pr);return {pr,next:n,group:prGroup(n,{ask:ask(pr)})};});
+export function groupPRs(prs,{next}){
+ const rows=prs.map(pr=>{const n=next(pr);return {pr,next:n,group:prGroup(n)};});
  return PR_GROUPS.map(([id,label])=>({id,label,rows:rows.filter(r=>r.group===id).sort((a,b)=>prGroupOrder(id,a,b))}));
 }
