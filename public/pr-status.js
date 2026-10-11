@@ -280,18 +280,41 @@ export function bulkStep(pr,next=nextAction(pr)){
  if(ask)return {kind:'ask',ask};
  return null;
 }
-/* A PR nobody has answered: no comment or review from anyone but its author and bots. Unknown until its comments and
-   reviews are loaded, so a PR never counts as unanswered on missing data. */
+/* A PR that has gone quiet: open at least QUIET_DAYS, and in that time no comment or review from anyone but its author,
+   people or bots alike. Until GitHub reports when it was opened, the earliest comment or review stands in for that date;
+   with neither, and with comments and reviews not yet loaded, it never counts as quiet. An approval or a change request
+   stays with you, so those never count either. */
+export const QUIET_DAYS=30;
 const BOT=/\[bot\]$|-bot$|-ci$|-yetus$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copy-pr-bot|coderabbitai|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
-export function humanReplies(pr){
- const me=String(pr?.author?.login||'').toLowerCase();
- const human=a=>Boolean(a?.login)&&!a.is_bot&&!BOT.test(a.login)&&a.login.toLowerCase()!==me;
- return [...(pr?.comments||[]),...(pr?.reviews||[])].filter(x=>human(x.author));
-}
-export function unanswered(pr){
+const isMe=(pr,a)=>String(a?.login||'').toLowerCase()===String(pr?.author?.login||'').toLowerCase();
+const at=x=>Date.parse(x?.createdAt||x?.submittedAt||'');
+export function humanReplies(pr){return [...(pr?.comments||[]),...(pr?.reviews||[])].filter(x=>Boolean(x.author?.login)&&!x.author.is_bot&&!BOT.test(x.author.login)&&!isMe(pr,x.author));}
+export function unanswered(pr,now=Date.now()){
  if(pr?.state!=='OPEN'||!Array.isArray(pr.comments)||!Array.isArray(pr.reviews))return false;
  if(['APPROVED','CHANGES_REQUESTED'].includes(pr.reviewDecision))return false;
- return humanReplies(pr).length===0;
+ const all=[...pr.comments,...pr.reviews],dated=all.map(at).filter(Number.isFinite);
+ const opened=Date.parse(pr.createdAt||'')||(dated.length?Math.min(...dated):NaN),since=now-QUIET_DAYS*864e5;
+ if(!Number.isFinite(opened)||opened>since)return false;
+ return !all.some(x=>!isMe(pr,x.author)&&!(at(x)<=since));
+}
+/* One line of what the author put into a PR, for a closing comment, from GitHub facts only: when it opened (or, without
+   that date, its first activity), the author's rebases and updates as their own comments record them, the change size,
+   commits, green checks on the latest commit, and the issues it fixes. Facts GitHub does not report are left out. */
+const day=t=>new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+export function effortSummary(pr){
+ const mine=(pr?.comments||[]).filter(c=>isMe(pr,c.author)),dated=[...(pr?.comments||[]),...(pr?.reviews||[])].map(at).filter(Number.isFinite);
+ const opened=Date.parse(pr?.createdAt||''),parts=[];
+ if(Number.isFinite(opened))parts.push(`open since ${day(opened)}`);else if(dated.length)parts.push(`active since ${day(Math.min(...dated))}`);
+ const rebases=mine.filter(c=>/\brebas/i.test(c.body||'')).length;
+ if(rebases)parts.push(`rebased ${rebases===1?'once':`${rebases} times`}`);
+ if(mine.length)parts.push(`${mine.length} update${mine.length===1?'':'s'} posted`);
+ const commits=pr?.recentCommits?.total;
+ if(commits)parts.push(`${commits} commit${commits===1?'':'s'}`);
+ if(Number.isFinite(pr?.additions)&&Number.isFinite(pr?.deletions)&&pr?.changedFiles)parts.push(`+${pr.additions} −${pr.deletions} across ${pr.changedFiles} file${pr.changedFiles===1?'':'s'}`);
+ if(prSignals(pr).ci.label==='Passed')parts.push('checks green on the latest commit');
+ const fixes=(pr?.closingIssuesReferences||[]).map(i=>`#${i.number}`).filter(x=>x!=='#undefined');
+ if(fixes.length)parts.push(`fixes ${fixes.join(', ')}`);
+ return parts.length?`Effort: ${parts.join(', ')}.`:'';
 }
 // A comment you could post to nudge a maintainer or reviewer leaves the PR with them: only your own step is Needs you.
 export function prGroup(next){

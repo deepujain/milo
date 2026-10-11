@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {bulkStep,unanswered,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
+import {bulkStep,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -1934,7 +1934,7 @@ function prsPage(){
  const scoped=state.prs.filter(pr=>(p?pr.repo.toLowerCase()===p.repo.toLowerCase():projectByRepo(pr.repo)));
  const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(pr=>pr.state==='MERGED'||pr.acceptance),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
  let rows=ui.prState==='merged'?merged:ui.prState==='unmerged'?unmerged:open;
- const quietView=ui.prState==='open'&&ui.prQuiet,quiet=open.filter(unanswered);
+ const quietView=ui.prState==='open'&&ui.prQuiet,quiet=open.filter(pr=>unanswered(pr));
  if(ui.prState==='open'&&ui.prNeedsYou)rows=rows.filter(needsYou);
  if(quietView)rows=quiet;
  const q=ui.prQuery.toLowerCase();
@@ -1944,7 +1944,7 @@ function prsPage(){
  return `${pageHeader('Pull requests',p?`Your PRs in <strong>${esc(p.name)}</strong>.`:'Every PR you’ve authored across your projects.',`<button class="button ghost" data-do="trackPR">${icon('plus')}Track a PR</button>`)}
  <div class="toolbar">
   ${segmented('prState',[['open','Open',open.length],['merged','Merged',merged.length||''],['unmerged','Closed · not merged',unmerged.length||'']],ui.prState)}
-  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button><button class="chip ${ui.prQuiet?'on':''}" data-do="toggleQuiet" aria-pressed="${ui.prQuiet}" title="Open PRs where no one but you and bots has commented or reviewed, oldest first">${gemDot('muted')}No maintainer reply <span class="count">${quiet.length}</span></button>`:''}
+  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button><button class="chip ${ui.prQuiet?'on':''}" data-do="toggleQuiet" aria-pressed="${ui.prQuiet}" title="Open at least ${STALE_DAYS} days, with no comment or review from anyone else, people or bots, in the last ${STALE_DAYS} days. Oldest first.">${gemDot('muted')}Quiet ${STALE_DAYS}+ days <span class="count">${quiet.length}</span></button>`:''}
   <span class="toolbar-spacer"></span>
   ${projectSelect('prs-project')}
   <label class="search">${icon('search')}<input id="pr-search" data-input="prQuery" placeholder="Search title or number…" value="${esc(ui.prQuery)}" aria-label="Search pull requests"><kbd>/</kbd></label>
@@ -1953,7 +1953,7 @@ function prsPage(){
  ${ui.historyError?`<p class="error-text pad" role="alert">${esc(ui.historyError)}</p>`:''}
  ${p?.historyIncomplete&&ui.prState!=='open'?'<p class="hint pad">Showing the most recent 1,000 closed PRs.</p>':''}
  ${ui.prState==='open'?prQueueStrip():''}
- <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}<div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?'Every open PR has a reply':ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
+ <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}<div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?`Every open PR had activity in the last ${STALE_DAYS} days`:ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
  ${rows.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${rows.length}</button>`:''}</section>
  <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
 }
@@ -1968,7 +1968,7 @@ function prsRow(pr){
 function prsLine(pr,p,st,next,mine,attrs,queued=null){
  return `<button class="pr-line ${mine?'mine':''}" ${attrs} data-do="prDetail" data-id="${esc(pr.id)}">
   ${p?projectLogo(p,'sm'):'<span class="logo logo-sm"></span>'}
-  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'&&ui.prQuiet&&pr.createdAt?`opened ${relative(pr.createdAt)}, no reply`:pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
+  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'&&ui.prQuiet&&pr.createdAt?`opened ${relative(pr.createdAt)}, quiet ${STALE_DAYS}+ days`:pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
   <span class="pr-line-signals">${queued?`<span class="tag tone-sapphire">${icon('loop')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</span>
   ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${nextLabel(next)}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
   ${icon('right','row-chevron')}
@@ -2007,14 +2007,15 @@ function quietBar(shown){
   ${chosen.length?`<strong class="bulk-count">${chosen.length} selected</strong><span class="toolbar-spacer"></span>
    <button class="button ghost small" data-do="bulkClear">Clear</button>
    <button class="button danger small" data-do="closeQuiet">${icon('x')}Close ${plural(chosen.length,'PR')}</button>`
-  :`<span class="hint select-hint">${icon('check')}No one but you and bots has commented or reviewed these. Tick the ones to close.</span>`}
+  :`<span class="hint select-hint">${icon('check')}No comment or review from anyone else, people or bots, in ${STALE_DAYS} days. Tick the ones to close.</span>`}
  </div>`;
 }
+const QUIET_CLOSE='Closing this as it has not had review activity in a while. Happy to reopen and rebase if it is still useful.';
 function closeQuietDialog(){
  const chosen=quietChosen();if(!chosen.length)return;
- openModal(`<form id="quiet-close-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('x')}</span><div><h2 id="dialog-title">Close ${plural(chosen.length,'PR')}</h2><p>Each PR is reloaded from GitHub first. One that got a reply, or that an agent is working on, stays open.</p></div></header>
-  <ul class="bulk-list">${chosen.map(pr=>`<li><span>${esc(projectNameByRepo(pr.repo)||pr.repo)} #${pr.number}</span><span class="bulk-what">Close</span><small>${esc(pr.title)}${pr.createdAt?` · opened ${esc(relative(pr.createdAt))}`:''}</small></li>`).join('')}</ul>
-  <section class="dialog-section"><label class="field-label" for="quiet-comment">Closing comment <small>optional, posted as you on each PR</small></label><textarea class="field" id="quiet-comment" name="comment" rows="3" maxlength="2000" placeholder="Leave empty to close without a comment."></textarea></section>
+ openModal(`<form id="quiet-close-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('x')}</span><div><h2 id="dialog-title">Close ${plural(chosen.length,'PR')}</h2><p>Each PR is reloaded from GitHub first. One with new activity, or that an agent is working on, stays open.</p></div></header>
+  <ul class="bulk-list">${chosen.map(pr=>`<li><span>${esc(projectNameByRepo(pr.repo)||pr.repo)} #${pr.number}</span><span class="bulk-what">Close</span><small>${esc(pr.title)}</small>${effortSummary(pr)?`<small class="effort-line">${esc(effortSummary(pr))}</small>`:''}</li>`).join('')}</ul>
+  <section class="dialog-section"><label class="field-label" for="quiet-comment">Closing comment <small>posted as you on each PR · edit it, or clear it to close without one</small></label><textarea class="field" id="quiet-comment" name="comment" rows="3" maxlength="2000" placeholder="Leave empty to close without a comment.">${esc(QUIET_CLOSE)}</textarea>${switchRow('summary',true,'Add the effort on each PR','Adds the line shown under each PR, rebuilt from GitHub when it closes, so others can see the work that went in. Only with a comment.')}</section>
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('x')}Close ${plural(chosen.length,'PR')}</button></footer></form>`,{label:'dialog-title'});
 }
@@ -4365,7 +4366,7 @@ const submits={
   toast(`${serial?'One agent is working through':'Started on'} ${plural(mine.length-skipped.length,'PR')}.${skipped.length?` Skipped: ${skipped.map(i=>`#${i.number} ${i.reason}`).join(' ')}`:''}`,skipped.length?'error':undefined);
  }),
  'quiet-close-form':form=>submitForm(form,async()=>{
-  const ids=quietChosen().map(pr=>pr.id),r=await api('/api/prs/close-unanswered',{prIds:ids,comment:String(new FormData(form).get('comment')||'')});
+  const ids=quietChosen().map(pr=>pr.id),r=await api('/api/prs/close-unanswered',{prIds:ids,comment:String(new FormData(form).get('comment')||''),summary:new FormData(form).has('summary')});
   ui.bulkPRs=[];modal.close();await load();
   const why=r.skipped.map(x=>`#${x.number} ${x.reason}`).join(' ');
   if(!r.closed.length)throw new Error(why||'Nothing closed.');

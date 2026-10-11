@@ -17,7 +17,7 @@ import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
@@ -540,8 +540,9 @@ async function postQueuedAsk(item){
  if(!ask||Boolean(ask.close)!==(item.command==='close'))throw skip(item.command==='close'?'The latest run no longer recommends closing it.':'No comment is suggested for it now.');
  return postAsk(pr,{key:ask.key,text:ask.text,close:Boolean(ask.close)});
 }
-/* Closes your open PRs nobody has answered, one at a time. Each PR is read from GitHub again first, so one that got a
-   reply, or that an agent is working on, is skipped instead of closed. The comment is optional and is your own text. */
+/* Closes your quiet open PRs, one at a time. Each PR is read from GitHub again first, so one with new activity, or that
+   an agent is working on, is skipped instead of closed. The comment is optional and is your own text; with summary on,
+   each PR's comment ends with where that PR stands, built from what GitHub just reported. */
 async function closeUnanswered(data){
  const refuse=(status,message)=>Object.assign(new Error(message),{status});
  const ids=Array.isArray(data?.prIds)?[...new Set(data.prIds.map(String))]:[];
@@ -560,11 +561,12 @@ async function closeUnanswered(data){
   if(store.state.prQueue?.items?.some(i=>i.prId===pr.id&&i.status==='queued')){skip('It is queued for an agent. Stop the queue first.');continue;}
   let fresh;try{fresh=await fetchPR(pr);}catch(e){skip(`Could not reload it from GitHub. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);continue;}
   Object.assign(pr,fresh);
-  if(!unanswered(pr)){skip(pr.state==='OPEN'?'Someone replied since it was listed.':'No longer open.');continue;}
-  try{await rawGh(['pr','close',String(pr.number),'-R',pr.repo,...(text?['--comment',text]:[])]);}
+  if(!unanswered(pr)){skip(pr.state==='OPEN'?'It had activity since it was listed.':'No longer open.');continue;}
+  const comment=text&&data.summary===true&&effortSummary(pr)?`${text}\n\n${effortSummary(pr)}`:text;
+  try{await rawGh(['pr','close',String(pr.number),'-R',pr.repo,...(comment?['--comment',comment]:[])]);}
   catch(e){skip(`GitHub did not accept the close. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);continue;}
   pr.state='CLOSED';pr.closedAt=new Date().toISOString();
-  event('comment',`Closed #${pr.number} in ${pr.repo}: no maintainer reply.`,pr.id);
+  event('comment',`Closed #${pr.number} in ${pr.repo}: quiet for 30+ days.`,pr.id);
   closed.push({number:pr.number,repo:pr.repo,url:pr.url});
  }
  store.save();broadcast();

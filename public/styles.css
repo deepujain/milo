@@ -1704,3 +1704,4 @@ a.dock-action{text-decoration:none}
 #issue-publish-form textarea.field{min-height:150px;resize:vertical}
 .tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .tidy-row [hidden]{display:none}
+.bulk-list li small.effort-line{color:var(--ink)}
