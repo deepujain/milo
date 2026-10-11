@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {bulkStep,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
+import {bulkStep,unanswered,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -216,7 +216,7 @@ const ui={
  onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
- prState:'open',prQuery:'',prNeedsYou:false,prLimit:30,bulkPRs:[],bulkFix:'loop',bulkMode:'parallel',queueSeen:'',
+ prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'loop',bulkMode:'parallel',queueSeen:'',
  activityFilter:'all',activityLimit:25,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
@@ -1934,15 +1934,17 @@ function prsPage(){
  const scoped=state.prs.filter(pr=>(p?pr.repo.toLowerCase()===p.repo.toLowerCase():projectByRepo(pr.repo)));
  const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(pr=>pr.state==='MERGED'||pr.acceptance),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
  let rows=ui.prState==='merged'?merged:ui.prState==='unmerged'?unmerged:open;
+ const quietView=ui.prState==='open'&&ui.prQuiet,quiet=open.filter(unanswered);
  if(ui.prState==='open'&&ui.prNeedsYou)rows=rows.filter(needsYou);
+ if(quietView)rows=quiet;
  const q=ui.prQuery.toLowerCase();
  if(q)rows=rows.filter(pr=>`${pr.title} ${pr.number} ${pr.repo} ${projectNameByRepo(pr.repo)}`.toLowerCase().includes(q));
- rows=[...rows].sort(ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
+ rows=[...rows].sort(quietView?(a,b)=>String(a.createdAt||a.updatedAt||'').localeCompare(String(b.createdAt||b.updatedAt||'')):ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
  const shown=rows.slice(0,ui.prLimit);
  return `${pageHeader('Pull requests',p?`Your PRs in <strong>${esc(p.name)}</strong>.`:'Every PR you’ve authored across your projects.',`<button class="button ghost" data-do="trackPR">${icon('plus')}Track a PR</button>`)}
  <div class="toolbar">
   ${segmented('prState',[['open','Open',open.length],['merged','Merged',merged.length||''],['unmerged','Closed · not merged',unmerged.length||'']],ui.prState)}
-  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button>`:''}
+  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button><button class="chip ${ui.prQuiet?'on':''}" data-do="toggleQuiet" aria-pressed="${ui.prQuiet}" title="Open PRs where no one but you and bots has commented or reviewed, oldest first">${gemDot('muted')}No maintainer reply <span class="count">${quiet.length}</span></button>`:''}
   <span class="toolbar-spacer"></span>
   ${projectSelect('prs-project')}
   <label class="search">${icon('search')}<input id="pr-search" data-input="prQuery" placeholder="Search title or number…" value="${esc(ui.prQuery)}" aria-label="Search pull requests"><kbd>/</kbd></label>
@@ -1951,20 +1953,22 @@ function prsPage(){
  ${ui.historyError?`<p class="error-text pad" role="alert">${esc(ui.historyError)}</p>`:''}
  ${p?.historyIncomplete&&ui.prState!=='open'?'<p class="hint pad">Showing the most recent 1,000 closed PRs.</p>':''}
  ${ui.prState==='open'?prQueueStrip():''}
- <section class="panel">${ui.prState==='open'?bulkBar(shown):''}<div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
+ <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}<div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?'Every open PR has a reply':ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
  ${rows.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${rows.length}</button>`:''}</section>
  <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
 }
 function prsRow(pr){
  const p=projectByRepo(pr.repo),st=pr.acceptance?{label:'Credited upstream',tone:'green'}:currentPRStatus(pr),next=prNext(pr),mine=next.owner==='You';
  if(pr.state!=='OPEN')return prsLine(pr,p,st,next,mine,'role="listitem"');
+ if(ui.prQuiet){const busy=pr.watch||next.running||queuedItem(pr.id),chosen=!busy&&ui.bulkPRs.includes(pr.id);
+  return `<div class="pr-line-row ${chosen?'selected':''}" role="listitem"><label class="row-check" title="${busy?'An agent is on it or it is queued for one':'Close this PR'}"><input type="checkbox" data-change="bulkPR" value="${esc(pr.id)}" ${chosen?'checked':''} ${busy?'disabled':''} aria-label="Select PR #${pr.number}"></label>${prsLine(pr,p,st,next,mine,'')}</div>`;}
  const step=bulkStep(pr,next),chosen=step&&ui.bulkPRs.includes(pr.id),queued=queuedItem(pr.id);
  return `<div class="pr-line-row ${chosen?'selected':''}" role="listitem"><label class="row-check" title="${esc(step?{close:'Close with the comment the last run drafted',ask:'Post the suggested comment asking for review',fix:'Repair or Loop this PR'}[step.kind]:`Nothing to start here: ${next.label}`)}"><input type="checkbox" data-change="bulkPR" value="${esc(pr.id)}" ${chosen?'checked':''} ${step?'':'disabled'} aria-label="Select PR #${pr.number}"></label>${prsLine(pr,p,st,next,mine,'',queued)}</div>`;
 }
 function prsLine(pr,p,st,next,mine,attrs,queued=null){
  return `<button class="pr-line ${mine?'mine':''}" ${attrs} data-do="prDetail" data-id="${esc(pr.id)}">
   ${p?projectLogo(p,'sm'):'<span class="logo logo-sm"></span>'}
-  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
+  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'&&ui.prQuiet&&pr.createdAt?`opened ${relative(pr.createdAt)}, no reply`:pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
   <span class="pr-line-signals">${queued?`<span class="tag tone-sapphire">${icon('loop')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</span>
   ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${nextLabel(next)}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
   ${icon('right','row-chevron')}
@@ -1993,6 +1997,26 @@ function bulkBar(shown){
    <button class="button primary small" data-do="bulkStart">${icon('zap')}Start</button>`
   :`<span class="hint select-hint">${icon('check')}Tick PRs to repair, loop, close or ask for review across projects. Each gets the step it needs.</span>`}
  </div>`;
+}
+function quietChosen(){return ui.bulkPRs.map(id=>state.prs.find(p=>p.id===id)).filter(pr=>pr&&unanswered(pr)&&!pr.watch&&!prNext(pr).running&&!queuedItem(pr.id));}
+function quietBar(shown){
+ const open=shown.filter(pr=>!pr.watch&&!prNext(pr).running&&!queuedItem(pr.id)),chosen=quietChosen();
+ const allChosen=open.length&&open.every(pr=>ui.bulkPRs.includes(pr.id)),someChosen=open.some(pr=>ui.bulkPRs.includes(pr.id));
+ return `<div class="list-toolbar bulk-bar">
+  <label class="check-all"><input type="checkbox" id="select-all-bulk" data-change="bulkAll" aria-label="Select every shown PR" ${allChosen?'checked':''} ${open.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
+  ${chosen.length?`<strong class="bulk-count">${chosen.length} selected</strong><span class="toolbar-spacer"></span>
+   <button class="button ghost small" data-do="bulkClear">Clear</button>
+   <button class="button danger small" data-do="closeQuiet">${icon('x')}Close ${plural(chosen.length,'PR')}</button>`
+  :`<span class="hint select-hint">${icon('check')}No one but you and bots has commented or reviewed these. Tick the ones to close.</span>`}
+ </div>`;
+}
+function closeQuietDialog(){
+ const chosen=quietChosen();if(!chosen.length)return;
+ openModal(`<form id="quiet-close-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('x')}</span><div><h2 id="dialog-title">Close ${plural(chosen.length,'PR')}</h2><p>Each PR is reloaded from GitHub first. One that got a reply, or that an agent is working on, stays open.</p></div></header>
+  <ul class="bulk-list">${chosen.map(pr=>`<li><span>${esc(projectNameByRepo(pr.repo)||pr.repo)} #${pr.number}</span><span class="bulk-what">Close</span><small>${esc(pr.title)}${pr.createdAt?` · opened ${esc(relative(pr.createdAt))}`:''}</small></li>`).join('')}</ul>
+  <section class="dialog-section"><label class="field-label" for="quiet-comment">Closing comment <small>optional, posted as you on each PR</small></label><textarea class="field" id="quiet-comment" name="comment" rows="3" maxlength="2000" placeholder="Leave empty to close without a comment."></textarea></section>
+  <p class="error-text" role="alert" data-form-error></p>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('x')}Close ${plural(chosen.length,'PR')}</button></footer></form>`,{label:'dialog-title'});
 }
 function prQueueStrip(){
  const q=state.prQueue,items=q?.items||[],waiting=items.filter(i=>i.status==='queued');
@@ -4023,7 +4047,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
  toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
  prState:t=>{ui.prState=t.dataset.value;ui.prLimit=30;render();if(ui.prState!=='open')loadHistory();},
- toggleNeedsYou:()=>{ui.prNeedsYou=!ui.prNeedsYou;render();},
+ toggleNeedsYou:()=>{ui.prNeedsYou=!ui.prNeedsYou;ui.prQuiet=false;ui.bulkPRs=[];render();},
+ toggleQuiet:()=>{ui.prQuiet=!ui.prQuiet;ui.prNeedsYou=false;ui.bulkPRs=[];render();},
+ closeQuiet:()=>closeQuietDialog(),
  morePRs:()=>{ui.prLimit+=30;render();},
  bulkFix:t=>{ui.bulkFix=t.dataset.value==='repair'?'repair':'loop';render();},
  bulkMode:t=>{ui.bulkMode=t.dataset.value==='serial'?'serial':'parallel';render();},
@@ -4337,6 +4363,13 @@ const submits={
   ui.bulkPRs=[];modal.close();await load();
   if(skipped.length===mine.length)throw new Error(skipped.map(i=>`#${i.number}: ${i.reason}`).join(' ')||'Nothing started.');
   toast(`${serial?'One agent is working through':'Started on'} ${plural(mine.length-skipped.length,'PR')}.${skipped.length?` Skipped: ${skipped.map(i=>`#${i.number} ${i.reason}`).join(' ')}`:''}`,skipped.length?'error':undefined);
+ }),
+ 'quiet-close-form':form=>submitForm(form,async()=>{
+  const ids=quietChosen().map(pr=>pr.id),r=await api('/api/prs/close-unanswered',{prIds:ids,comment:String(new FormData(form).get('comment')||'')});
+  ui.bulkPRs=[];modal.close();await load();
+  const why=r.skipped.map(x=>`#${x.number} ${x.reason}`).join(' ');
+  if(!r.closed.length)throw new Error(why||'Nothing closed.');
+  toast(`Closed ${plural(r.closed.length,'PR')}.${why?` Kept open: ${why}`:''}`,r.skipped.length?'error':undefined);
  }),
  'ask-form':form=>submitForm(form,async()=>{
   const close=form.dataset.close==='1',r=await api(`/api/prs/${form.dataset.id}/comment`,{key:form.dataset.key,body:new FormData(form).get('body'),close});

@@ -280,6 +280,19 @@ export function bulkStep(pr,next=nextAction(pr)){
  if(ask)return {kind:'ask',ask};
  return null;
 }
+/* A PR nobody has answered: no comment or review from anyone but its author and bots. Unknown until its comments and
+   reviews are loaded, so a PR never counts as unanswered on missing data. */
+const BOT=/\[bot\]$|-bot$|-ci$|-yetus$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copy-pr-bot|coderabbitai|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
+export function humanReplies(pr){
+ const me=String(pr?.author?.login||'').toLowerCase();
+ const human=a=>Boolean(a?.login)&&!a.is_bot&&!BOT.test(a.login)&&a.login.toLowerCase()!==me;
+ return [...(pr?.comments||[]),...(pr?.reviews||[])].filter(x=>human(x.author));
+}
+export function unanswered(pr){
+ if(pr?.state!=='OPEN'||!Array.isArray(pr.comments)||!Array.isArray(pr.reviews))return false;
+ if(['APPROVED','CHANGES_REQUESTED'].includes(pr.reviewDecision))return false;
+ return humanReplies(pr).length===0;
+}
 // A comment you could post to nudge a maintainer or reviewer leaves the PR with them: only your own step is Needs you.
 export function prGroup(next){
  if(next?.watching)return 'watching';

@@ -17,7 +17,7 @@ import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
@@ -186,7 +186,7 @@ async function gh(args) {
 }
 function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
 function event(type, message, id, extra) { store.event(type, message, id, extra); broadcast(); }
-const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,body,labels,reviews,reviewRequests';
+const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
 async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
@@ -539,6 +539,36 @@ async function postQueuedAsk(item){
  const ask=maintainerAsk(pr);
  if(!ask||Boolean(ask.close)!==(item.command==='close'))throw skip(item.command==='close'?'The latest run no longer recommends closing it.':'No comment is suggested for it now.');
  return postAsk(pr,{key:ask.key,text:ask.text,close:Boolean(ask.close)});
+}
+/* Closes your open PRs nobody has answered, one at a time. Each PR is read from GitHub again first, so one that got a
+   reply, or that an agent is working on, is skipped instead of closed. The comment is optional and is your own text. */
+async function closeUnanswered(data){
+ const refuse=(status,message)=>Object.assign(new Error(message),{status});
+ const ids=Array.isArray(data?.prIds)?[...new Set(data.prIds.map(String))]:[];
+ if(!ids.length||ids.length>50)throw refuse(400,'Choose between 1 and 50 PRs.');
+ const text=typeof data.comment==='string'?data.comment.trim():'';
+ if(text.length>2000)throw refuse(400,'Keep the comment under 2000 characters.');
+ if(localReference(text))throw refuse(400,`The comment mentions something that is only on this machine ("${localReference(text)}"). Remove it, then close.`);
+ const me=(await githubIdentity().catch(()=>'')).toLowerCase(),closed=[],skipped=[];
+ for(const id of ids){
+  const pr=store.state.prs.find(p=>p.id===id);
+  const skip=reason=>skipped.push({number:pr?.number,repo:pr?.repo,reason});
+  if(!pr||pr.state!=='OPEN'){skip('No longer open.');continue;}
+  if(pr.watch){skip('Watched: an agent outside Pulsar owns it.');continue;}
+  if(!me||String(pr.author?.login||'').toLowerCase()!==me){skip('Not your PR.');continue;}
+  if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id))){skip('An agent is working on it.');continue;}
+  if(store.state.prQueue?.items?.some(i=>i.prId===pr.id&&i.status==='queued')){skip('It is queued for an agent. Stop the queue first.');continue;}
+  let fresh;try{fresh=await fetchPR(pr);}catch(e){skip(`Could not reload it from GitHub. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);continue;}
+  Object.assign(pr,fresh);
+  if(!unanswered(pr)){skip(pr.state==='OPEN'?'Someone replied since it was listed.':'No longer open.');continue;}
+  try{await rawGh(['pr','close',String(pr.number),'-R',pr.repo,...(text?['--comment',text]:[])]);}
+  catch(e){skip(`GitHub did not accept the close. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);continue;}
+  pr.state='CLOSED';pr.closedAt=new Date().toISOString();
+  event('comment',`Closed #${pr.number} in ${pr.repo}: no maintainer reply.`,pr.id);
+  closed.push({number:pr.number,repo:pr.repo,url:pr.url});
+ }
+ store.save();broadcast();
+ return {closed,skipped};
 }
 let prQueueDrain=null;
 function drainPRQueue(){
@@ -1084,6 +1114,10 @@ const server = http.createServer(async(req,res)=>{
     }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
     if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','loop','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
+    if(url.pathname==='/api/prs/close-unanswered'&&req.method==='POST'){
+      try{return json(res,200,await closeUnanswered(await body(req)));}
+      catch(e){if(e.status)return json(res,e.status,{error:e.message});throw e;}
+    }
     const commentMatch=/^\/api\/prs\/([\w-]+)\/comment$/.exec(url.pathname);
     if(commentMatch && req.method==='POST'){
       const pr=store.state.prs.find(p=>p.id===commentMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
