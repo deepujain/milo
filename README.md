@@ -222,10 +222,15 @@ needed**, not a clear handoff. Dispatched E2E, E2E in CI and container images
 are **Qualification** gates: branch rules may not require them, but a failure
 blocks after promotion (never draft exit). The summary shows four separate
 facts: ready for review or draft, qualification, approval and merge state, so
-GitHub's ready-for-review never reads as proof that everything passed. Local
+the non-draft state (shown as Published) never reads as proof that everything
+passed. Local
 checks, hooks and reviewer follow-up are advisory rows and never go into the
-handoff comment. A green CodeRabbit row says when its review skipped or
-filtered files. The drawer also has **Decide for me** findings,
+handoff comment; with no Pulsar run on the PR they read **No Pulsar evidence**,
+because checks run elsewhere are not visible to Pulsar. A green CodeRabbit row
+says when its review skipped or filtered files. Each selected E2E is listed by
+the test it ran; one whose last run was on an earlier head reads as not rerun
+on this head and keeps the PR not ready. A check category whose required jobs
+passed still reads Running while another of its jobs runs. The drawer also has **Decide for me** findings,
 the harness, and a **Quick local check** (**Review**, **Deep review** or
 **Local repair**). Latest evidence covers CI attempts with run links and
 CodeRabbit state; a passed check is not treated as proof that every finding is

@@ -27,7 +27,7 @@ test('dispatched runs name the PR and start after its head was pushed',()=>{
 
 test('each run is labeled by its own jobs, and a failure in a job every run shares is setup',()=>{
  const out=dispatchJobs(runs);
- assert.deepEqual(out.map(r=>r.label),['Exact staging Brev Launchable','Inference: native lifecycle','Relevant E2E']);
+ assert.deepEqual(out.map(r=>r.label),['Exact staging Brev Launchable','Inference: native lifecycle','Setup failed before any test ran']);
  assert.deepEqual(out.map(r=>Boolean(r.setup)),[false,false,true]);
  assert.equal(out[0].jobs.total,2,'matrix jobs GitHub never expanded are not counted');
 });
@@ -37,10 +37,10 @@ test('a failed dispatched run blocks after promotion even with every attached ch
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
  const x=readiness(pr,facts),d=x.rows.find(r=>r.id==='dispatch');
  assert.equal(d.state,'failed');assert.equal(d.after,'qualification');assert.equal(d.draft,'advisory','qualification can follow ready for review');
- assert.match(d.reason,/3 runs: 2 failed \(Inference: native lifecycle; Relevant E2E\), 1 not finished \(Exact staging Brev Launchable\)/);
+ assert.match(d.reason,/3 selected E2E: 2 failed \(Inference: native lifecycle; Setup failed before any test ran\), 1 not finished \(Exact staging Brev Launchable\)/);
  assert.equal(x.summary.state,'blocked');assert.equal(x.summary.gate,'dispatch');assert.equal(x.summary.owner,'You');
  assert.equal(nextAction(withReady(pr,x)).label,'Fix dispatched E2E failures');
- assert.match(dispatchMembers(pr).at(-1).note,/Setup failed \(generate-matrix, Relevant E2E\).*matched to this head by PR number and start time/);
+ assert.match(dispatchMembers(pr).at(-1).note,/Setup failed \(generate-matrix\), so its tests did not run.*matched to this head by PR number and start time/);
  assert.equal(x.rows.find(r=>r.id==='protection').state,'pending');
  const draft=readiness({...pr,isDraft:true},facts);
  assert.notEqual(draft.summary.state,'blocked','a draft can still be marked ready');
@@ -68,7 +68,7 @@ test('changes requested on an earlier commit read as a re-review, not a clear ha
 test('the readiness banner reports review state, qualification, approval and merge separately',()=>{
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',mergeStateStatus:'BLOCKED',statusCheckRollup:[check('unit')],reviews:[],
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
- assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Ready for review','Qualification failed','Approval pending','Merge blocked']);
+ assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Published (non-draft)','Qualification failed','Approval pending','Merge blocked']);
  const clear=readiness({...pr,evidence:{head:H,linked:[],workflows:[]}},facts).summary;
  assert.match(clear.detail,/^Every gate Pulsar read passed on this head/);
  assert.equal(clear.facets[1].label,'Qualification unverified','no E2E found is not a pass');
@@ -93,7 +93,7 @@ test('a head with no dispatched E2E reads as not run when other PRs here run it'
 test('each failed run names its phase and its job coverage',()=>{
  assert.deepEqual(['generate-matrix','Build sandbox image','Cleanup sandbox','Inference: routes'].map(jobPhase),['setup','image build','cleanup','runtime']);
  const out=dispatchJobs([{id:9,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Inference: routes','passed'),job('Cleanup sandbox','failed'),job('Other','skipped')]},
-  {id:8,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Build sandbox image','failed'),job('Inference: routes','pending')]}]);
+  {id:8,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Build sandbox image','failed'),job('Inference: models','pending')]}]);
  const pr={number:7,headRefOid:H,evidence:{head:H,dispatched:out}},[a,b]=dispatchMembers(pr);
  assert.match(a.note,/^Only cleanup failed \(Cleanup sandbox\); the tests before it finished\. Jobs: 1 passed, 1 failed, 1 skipped\./);
  assert.match(b.note,/^Failed in the image build: Build sandbox image\. Jobs: 1 failed, 1 queued\./);
@@ -127,4 +127,33 @@ test('an Advisor gate counts its specialists, and each dispatched run splits Doc
  const [m]=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:out}});
  assert.deepEqual(m.runtimes.map(r=>[r.runtime,r.passed,r.failed]),[['Docker',0,1],['Podman',2,0]]);
  assert.match(m.note,/Docker: 1 failed\. Podman: 2 passed\./);
+});
+
+test('a selected E2E whose last run was on an earlier head reads as not rerun, and holds the PR as not ready',()=>{
+ const old=dispatchJobs([{...runs[1],id:20,earlier:true},{...runs[0],id:21,status:'completed',conclusion:'failure',earlier:true,jobList:[job('generate-matrix','passed'),job('Exact staging Brev Launchable','failed')]}]);
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[],workflows:[],dispatched:old}};
+ const x=readiness(pr,facts),d=x.rows.find(r=>r.id==='dispatch');
+ assert.equal(d.state,'pending');assert.match(d.reason,/2 not rerun on this head \(Inference: native lifecycle; Exact staging Brev Launchable\)/);
+ assert.match(d.members[0].note,/^Not rerun on this head\. Its last run, on an earlier head, failed:/);
+ assert.equal(x.summary.state,'review-running','not failed on this head, only not qualified yet');assert.match(x.summary.detail,/Waiting on Dispatched E2E/);
+ assert.equal(x.summary.facets[1].label,'Qualification not finished');
+ assert.doesNotMatch(watchReport(pr).label,/E2E runs? failed/,'an earlier head\'s failure is not this head\'s');
+ assert.match(watchReport(pr).detail,/Not rerun on this head: Inference: native lifecycle, Exact staging Brev Launchable\./);
+});
+
+test('a category is running while any of its jobs runs, and running checks carry no completion date',()=>{
+ const run={...check('static-checks'),status:'IN_PROGRESS',conclusion:null,completedAt:'0001-01-01T00:00:00Z',startedAt:'2026-10-01T10:05:00Z'};
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',reviews:[],evidence:{head:H,linked:[],workflows:[]},statusCheckRollup:[check('checks'),run]};
+ const row=readiness(pr,{...facts,required:['checks']}).rows.find(r=>r.id==='checks:static');
+ assert.equal(row.state,'running');assert.match(row.reason,/^Required checks passed; static-checks still running/);
+ assert.equal(row.members.find(m=>m.name==='static-checks').at,'2026-10-01T10:05:00Z');
+});
+
+test('the non-draft facet and the thread row do not overclaim',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],evidence:{head:H,linked:[],workflows:[]},
+  reviews:[{author:{login:'rsliter'},state:'CHANGES_REQUESTED',submittedAt:'2026-10-01T08:00:00Z',commit:{oid:'c'.repeat(40)}}]};
+ const x=readiness(pr,facts);
+ assert.deepEqual(x.summary.facets[0],{label:'Published (non-draft)',tone:'muted'});
+ const t=x.rows.find(r=>r.id==='findings');
+ assert.equal(t.name,'Open inline threads');assert.equal(t.reason,'No open inline threads. A review from rsliter still requests changes; see Human review.');
 });

@@ -1,6 +1,10 @@
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 // One entry per workflow and check name. A copy that was skipped never ran, so it cannot hide a real result from another run on the same head.
+// GitHub reports a check still running as completed at 0001-01-01; that is no time at all.
+export const realDate=s=>s&&!/^0001-/.test(String(s))?s:'';
+const cleanCheck=c=>c&&/^0001-/.test(String(c.completedAt||''))?{...c,completedAt:''}:c;
 export function latestChecks(checks=[]){
+ checks=(checks||[]).map(cleanCheck);
  const ran=c=>!['SKIPPED','NEUTRAL'].includes(c.conclusion||c.state||''),at=c=>String(c.startedAt||c.completedAt||''),pick=new Map();
  for(const c of checks){const name=c.name||c.context,k=name?`${c.workflowName||''}\u0000${name}`:Symbol(),o=pick.get(k);if(!o||ran(c)>ran(o)||ran(c)===ran(o)&&at(c)>=at(o))pick.set(k,c);}
  return [...pick.values()];
@@ -145,6 +149,7 @@ const READINESS_STEPS={
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
   // Setup that failed in every dispatched run is the workflow's, not the PR's: a code repair cannot clear it.
+  if(gate==='dispatch'&&r.stale)return {owner:'Maintainer',label:'Rerun selected E2E',detail:`${why} Their last runs were on an earlier head, so this head is not qualified until they are dispatched again on it.`,action:null};
   if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:`${why} The runs failed before their tests started, so they need a setup fix or a rerun, not a code repair.`,action:null}
    :{owner:'You',label:'Fix dispatched E2E failures',detail:`${why} Fix the failing tests, push once, then dispatch the affected runs again on the new head.`,action:'repair'};
   // Checks that never reported are not a code failure; reloading shows whether they started.
@@ -255,7 +260,7 @@ export function watchReport(pr){
  const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
  const gate=(test)=>(evidence?.linked||[]).filter(test).map(w=>({name:/^Advisor\b/.test(w.name||'')?'PR Review Advisor':String(w.name||'Gate').replace(/ PR #\d+ head .*$/,''),url:w.url||`${pr.url}/checks`}));
  // Dispatched E2E is not in the checks list, so a green list alone would read as all clear.
- const runs=evidence?.dispatched||[],e2e=test=>runs.filter(test).map(w=>({name:/\bE2E\b/i.test(w.label||'')?w.label:`E2E: ${w.label||w.name}`,url:w.url||`${pr.url}/checks`}));
+ const runs=(evidence?.dispatched||[]).filter(w=>!w.earlier),e2e=test=>runs.filter(test).map(w=>({name:/\bE2E\b/i.test(w.label||'')?w.label:`E2E: ${w.label||w.name}`,url:w.url||`${pr.url}/checks`}));
  const e2eFailed=e2e(w=>w.status==='completed'&&['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),e2eRunning=e2e(w=>w.status!=='completed');
  const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),...e2eFailed];
  const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed'),...e2eRunning];
@@ -271,7 +276,8 @@ export function watchReport(pr){
  // "Nothing is running" is only said when every source for this head was read.
  const unknown=!evidence||pr.evidence?.dispatchError||pr.checksIncomplete;
  const list=(xs,max=4)=>xs.slice(0,max).map(x=>x.name).join(', ')+(xs.length>max?` and ${xs.length-max} more`:'');
- const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
+ const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set((evidence?.dispatched||[]).filter(w=>w.earlier&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
+ const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
   'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
  return {owner:'Agent',watching:true,label,detail,action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }

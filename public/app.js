@@ -2214,16 +2214,16 @@ function loadReadiness(id){
  return api(`/api/prs/${id}/readiness`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();refreshModal();})
   .catch(e=>{readinessCache.set(id,{failed:e.message});render();refreshModal();});
 }
-const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted'],'not-run':['Not run','muted'],attention:['Needs a look','amber']};
+const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted'],'not-run':['Not run','muted'],'no-evidence':['No Pulsar evidence','muted'],attention:['Needs a look','amber']};
 /* Rows only the journey had: local checks and hooks from Pulsar's own runs, and reviewer follow-up. They are advisory,
    because they come from this machine or from conversation, not from a gate GitHub enforces. */
 const LANE_READY={pass:'passed',fail:'failed',run:'running',warn:'attention',skip:'not-run'};
 function journeyRows(pr){
  if(!state.prs.some(p=>p.id===pr.id))return [];
  const run=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr)),lanes=localLanes(run,pr);
- const roll=list=>{const s=list.map(l=>LANE_READY[l.state]);for(const k of ['failed','running','attention','passed'])if(s.includes(k))return k;return 'not-run';};
+ const roll=list=>{const s=list.map(l=>LANE_READY[l.state]);for(const k of ['failed','running','attention','passed'])if(s.includes(k))return k;return list.length&&list.every(l=>l.word==='no record')?'no-evidence':'not-run';};
  const firstLine=t=>String(t||'').split('\n')[0];
- const row=(id,name,kind,list,reason)=>({id,name,kind,applicability:'advisory',draft:'advisory',after:'advisory',state:roll(list),reason,members:list.length>1?list.map(l=>({name:l.name,state:LANE_READY[l.state],note:l.word,history:[]})):null});
+ const row=(id,name,kind,list,reason)=>({id,name,kind,applicability:'advisory',draft:'advisory',after:'advisory',state:roll(list),reason,members:list.length>1?list.map(l=>({name:l.name,state:l.word==='no record'?'no-evidence':LANE_READY[l.state],note:l.word,history:[]})):null});
  const checks=lanes.filter(l=>!HOOK_LANES.has(l.id)),ran=checks.filter(l=>l.state!=='skip');
  const out=[row('local-checks','Local checks','local',checks,ran.length?`${ran.filter(l=>l.state==='pass').length} of ${ran.length} groups passed${checks.length>ran.length?`, ${checks.length-ran.length} not run`:''}. ${firstLine(ran[0]?.reason)}`:firstLine(checks[0]?.reason))];
  for(const id of ['l-commit','l-push']){const l=lanes.find(x=>x.id===id);if(l)out.push(row(id==='l-commit'?'commit-hooks':'push-hooks',l.name,'local',[l],l.state==='skip'?firstLine(l.reason):`${l.word}. ${String(l.reason||'').split('\n').slice(1,3).join(' ')}`.trim()));}
@@ -2579,11 +2579,13 @@ const laneSummary=cats=>{const {passed,total}=laneTally(cats);return `${passed}/
 // Counts the way laneSize does: a gate or a run counted in jobs is one, a check category is its checks.
 const laneCount=(cats,state,key)=>cats.reduce((t,c)=>t+(c.state==='skip'?0:c.gate||c.unit?(c.state===state?1:0):(c[key]||0)),0);
 const laneCaption=cats=>{const {passed,total}=laneTally(cats),aside=laneAside(cats);
- if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no local record':words[0]):'not run';}
+ if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Pulsar evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running');
  if(running&&failed)return `${failed} failed, ${running} running`;
  if(failed&&failed===total)return `${failed} failed${aside?`, ${aside}`:''}`;
+ const stale=cats.filter(c=>c.stale).length;
+ if(stale&&!failed&&!running)return `${stale} not rerun${passed?`, ${passed}/${total} passed`:''}`;
  return `${passed}/${total} ${running?'checking':'passed'}${aside?`, ${aside}`:''}`;};
 const laneTone=cats=>cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':cats.every(c=>c.state==='pass')?'pass':'warn';
 const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.running} running`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
@@ -3132,7 +3134,7 @@ function dispatchLanes(pr){
  return members.map(m=>{const state=GATE_STATE[m.state]||'run',j=m.jobs||{},good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
   const a=Date.parse(m.startedAt),b=state==='run'?Date.now():Date.parse(m.updatedAt);
   return {id:`dispatch-${m.id}`,name:m.name,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,icon:'rocket',state,unit:'jobs',reason:m.note,waiting:m.state==='pending'&&!good&&!fail,
-   where:m.setup?'setup failed':m.phases?.length===1&&PHASE_WHERE[m.phases[0]]?PHASE_WHERE[m.phases[0]]:m.bound==='time'?'from main':'',whereNote:m.bound==='time'?'Ran from the default branch; matched to this head by PR number and start time.':'',
+   stale:m.state==='stale',where:m.state==='stale'?'earlier head':m.setup?'setup failed':m.phases?.length===1&&PHASE_WHERE[m.phases[0]]?PHASE_WHERE[m.phases[0]]:m.bound==='time'?'from main':'',whereNote:m.bound==='time'?'Ran from the default branch; matched to this head by PR number and start time.':'',
    passed:good,failed:fail,running:busy,skipped:j.skipped||0,ran:total,ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,total)),fticks:Array.from({length:fail},(_,i)=>(good+i+1)/Math.max(1,total)),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};});
 }
 const prIslands=pr=>({[JS.pr]:gateLanes(pr,JS.pr),[JS.ci]:[...ciIsland(pr),...gateLanes(pr,JS.ci)],[JS.images]:imagesIsland(pr),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:dispatchLanes(pr)});
@@ -3160,7 +3162,7 @@ function localLanes(run,pr){
  return LOCAL_CHECKS.map(([id,name,ic])=>{
   const mine=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id));
   const hook=HOOK_LANES.has(id),verb=id==='l-push'?'push':'commit';
-  if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Pulsar run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Pulsar run on this PR ran a local check command.':'No Pulsar run has worked on this PR, so there is no local record.');
+  if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Pulsar run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Pulsar run on this PR ran a local check command. Checks run outside Pulsar, by another agent or in a terminal, are not visible here.':'No Pulsar run has worked on this PR, so there is no local record. Checks run outside Pulsar, by another agent or in a terminal, are not visible here.');
   const bad=mine.filter(([,e])=>e!=null&&e!=='0'),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length;
   const bypassed=hook&&!bad.length&&!busy.length&&mine.every(([cmd])=>skippedHooks(cmd));
   const state=bad.length?'fail':busy.length?'run':bypassed?'warn':'pass',word=bad.length?`${bad.length} failed`:busy.length?'running':bypassed?'hooks skipped':`${ok}/${mine.length} passed`;
@@ -3728,7 +3730,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
   rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);if(rp.sha!=null)R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===rp.sha));};
   // Words for local checks and E2E come from what was read for them; with no record the replay says so.
-  const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
+  const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Pulsar evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
   const LOCAL=said(JS.local,'checked locally','local checks failed','local checks running','local evidence unavailable'),E2E=said(JS.e2e,'through E2E','E2E failed','E2E running','no E2E found');
   const IMAGES=said(JS.images,'images built','images failed','images building','no image checks');
   const FIRST=['issue researched','changed locally',LOCAL,'PR opened','through CI',IMAGES,'reviewed',E2E,'with reviewers','landed'];

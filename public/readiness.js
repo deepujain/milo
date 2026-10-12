@@ -3,7 +3,7 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition} from './pr-status.js';
+import {latestChecks,reviewDisposition,realDate} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 const CATEGORIES=[
@@ -41,7 +41,7 @@ function checkMembers(pr,required){
  return latestChecks(all).map(c=>({
   name:c.name||c.context||'check',workflow:c.workflowName||'',state:checkState(c),url:c.detailsUrl||c.targetUrl||'',at:c.completedAt||c.startedAt||'',
   required:required?required.has(c.name||c.context):null,category:category(c),
-  history:all.filter(o=>o!==c&&key(o)===key(c)).map(o=>({state:checkState(o),url:o.detailsUrl||o.targetUrl||'',at:o.completedAt||o.startedAt||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),
+  history:all.filter(o=>key(o)===key(c)&&!(o.startedAt===c.startedAt&&checkState(o)===checkState(c))).map(o=>({state:checkState(o),url:o.detailsUrl||o.targetUrl||'',at:realDate(o.completedAt)||o.startedAt||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),
  }));
 }
 function rollUp(members){
@@ -61,12 +61,15 @@ function checkRows(pr,facts){
   // Runtime and image qualification decides whether the change works, so it gates after promotion even where branch
   // rules do not require it. A draft can still be marked ready while it runs.
   const applicability=!required?'assumed':req.length?'required':QUALIFY.has(id)?'qualification':'advisory';
-  const state=rollUp(gating.length?gating:list);
+  // Required jobs that passed do not make the category done while another of its jobs still runs on this head.
+  const others=required?list.filter(m=>!m.required&&['running','pending'].includes(m.state)):[];
+  const gated=rollUp(gating.length?gating:list),state=gated==='passed'&&others.length?'running':gated;
   const failing=list.filter(m=>BAD.includes(m.state)),running=list.filter(m=>m.state==='running'),advisoryBad=required?list.filter(m=>!m.required&&BAD.includes(m.state)):[];
   const n=s=>list.filter(m=>m.state===s).length;
   const counts=[`${n('passed')} passed`,n('skipped')&&`${n('skipped')} skipped`,n('pending')&&`${n('pending')} pending`].filter(Boolean).join(', ');
+  const waitText=others.length?`Required checks passed; ${others.map(m=>m.name).slice(0,3).join(', ')}${others.length>3?` and ${others.length-3} more`:''} still running · ${counts}`:'';
   const reason=state==='failed'||state==='missing'||state==='blocked'?`${failing.filter(m=>(gating.length?gating:list).includes(m)).map(m=>`${m.name} ${m.state==='missing'?'not reported':m.state==='blocked'?'awaits workflow approval':'failed'}`).join(', ')}`
-   :state==='running'?`${running.length} running · ${counts}`:state==='skipped'?'Skipped by workflow conditions':counts;
+   :waitText||(state==='running'?`${running.length} running · ${counts}`:state==='skipped'?'Skipped by workflow conditions':counts);
   const gate=applicability==='advisory'?'advisory':applicability==='assumed'?'assumed':'required';
   const qualify=applicability==='qualification';
   return {id:`checks:${id}`,name,kind:'checks',applicability,applicabilityReason:applicability==='assumed'?'Branch rules could not be read, so every check is treated as required.':qualify?'Branch rules do not require these, but they qualify the change at runtime, so a failure blocks after promotion.':applicability==='advisory'?'None of these checks is required by branch rules.':'Branch rules require at least one of these checks.',
@@ -155,11 +158,11 @@ function signatureRow(facts){
 
 function findingsRow(pr,facts){
  const t=facts.threads,changes=reviewDisposition(pr)==='actionable';
- if(changes)return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:'failed',owner:'You',reason:'A reviewer requested changes on this head.'};
- if(!t)return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
+ if(changes)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'failed',owner:'You',reason:'A reviewer requested changes on this head.'};
+ if(!t)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
  const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
- return {id:'findings',name:'Unresolved findings',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
-  reason:t.unresolved?`${t.unresolved} unresolved review ${t.unresolved===1?'thread':'threads'} (${who}).`:'No unresolved review threads.',url:t.url||''};
+ return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
+  reason:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||''};
 }
 
 function promotionRow(pr,facts){
@@ -180,7 +183,15 @@ function promotionRow(pr,facts){
    so the PR's checks list stays green while it fails; each run is its own member. */
 export function dispatchMembers(pr){
  const ev=pr.evidence;if(!ev||ev.head!==pr.headRefOid)return [];
- return (ev.dispatched||[]).map(w=>{
+ // One member per selected E2E: its newest run, with older runs as history. One whose newest run predates this head has
+ // not qualified it, whatever that run concluded.
+ const all=(ev.dispatched||[]).map(w=>dispatchMember(w)),seen=new Map();
+ for(const m of all){const o=seen.get(m.name);if(!o)seen.set(m.name,m);else o.history.push({state:m.state,url:m.url,at:m.at,note:m.earlier?'earlier head':''});}
+ // Earlier-head results are the last batch dispatched before this head; older selections were replaced by it.
+ const lastOld=Math.max(0,...all.filter(m=>m.earlier).map(m=>Date.parse(m.startedAt)||0));
+ return [...seen.values()].filter(m=>!m.earlier||(Date.parse(m.startedAt)||0)>=lastOld-864e5).map(m=>m.earlier?{...m,ranState:m.state,state:'stale',note:`Not rerun on this head. Its last run, on an earlier head, ${m.state==='passed'?'passed':m.state==='failed'?'failed':`was ${m.state}`}: ${m.note}`}:m);
+}
+function dispatchMember(w){
   const state=checkState({status:String(w.status||'').toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()}),j=w.jobs||{};
   const ph=w.phases||[],PHASE={runtime:'runtime assertions','image build':'the image build',cleanup:'cleanup'};
   const what=w.setup?`Setup failed (${(j.failedNames||[]).join(', ')}), so its tests did not run.`
@@ -193,20 +204,19 @@ export function dispatchMembers(pr){
    .map(([rt,l])=>{const k=st=>l.filter(x=>x.state===st).length;return {runtime:rt,passed:k('passed'),failed:k('failed'),running:k('running')+k('pending'),total:l.length};});
   const byRuntime=runtimes.length?` ${runtimes.map(r=>`${r.runtime}: ${[[r.passed,'passed'],[r.failed,'failed'],[r.running,'running']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`).join(' ')}`:'';
   const where=w.bound==='time'?` Ran from ${w.ref||'the default branch'}; matched to this head by PR number and start time.`:'';
-  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
- });
+  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
 }
 function dispatchRow(pr,facts={}){
  if(pr.evidence?.head!==pr.headRefOid)return null;
  if(pr.evidence.dispatchError)return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'unknown',draft:'advisory',after:'unknown',state:'needs-assessment',reason:'Workflow runs dispatched for this PR could not be read.'};
  const members=dispatchMembers(pr);
  if(!members.length)return facts.dispatchElsewhere?{id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Other PRs in this repository run dispatched E2E.',draft:'advisory',after:'qualification',state:'pending',reason:'No dispatched E2E run has started for this head yet. Other PRs here run it, so runtime qualification is unverified.'}:null;
- const of=s=>members.filter(m=>s.includes(m.state)),failed=of(['failed','blocked']),busy=of(['running','pending']),ok=of(['passed']);
- const state=rollUp(members),names=l=>l.map(m=>m.name).join('; ');
- const parts=[failed.length&&`${failed.length} failed (${names(failed)})`,busy.length&&`${busy.length} not finished (${names(busy)})`,ok.length&&`${ok.length} passed`].filter(Boolean);
+ const of=s=>members.filter(m=>s.includes(m.state)),failed=of(['failed','blocked']),busy=of(['running','pending']),ok=of(['passed']),old=of(['stale']);
+ const state=failed.length?'failed':busy.length?'running':old.length?'pending':rollUp(members),names=l=>l.map(m=>m.name).join('; ');
+ const parts=[failed.length&&`${failed.length} failed (${names(failed)})`,busy.length&&`${busy.length} not finished (${names(busy)})`,old.length&&`${old.length} not rerun on this head (${names(old)})`,ok.length&&`${ok.length} passed`].filter(Boolean);
  return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Runs dispatched for this PR after its head was pushed. They are not in the PR checks list.',
-  draft:'advisory',after:'qualification',state,owner:failed.length?(failed.every(m=>m.setup)?'Maintainer':'You'):null,members,tally:{passed:ok.length,failed:failed.length,total:members.length},
-  reason:`${members.length===1?'One run':`${members.length} runs`}: ${parts.join(', ')}.`,url:'',at:members.map(m=>m.at).sort().at(-1)||''};
+  draft:'advisory',after:'qualification',state,owner:failed.length?(failed.every(m=>m.setup)?'Maintainer':'You'):old.length?'Maintainer':null,members,tally:{passed:ok.length,failed:failed.length,total:members.length},
+  reason:`${members.length===1?'One selected E2E':`${members.length} selected E2E`}: ${parts.join(', ')}.`,url:'',at:members.map(m=>m.at).sort().at(-1)||''};
 }
 // GitHub's own answer to "can this merge now" under the base branch's rules; it gates merging, not review.
 const PROTECTION={CLEAN:['passed','GitHub reports every required check and review is satisfied.'],HAS_HOOKS:['passed','Mergeable; the repository runs merge hooks.'],UNSTABLE:['passed','Mergeable, but a check that is not required is failing.'],
@@ -235,7 +245,7 @@ function facets(pr,rows){
  const of=id=>rows.find(r=>r.id===id),qual=rows.filter(r=>r.after==='qualification'&&r.applicability!=='n/a');
  const q=qual.find(r=>BAD.includes(r.state))?['Qualification failed','red']:qual.some(r=>WAIT.includes(r.state))?['Qualification not finished','purple']:qual.length&&qual.every(r=>r.state==='passed'||r.state==='skipped')?['Qualified','green']:['Qualification unverified','amber'];
  const h=of('human'),m=of('protection');
- return [[pr.isDraft?'Draft':'Ready for review',pr.isDraft?'amber':'green'],q,
+ return [[pr.isDraft?'Draft':'Published (non-draft)','muted'],q,
   h?.state==='passed'?['Approved','green']:h?.state==='failed'?['Changes requested','red']:['Approval pending','amber'],
   m?m.state==='passed'?['Mergeable','green']:m.state==='failed'?['Conflicts','red']:['Merge blocked','amber']:['Merge state unknown','amber']].map(([label,tone])=>({label,tone}));
 }
@@ -253,7 +263,7 @@ export function readiness(pr,facts={}){
  const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
  let summary;
  if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No readiness work remains.'};
- else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null,...(bad.incomplete?{incomplete:true,runId:bad.runId}:{}),...(bad.coverage?{coverage:true}:{})};
+ else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null,...(bad.incomplete?{incomplete:true,runId:bad.runId}:{}),...(bad.state==='stale'?{stale:true}:{}),...(bad.coverage?{coverage:true}:{})};
  else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Draft · needs assessment':'Draft · checks still running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
  else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
  else{
