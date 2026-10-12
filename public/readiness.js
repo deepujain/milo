@@ -12,11 +12,12 @@ const CATEGORIES=[
  ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
  ['security','Security scanning',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|shellcheck|\bhash(es)?\b|dependency review/i],
  ['images','Container images',/\bimages?\b|docker|container|arm64|amd64|activation|startup/i],
- ['e2e','E2E',/\be2e\b|end-to-end|qualif|podman|smoke|rootless|platform/i],
+ ['e2e','E2E in CI',/\be2e\b|end-to-end|qualif|podman|smoke|rootless|platform/i],
  ['static','Static checks',/static|\blint|typecheck|type-check|mypy|ruff|eslint|pre-commit|format|(^|\s)checks$/i],
  ['build','Build',/\bbuild\b|compile|package|artifact|bundle/i],
  ['ci','Tests',/./],
 ];
+const QUALIFY=new Set(['e2e','images']);
 export const CHECK_CATEGORIES=CATEGORIES.map(([id,name])=>[id,name]);
 export const category=c=>CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
 
@@ -57,7 +58,9 @@ function checkRows(pr,facts){
  return CATEGORIES.map(([id,name])=>{
   const list=members.filter(m=>m.category[0]===id);if(!list.length)return null;
   const req=list.filter(m=>m.required),gating=required?req:list;
-  const applicability=!required?'assumed':req.length?'required':'advisory';
+  // Runtime and image qualification decides whether the change works, so it gates after promotion even where branch
+  // rules do not require it. A draft can still be marked ready while it runs.
+  const applicability=!required?'assumed':req.length?'required':QUALIFY.has(id)?'qualification':'advisory';
   const state=rollUp(gating.length?gating:list);
   const failing=list.filter(m=>BAD.includes(m.state)),running=list.filter(m=>m.state==='running'),advisoryBad=required?list.filter(m=>!m.required&&BAD.includes(m.state)):[];
   const n=s=>list.filter(m=>m.state===s).length;
@@ -65,8 +68,9 @@ function checkRows(pr,facts){
   const reason=state==='failed'||state==='missing'||state==='blocked'?`${failing.filter(m=>(gating.length?gating:list).includes(m)).map(m=>`${m.name} ${m.state==='missing'?'not reported':m.state==='blocked'?'awaits workflow approval':'failed'}`).join(', ')}`
    :state==='running'?`${running.length} running · ${counts}`:state==='skipped'?'Skipped by workflow conditions':counts;
   const gate=applicability==='advisory'?'advisory':applicability==='assumed'?'assumed':'required';
-  return {id:`checks:${id}`,name,kind:'checks',applicability,applicabilityReason:applicability==='assumed'?'Branch rules could not be read, so every check is treated as required.':applicability==='advisory'?'None of these checks is required by branch rules.':'Branch rules require at least one of these checks.',
-   draft:gate,after:gate,state,reason:advisoryBad.length&&state!=='failed'?`${reason} · ${advisoryBad.length} advisory failing`:reason,members:list,url:'',at:list.map(m=>m.at).sort().at(-1)||''};
+  const qualify=applicability==='qualification';
+  return {id:`checks:${id}`,name,kind:'checks',applicability,applicabilityReason:applicability==='assumed'?'Branch rules could not be read, so every check is treated as required.':qualify?'Branch rules do not require these, but they qualify the change at runtime, so a failure blocks after promotion.':applicability==='advisory'?'None of these checks is required by branch rules.':'Branch rules require at least one of these checks.',
+   draft:qualify?'advisory':gate,after:qualify?'qualification':gate,state,reason:advisoryBad.length&&state!=='failed'?`${reason} · ${advisoryBad.length} advisory failing`:reason,members:list,url:'',at:list.map(m=>m.at).sort().at(-1)||''};
  }).filter(Boolean);
 }
 
@@ -96,13 +100,13 @@ function gateRows(pr,facts){
   const b=w.blockers,n=b?.count,areas=b?.areas?.length?` (${b.areas.join(', ')})`:'',e2e=b?.e2e,failed=state==='failed';
   const incomplete=failed&&w.incomplete,coverage=failed&&!incomplete&&e2e?.count>0;
   const e2eText=coverage?`${e2e.count} unresolved E2E ${e2e.count===1?'recommendation':'recommendations'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''}: reviewers asked for test coverage that no supported E2E job runs`:'';
-  const tally=failed&&n!=null?{blocking:n,areas:b.areas,...(coverage?{e2e:e2e.count}:{})}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
+  const tally=failed&&n!=null?{blocking:n,areas:b.areas,...(coverage?{e2e:e2e.count}:{})}:w.specialists?.total?{passed:w.specialists.passed,total:w.specialists.total,unit:'specialists'}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
   const why=incomplete?`The run did not finish${w.jobs?.failedNames?.length?`: ${w.jobs.failedNames.join(', ')} failed`:''}, so it has not judged this head. Rerunning the failed jobs is the fix, not a code change.`
    :coverage?(n?`${n} blocking ${n===1?'finding':'findings'}${areas}; ${e2eText}.`:`No code findings. ${e2eText}.`)
    :n!=null?`${n} blocking ${n===1?'finding':'findings'}${areas}.`:b?.message?`${b.message.replace(/\.?$/,'.')}`:'Reported blocking findings on this head.';
   return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:failed?(incomplete||coverage&&!n?'Maintainer':'You'):null,tally,
    ...(incomplete?{incomplete:true,runId:w.id}:{}),...(coverage&&!n?{coverage:true}:{}),
-   reason:failed?why:state==='running'?'Evaluating this head.':state==='passed'?'Clear on this head.':`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
+   reason:failed?why:state==='running'?'Evaluating this head.':state==='passed'?`Clear on this head.${w.specialists?.total?` ${w.specialists.passed} of ${w.specialists.total} specialists passed.`:''}`:`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
  });
  for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:`This gate runs on other PRs into ${pr.baseRefName||'this base'}.`,draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
  return rows;
@@ -134,6 +138,9 @@ function rabbitRow(pr,facts){
  else {state='pending';reason='No review on this head yet.';}
  // A review that skips drafts runs after promotion; that is expected, not a pass.
  const deferred=pr.isDraft&&(skipped||state==='pending'||state==='stale');
+ // A green CodeRabbit result can leave files out; the count comes from its own review summary.
+ const left=[...String((current||earlier)?.body||'').matchAll(/Files (?:skipped from review|ignored due to path filters)[^(\n]*\((\d+)\)/gi)].reduce((n,m)=>n+Number(m[1]),0);
+ if(left&&state==='passed')reason=`${reason} ${left} ${left===1?'file was':'files were'} not reviewed (skipped or filtered).`;
  return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'required',applicabilityReason:facts.coderabbitConfig?'The repository has a CodeRabbit config.':'CodeRabbit reports on this PR.',
   draft:deferred?'deferred':'required',after:'required',state,owner:state==='failed'?'You':null,reason:deferred&&skipped?`${reason}. Expected to review after promotion.`:reason,url,at};
 }
@@ -169,26 +176,79 @@ function promotionRow(pr,facts){
   reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'};
 }
 
+/* Live qualification dispatched for this PR, such as selected E2E on a cloud machine. It runs from the default branch,
+   so the PR's checks list stays green while it fails; each run is its own member. */
+export function dispatchMembers(pr){
+ const ev=pr.evidence;if(!ev||ev.head!==pr.headRefOid)return [];
+ return (ev.dispatched||[]).map(w=>{
+  const state=checkState({status:String(w.status||'').toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()}),j=w.jobs||{};
+  const ph=w.phases||[],PHASE={runtime:'runtime assertions','image build':'the image build',cleanup:'cleanup'};
+  const what=w.setup?`Setup failed (${(j.failedNames||[]).join(', ')}), so its tests did not run.`
+   :j.failedNames?.length?(ph.length===1&&ph[0]==='cleanup'?`Only cleanup failed (${j.failedNames.join(', ')}); the tests before it finished.`:`Failed in ${ph.map(p=>PHASE[p]||p).join(' and ')||'its jobs'}: ${j.failedNames.join(', ')}.`)
+   :j.runningNames?.length?`Running: ${j.runningNames.join(', ')}.`:j.total?`${j.passed} of ${j.total} jobs passed.`:'';
+  const list=w.list||[],count=st=>list.filter(x=>x.state===st).length,queued=count('pending');
+  const cover=list.length?` Jobs: ${[[count('passed'),'passed'],[count('failed'),'failed'],[count('running'),'running'],[queued,'queued'],[count('skipped'),'skipped']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`:'';
+  // Runtime matrix jobs carry the runtime in their name, so each run says how Docker and Podman did separately.
+  const runtimes=[['Docker',/\(docker\)|\bon docker\b/i],['Podman',/\(podman\)|\bon (?:rootless )?podman\b/i]].map(([rt,re])=>[rt,list.filter(x=>re.test(x.name)&&x.state!=='skipped')]).filter(([,l])=>l.length)
+   .map(([rt,l])=>{const k=st=>l.filter(x=>x.state===st).length;return {runtime:rt,passed:k('passed'),failed:k('failed'),running:k('running')+k('pending'),total:l.length};});
+  const byRuntime=runtimes.length?` ${runtimes.map(r=>`${r.runtime}: ${[[r.passed,'passed'],[r.failed,'failed'],[r.running,'running']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`).join(' ')}`:'';
+  const where=w.bound==='time'?` Ran from ${w.ref||'the default branch'}; matched to this head by PR number and start time.`:'';
+  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
+ });
+}
+function dispatchRow(pr,facts={}){
+ if(pr.evidence?.head!==pr.headRefOid)return null;
+ if(pr.evidence.dispatchError)return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'unknown',draft:'advisory',after:'unknown',state:'needs-assessment',reason:'Workflow runs dispatched for this PR could not be read.'};
+ const members=dispatchMembers(pr);
+ if(!members.length)return facts.dispatchElsewhere?{id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Other PRs in this repository run dispatched E2E.',draft:'advisory',after:'qualification',state:'pending',reason:'No dispatched E2E run has started for this head yet. Other PRs here run it, so runtime qualification is unverified.'}:null;
+ const of=s=>members.filter(m=>s.includes(m.state)),failed=of(['failed','blocked']),busy=of(['running','pending']),ok=of(['passed']);
+ const state=rollUp(members),names=l=>l.map(m=>m.name).join('; ');
+ const parts=[failed.length&&`${failed.length} failed (${names(failed)})`,busy.length&&`${busy.length} not finished (${names(busy)})`,ok.length&&`${ok.length} passed`].filter(Boolean);
+ return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Runs dispatched for this PR after its head was pushed. They are not in the PR checks list.',
+  draft:'advisory',after:'qualification',state,owner:failed.length?(failed.every(m=>m.setup)?'Maintainer':'You'):null,members,tally:{passed:ok.length,failed:failed.length,total:members.length},
+  reason:`${members.length===1?'One run':`${members.length} runs`}: ${parts.join(', ')}.`,url:'',at:members.map(m=>m.at).sort().at(-1)||''};
+}
+// GitHub's own answer to "can this merge now" under the base branch's rules; it gates merging, not review.
+const PROTECTION={CLEAN:['passed','GitHub reports every required check and review is satisfied.'],HAS_HOOKS:['passed','Mergeable; the repository runs merge hooks.'],UNSTABLE:['passed','Mergeable, but a check that is not required is failing.'],
+ BLOCKED:['pending','GitHub blocks merging until a required review or check is satisfied.'],BEHIND:['pending','Branch rules require the branch to be up to date with the base before it merges.'],
+ DIRTY:['failed','Conflicts with the base branch.'],DRAFT:['pending','A draft cannot merge.'],UNKNOWN:['pending','GitHub has not computed the merge state yet.']};
+function protectionRow(pr){
+ const p=pr.state==='MERGED'?['passed','Merged.']:PROTECTION[pr.mergeStateStatus];if(!p)return null;
+ return {id:'protection',name:'Branch protection',kind:'protection',applicability:'required',applicabilityReason:"GitHub's merge state for this PR under the base branch's rules.",draft:'none',after:'merge',state:p[0],reason:p[1]};
+}
+// People whose latest review asks for changes, from the reviews themselves when GitHub's decision is all there is.
+const changers=pr=>{const latest=new Map();for(const r of [...(pr.reviews||[])].sort((a,b)=>String(a.submittedAt||'').localeCompare(String(b.submittedAt||''))))if(r.author?.login&&!rabbitName(r.author.login)&&!/\[bot\]$/.test(r.author.login)&&['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state))latest.set(r.author.login,r.state);return [...latest].filter(([,s])=>s==='CHANGES_REQUESTED').map(([l])=>l);};
 const askedOf=pr=>[...new Set((pr.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
 function humanRow(pr,facts){
  const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
  const state=d==='APPROVED'?'passed':d==='CHANGES_REQUESTED'?'failed':'pending';
  const suggested=state==='pending'&&!asked.length?(facts.recentReviewers||[]).filter(r=>r.login!==pr.author?.login).slice(0,3):[];
  const hint=suggested.length?` Most active approvers on PRs merged in the last 7 days: ${suggested.map(r=>`${r.login} (${r.approvals})`).join(', ')}.`:'';
- return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),
-  reason:state==='passed'?'Approved.':state==='failed'?'Changes requested.':asked.length?`Requested from ${asked.join(', ')}.`:pr.isDraft?`Starts after promotion. Reviewer requests are a separate step.${hint}`:`No reviewer requested yet.${hint}`};
+ const who=changers(pr);
+ return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),...(state==='failed'?{changers:who}:{}),
+  reason:state==='passed'?'Approved.':state==='failed'?`Changes requested${who.length?` by ${who.join(', ')}`:''}.${who.some(l=>asked.includes(l))?' Re-review requested.':''}`:asked.length?`Requested from ${asked.join(', ')}.`:pr.isDraft?`Starts after promotion. Reviewer requests are a separate step.${hint}`:`No reviewer requested yet.${hint}`};
 }
 
+/* Ready for review on GitHub is a PR state, not proof: qualification, approval and merge are read separately so one green
+   word never stands for all of them. */
+function facets(pr,rows){
+ const of=id=>rows.find(r=>r.id===id),qual=rows.filter(r=>r.after==='qualification'&&r.applicability!=='n/a');
+ const q=qual.find(r=>BAD.includes(r.state))?['Qualification failed','red']:qual.some(r=>WAIT.includes(r.state))?['Qualification not finished','purple']:qual.length&&qual.every(r=>r.state==='passed'||r.state==='skipped')?['Qualified','green']:['Qualification unverified','amber'];
+ const h=of('human'),m=of('protection');
+ return [[pr.isDraft?'Draft':'Ready for review',pr.isDraft?'amber':'green'],q,
+  h?.state==='passed'?['Approved','green']:h?.state==='failed'?['Changes requested','red']:['Approval pending','amber'],
+  m?m.state==='passed'?['Mergeable','green']:m.state==='failed'?['Conflicts','red']:['Merge blocked','amber']:['Merge state unknown','amber']].map(([label,tone])=>({label,tone}));
+}
 export function readiness(pr,facts={}){
- const rows=[mergeRow(pr,facts),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),humanRow(pr,facts)];
+ const rows=[mergeRow(pr,facts),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),dispatchRow(pr,facts),humanRow(pr,facts),protectionRow(pr)].filter(Boolean);
  const applicable=rows.filter(r=>r.applicability!=='n/a');
- const gating=k=>applicable.filter(r=>['required','assumed'].includes(r[k]));
+ const gating=k=>applicable.filter(r=>['required','assumed','qualification'].includes(r[k]));
  const draftGate=gating('draft'),afterGate=gating('after');
  // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
  const done=r=>r.state==='passed'||r.kind==='checks'&&r.state==='skipped';
  const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
  const waiting=draftGate.filter(r=>WAIT.includes(r.state));
- const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'):[];
+ const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'||r.draft==='advisory'&&r.after==='qualification'):[];
  const unknown=applicable.filter(r=>r.state==='needs-assessment'&&!draftGate.includes(r));
  const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
  let summary;
@@ -198,11 +258,15 @@ export function readiness(pr,facts={}){
  else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
  else{
   const open=afterGate.filter(r=>!done(r));
-  const asked=askedOf(pr);
+  const asked=askedOf(pr),human=rows.find(r=>r.id==='human');
+  // Changes asked for on an earlier commit that this head answers: the gates are clear, but the reviewer has to look again.
+  const again=human?.state==='failed'?(human.changers?.length?human.changers:['a reviewer']):null,askedAgain=again&&again.some(l=>asked.includes(l));
   summary=open.length?{state:'review-running',label:'Out of draft · not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
-   :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every applicable gate passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
-   :{state:'handoff',label:'Human-review handoff ready',detail:`Every applicable gate passed on this head. Human review is next.${unread}`};
+   :again?{state:'handoff',label:askedAgain?'Re-review requested':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),detail:`Every other gate Pulsar read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':'. Reply to each point, then request a re-review.'}${unread}`}
+   :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every gate Pulsar read passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
+   :{state:'handoff',label:'Human-review handoff ready',detail:`Every gate Pulsar read passed on this head. Human review is next.${unread}`};
  }
+ if(pr.state==='OPEN'||!pr.state)summary.facets=facets(pr,rows);
  return {head:pr.headRefOid||'',base:{ref:pr.baseRefName||'',sha:pr.baseRefOid||''},fetchedAt:facts.fetchedAt||'',summary,rows,
   canMarkReady:pr.state==='OPEN'&&pr.isDraft&&summary.state==='eligible',passed:draftGate.filter(r=>r.state==='passed').map(r=>r.name),deferred:deferred.map(r=>r.name),unknown:unknown.map(r=>r.name)};
 }

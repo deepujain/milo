@@ -1,0 +1,130 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {readiness,dispatchMembers} from '../public/readiness.js';
+import {dispatchedWorkflows,dispatchJobs,jobPhase} from '../lib/ci-evidence.js';
+import {nextAction,agentStateKey,watchReport} from '../public/pr-status.js';
+import {createLiveStatus} from '../lib/github-live.js';
+const withReady=(pr,x)=>{const p={...pr,readiness:{...x.summary,head:H}};p.readiness.key=agentStateKey(p);return p;};
+
+const H='a'.repeat(40),MAIN='m'.repeat(40);
+const check=name=>({__typename:'CheckRun',name,workflowName:'CI',status:'COMPLETED',conclusion:'SUCCESS',startedAt:'2026-10-01T10:00:00Z'});
+const facts={required:['unit'],signaturesRequired:true,coderabbitConfig:false,readyWorkflows:[],commits:{total:1,unverified:0},threads:{unresolved:0,bots:0,humans:0},rabbit:null,gateNames:[]};
+const job=(name,state)=>({name,state});
+const runs=[
+ {id:3,name:'E2E PR #7 (c)',status:'in_progress',conclusion:null,bound:'time',ref:'main',jobList:[job('generate-matrix','passed'),job('Exact staging Brev Launchable','pending'),job('Shared E2E (${{ matrix.id }})','skipped')]},
+ {id:2,name:'E2E PR #7 (b)',status:'completed',conclusion:'failure',bound:'head',ref:'feature',jobList:[job('generate-matrix','passed'),job('Inference: native lifecycle (docker) / no credential','failed'),job('Inference: routes (docker) / no credential','passed')]},
+ {id:1,name:'E2E PR #7 (a)',status:'completed',conclusion:'failure',bound:'time',ref:'main',jobList:[job('generate-matrix','failed'),job('Relevant E2E','failed')]},
+];
+
+test('dispatched runs name the PR and start after its head was pushed',()=>{
+ const gh=[{id:1,event:'workflow_dispatch',name:'E2E PR #7 (x)',created_at:'2026-10-01T11:00:00Z',head_sha:MAIN,html_url:'u1'},
+  {id:2,event:'workflow_dispatch',name:'E2E PR #7 (y)',created_at:'2026-10-01T09:00:00Z',head_sha:MAIN,html_url:'u2'},
+  {id:3,event:'workflow_dispatch',name:'E2E PR #70 (z)',created_at:'2026-10-01T11:00:00Z',head_sha:MAIN,html_url:'u3'},
+  {id:4,event:'pull_request',name:'CI #7',created_at:'2026-10-01T11:00:00Z',head_sha:H,html_url:'u4'},
+  {id:5,event:'workflow_dispatch',name:'E2E PR #7 (w)',created_at:'2026-10-01T12:00:00Z',head_sha:H,html_url:'u5'}];
+ const out=dispatchedWorkflows(gh,{number:7,headRefOid:H},'2026-10-01T10:00:00Z');
+ assert.deepEqual(out.map(r=>[r.id,r.bound]),[[5,'head'],[1,'time']],'an earlier head, another PR and a pull_request run do not count');
+});
+
+test('each run is labeled by its own jobs, and a failure in a job every run shares is setup',()=>{
+ const out=dispatchJobs(runs);
+ assert.deepEqual(out.map(r=>r.label),['Exact staging Brev Launchable','Inference: native lifecycle','Relevant E2E']);
+ assert.deepEqual(out.map(r=>Boolean(r.setup)),[false,false,true]);
+ assert.equal(out[0].jobs.total,2,'matrix jobs GitHub never expanded are not counted');
+});
+
+test('a failed dispatched run blocks after promotion even with every attached check green',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',mergeStateStatus:'BLOCKED',statusCheckRollup:[check('unit')],reviews:[],
+  evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
+ const x=readiness(pr,facts),d=x.rows.find(r=>r.id==='dispatch');
+ assert.equal(d.state,'failed');assert.equal(d.after,'qualification');assert.equal(d.draft,'advisory','qualification can follow ready for review');
+ assert.match(d.reason,/3 runs: 2 failed \(Inference: native lifecycle; Relevant E2E\), 1 not finished \(Exact staging Brev Launchable\)/);
+ assert.equal(x.summary.state,'blocked');assert.equal(x.summary.gate,'dispatch');assert.equal(x.summary.owner,'You');
+ assert.equal(nextAction(withReady(pr,x)).label,'Fix dispatched E2E failures');
+ assert.match(dispatchMembers(pr).at(-1).note,/Setup failed \(generate-matrix, Relevant E2E\).*matched to this head by PR number and start time/);
+ assert.equal(x.rows.find(r=>r.id==='protection').state,'pending');
+ const draft=readiness({...pr,isDraft:true},facts);
+ assert.notEqual(draft.summary.state,'blocked','a draft can still be marked ready');
+});
+
+test('setup failures alone are the workflow owner\'s, not a code repair',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],
+  evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs([runs[2],{...runs[1],status:'completed',conclusion:'success',jobList:[job('generate-matrix','failed')]}])}};
+ const x=readiness(pr,facts);
+ assert.equal(x.summary.owner,'Maintainer');
+ assert.equal(nextAction(withReady(pr,x)).label,'E2E setup failed');
+});
+
+test('changes requested on an earlier commit read as a re-review, not a clear handoff',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'CHANGES_REQUESTED',statusCheckRollup:[check('unit')],
+  reviews:[{author:{login:'rsliter'},state:'CHANGES_REQUESTED',submittedAt:'2026-10-01T08:00:00Z',commit:{oid:'c'.repeat(40)}}],evidence:{head:H,linked:[],workflows:[]}};
+ const x=readiness(pr,facts);
+ assert.equal(x.summary.state,'handoff');assert.equal(x.summary.label,'Re-review needed');
+ assert.match(x.summary.detail,/rsliter requested changes on an earlier commit\. Reply to each point, then request a re-review\./);
+ assert.equal(x.rows.find(r=>r.id==='human').reason,'Changes requested by rsliter.');
+ const asked=readiness({...pr,reviewRequests:[{login:'rsliter'}]},facts);
+ assert.equal(asked.summary.label,'Re-review requested');
+});
+
+test('the readiness banner reports review state, qualification, approval and merge separately',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',mergeStateStatus:'BLOCKED',statusCheckRollup:[check('unit')],reviews:[],
+  evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
+ assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Ready for review','Qualification failed','Approval pending','Merge blocked']);
+ const clear=readiness({...pr,evidence:{head:H,linked:[],workflows:[]}},facts).summary;
+ assert.match(clear.detail,/^Every gate Pulsar read passed on this head/);
+ assert.equal(clear.facets[1].label,'Qualification unverified','no E2E found is not a pass');
+});
+
+test('E2E in CI and container images gate after promotion though branch rules do not require them',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',reviews:[],evidence:{head:H,linked:[],workflows:[]},
+  statusCheckRollup:[check('unit'),{...check('e2e (podman)'),conclusion:'FAILURE'}]};
+ const x=readiness(pr,facts),row=x.rows.find(r=>r.id==='checks:e2e');
+ assert.equal(row.after,'qualification');assert.equal(row.draft,'advisory');
+ assert.equal(x.summary.state,'blocked');assert.equal(x.summary.gate,'checks:e2e');
+ assert.notEqual(readiness({...pr,isDraft:true},facts).summary.state,'blocked');
+});
+
+test('a head with no dispatched E2E reads as not run when other PRs here run it',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[],workflows:[]}};
+ assert.equal(readiness(pr,facts).rows.find(r=>r.id==='dispatch'),undefined);
+ const x=readiness(pr,{...facts,dispatchElsewhere:true}),d=x.rows.find(r=>r.id==='dispatch');
+ assert.equal(d.state,'pending');assert.equal(x.summary.state,'review-running');
+});
+
+test('each failed run names its phase and its job coverage',()=>{
+ assert.deepEqual(['generate-matrix','Build sandbox image','Cleanup sandbox','Inference: routes'].map(jobPhase),['setup','image build','cleanup','runtime']);
+ const out=dispatchJobs([{id:9,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Inference: routes','passed'),job('Cleanup sandbox','failed'),job('Other','skipped')]},
+  {id:8,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Build sandbox image','failed'),job('Inference: routes','pending')]}]);
+ const pr={number:7,headRefOid:H,evidence:{head:H,dispatched:out}},[a,b]=dispatchMembers(pr);
+ assert.match(a.note,/^Only cleanup failed \(Cleanup sandbox\); the tests before it finished\. Jobs: 1 passed, 1 failed, 1 skipped\./);
+ assert.match(b.note,/^Failed in the image build: Build sandbox image\. Jobs: 1 failed, 1 queued\./);
+});
+
+test('a watched PR says activity is unknown when a source for its head could not be read',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,statusCheckRollup:[check('unit')]};
+ assert.match(watchReport({...pr,evidence:{head:H,dispatched:[]}}).detail,/Nothing is running on this head/);
+ assert.match(watchReport({...pr,evidence:{head:H,dispatched:[],dispatchError:true}}).detail,/Activity unknown/);
+ const cut=watchReport({...pr,evidence:{head:H,dispatched:[]},checksIncomplete:true});
+ assert.match(cut.label,/list incomplete/);assert.match(cut.detail,/Activity unknown/);
+});
+
+test('live status reads every page of a long check list',async()=>{
+ const ctx=(n,more)=>({totalCount:150,pageInfo:{hasNextPage:more,endCursor:more?'c1':null},nodes:Array.from({length:n},(_,i)=>({__typename:'CheckRun',name:`c${i}`,status:'COMPLETED',conclusion:'SUCCESS'}))});
+ const calls=[];
+ const gh=async args=>{const q=args.at(-1);calls.push(q);
+  if(/after:/.test(q))return JSON.stringify({data:{repository:{pullRequest:{commits:{nodes:[{commit:{statusCheckRollup:{contexts:ctx(50,false)}}}]}}}}});
+  return JSON.stringify({data:{p0:{pullRequest:{state:'OPEN',headRefOid:H,commits:{nodes:[{commit:{statusCheckRollup:{contexts:ctx(100,true)}}}]}}},rateLimit:{remaining:4000}}});};
+ const live=createLiveStatus({gh});
+ const v=(await live.get([{id:'x',repo:'o/r',number:7}])).items.get('x');
+ assert.equal(v.statusCheckRollup.length,150);assert.equal(v.checksIncomplete,false);assert.equal(calls.length,2);
+});
+
+test('an Advisor gate counts its specialists, and each dispatched run splits Docker from Podman',()=>{
+ const advisor={name:'Advisor after CI PR #7 head aaaaaaa',status:'completed',conclusion:'success',jobs:{total:15,passed:15,failed:0},specialists:{total:9,passed:9,failed:0}};
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[advisor],workflows:[]}};
+ const gate=readiness(pr,facts).rows.find(r=>r.kind==='gate');
+ assert.equal(gate.reason,'Clear on this head. 9 of 9 specialists passed.');assert.deepEqual(gate.tally,{passed:9,total:9,unit:'specialists'});
+ const out=dispatchJobs([{id:5,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[job('Lifecycle (docker) / no credential','failed'),job('Lifecycle (podman) / no credential','passed'),job('Lifecycle (podman) / gpu','passed')]}]);
+ const [m]=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:out}});
+ assert.deepEqual(m.runtimes.map(r=>[r.runtime,r.passed,r.failed]),[['Docker',0,1],['Podman',2,0]]);
+ assert.match(m.note,/Docker: 1 failed\. Podman: 2 passed\./);
+});

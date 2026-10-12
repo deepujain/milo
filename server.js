@@ -1324,18 +1324,20 @@ async function liveReadiness(pr,cached=true,{asked=[]}={}){
   const view={...latest,...fresh,evidence},stacked=stackedParent(view).catch(()=>null);
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
-  const r=readiness(view,facts);
+  const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
   const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
   const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
-  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows);
+  const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets);
   Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
 }
+// A repository whose other PRs run dispatched E2E expects it here too, so a head with none reads as unrun, not as clear.
+const dispatchElsewhere=pr=>store.state.prs.some(p=>p.repo===pr.repo&&p.id!==pr.id&&p.evidence?.dispatched?.length);
 // GitHub can list a reviewer request a moment after it is made; keep the ones just requested so no view offers it again.
 function withAsked(pr,asked){
   const have=new Set((pr.reviewRequests||[]).map(r=>String(r.login||'').toLowerCase()));
@@ -1368,7 +1370,7 @@ async function peerReadiness(repo,number){
   return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
     const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
     const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))})]);
-    const view={...fresh,evidence},r=readiness(view,facts);
+    const view={...fresh,evidence},r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
     const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,at:new Date().toISOString()}};
   });

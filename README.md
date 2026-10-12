@@ -84,9 +84,30 @@ policy chips. The tabs are:
   write first.
 
   ![Workspace Research tab](docs/screenshots/workspace-research.png)
-- **Live:** every open PR at its real stage on one journey (Issue, Repair,
-  Checks, PR, CI, Review, Queue, main), with PRs in motion first and problems
-  looping back to Repair. Captions say what each PR waits on, from GitHub data.
+- **Live:** every open PR at its real stage on one journey, with PRs in motion
+  first and problems looping back to Repair. The stations are Issue, Repair,
+  Checks (local checks, commit hooks and pre-push hooks), PR (mergeability and
+  signatures), CI (hosted checks), Images (image build, managed activation, CI
+  E2E, and Docker or Podman lanes for checks that name a runtime), Review (PR
+  Advisor, counted in specialists when its jobs name them, plus CodeRabbit and
+  open threads), E2E (runs dispatched for the PR, each split into Docker and
+  Podman jobs), Approval (human review, branch protection and reviewer
+  follow-up) and Land. Hooks come from the `git commit` and `git push`
+  that Pulsar runs; a commit or push with `--no-verify` reads as hooks skipped.
+  Dispatched E2E runs are workflow runs whose name contains the PR number and
+  that started after the head was pushed. A run on the head itself counts for
+  that commit; one started from the default branch is matched by PR number and
+  start time, and says so. Each run is named after the jobs only it ran, and a
+  failure in a job every run shares is reported as setup, not a test failure.
+  Other failures name their phase (runtime assertions, image build or
+  cleanup), and each run lists how many jobs passed, failed, ran, queued or
+  were skipped. When other PRs in the repository run dispatched E2E and this
+  head has none, E2E reads as not run yet. A failure in CI E2E also turns the
+  E2E station red. Station counts leave skipped checks out and name them after
+  the count. The live poll reads every page of a PR's checks; if the list is
+  still cut short, or a run source could not be read, the PR says the list is
+  incomplete and its activity is unknown instead of "nothing is running".
+  Captions say what each PR waits on, from GitHub data.
   The action bar offers the next step (Mark ready for review, Repair, Loop,
   Request review, Add comment, or **Why is it failing**). PRs you merged in the
   last week follow, so a landing can be replayed or recorded. Expanding a PR
@@ -193,7 +214,18 @@ anyone but you, people or bots, in the last 30 days; tick them to close them
 with a prefilled comment and a summary of your effort on each. **Track a PR**
 adds one by URL. The details drawer shows checks, head and
 diff size, the next step with **Open in workspace**, a readiness table with
-**Mark ready for review** or **Request review**, **Decide for me** findings,
+**Mark ready for review** or **Request review**. The table lists its rows under
+the same stations as Live, so both show the same evidence: a failed or
+unfinished dispatched E2E run blocks after promotion even when every attached
+check is green, and changes requested on an earlier commit read as **Re-review
+needed**, not a clear handoff. Dispatched E2E, E2E in CI and container images
+are **Qualification** gates: branch rules may not require them, but a failure
+blocks after promotion (never draft exit). The summary shows four separate
+facts: ready for review or draft, qualification, approval and merge state, so
+GitHub's ready-for-review never reads as proof that everything passed. Local
+checks, hooks and reviewer follow-up are advisory rows and never go into the
+handoff comment. A green CodeRabbit row says when its review skipped or
+filtered files. The drawer also has **Decide for me** findings,
 the harness, and a **Quick local check** (**Review**, **Deep review** or
 **Local repair**). Latest evidence covers CI attempts with run links and
 CodeRabbit state; a passed check is not treated as proof that every finding is

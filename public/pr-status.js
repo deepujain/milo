@@ -144,11 +144,14 @@ const READINESS_STEPS={
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
+  // Setup that failed in every dispatched run is the workflow's, not the PR's: a code repair cannot clear it.
+  if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:`${why} The runs failed before their tests started, so they need a setup fix or a rerun, not a code repair.`,action:null}
+   :{owner:'You',label:'Fix dispatched E2E failures',detail:`${why} Fix the failing tests, push once, then dispatch the affected runs again on the new head.`,action:'repair'};
   // Checks that never reported are not a code failure; reloading shows whether they started.
   if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
   return null;},
 };
-export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'review',promotion:'ci'};
+export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
 // A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
 // everything else is current only while CI, review and mergeability are as they were when it was read.
 const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
@@ -212,6 +215,7 @@ export function reviewActivity(pr){
 // Where a PR's open problem sits on the journey: a conflict on the PR, red CI, or review feedback.
 export function journeyTrouble(pr){
  if(pr.mergeable==='CONFLICTING')return 'pr';
+ if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='dispatch')return 'e2e';
  return prSignals(pr).ci.failed?'ci':'review';
 }
 export function currentPRStatus(pr){
@@ -250,19 +254,26 @@ export function watchReport(pr){
  const named=test=>own.filter(test).map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||`${pr.url}/checks`}));
  const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
  const gate=(test)=>(evidence?.linked||[]).filter(test).map(w=>({name:/^Advisor\b/.test(w.name||'')?'PR Review Advisor':String(w.name||'Gate').replace(/ PR #\d+ head .*$/,''),url:w.url||`${pr.url}/checks`}));
- const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion))];
- const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed')];
+ // Dispatched E2E is not in the checks list, so a green list alone would read as all clear.
+ const runs=evidence?.dispatched||[],e2e=test=>runs.filter(test).map(w=>({name:/\bE2E\b/i.test(w.label||'')?w.label:`E2E: ${w.label||w.name}`,url:w.url||`${pr.url}/checks`}));
+ const e2eFailed=e2e(w=>w.status==='completed'&&['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),e2eRunning=e2e(w=>w.status!=='completed');
+ const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),...e2eFailed];
+ const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed'),...e2eRunning];
  const counted=ci.total-ci.skipped;
- const label=!ci.total?'No checks reported yet'
+ const e2eNote=e2eFailed.length?`${e2eFailed.length} E2E ${e2eFailed.length===1?'run':'runs'} failed`:e2eRunning.length?`${e2eRunning.length} E2E ${e2eRunning.length===1?'run':'runs'} running`:'';
+ const label=e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
+  :!ci.total?'No checks reported yet'
   :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`
   :ci.failed&&ci.pending?`${ci.failed} failing · ${ci.pending} running`
   :ci.failed?`${ci.failed} failing · ${ci.passed}/${counted} passed`
   :ci.pending?`${ci.passed}/${counted} passed · ${ci.pending} running`
-  :ci.label==='Passed'?`All ${ci.passed} checks passed`:`Checks ${ci.label.toLowerCase()}`;
+  :ci.label==='Passed'?(pr.checksIncomplete?`${ci.passed} checks passed · list incomplete`:`All ${ci.passed} checks passed`):`Checks ${ci.label.toLowerCase()}`;
+ // "Nothing is running" is only said when every source for this head was read.
+ const unknown=!evidence||pr.evidence?.dispatchError||pr.checksIncomplete;
  const list=(xs,max=4)=>xs.slice(0,max).map(x=>x.name).join(', ')+(xs.length>max?` and ${xs.length-max} more`:'');
- const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&'Nothing is running on this head.',
+ const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
   'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
- return {owner:'Agent',watching:true,label,detail,action:null,tone:ci.failed?'red':ci.pending||ci.approvalRequired?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
+ return {owner:'Agent',watching:true,label,detail,action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
 
 /* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), what an

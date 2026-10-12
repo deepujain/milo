@@ -1475,6 +1475,8 @@ body:has(.action-dock) #toast{bottom:96px}
 .ready-summary{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin:10px 0 12px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--tone) 35%,transparent);background:var(--tone-soft)}
 .ready-summary strong{color:var(--tone-ink);font-size:14px}
 .ready-summary p{font-size:13px;margin-top:2px}
+.ready-summary .ready-facets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ready-facet{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--ink)}
 .ready-summary small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;color:var(--muted);font-size:12px}
 .ready-summary .button{flex:none}
 dialog.drawer:has(.readiness){width:min(900px,100vw)}
@@ -1484,6 +1486,9 @@ dialog.drawer:has(.readiness){width:min(900px,100vw)}
 .readiness-table td{font-size:12.5px;vertical-align:top}
 .readiness-table td:nth-child(2),.readiness-table td:nth-child(3),.readiness-table td:nth-child(4){white-space:nowrap}
 .readiness-table td .gem-dot{margin-right:6px;vertical-align:middle}
+.readiness-table tr.ready-group th{padding:12px 10px 6px;border-bottom:1px solid var(--line);background:none;color:var(--ink-2);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}
+.readiness-table tr.ready-group th .icon{width:13px;height:13px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
+.readiness-table tr.ready-group th small{margin-left:8px;color:var(--muted);font-weight:500;letter-spacing:0;text-transform:none}
 .rm-table td:nth-child(4){white-space:normal}
 .rm-table td.ready-evidence strong{display:block;font-weight:600}
 .rm-table td.ready-evidence span{color:var(--muted)}
