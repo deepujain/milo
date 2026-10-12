@@ -13,9 +13,9 @@ Read:
 - `projects/skillspector/references/queue-policy.md`
 - `projects/skillspector/references/learning-log.md`
 
-Local checkout: `/Users/dejain/nvidia/oss/worktrees/nvidia/skillspector` (clone or refresh if missing).
+Local checkout: `{{you.checkouts}}/worktrees/nvidia/skillspector` (clone or refresh if missing).
 
-Maintain **5 healthy open contributions** for contributor `deepujain` on
+Maintain **5 healthy open contributions** for contributor `{{you.github}}` on
 `NVIDIA/SkillSpector`. Use the GitHub access ladder; prefer `gh` when authenticated.
 
 Reconcile departed PRs, maintain every authored open PR, run the bounded learning

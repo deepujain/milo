@@ -22,12 +22,12 @@ protection change.
 ## GitHub access path
 
 - The local `gh` credential was stale at bootstrap time. GitHub device
-  authorization refreshed it successfully as `deepujain` with `repo`,
+  authorization refreshed it successfully as `{{you.github}}` with `repo`,
   `read:org`, and `gist` scopes.
-- The connected GitHub integration authenticated as `deepujain` and supports
+- The connected GitHub integration authenticated as `{{you.github}}` and supports
   live repository, issue, PR, discussion, diff, branch, commit, and PR-creation
   operations. It reports pull access but no direct push access to upstream.
-- [`deepujain/Leaflet`](https://github.com/deepujain/Leaflet) was created with
+- [`{{you.github}}/Leaflet`](https://github.com/{{you.github}}/Leaflet) was created with
   `gh repo fork`. Authenticated HTTPS push succeeded for all five topic branches.
 - The canonical clone uses HTTPS for read access and a separate `fork` remote for
   publication. No token is printed or persisted in the repository.

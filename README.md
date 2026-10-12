@@ -273,6 +273,29 @@ Open [localhost:4317](http://localhost:4317). Pulsar finds existing local
 checkouts and worktrees before preparing a new checkout. There are no runtime npm
 dependencies or frontend build steps.
 
+### First run setup
+
+A fresh install opens **Set up Pulsar**, five short steps:
+
+1. **Tools**: checks Node.js, Git, the GitHub CLI sign-in, and a coding agent.
+   **Check again** reruns the checks after you fix something.
+2. **Agent**: Codex or Cursor, with an optional Cursor model.
+3. **Git identity**: the name and email agents commit and sign off with. Both
+   start from your git config, and editing them here does not change it.
+4. **Checkouts**: the folder that holds your clones, such as `~/code`.
+5. **Projects**: an optional checklist of the projects the library already
+   knows. A fresh install starts with none, and you can add or discover more
+   later.
+
+Your answers are saved as a profile in your local state. Library skills write
+personal details as placeholders (`{{you.name}}`, `{{you.email}}`,
+`{{you.github}}`, `{{you.checkouts}}`, `{{you.home}}`), and Pulsar fills them
+from the profile when it shows a skill or starts an agent. Scripts in
+`library/scripts` read the same values from `PULSAR_NAME`, `PULSAR_EMAIL`,
+`PULSAR_GITHUB`, and `PULSAR_CHECKOUTS`, falling back to your git config and
+`gh` login. The **You** card in **Settings** shows the profile and can run setup
+again. Set `PULSAR_SETUP=off` to skip the wizard, for example in tests.
+
 Project discovery reads `library/projects` and the contribution registry.
 GitHub PR tracking uses your authenticated identity. GitLab adapters can appear
 in the library, but live GitLab tracking is not implemented.

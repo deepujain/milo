@@ -10,12 +10,12 @@ One-time per machine, use SSH signing with the existing GitHub SSH key:
 ```bash
 # Use SSH for commit signing
 git config --global gpg.format ssh
-git config --global user.signingkey /Users/dejain/.ssh/id_ed25519.pub
+git config --global user.signingkey {{you.home}}/.ssh/id_ed25519.pub
 git config --global commit.gpgsign true
 
 # Set up local signature verification
-echo "deepujain@gmail.com $(cat ~/.ssh/id_ed25519.pub)" > ~/.ssh/allowed_signers
-git config --global gpg.ssh.allowedSignersFile /Users/dejain/.ssh/allowed_signers
+echo "{{you.email}} $(cat ~/.ssh/id_ed25519.pub)" > ~/.ssh/allowed_signers
+git config --global gpg.ssh.allowedSignersFile {{you.home}}/.ssh/allowed_signers
 ```
 
 The same SSH key must also be registered as a **Signing Key** on GitHub (not just Authentication): [https://github.com/settings/ssh/new](https://github.com/settings/ssh/new) with **Key type = Signing Key**.

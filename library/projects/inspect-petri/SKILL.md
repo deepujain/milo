@@ -28,10 +28,10 @@ Use this recipe for [meridianlabs-ai/inspect_petri](https://github.com/meridianl
 
 ## Project facts
 
-- Local checkout: `/Users/dejain/nvidia/oss/inspect_petri`
+- Local checkout: `{{you.checkouts}}/inspect_petri`
 - Upstream repo: `meridianlabs-ai/inspect_petri`
 - Default branch: `main`
-- Fork/head owner: `deepujain`
+- Fork/head owner: `{{you.github}}`
 - Python: 3.12+
 - Dev setup: `uv sync --group dev`
 - Full validation: `make check` and `make test`
@@ -45,7 +45,7 @@ Before creating a new contribution or updating this skill, inspect the live repo
 ```bash
 gh issue list --repo meridianlabs-ai/inspect_petri --state open --limit 100
 gh pr list --repo meridianlabs-ai/inspect_petri --state open --limit 100
-gh pr list --repo meridianlabs-ai/inspect_petri --author deepujain --state open
+gh pr list --repo meridianlabs-ai/inspect_petri --author {{you.github}} --state open
 ```
 
 Then search overlap for the specific issue:
@@ -76,14 +76,14 @@ and seed-tool PRs before reworking those areas.
 2. **Sync before changing files.**
 
    ```bash
-   cd /Users/dejain/nvidia/oss/inspect_petri
+   cd {{you.checkouts}}/inspect_petri
    git fetch origin main
    git switch main
    git pull --ff-only origin main
    git switch -c issue-NN-short-topic
    ```
 
-   If the fork remote is needed, use `fork` for `deepujain/inspect_petri`. Confirm remotes before pushing.
+   If the fork remote is needed, use `fork` for `{{you.github}}/inspect_petri`. Confirm remotes before pushing.
 
 3. **Implement the smallest useful fix.**
    - Follow `AGENTS.md`, `CONTRIBUTING.md`, and nearby code patterns.
@@ -125,7 +125,7 @@ and seed-tool PRs before reworking those areas.
 
 6. **Commit and push.**
    - Commit only files for this PR.
-   - Use the author `Deepak Jain <deepujain@gmail.com>`.
+   - Use the author `{{you.name}} <{{you.email}}>`.
    - Use a direct, maintainer-facing message such as `feat: add image messages to audits` or `fix: support rescore judge override`.
    - Include `Closes #NN` in the PR body, not necessarily in the commit message.
 
@@ -135,7 +135,7 @@ and seed-tool PRs before reworking those areas.
    gh pr create \
      --repo meridianlabs-ai/inspect_petri \
      --base main \
-     --head deepujain:issue-NN-short-topic \
+     --head {{you.github}}:issue-NN-short-topic \
      --draft
    ```
 

@@ -38,7 +38,7 @@ Source: 2026-08-31 SkillSpector PR updates to https://github.com/NVIDIA/SkillSpe
 Classification: verified repair
 
 Observation: The local GitHub CLI credential was invalid, while the connected
-GitHub integration could fetch PRs, update files in `deepujain/SkillSpector`,
+GitHub integration could fetch PRs, update files in `{{you.github}}/SkillSpector`,
 and force-update the existing fork branch. Its attempt to add PR comments was
 denied with `403 Resource not accessible by integration`.
 

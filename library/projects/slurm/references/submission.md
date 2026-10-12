@@ -8,7 +8,7 @@ an amend, or filling the SchedMD attachment form.
 Stash them, sync, create the correct branch, then reapply:
 
 ```bash
-cd /Users/dejain/nvidia/oss/slurm
+cd {{you.checkouts}}/slurm
 git stash push -m "WIP: fix description" -- <list of changed files or omit for all>
 git fetch upstream && git checkout master && git pull upstream master
 git checkout -b fix-short-description
@@ -19,14 +19,14 @@ git stash pop
 
 - If the host added tool attribution or the wrong author/Signed-off-by, give the
   user an **amend command block** first:
-  `git commit --amend --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m '...'`
-  with the full message and `Signed-off-by: Deepak Jain <deepujain@gmail.com>`.
+  `git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" -m '...'`
+  with the full message and `Signed-off-by: {{you.name}} <{{you.email}}>`.
 - Only after the commit message is clean should they run
   `git format-patch -1 -o . master..HEAD`. The patch contains the commit
   message, so formatting before amending preserves the bad line.
-- If Signed-off-by shows "dejain", amend with
-  `--author="Deepak Jain <deepujain@gmail.com>"` and a message that has
-  `Signed-off-by: Deepak Jain <deepujain@gmail.com>`.
+- If Signed-off-by shows your computer username, amend with
+  `--author="{{you.name}} <{{you.email}}>"` and a message that has
+  `Signed-off-by: {{you.name}} <{{you.email}}>`.
 
 ## Patch base
 

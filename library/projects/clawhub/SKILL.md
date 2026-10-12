@@ -64,7 +64,7 @@ and merge-probability lessons in [references/lessons.md](references/lessons.md).
 - Prefer `gh` for issue and PR discovery. Run `gh auth status` first. If auth is healthy, use:
   - `gh issue list --repo openclaw/clawhub --state open --limit 100`
   - `gh issue view <number> --repo openclaw/clawhub`
-  - `gh pr list --repo openclaw/clawhub --author deepujain --state open`
+  - `gh pr list --repo openclaw/clawhub --author {{you.github}} --state open`
 - Read the full issue before choosing it. Check the body, comments, linked PRs, and any maintainer guidance.
 - Do not pick an issue that already has an active PR unless the user explicitly asks to work on that PR.
 - Search for overlapping work before starting:
@@ -81,7 +81,7 @@ and merge-probability lessons in [references/lessons.md](references/lessons.md).
 **Do this before making any fixes.** Check remotes first, then branch from the canonical `main`: `origin/main` when `origin` points to `openclaw/clawhub`; otherwise add `upstream` as `git@github.com:openclaw/clawhub.git` and use `upstream` in place of `origin` below.
 
 ```bash
-cd /Users/dejain/nvidia/oss/clawhub
+cd {{you.checkouts}}/clawhub
 git status
 git branch
 git remote -v
@@ -115,7 +115,7 @@ Start with the narrowest relevant validation for the changed area (see
 then run these before pushing or declaring the work done:
 
 ```bash
-cd /Users/dejain/nvidia/oss/clawhub
+cd {{you.checkouts}}/clawhub
 bun run lint
 bun run test
 bun run build
@@ -162,13 +162,13 @@ from a missing, skipped, or approval-gated check.
 
 - Use a conventional commit message such as `fix: ...`, `feat: ...`, `docs: ...`, or `chore: ...`.
 - Keep the commit scoped to the actual fix files. Never commit `PR_*_body.md` files; run `git status --short` before commit.
-- Use the correct author identity: `Deepak Jain <deepujain@gmail.com>`.
+- Use the correct author identity: `{{you.name}} <{{you.email}}>`.
 - Prefer explicit author config and `--no-verify` to avoid unwanted trailers or hook noise.
 
 ```bash
-cd /Users/dejain/nvidia/oss/clawhub
+cd {{you.checkouts}}/clawhub
 git add <changed-files>
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'fix: short summary
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit --no-verify --author="{{you.name}} <{{you.email}}>" -m 'fix: short summary
 
 Fixes #NNNN'
 ```
@@ -180,7 +180,7 @@ If the commit message or author needs correction, amend it before pushing.
 Push the branch yourself unless the user explicitly wants commands only. From the canonical repo use `git push --no-verify --set-upstream origin <branch>`; from a fork, push to the fork remote and target `openclaw/clawhub:main`.
 
 ```bash
-cd /Users/dejain/nvidia/oss/clawhub
+cd {{you.checkouts}}/clawhub
 gh pr create --repo openclaw/clawhub --base main --head <github-username>:<branch> --title 'fix: short summary (Fixes #NNNN)' --body-file PR_NNNN_body.md
 ```
 
@@ -190,7 +190,7 @@ Merging to `main` does **not** deploy production. Production deploys and CLI npm
 
 ## 7. Existing PR URL: inspect, fix, and update the same PR
 
-A ClawHub PR URL means work on the existing branch, not a replacement PR. An author PR-list URL (`https://github.com/openclaw/clawhub/pulls/deepujain`, `https://github.com/openclaw/clawhub/pulls?q=is%3Apr+author%3Adeepujain`) or wording like "open MRs", "my open PRs", or "sweep the open ClawHub PRs" means the **full open-PR sweep** across every currently open PR for that author in `openclaw/clawhub`.
+A ClawHub PR URL means work on the existing branch, not a replacement PR. An author PR-list URL (`https://github.com/openclaw/clawhub/pulls/{{you.github}}`, `https://github.com/openclaw/clawhub/pulls?q=is%3Apr+author%3A{{you.github}}`) or wording like "open MRs", "my open PRs", or "sweep the open ClawHub PRs" means the **full open-PR sweep** across every currently open PR for that author in `openclaw/clawhub`.
 
 Every ClawHub sweep uses the shared
 [sweep output contract](../../references/sweep-output-contract.md). Identify

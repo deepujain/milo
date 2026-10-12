@@ -32,12 +32,12 @@ Inspected commit: `79a78350248f22fecabc8b3401a1b150b5dccac8`.
 ## GitHub access path and queue
 
 Connected GitHub PR search succeeded. Authenticated `gh` REST reads succeeded
-as deepujain for repository, searches, PR details/files/reviews/comments and
+as {{you.github}} for repository, searches, PR details/files/reviews/comments and
 external Prow configuration. HTTPS Git clone succeeded. No upstream mutation
 was requested or attempted; fork push and CLA remain unverified. No device
 login was needed. Pulsar's own adapter delivery is verified separately.
 
-Author search found 0 historical/open Gateway API PRs by deepujain. There were
+Author search found 0 historical/open Gateway API PRs by {{you.github}}. There were
 70 open PRs in the bootstrap snapshot. Recent open work included #5308
 TelemetryPolicy, #5294 dynamic request headers, #5271 pre-routing, #5307
 agentgateway reports and #5305 navbar links. These areas need fresh overlap
@@ -106,7 +106,7 @@ claims vary; maintainer approval is not proof we ran their commands locally.
 
 ## Environment proof, unknowns and refresh triggers
 
-Local clone is at `/Users/dejain/nvidia/oss/gateway-api`. Docker server reports
+Local clone is at `{{you.checkouts}}/gateway-api`. Docker server reports
 29.5.2. Go, Kind, kubectl and Hugo are absent from PATH; `GOTOOLCHAIN=local go
 version` fails command-not-found. No Go test, docs rendering, CRD validation or
 implementation conformance was run. Bootstrap delivers validated configuration,

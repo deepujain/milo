@@ -57,11 +57,11 @@ current v1 policy, effective rules, workflows, and authorized direction.
 
 For deeper judgment, read the available personal skills directly:
 
-- [v1 architecture](/Users/dejain/.codex/skills/nemoclaw-v1-architecture/SKILL.md)
+- [v1 architecture]({{you.home}}/.codex/skills/nemoclaw-v1-architecture/SKILL.md)
   for component ownership, graph, runtime, and recovery decisions.
-- [Rust systems design](/Users/dejain/.codex/skills/rust-systems-design/SKILL.md)
+- [Rust systems design]({{you.home}}/.codex/skills/rust-systems-design/SKILL.md)
   for Rust types, ownership, async behavior, and library integration.
-- [v1 contribution](/Users/dejain/.codex/skills/nemoclaw-v1-contribution/SKILL.md)
+- [v1 contribution]({{you.home}}/.codex/skills/nemoclaw-v1-contribution/SKILL.md)
   for the user's standing ownership, status/diagnosis/resume modes, checkpoints,
   and meaningful qualification. Preserve those user instructions if a generic
   recipe would stop prematurely or mutate during a status request.

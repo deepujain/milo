@@ -8,7 +8,7 @@ This describes source, not the latest published release.
 
 ## Scope and access evidence
 
-Authenticated `gh` as `deepujain` read repository metadata, the main commit,
+Authenticated `gh` as `{{you.github}}` read repository metadata, the main commit,
 a source tarball, recent open issue/PR state, 100 recently updated closed PRs,
 and selected PR bodies/files/reviews/comments. All GitHub reads used `gh`.
 Source was extracted under this workspace's ignored `.pulsar/tmp/rea-bootstrap/`.

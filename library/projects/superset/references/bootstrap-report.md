@@ -5,8 +5,8 @@ Bootstrapped: 2026-09-20 09:53 PDT (subagent, per the Bootstrap Project playbook
 ## Project
 
 - Canonical repo: https://github.com/apache/superset (owner `apache`, default branch `master`)
-- Contributor fork: `git@github.com:deepujain/superset.git`
-- Working checkout: `~/workspace/superset` (origin `deepujain/superset`, upstream `apache/superset`)
+- Contributor fork: `git@github.com:{{you.github}}/superset.git`
+- Working checkout: `~/workspace/superset` (origin `{{you.github}}/superset`, upstream `apache/superset`)
 - At bootstrap the checkout was synced to upstream master `4511c138`.
 
 ## Clone notes
@@ -20,7 +20,7 @@ Bootstrapped: 2026-09-20 09:53 PDT (subagent, per the Bootstrap Project playbook
 
 - Python 3.12.3 (meets `>=3.11`)
 - Node v24.20.0 (meets `^24.16.0`)
-- `gh` authenticated as `deepujain` (device flow, 2026-09-19; OAuth scopes
+- `gh` authenticated as `{{you.github}}` (device flow, 2026-09-19; OAuth scopes
   `gist`, `read:org`, `repo`)
 
 Not proven at bootstrap:

@@ -1,31 +1,31 @@
 # Superset learning log
 
-## 2026-09-23 15:33 run - maintainer design-level change requests stay Deepak-owned on his active branch
+## 2026-09-23 15:33 run - maintainer design-level change requests stay the user-owned on his active branch
 
 - A maintainer change request that reframes shipped behavior (gabotorresruiz
   on #44558: ResponseSizeGuardMiddleware's 50KB default budget kills default
   PNG previews, measured 128,944 bytes vs 50,000 limit on the branch) on a
-  branch Deepak is actively editing himself (his own push+replies at
-  21:10-21:11Z) stays Deepak-owned: name the reviewer, the exact blocker,
+  branch the user is actively editing himself (his own push+replies at
+  21:10-21:11Z) stays the user-owned: name the reviewer, the exact blocker,
   the three reviewer-offered options (excluded_tools + README note, MCP image
   content block, bounded output + documented ceiling), and the required
   middleware-level test, but do NOT push a design fix that could collide with
   his in-flight work. The non-blocking executor/semaphore note is his call too.
 - Mechanical reviewer suggestions with exact code are fair repair work when
-  Deepak has not touched that branch that day: EnxDev's two #44556 nits
+  the user has not touched that branch that day: EnxDev's two #44556 nits
   (tooltip revert + toMatchObject warning pin) were applied as c313d0e0 with a
   node-harness truth-table check, pushed, and replied on. No em dash in any
   outbound GitHub prose.
 
 ## 2026-09-23 14:33 run - user-owned pushes need zero salvage action
 
-- Deepak repairs his own Superset PRs directly when bot findings are actionable:
+- the user repairs his own Superset PRs directly when bot findings are actionable:
   on #44557 he addressed both of Bito's additional suggestions with a refactored
   fix commit ("fix(dashboard): defer chart mount until dashboard hydration"),
   and on #44558 he addressed Bito's dimension-description suggestion with a docs
   commit ("docs(mcp): describe PNG preview dimensions"). Both pushed and replied
   on the threads himself. When a same-day push on a queued PR is authored by
-  Deepak (commit author/committer = Deepak Jain), treat the head change as his
+  the user (commit author/committer = {{you.name}}), treat the head change as his
   owned work: take zero salvage action, report the new head and the finding it
   addressed, and let CI settle. This mirrors the standing posture: when he
   takes a step into his own hands, my version of the work ends instantly.

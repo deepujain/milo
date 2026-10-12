@@ -89,7 +89,7 @@ readiness in the detailed rows rather than treating RFR as proof of validation.
 Use the subsystem developer list to find reviewers; keep code discussion and
 review evidence on the PR. Read [communication guidance and outreach history](references/communications.md)
 before drafting or following up. The contributor-confirmed sender is
-`deepujain@gmail.com`.
+`{{you.email}}`.
 
 | Scope | Review-request address |
 | --- | --- |
@@ -118,7 +118,7 @@ conflict.
 
 **Issues live on JIRA; PRs (fixes) go on GitHub.** Before making any code changes for a new PR: sync with apache, create the branch; then implement.
 
-**Git: the agent may commit and push.** When the task is to work on a Hadoop PR end-to-end, the agent may run `git commit` and `git push` directly after local validation. Keep the author as **Deepak Jain <deepujain@gmail.com>**, push to **origin** (never `apache`), and use `--no-verify` when local hooks or environment issues would otherwise block progress. If the user explicitly prefers to run git commands themselves, provide the exact commit/push blocks instead.
+**Git: the agent may commit and push.** When the task is to work on a Hadoop PR end-to-end, the agent may run `git commit` and `git push` directly after local validation. Keep the author as **{{you.name}} <{{you.email}}>**, push to **origin** (never `apache`), and use `--no-verify` when local hooks or environment issues would otherwise block progress. If the user explicitly prefers to run git commands themselves, provide the exact commit/push blocks instead.
 
 ## Shared execution guardrails
 
@@ -164,7 +164,7 @@ Use this loop for both new Hadoop PRs and existing PR sweeps:
 **Do this before making any fixes.** The default branch is `trunk`. Prefer running these commands in the agent environment where possible.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/apache/hadoop
+cd {{you.checkouts}}/worktrees/apache/hadoop
 git fetch apache
 git checkout trunk
 git pull apache trunk
@@ -186,20 +186,20 @@ Use the **actual JIRA key** in the branch name (e.g. `HADOOP-12345-fix-move-to-t
 ## 4. Commit
 
 - **Commit only the fix files.** Do **not** add or commit any `PR_HADOOP-xxxx_body.md` if you create one for copy-paste.
-- **Author:** Deepak Jain &lt;deepujain@gmail.com&gt; (must show as "Deepak Jain", not the GitHub username dejain). Always use `--author` on both commit and amend.
+- **Author:** {{you.name}} &lt;{{you.email}}&gt; (must show as "{{you.name}}", not your computer username). Always use `--author` on both commit and amend.
 - **Message:** Start with the JIRA key, then summary. Example: `HADOOP-12345. Fix MoveToTrash when file inode exists in trash.` or `HDFS-17760. Fix ParentNotDirectoryException in trash.` Use **single quotes** in shell to avoid zsh history expansion.
 - **Commit command:** Use `--author` with `-m` (Git does not allow `-c` and `-m` together):
-  `git add <files>` then `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'HADOOP-12345. Short summary of the fix.'`
+  `git add <files>` then `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m 'HADOOP-12345. Short summary of the fix.'`
 - **No tool attribution:** Do not add coding-agent attribution to commit messages. If the host added it, amend before push.
 - If the user prefers to run commit locally, give them the exact command block above instead of running it yourself.
 
 ## 5. Push
 
 - **Push to your fork** (`origin`), not `apache`.
-- **Before push, fix author or message if needed** so the final commit shows "Deepak Jain" and no tool attribution:
+- **Before push, fix author or message if needed** so the final commit shows "{{you.name}}" and no tool attribution:
   ```bash
-  cd /Users/dejain/nvidia/oss/worktrees/apache/hadoop
-  git commit --amend --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'HADOOP-12345. Short summary of the fix.'
+  cd {{you.checkouts}}/worktrees/apache/hadoop
+  git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" -m 'HADOOP-12345. Short summary of the fix.'
   git push --no-verify --set-upstream origin HADOOP-12345-short-description
   ```
   Use the **actual** JIRA key, commit message, and branch for the current PR.
@@ -241,16 +241,16 @@ Use the **actual JIRA key** in the branch name (e.g. `HADOOP-12345-fix-move-to-t
 
 ## 7. Remotes (one-time setup)
 
-- **origin** = your fork (e.g. `https://github.com/deepujain/hadoop.git`)
+- **origin** = your fork (e.g. `https://github.com/{{you.github}}/hadoop.git`)
 - **apache** = upstream (e.g. `https://github.com/apache/hadoop.git`)
 - If the repo was just cloned, add apache: `git remote add apache https://github.com/apache/hadoop.git`
 
 ## 8. After push: CI and follow-up
 
 - **Patch must apply to trunk.** If Yetus reports "patch does not apply to trunk" (e.g. [#8309](https://github.com/apache/hadoop/pull/8309)): `git fetch apache && git rebase apache/trunk` (resolve conflicts if any), then `git push --no-verify --force-with-lease origin <branch>`. If the branch history is wrong, rebuild with `git reset --hard apache/trunk` and `git cherry-pick <commit>` then force-push.
-- **Trigger CI after a fix.** Yetus may not re-run on the latest commit. A PR comment does **not** retrigger CI by itself. To force a new run, create and push a new commit, usually an empty one: `git commit --allow-empty --author="Deepak Jain <deepujain@gmail.com>" -m "Trigger CI" && git push --no-verify origin <branch>`.
+- **Trigger CI after a fix.** Yetus may not re-run on the latest commit. A PR comment does **not** retrigger CI by itself. To force a new run, create and push a new commit, usually an empty one: `git commit --allow-empty --author="{{you.name}} <{{you.email}}>" -m "Trigger CI" && git push --no-verify origin <branch>`.
 - **Keep the PR metadata truthful as the branch changes.** After rebasing, dropping tests, narrowing scope, or ending up with a test-only/workflow-only branch, update the PR title/body/comment so they still match the actual diff. Reviewers notice when the branch contents and description drift apart.
-- **JIRA credit.** If a committer asks for your JIRA username after merge, reply with: **deepujain**.
+- **JIRA credit.** If a committer asks for your JIRA username after merge, reply with: **{{you.github}}**.
 
 ## 9. Existing PR: user gives URL -> fetch latest, take actions
 
@@ -302,14 +302,14 @@ is repair-only, whether invoked manually or by a scheduled task.
 
 **Entry point:** User provides the PR URL (e.g. `https://github.com/apache/hadoop/pull/8336`). Start with **9.0** (fetch PR state and comments), then 9.1–9.5 as needed.
 
-**Hadoop specifics:** Base branch is **trunk** (not master). Remote for upstream is **apache**. Build/tests use **Maven** from repo root (`/Users/dejain/nvidia/oss/worktrees/apache/hadoop`), e.g. `./mvnw test -pl <module> -am -Dtest=TestName` or `./mvnw compile -pl <module> -am`.
+**Hadoop specifics:** Base branch is **trunk** (not master). Remote for upstream is **apache**. Build/tests use **Maven** from repo root (`{{you.checkouts}}/worktrees/apache/hadoop`), e.g. `./mvnw test -pl <module> -am -Dtest=TestName` or `./mvnw compile -pl <module> -am`.
 
 ### 9.0 Fetch latest from PR and reviewer comments (do this first)
 
 **Fetch the PR page** (e.g. with `mcp_web_fetch` or web search using the URL the user gave). From the PR page obtain:
 
 1. **PR details**
-   - **Head branch** (e.g. `deepujain:HDFS-17876-namenode-tracer-null-check`) → local branch name = part after the colon, e.g. `HDFS-17876-namenode-tracer-null-check`.
+   - **Head branch** (e.g. `{{you.github}}:HDFS-17876-namenode-tracer-null-check`) → local branch name = part after the colon, e.g. `HDFS-17876-namenode-tracer-null-check`.
    - **Base branch** (usually `apache:trunk`).
    - **CI status:** Yetus / GitHub Actions  - failing jobs (compile, unit, test4tests, etc.) and log links if available. Check the PR page's merge/status summary first, not just the conversation tab, so you see the actual failing checks and whether GitHub says the commit cannot be built or is cleanly mergeable.
    - **Reviewer comments:** From the Conversation tab and "Files changed" → Review: author, file/line if any, and the requested change (e.g. "drop the test", "use X instead of Y").
@@ -323,10 +323,10 @@ is repair-only, whether invoked manually or by a scheduled task.
 
 ### 9.1 Switch to the PR branch and rebase on trunk
 
-**Branch name:** From the PR page, head is e.g. `deepujain:HDFS-17876-namenode-tracer-null-check` → use the part after the colon: `HDFS-17876-namenode-tracer-null-check`.
+**Branch name:** From the PR page, head is e.g. `{{you.github}}:HDFS-17876-namenode-tracer-null-check` → use the part after the colon: `HDFS-17876-namenode-tracer-null-check`.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/apache/hadoop
+cd {{you.checkouts}}/worktrees/apache/hadoop
 git fetch origin
 git checkout <branch-name>   # e.g. HDFS-17876-namenode-tracer-null-check
 git fetch apache
@@ -337,7 +337,7 @@ The agent may run the above, then push the rebased branch with `git push --no-ve
 
 ### 9.2 Run local tests (Maven, from repo root)
 
-Hadoop uses **Maven**. Run from the **repository root** (`/Users/dejain/nvidia/oss/worktrees/apache/hadoop`). Set `JAVA_HOME` if needed (e.g. OpenJDK 17).
+Hadoop uses **Maven**. Run from the **repository root** (`{{you.checkouts}}/worktrees/apache/hadoop`). Set `JAVA_HOME` if needed (e.g. OpenJDK 17).
 
 - **Compile only (fast):**
   `./mvnw compile -pl <module> -am -DskipTests`
@@ -366,7 +366,7 @@ If the Maven wrapper, local Java setup, or `~/.m2` permissions block progress, r
 - First push for the branch: `git push --no-verify --set-upstream origin <branch-name>`.
 - After rebase or history change: `git push --no-verify --force-with-lease origin <branch-name>`.
 - If pre-push hooks fail (e.g. local env issues) and the PR does not depend on them: use `--no-verify`.
-- To trigger Yetus CI again, you must push a new commit. A comment alone will not rerun checks. The usual pattern is: `git commit --allow-empty --author="Deepak Jain <deepujain@gmail.com>" -m "Trigger CI" && git push --no-verify origin <branch-name>`.
+- To trigger Yetus CI again, you must push a new commit. A comment alone will not rerun checks. The usual pattern is: `git commit --allow-empty --author="{{you.name}} <{{you.email}}>" -m "Trigger CI" && git push --no-verify origin <branch-name>`.
 
 ### 9.4 Take actions on CI failures or reviewer comments
 
@@ -379,7 +379,7 @@ For each **CI failure** or **reviewer comment** identified in 9.0:
    - **CI (unit):** Fix the failing test or assertion (avoid flaky patterns; see "Lessons from past PRs"); run the failing test class locally with `-Dtest=TestName`.
    - **CI (patch does not apply):** Rebase on `apache/trunk` (9.1), resolve conflicts, then force-push.
 2. **Run relevant local tests** (9.2) for the touched module.
-3. **Commit the fix** with the correct author: e.g. `git add <files>` then `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'JIRA-xxxx. Summary.'` with the actual files and message.
+3. **Commit the fix** with the correct author: e.g. `git add <files>` then `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m 'JIRA-xxxx. Summary.'` with the actual files and message.
 4. **Rebase** if trunk moved: the agent may run `git fetch apache && git rebase apache/trunk`.
 5. **Push the branch**: e.g. `git push --no-verify --force-with-lease origin <branch-name>`.
 6. **Optional:** Reply to the reviewer on GitHub or add a short PR comment (use 9.5 to generate it).
@@ -447,7 +447,7 @@ Before posting, sanity-check that the PR title/body still matches the branch. If
 | **Duplicate PR** | Another open PR already fixes the same JIRA; yours gets closed as duplicate. | Before picking an issue: skip JIRA issues with **pull-request-available** or with a linked GitHub PR; search GitHub PRs for the JIRA key and choose an issue with no open PR. |
 | **Searching only by JIRA key misses an existing PR** | Some Hadoop PRs fix the same behavior but do not clearly mention the JIRA id in the title/body, so a key-only search can still produce duplicate work. | During issue triage, search by JIRA key **and** by title keywords, error text, and touched subsystem before concluding the issue is unclaimed. |
 | **Linked history already rejected the approach** | A previous PR or review may already explain why a seemingly reasonable fix is not acceptable for Hadoop. Reopening it wastes time and annoys maintainers. | Read linked PR/JIRA discussion before coding, and treat maintainer design feedback as binding unless you are intentionally taking a clearly different path. |
-| **Wrong author / tool attribution** | Commit author is wrong or the message includes coding-agent attribution. | Amend with `--author="Deepak Jain <deepujain@gmail.com>"`, fix the message, then `git push --no-verify --force-with-lease origin <branch>`. |
+| **Wrong author / tool attribution** | Commit author is wrong or the message includes coding-agent attribution. | Amend with `--author="{{you.name}} <{{you.email}}>"`, fix the message, then `git push --no-verify --force-with-lease origin <branch>`. |
 | **No comments, but failing CI** | PR looks idle if you only read the conversation tab. | Always inspect statuses before saying there is nothing to do. |
 | **Blocked log access** | `gh` auth is invalid or unavailable, so Actions logs cannot be inspected directly. | Say that immediately and ask for `gh auth login` or pasted failure details/logs instead of waiting for the user to guess. |
 | **Rebase-only or validation-only push with no PR comment** | Reviewers cannot tell whether the branch was just rebased, CI was retriggered, or local checks were rerun. | After every push, leave a 2-4 sentence PR comment with what changed in the branch state and the exact local Maven command/result, even if no source files changed. The comment documents the work; the push is what retriggers CI. |
@@ -469,7 +469,7 @@ Before posting, sanity-check that the PR title/body still matches the branch. If
 | Where        | What |
 |-------------|------|
 | **JIRA**    | Find and pick issues (HADOOP-xxxx, HDFS-xxxx, etc.). |
-| **Local**   | Repo at `/Users/dejain/nvidia/oss/worktrees/apache/hadoop`. Add `apache` remote, branch from `trunk`, implement (include test when possible), commit with JIRA key in message. |
+| **Local**   | Repo at `{{you.checkouts}}/worktrees/apache/hadoop`. Add `apache` remote, branch from `trunk`, implement (include test when possible), commit with JIRA key in message. |
 | **GitHub**  | Push to your fork, open PR into `apache/hadoop` (trunk). Use PR description format in §6; title and description reference the JIRA. |
 | **CI**      | Ensure patch applies to trunk (rebase if needed). If Yetus -1: fix and push; trigger new run with empty commit if no new Yetus comment. |
 | **Existing PR** | User gives PR URL → **§9**: Fetch PR (9.0: branch, CI, reviewer comments), check statuses even if comments are empty, checkout, rebase on `apache/trunk` (9.1), run local Maven tests (9.2), take actions (9.4), push (9.3), **generate PR comment** (9.5) from changes and local test results. |

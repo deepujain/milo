@@ -11,7 +11,7 @@ Official directory: https://hadoop.apache.org/mailing_lists.html
 | YARN | yarn-dev@hadoop.apache.org | yarn-dev-subscribe@hadoop.apache.org |
 | MapReduce | mapreduce-dev@hadoop.apache.org | mapreduce-dev-subscribe@hadoop.apache.org |
 
-Use the subscribed sender `deepujain@gmail.com`, confirmed by the contributor.
+Use the subscribed sender `{{you.email}}`, confirmed by the contributor.
 Do not substitute a connected corporate mailbox. Refresh the official directory
 if addresses or subscription behavior are in doubt.
 
@@ -42,7 +42,7 @@ archive links when only user confirmation is available.
 
 ## Confirmed outreach: 2026-09-19
 
-Sender: Deepak Jain <deepujain@gmail.com>.
+Sender: {{you.name}} <{{you.email}}>.
 Evidence: user confirmation and screenshots of four outgoing messages in this
 Hadoop task; delivery to the list/archive and subscription status were not
 independently verified. These are historical receipts, not current CI claims.

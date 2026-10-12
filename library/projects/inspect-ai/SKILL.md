@@ -5,7 +5,7 @@ description: >-
   UKGovernmentBEIS/inspect_ai. Use when the user wants to contribute to
   Inspect AI, work on inspect_ai issues, fix an Inspect AI PR, sweep Inspect
   AI review feedback or CI, shares the Inspect AI author PR-list URL
-  https://github.com/UKGovernmentBEIS/inspect_ai/pulls/deepujain, or mentions
+  https://github.com/UKGovernmentBEIS/inspect_ai/pulls/{{you.github}}, or mentions
   Inspect AI framework contribution work. Also use the one-word trigger
   "sweep" when the active repo/thread context identifies Inspect AI.
 ---
@@ -45,7 +45,7 @@ write the current Pulsar command does not allow.
 - Local checkout: `~/workspace/inspect_ai`
 - Upstream repo: `UKGovernmentBEIS/inspect_ai`
 - Default branch: `main`
-- Fork/head owner: `deepujain`
+- Fork/head owner: `{{you.github}}`
 - Python: 3.10+
 - Dev setup: `pip install -e ".[dev]"`
 - Optional hooks: `make hooks`
@@ -80,7 +80,7 @@ Before creating a new contribution or updating this skill, inspect the live repo
 ```bash
 gh issue list --repo UKGovernmentBEIS/inspect_ai --state open --limit 100
 gh pr list --repo UKGovernmentBEIS/inspect_ai --state open --limit 100
-gh pr list --repo UKGovernmentBEIS/inspect_ai --author deepujain --state open --limit 100 \
+gh pr list --repo UKGovernmentBEIS/inspect_ai --author {{you.github}} --state open --limit 100 \
   --json number,title,url,headRefName,isDraft,mergeable,reviewDecision,statusCheckRollup,updatedAt
 gh search prs --repo UKGovernmentBEIS/inspect_ai '<issue-number> in:title,body' --state open
 gh search prs --repo UKGovernmentBEIS/inspect_ai '<subsystem keyword or error text>' --state open
@@ -89,7 +89,7 @@ gh search prs --repo UKGovernmentBEIS/inspect_ai '<subsystem keyword or error te
 Use the `--json` authored-PR query for open-PR sweeps before editing, and both
 searches to check overlap for the issue and affected subsystem.
 
-Treat [deepujain's Inspect AI PR list](https://github.com/UKGovernmentBEIS/inspect_ai/pulls/deepujain)
+Treat [{{you.github}}'s Inspect AI PR list](https://github.com/UKGovernmentBEIS/inspect_ai/pulls/{{you.github}})
 as the canonical starting point for "my Inspect AI PRs", open-PR sweeps, CI
 maintenance, and review follow-up. When this URL is supplied, scope the task to
 Inspect AI and inspect every open PR before deciding that no action is needed.
@@ -122,7 +122,7 @@ Read [Hot areas and style calibration](references/lessons.md#hot-areas-and-style
 ## Contribution loop
 
 1. **Pick and claim the issue.**
-   - Determine contributor policy live: compare `gh api users/deepujain --jq .id` with `.github/qualified.yml`. If the account is not listed, do not code or open a PR until the issue is labeled `accepted`, except for trivial docs-only fixes under the upstream size limit; prior merged PRs do not bypass this gate.
+   - Determine contributor policy live: compare `gh api users/{{you.github}} --jq .id` with `.github/qualified.yml`. If the account is not listed, do not code or open a PR until the issue is labeled `accepted`, except for trivial docs-only fixes under the upstream size limit; prior merged PRs do not bypass this gate.
    - Prefer `good first issue` or clearly scoped bugs/docs gaps unless the user asks for a larger change. Treat `good first issue` as accepted, matching the upstream guide.
    - Before coding, re-evaluate value: require a demonstrated problem, reproduction, failing test, or maintainer-accepted direction. If the need is speculative, file or update an issue with evidence instead.
    - Prefer issues with a concrete failure mode, a narrow compatibility-preserving fix, and a regression test that can fail on the old behavior.
@@ -138,7 +138,7 @@ Read [Hot areas and style calibration](references/lessons.md#hot-areas-and-style
    git switch -c issue-NN-short-topic
    ```
 
-   If the local checkout is missing, clone upstream first and add the `deepujain` fork remote before pushing.
+   If the local checkout is missing, clone upstream first and add the `{{you.github}}` fork remote before pushing.
 
 3. **Implement narrowly.**
    - Follow `CONTRIBUTING.md`, `Makefile`, `pyproject.toml`, and nearby code patterns.
@@ -181,7 +181,7 @@ Read [Hot areas and style calibration](references/lessons.md#hot-areas-and-style
 
 6. **Commit and push.**
    - Commit only files needed for this issue.
-   - Use the author `Deepak Jain <deepujain@gmail.com>`.
+   - Use the author `{{you.name}} <{{you.email}}>`.
    - Use a clear maintainer-facing commit message, for example `fix: handle empty task list in CLI`.
    - Do not add generated or local-only artifacts unless the repo expects them.
 
@@ -191,7 +191,7 @@ Read [Hot areas and style calibration](references/lessons.md#hot-areas-and-style
    gh pr create \
      --repo UKGovernmentBEIS/inspect_ai \
      --base main \
-     --head deepujain:issue-NN-short-topic
+     --head {{you.github}}:issue-NN-short-topic
    ```
 
    Open a PR only when it is intended for review: linked to accepted work when required, locally validated, current with `main`, and within the configured Pulsar queue target unless the user changes it. Do not open draft PRs for work that should be reviewed; maintainers do not review draft PRs, and repeated draft rebases consume CI without advancing mergeability. If work is not ready, keep it local or in the fork without an upstream PR.

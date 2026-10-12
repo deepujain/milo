@@ -27,7 +27,7 @@ also fills eligible slots. Use the shared [sweep output contract](../../referenc
 
 ## Bootstrap status
 
-Working checkout at `~/workspace/superset` (origin `deepujain/superset` fork,
+Working checkout at `~/workspace/superset` (origin `{{you.github}}/superset` fork,
 upstream `apache/superset`; shallow clone). The
 [bootstrap report](references/bootstrap-report.md) records the host toolchain
 and which lanes (npm engine, `docker compose`, pre-commit, uv) remain unproven.
@@ -68,7 +68,7 @@ Do not claim contribution-readiness for lanes not yet run.
   issues. The Admin role is fully trusted; the operator owns deployment-time
   decisions; the codebase enforces the role/capability matrix. Authorization
   uses Flask-AppBuilder decorators.
-- Local `gh` CLI is authenticated as `deepujain`: use it as the primary
+- Local `gh` CLI is authenticated as `{{you.github}}`: use it as the primary
   path for repository, issue, PR, check, and fork-branch operations. If the
   token later expires, re-check `gh auth status` before falling back to the
   connected GitHub integration for reads. Do not assume either client can

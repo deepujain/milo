@@ -19,7 +19,7 @@
 
 ## 2026-09-19: mailing-list follow-up and baseline CI
 
-- Live reviewer guidance directs #8307 and #8305 to common-dev and #8310 to hdfs-dev. The official https://hadoop.apache.org/mailing_lists.html page confirms those developer addresses. Use the contributor-confirmed sender deepujain@gmail.com; the connected corporate Outlook mailbox is not interchangeable.
+- Live reviewer guidance directs #8307 and #8305 to common-dev and #8310 to hdfs-dev. The official https://hadoop.apache.org/mailing_lists.html page confirms those developer addresses. Use the contributor-confirmed sender {{you.email}}; the connected corporate Outlook mailbox is not interchangeable.
 - #8307 https://github.com/apache/hadoop/pull/8307#issuecomment-5742758485 documents a trunk-only MCP SpotBugs finding while patch checks pass. Keep overall Yetus red in reports; do not alter unrelated MCP code in the Path PR or repeatedly retrigger the deterministic baseline defect.
 - Mailbox search returned unrelated results for exact issue keys, so it did not establish that earlier outreach was absent. Preserve uncertainty and prefer a reply to the existing human-authored common-dev thread when available. Automated common-issues mirrors are not evidence of developer-list outreach.
 - Local TXT/EML files are prepared messages, not sent messages. A sender confirmation does not establish a working send capability.

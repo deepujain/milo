@@ -6,7 +6,7 @@ description: Gateway API contribution guidance for kubernetes-sigs/gateway-api, 
 # Gateway API Contribution Skill
 
 Canonical repository: https://github.com/kubernetes-sigs/gateway-api
-Default branch: `main`. Local checkout: `/Users/dejain/nvidia/oss/gateway-api`.
+Default branch: `main`. Local checkout: `{{you.checkouts}}/gateway-api`.
 Snapshot: 2026-09-28 UTC. Bootstrap analyzed; runtime validation remains unproven.
 
 Read the live `AI-POLICY.md`, `CONTRIBUTING.md`,

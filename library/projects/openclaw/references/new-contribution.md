@@ -12,7 +12,7 @@ When the user asks to contribute a PR, pick the next issue, or "follow the recip
 **Do this before making any fixes.** Switch to main, update from upstream, then create the feature branch. Only after the new branch exists should any code be changed. Prefer **running these commands in the agent environment** (e.g. `run_terminal_cmd`) instead of asking the user to copy-paste.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/openclaw/openclaw
+cd {{you.checkouts}}/worktrees/openclaw/openclaw
 git fetch upstream
 git checkout main
 git pull upstream main
@@ -40,8 +40,8 @@ If there are uncommitted changes on the current branch: `git stash push -m "desc
 - **PR create command (preferred):**
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/openclaw/openclaw
-gh pr create --repo openclaw/openclaw --base main --head deepujain:<branch> --title 'fix: short summary (Fixes #NNNNN)' --body-file PR_NNNNN_body.md
+cd {{you.checkouts}}/worktrees/openclaw/openclaw
+gh pr create --repo openclaw/openclaw --base main --head {{you.github}}:<branch> --title 'fix: short summary (Fixes #NNNNN)' --body-file PR_NNNNN_body.md
 ```
 
 Replace `<branch>` and `#NNNNN` with the actual branch and issue number. The agent should run this directly when `gh auth status` is healthy.

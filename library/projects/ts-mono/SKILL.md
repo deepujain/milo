@@ -37,7 +37,7 @@ Every ts-mono Repair uses the shared
 
 ## Bootstrap status
 
-Working checkout at `~/workspace/ts-mono` (origin `deepujain/ts-mono`,
+Working checkout at `~/workspace/ts-mono` (origin `{{you.github}}/ts-mono`,
 upstream `meridianlabs-ai/ts-mono`).
 Refresh live contribution policy, PR overlap, required checks, and fork state
 before every sweep. See the bootstrap report for sources, inferences, and

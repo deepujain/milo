@@ -23,7 +23,7 @@ repository-specific live cap overrides this registry when lower.
 | Megatron-LM | NVIDIA/Megatron-LM | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | NAT | NVIDIA/NeMo-Agent-Toolkit | 5 | Unknown | `docs/source/resources/contributing/index.md` and `AGENTS.md` have no numeric cap; checked 2026-09-17 |
 | NeMo Fabric | NVIDIA/NeMo-Fabric | untracked | Unknown | No contributions; hidden from Pulsar by user decision 2026-10-02. CONTRIBUTING.md restricts PR creation to approved developers; external work needs maintainer adoption. |
-| NemoClaw | NVIDIA/NemoClaw | 10 | 10 for deepujain in `.github/pr-limits.json`, checked 2026-10-04; recheck before publication | User-configured target/cap 2026-10-04. Contributions resumed by user request 2026-09-29. Launch selected eligible issues and repair existing PRs; honor live author limits and repository gates. |
+| NemoClaw | NVIDIA/NemoClaw | 10 | 10 for {{you.github}} in `.github/pr-limits.json`, checked 2026-10-04; recheck before publication | User-configured target/cap 2026-10-04. Contributions resumed by user request 2026-09-29. Launch selected eligible issues and repair existing PRs; honor live author limits and repository gates. |
 | OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault, user decision 2026-09-25: excluded from Train/Launch; repair existing active PRs only. |
 | PyTorch | pytorch/pytorch | 20 | Unknown | Pulsar PyTorch adapter sets 20; live contribution guide has no numeric author cap |
 | REA | morluto/rea | 5 | Unknown | Pulsar default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |

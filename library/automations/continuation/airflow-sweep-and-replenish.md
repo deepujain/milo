@@ -13,10 +13,10 @@ Read:
 - `projects/apache/airflow/references/queue-policy.md`
 - `projects/apache/airflow/references/learning-log.md`
 
-Local checkout: `/Users/dejain/nvidia/oss/worktrees/apache/airflow` (remotes: `apache`=upstream,
+Local checkout: `{{you.checkouts}}/worktrees/apache/airflow` (remotes: `apache`=upstream,
 `origin`=fork). Clone or refresh if missing.
 
-Maintain **5 healthy open contributions** for contributor `deepujain` on
+Maintain **5 healthy open contributions** for contributor `{{you.github}}` on
 [apache/airflow](https://github.com/apache/airflow). Respect maintainer bandwidth
 rules in the project skill — fix existing PRs before opening new ones.
 

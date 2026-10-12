@@ -31,7 +31,7 @@ For a new contribution, also scan recent merged PRs touching the same area so th
 ```bash
 gh pr list --repo NousResearch/hermes-agent --state merged --limit 30 \
   --json number,title,author,mergedAt,url \
-  --jq '[.[] | select(.author.login != "deepujain")][0:10]'
+  --jq '[.[] | select(.author.login != "{{you.github}}")][0:10]'
 ```
 
 For each relevant merged PR, inspect more than the title before copying its pattern:

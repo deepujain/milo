@@ -117,13 +117,13 @@ security-vulnerability disclosure ([SECURITY.md](https://github.com/NVIDIA/Skill
 ## 2026-09-19 bootstrap refresh (contribution-ready)
 
 - GitHub access path established on this host: `gh` CLI authenticated as
-  `deepujain` via GitHub device flow on 2026-09-19 (OAuth app token, scopes:
+  `{{you.github}}` via GitHub device flow on 2026-09-19 (OAuth app token, scopes:
   `gist`, `read:org`, `repo`). The 2026-09-06 note about "no `gh` executable
   and no connected GitHub mutation integration" is superseded. `repo` scope
   covers private repo reads, PR reads, and fork-branch updates on
-  `deepujain/SkillSpector`; mutation limits beyond that were not probed.
+  `{{you.github}}/SkillSpector`; mutation limits beyond that were not probed.
 - Working checkout: `~/workspace/skillspector`, cloned from
-  `deepujain/SkillSpector` (user fork, parent `NVIDIA/SkillSpector`), default
+  `{{you.github}}/SkillSpector` (user fork, parent `NVIDIA/SkillSpector`), default
   branch `main`, upstream remote configured. Git push transport defaults to
   HTTPS via `gh auth setup-git` when needed; the `repo` token scope is the
   expected credential path for fork pushes.
@@ -149,7 +149,7 @@ security-vulnerability disclosure ([SECURITY.md](https://github.com/NVIDIA/Skill
   `make test-ci` before any contribution that touches providers or LLM
   analyzers, and verify on CI rather than claiming those paths passed locally.
 - Live open-PR volume at refresh: 75 open PRs on NVIDIA/SkillSpector (was 51
-  on 2026-09-06, 38 at the 2026-08-31 snapshot). deepujain has 10 authored open
+  on 2026-09-06, 38 at the 2026-08-31 snapshot). {{you.github}} has 10 authored open
   PRs: #594, #561, #560, #546, #545, #544, #542, #541, #499, #436. The queue
   policy still lists a default target of 5; the live authored queue is at 10.
   Confirm the target with the user before any replenish run.

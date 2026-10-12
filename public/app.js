@@ -412,6 +412,7 @@ function render(){
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();rjMount();
+ if(state.setup?.needed&&!setupState.opened&&!modal.open)openSetup();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
@@ -507,7 +508,7 @@ function projectsPage(){
  </div>
  ${onboardingPanel()}
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
- <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||emptyState('search','No matching projects','Try another name, or add a new project.')}</div>
+ <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>
  ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
 }
 const HOME_BATCH=['status','repair','loop','learn','topup'];
@@ -550,6 +551,82 @@ async function loadDiscover(refresh){
  try{discoverState={loading:false,error:'',data:await api('/api/discover'+(refresh?'?refresh=1':''))};}
  catch(e){discoverState={...discoverState,loading:false,error:/not found/i.test(e.message)?'Restart Pulsar to turn on Discover.':e.message};}
  refreshModal();
+}
+const SETUP_STEPS=['Tools','Agent','Git identity','Checkouts','Projects'];
+let setupState={opened:false,step:0,data:null,conn:null,error:'',saving:false,answers:{}};
+async function openSetup(){
+ setupState={...setupState,opened:true,step:0,error:'',saving:false};
+ openModal(setupDialog(),{label:'dialog-title',render:setupDialog});
+ await loadSetup();
+}
+async function loadSetup(){
+ try{const [data,conn]=await Promise.all([api('/api/setup'),api('/api/connections')]);
+  const a=setupState.answers;
+  setupState.data=data;setupState.conn=conn;
+  setupState.answers={agent:a.agent??data.agent,model:a.model??data.model,name:a.name??data.profile.name,email:a.email??data.profile.email,checkouts:a.checkouts??data.profile.checkouts,projects:a.projects??data.projects.filter(p=>p.picked).map(p=>p.id)};
+  setupState.error='';
+ }catch(e){setupState.error=/not found/i.test(e.message)?'Restart Pulsar to turn on setup.':e.message;}
+ refreshModal();
+}
+function setupCapture(){
+ const form=modal.querySelector('#setup-form');if(!form)return;
+ const f=new FormData(form),a=setupState.answers;
+ for(const k of ['name','email','checkouts','model'])if(f.has(k))a[k]=String(f.get(k)).trim();
+ if(f.has('agent'))a.agent=f.get('agent');
+ if(form.querySelector('[name="project"]'))a.projects=f.getAll('project');
+}
+function setupRow(ok,title,detail,fix=''){
+ return `<li class="setup-check ${ok?'ok':'todo'}">${icon(ok?'check':'alert')}<span><strong>${esc(title)}</strong><small>${esc(detail)}</small>${!ok&&fix?`<code>${esc(fix)}</code>`:''}</span></li>`;
+}
+function setupDialog(){
+ const {step,data,conn,error,saving,answers:a}=setupState;
+ const stepper=`<ol class="setup-steps">${SETUP_STEPS.map((s,i)=>`<li class="${i===step?'on':i<step?'done':''}">${i<step?icon('check'):i+1}<span>${esc(s)}</span></li>`).join('')}</ol>`;
+ let body='';
+ if(!data)body=error?`<p class="error-text" role="alert">${esc(error)}</p>`:loadingBlock('Checking your tools…');
+ else if(step===0){
+  const cx=conn?.codex,cu=conn?.cursor,anyAgent=cx?.connected||cu?.connected;
+  body=`<p class="hint">Pulsar runs on your machine with your own sign-ins. Nothing here is sent anywhere.</p><ul class="setup-list">
+   ${setupRow(data.node.ok,`Node.js ${data.node.version}`,data.node.ok?'Version 22 or later.':'Pulsar needs Node.js 22 or later.','brew install node')}
+   ${setupRow(data.git.installed,'Git',data.git.installed?data.git.version:'Not found.','xcode-select --install')}
+   ${setupRow(data.gh.installed&&!!data.gh.login,'GitHub CLI',!data.gh.installed?'Not found.':data.gh.login?`Signed in as ${data.gh.login}.`:'Not signed in.',!data.gh.installed?'brew install gh && gh auth login':'gh auth login')}
+   ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cu?.connected&&'Cursor is ready'].filter(Boolean).join(' · ')||'Neither Codex nor Cursor is signed in.','npm install -g @openai/codex && codex login')}
+  </ul><p class="hint">Fix anything marked, then press Check again. You can continue and fix it later.</p>`;
+ }else if(step===1){
+  const card=(id,label,c)=>`<label class="setup-choice"><input type="radio" name="agent" value="${id}" ${a.agent===id?'checked':''}><span><strong>${label}</strong><small>${c?.connected?'Connected':esc(c?.message||'Not set up')}</small></span></label>`;
+  body=`<p class="hint">The agent Pulsar starts for reviews, fixes and commands. You can switch any time in Settings.</p>
+   <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('cursor','Cursor',conn?.cursor)}</div>
+   <label class="field-label" for="setup-model">Cursor model <small>optional · leave empty for Cursor's default</small></label>
+   <input class="field" id="setup-model" name="model" value="${esc(a.model||'')}" placeholder="for example claude-opus-5-5">`;
+ }else if(step===2){
+  const signed=data.profile.signingKey?`Commits are signed with ${data.profile.signingFormat==='ssh'?'the SSH key':'the key'} ${data.profile.signingKey}.`:'Commit signing is not set up. Some projects require signed commits.';
+  body=`<p class="hint">Agents commit and sign off as this person. It comes from your git config; change it here if Pulsar should use something else. Your git config is not changed.</p>
+   <label class="field-label" for="setup-name">Name</label><input class="field" id="setup-name" name="name" value="${esc(a.name||'')}" placeholder="Your Name" required>
+   <label class="field-label" for="setup-email">Email</label><input class="field" id="setup-email" name="email" type="email" value="${esc(a.email||'')}" placeholder="you@example.com" required>
+   <p class="hint">${icon(data.profile.signingKey?'shield':'alert')}${esc(signed)}${data.profile.signingKey?'':' <code>git config --global gpg.format ssh</code> <code>git config --global user.signingkey ~/.ssh/id_ed25519.pub</code> <code>git config --global commit.gpgsign true</code>'}</p>
+   <p class="hint">${icon('github')}GitHub: ${esc(data.gh.login||'not signed in')}. Forks and author filters use this login.</p>`;
+ }else if(step===3){
+  body=`<p class="hint">The folder that holds your clones. Pulsar looks here for an existing checkout of each project, and otherwise clones one into its own data folder.</p>
+   <label class="field-label" for="setup-checkouts">Checkout folder</label><input class="field" id="setup-checkouts" name="checkouts" value="${esc(a.checkouts||'')}" placeholder="/Users/you/code">
+   <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':`${icon('alert')}This folder does not exist yet. Create it, or enter another.`}</p>`;
+ }else{
+  const picked=new Set(a.projects||[]);
+  body=`<p class="hint">Projects with ready-made guidance. Pick any to start with; you can add more later with Discover or Add project.</p>
+   ${data.projects.length?`<ul class="bulk-list setup-projects">${data.projects.map(p=>`<li><label><input type="checkbox" name="project" value="${esc(p.id)}" ${picked.has(p.id)?'checked':''}> <strong>${esc(p.name)}</strong> <small>${esc(p.repo)}</small></label></li>`).join('')}</ul>`:'<p class="hint">No ready-made projects. Use Discover or Add project after setup.</p>'}`;
+ }
+ const last=step===SETUP_STEPS.length-1;
+ return `<form id="setup-form" class="dialog-form setup-form" onsubmit="return false"><header class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Set up Pulsar</h2><p>Five quick steps so Pulsar works as you.</p></div></header>
+  ${stepper}<section class="dialog-section">${body}</section>
+  ${data&&error?`<p class="error-text" role="alert">${esc(error)}</p>`:''}
+  <footer class="dialog-actions">${step===0?`<button type="button" class="button ghost" data-do="setupCheck">${icon('refresh')}Check again</button>`:`<button type="button" class="button ghost" data-do="setupBack">Back</button>`}
+   <button type="button" class="button primary" data-do="${last?'setupFinish':'setupNext'}" ${!data||saving?'disabled':''}>${last?(saving?'Saving…':`${icon('check')}Finish`):'Next'}</button></footer></form>`;
+}
+function profileCard(){
+ const pr=state.profile||{},skip=(pr.skip||[]).length;
+ return `<section class="panel"><header class="panel-head"><h3>You</h3></header><p class="hint pad">Agents commit, sign off and filter PRs as you. Saved answers stay on this machine; anything unanswered comes from your git config and GitHub sign-in.</p>
+  <div class="setting-row"><span><strong>${esc(pr.name||'From git config')}</strong><small>${esc(pr.email||'Name and email from git config')}</small></span></div>
+  <div class="setting-row"><span><strong>Checkout folder</strong><small>${esc(pr.checkouts||'Found automatically')}</small></span></div>
+  ${skip?`<div class="setting-row"><span><strong>Hidden projects</strong><small>${plural(skip,'project')} left out at setup</small></span></div>`:''}
+  <div class="row-actions pad"><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></div></section>`;
 }
 function onboardingPanel(){
  if(!ui.onboardingOpen)return '';
@@ -3842,6 +3919,7 @@ function settingsPage(){
     <div class="row-actions"><button class="button primary" type="submit">${icon('check')}Save settings</button></div>
    </form>
   </section>
+  ${profileCard()}
   <section class="panel"><header class="panel-head"><h3>Skill library</h3></header><p class="hint pad">Skills and project guidance live inside this Pulsar installation and are shared with chat commands.</p><div class="row-actions pad"><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></div></section>
  </div>`;
 }
@@ -3986,6 +4064,21 @@ const actions={
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
  onboardingClose:()=>{ui.onboardingOpen=false;render();},
+ setupOpen:()=>openSetup(),
+ setupCheck:()=>{setupCapture();setupState.data=null;refreshModal();loadSetup();},
+ setupBack:()=>{setupCapture();setupState.step=Math.max(0,setupState.step-1);setupState.error='';refreshModal();},
+ setupNext:()=>{
+  setupCapture();const a=setupState.answers;
+  if(setupState.step===2&&(!a.name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email||''))){setupState.error='Enter your name and an email address.';return refreshModal();}
+  if(setupState.step===3&&!(a.checkouts||'').startsWith('/')){setupState.error='Enter the checkout folder as a full path.';return refreshModal();}
+  setupState.error='';setupState.step++;refreshModal();
+ },
+ setupFinish:async()=>{
+  setupCapture();const a=setupState.answers;setupState.saving=true;setupState.error='';refreshModal();
+  try{await api('/api/setup',{name:a.name,email:a.email,checkouts:a.checkouts,agent:a.agent,...(a.agent==='cursor'?{model:a.model||''}:{}),projects:a.projects||[]});modal.close();toast('Pulsar is set up.');await load();}
+  catch(e){setupState.error=e.message;}
+  setupState.saving=false;refreshModal();
+ },
  discoverOpen:()=>{openModal(discoverDialog(),{label:'dialog-title',render:discoverDialog});if(!discoverState.data&&!discoverState.loading)loadDiscover(false);},
  discoverRefresh:()=>loadDiscover(true),
  discoverAdd:t=>{modal.close();ui.onboardingRepository=t.dataset.url;ui.onboardingError='';ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},

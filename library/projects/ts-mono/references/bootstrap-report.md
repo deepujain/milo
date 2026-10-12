@@ -134,9 +134,9 @@ listed separately where authentication is still required.
 
 ## 2026-09-19 refresh (bootstrap on this host)
 
-- **Access path, verified live.** `gh` authenticated as `deepujain` (token
+- **Access path, verified live.** `gh` authenticated as `{{you.github}}` (token
   scopes: `gist`, `read:org`, `repo`). Upstream `meridianlabs-ai/ts-mono` is
-  public, default branch `main`. Fork `deepujain/ts-mono` exists with upstream
+  public, default branch `main`. Fork `{{you.github}}/ts-mono` exists with upstream
   as its parent. Working checkout at `~/workspace/ts-mono`: `origin` is the
   fork, `upstream` is `meridianlabs-ai/ts-mono`, and local `main` tracks
   `upstream/main` at `f5a3ce3a` ("fix: bound scanner-view glob matching

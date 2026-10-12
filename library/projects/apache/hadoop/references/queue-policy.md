@@ -9,7 +9,7 @@ Read the shared references/contribution-queues.md policy before treating this
 target as actionable.
 
 Base branch: `trunk`. Upstream remote: `apache`. Fork remote: `origin`
-(`deepujain/hadoop`).
+(`{{you.github}}/hadoop`).
 
 ## 2026-09-01 one-time review @-mentions (user-directed)
 

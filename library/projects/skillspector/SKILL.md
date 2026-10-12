@@ -59,7 +59,7 @@ policy or overlap can change quickly.
 - Public PR CI runs lint, format, unit coverage, DCO, and conditional Docker
   smoke tests. Address current maintainer feedback in that PR’s repair workstream;
   pending review or CI on it does not block independent qualified replenishment.
-- Local `gh` CLI is authenticated as `deepujain`: use it as the
+- Local `gh` CLI is authenticated as `{{you.github}}`: use it as the
   primary path for repository, issue, PR, check, and fork-branch operations.
   If the CLI token later expires, check the connected GitHub integration for
   read operations and user-fork branch updates; it is sufficient to update an

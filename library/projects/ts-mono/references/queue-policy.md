@@ -8,8 +8,8 @@ parked-candidate publication, or replacement PRs until explicitly re-enabled.
 
 The historical screening notes below are inactive while vaulted.
 
-Live delivery identity: authenticated contributor `deepujain`; upstream access
-is read-only and publications use the `deepujain/ts-mono` fork.
+Live delivery identity: authenticated contributor `{{you.github}}`; upstream access
+is read-only and publications use the `{{you.github}}/ts-mono` fork.
 
 An active CI run makes only that PR temporarily unhealthy; it does not block
 independent, qualified contributions from filling other concurrent slots.

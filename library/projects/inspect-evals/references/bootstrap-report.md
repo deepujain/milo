@@ -14,8 +14,8 @@ Default branch at snapshot: `main` at `a89ec031839514d91ed9679f00900c2847934f74`
 ## GitHub access path
 
 - The canonical repository is public and HTTPS clone completed. Public repository, issue, PR, and check pages are readable.
-- Local `gh auth status` reports the configured `deepujain` token as invalid. The public REST API was also exhausted for the shared unauthenticated address during bootstrap.
-- No `deepujain/inspect_evals` fork existed over the tested SSH path, and no readable default SSH key was available. Authenticated GitHub mutations, fork creation, assignment, draft PR creation, review replies, and check reruns remain unverified until authentication is restored.
+- Local `gh auth status` reports the configured `{{you.github}}` token as invalid. The public REST API was also exhausted for the shared unauthenticated address during bootstrap.
+- No `{{you.github}}/inspect_evals` fork existed over the tested SSH path, and no readable default SSH key was available. Authenticated GitHub mutations, fork creation, assignment, draft PR creation, review replies, and check reruns remain unverified until authentication is restored.
 - Git transport and GitHub API authority must be tested independently after authentication. Any history rewrite must target the contributor fork and use `--force-with-lease`.
 
 ## Architecture and ownership map

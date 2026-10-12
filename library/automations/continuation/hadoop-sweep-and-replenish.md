@@ -13,10 +13,10 @@ Read:
 - `projects/apache/hadoop/SKILL.md`
 - `projects/apache/hadoop/references/queue-policy.md`
 
-Local checkout: `/Users/dejain/nvidia/oss/worktrees/apache/hadoop` (remotes: `apache`=upstream,
+Local checkout: `{{you.checkouts}}/worktrees/apache/hadoop` (remotes: `apache`=upstream,
 `origin`=fork).
 
-Maintain authored open PRs for `deepujain` on [apache/hadoop](https://github.com/apache/hadoop).
+Maintain authored open PRs for `{{you.github}}` on [apache/hadoop](https://github.com/apache/hadoop).
 Default target **5 healthy open** contributions; do not replenish while open count
 exceeds target.
 

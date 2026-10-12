@@ -59,7 +59,7 @@ Use this loop for both new Spark PRs and existing PR sweeps:
 **Do this before making any fixes.** The default branch is **master**.
 
 ```bash
-cd /Users/dejain/nvidia/oss/apache_spark
+cd {{you.checkouts}}/apache_spark
 git remote add upstream https://github.com/apache/spark.git
 git fetch upstream
 git checkout master
@@ -69,7 +69,7 @@ git checkout -b SPARK-xxxxx-short-description
 
 Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-static-partition-column-test`). If there are uncommitted changes: `git stash push -m "wip"` before the above, then `git stash pop` after creating the branch.
 
-**Remotes (one-time):** **origin** = your fork (e.g. `git@github.com:deepujain/apache_spark.git`), **upstream** = `https://github.com/apache/spark.git`.
+**Remotes (one-time):** **origin** = your fork (e.g. `git@github.com:{{you.github}}/apache_spark.git`), **upstream** = `https://github.com/apache/spark.git`.
 
 ## 3. Implement (only after the new branch exists)
 
@@ -81,18 +81,18 @@ Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-sta
 ## 4. Commit
 
 - **Commit only the fix files.** Do **not** add or commit any `PR_SPARK-xxxxx_body.md` if you create one for copy-paste.
-- **Author:** Deepak Jain &lt;deepujain@gmail.com&gt; (must show as "Deepak Jain", not the GitHub username dejain). Always use `--author` on both commit and amend.
+- **Author:** {{you.name}} &lt;{{you.email}}&gt; (must show as "{{you.name}}", not your computer username). Always use `--author` on both commit and amend.
 - **Message:** PR-style title with JIRA and component. Example: `[SPARK-38743][SQL] Test the error class: MISSING_STATIC_PARTITION_COLUMN`. Use **single quotes** in shell to avoid zsh history expansion.
 - **Commit command (author):**
-  `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m '[SPARK-xxxxx][COMPONENT] Title'`
+  `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m '[SPARK-xxxxx][COMPONENT] Title'`
 - **Prefer a clean final PR history.** Iterate locally as needed, but before the final push prefer squashing the branch to one clean `[SPARK-xxxxx][COMPONENT]` commit unless there is a clear reason to preserve multiple commits.
 
 ## 5. Push
 
-- **When giving push commands to the user**, prefix with the amend step so they can remove host-added tool attribution or fix an incorrect author. Include `--author` so the author stays "Deepak Jain":
+- **When giving push commands to the user**, prefix with the amend step so they can remove host-added tool attribution or fix an incorrect author. Include `--author` so the author stays "{{you.name}}":
   ```bash
-  cd /Users/dejain/nvidia/oss/apache_spark
-  git commit --amend --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m '[SPARK-xxxxx][COMPONENT] Title'
+  cd {{you.checkouts}}/apache_spark
+  git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" -m '[SPARK-xxxxx][COMPONENT] Title'
   git push --no-verify --set-upstream origin SPARK-xxxxx-short-description
   ```
   Use the **actual** JIRA id and commit message for the current PR.
@@ -111,7 +111,7 @@ Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-sta
   - **Change**  - Bullet list: for each file, path then what changed.
   - **Tests**  - What tests were added or how the change was tested (or **Why no new tests** with brief justification).
   - **Fixes SPARK-xxxxx**  - So the JIRA is linked.
-  - **JIRA assignee for credit:** deepujain  - Required for Apache projects tracked in JIRA so committers can assign the JIRA to the contributor when the PR is merged.
+  - **JIRA assignee for credit:** {{you.github}}  - Required for Apache projects tracked in JIRA so committers can assign the JIRA to the contributor when the PR is merged.
 - **Writing pass:** Review PR descriptions and replies for concise, natural prose while preserving JIRA ids, commands, test outcomes, and reviewer-facing facts. Use the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 - Optionally create a local `PR_SPARK-xxxxx_body.md` for copy-paste only; do not commit it.
 
@@ -151,10 +151,10 @@ unrelated qualified candidate. Plain sweep remains repair-only.
 
 ### 8.1 Switch to the PR branch and sync
 
-**Branch name:** From the PR page, head is e.g. `deepujain:SPARK-xxxxx-short-description` → use the part after the colon.
+**Branch name:** From the PR page, head is e.g. `{{you.github}}:SPARK-xxxxx-short-description` → use the part after the colon.
 
 ```bash
-cd /Users/dejain/nvidia/oss/apache_spark
+cd {{you.checkouts}}/apache_spark
 git fetch origin
 git checkout <branch-name>
 git fetch upstream
@@ -171,7 +171,7 @@ Spark uses **sbt**. Set Java and driver bind address so tests can run in restric
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 export PATH="$JAVA_HOME/bin:$PATH"
 export SBT_OPTS="-Dspark.driver.bindAddress=127.0.0.1 -Dspark.driver.host=127.0.0.1"
-cd /Users/dejain/nvidia/oss/apache_spark
+cd {{you.checkouts}}/apache_spark
 ```
 
 - **SQL golden-file tests** (e.g. for date/timestamp/error-class changes):

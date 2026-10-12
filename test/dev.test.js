@@ -92,7 +92,7 @@ async function startServer(env){
  const temp=await mkdtemp(join(tmpdir(),'pulsar-dev-server-'));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const base={...process.env};delete base.PULSAR_DEV;
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),PULSAR_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),PULSAR_SETUP:'off',PULSAR_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  await until(()=>output.includes('Pulsar is ready'),3000);
  const firstEvents=async()=>{const ac=new AbortController();const r=await fetch(`http://127.0.0.1:${port}/api/events`,{signal:ac.signal});const reader=r.body.getReader();let text='';const end=Date.now()+300;while(Date.now()<end){const t=setTimeout(()=>ac.abort(),300);try{const {value,done}=await reader.read();clearTimeout(t);if(done)break;text+=new TextDecoder().decode(value);}catch{break;}}ac.abort();return text;};

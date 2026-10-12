@@ -28,10 +28,10 @@ subject to a live refresh before each replenishment.
 
 - Public GitHub pages, unauthenticated API reads, and the canonical HTTPS clone
   worked for repository evidence.
-- The initially configured `deepujain` token was invalid and no connected
+- The initially configured `{{you.github}}` token was invalid and no connected
   GitHub integration was available. A later agent-started device flow was
   authorized successfully and restored the shared account-level `gh` session.
-- The contributor fork was created at `deepujain/SkillEvaluator`; SSH push,
+- The contributor fork was created at `{{you.github}}/SkillEvaluator`; SSH push,
   pull-request creation, PR reads, comparison reads, and workflow-run reads were
   verified with PRs #142 and #143.
 - Upstream CI, Security, and DCO workflows currently report `action_required`
@@ -109,7 +109,7 @@ durable closure reasons, so status alone was not converted into project rules.
 ## Live overlap snapshot
 
 The 2026-09-14 public snapshot showed 15 open pull requests and 16 open issues,
-with zero open PRs authored by `deepujain`. Many issues already had active work,
+with zero open PRs authored by `{{you.github}}`. Many issues already had active work,
 including #125/#126, #122/#123, #120/#121, #118/#119, #90/#100, #79/#83,
 #73/#77, and #72/#131. Issue
 [#139](https://github.com/NVIDIA/SkillEvaluator/issues/139) had no visible linked

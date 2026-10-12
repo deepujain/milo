@@ -51,7 +51,7 @@ Reconcile departed tickets and patches per [contribution queues](../../reference
 **Do this before making any fixes.** Source is the GitHub mirror; upstream is SchedMD.
 
 ```bash
-cd /Users/dejain/nvidia/oss/slurm
+cd {{you.checkouts}}/slurm
 git remote add upstream https://github.com/SchedMD/slurm.git
 git fetch upstream
 git checkout master
@@ -61,7 +61,7 @@ git checkout -b fix-short-description
 
 Use a descriptive branch name (e.g. `fix-sinfo-memory-parse`, `fix-<ticket>-short-description`). For bugfixes targeting stable: `git checkout slurm-24.11` (or the current stable branch) then create your branch from that.
 
-**Remotes (one-time):** **origin** = your fork (e.g. `git@github.com:deepujain/slurm.git`), **upstream** = `https://github.com/SchedMD/slurm.git`.
+**Remotes (one-time):** **origin** = your fork (e.g. `git@github.com:{{you.github}}/slurm.git`), **upstream** = `https://github.com/SchedMD/slurm.git`.
 
 | Type of change | Target branch |
 |----------------|----------------|
@@ -86,7 +86,7 @@ If changes already exist on the wrong branch, read [references/submission.md](re
 **Do not commit or generate a patch until the code compiles and tests pass.** Slurm is **Linux-only**; on macOS or when build deps are missing, the **agent** runs one Docker build-and-test, then gives the user **only git commands** and SchedMD steps. Do not ask the user to run Docker unless they ask to verify locally.
 
 ```bash
-cd /Users/dejain/nvidia/oss/slurm
+cd {{you.checkouts}}/slurm
 ./build-and-test-docker.sh
 ```
 
@@ -100,7 +100,7 @@ Fix any **compiler errors** or **configure failures** before proceeding. Fix any
 
 - **Changelog trailer:** Every commit must have a `Changelog:` trailer describing the change (for release notes).
 - **Sign-off:** Slurm requires [Developer Certificate of Origin](https://developercertificate.org/) sign-off. Use `git commit -s` (or `--signoff`).
-- **Author:** Deepak Jain &lt;deepujain@gmail.com&gt;. Use `--author` so the author line is correct.
+- **Author:** {{you.name}} &lt;{{you.email}}&gt;. Use `--author` so the author line is correct.
 - **Message format:** Short subject; optional body; then trailers, e.g.:
   ```
   Short subject line (e.g. Fix sinfo memory parsing)
@@ -108,7 +108,7 @@ Fix any **compiler errors** or **configure failures** before proceeding. Fix any
   Optional description.
 
   Changelog: Fix incorrect memory display in sinfo for configured nodes.
-  Signed-off-by: Deepak Jain <deepujain@gmail.com>
+  Signed-off-by: {{you.name}} <{{you.email}}>
   ```
 - **Commit command (with sign-off and author):** Give the user the full command block to run in their terminal (they run git; do not run git for them). Use `--author` and `-s`; do not add coding-agent attribution.
 - **Amend / no tool attribution:** If the host added tool attribution or the wrong author/Signed-off-by, give the user an **amend block** first, then regenerate the patch. Read [references/submission.md](references/submission.md) for the exact amend and format-patch rules.

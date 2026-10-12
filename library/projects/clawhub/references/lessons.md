@@ -46,7 +46,7 @@ Start with the narrowest relevant validation for the changed area, then widen to
 - CLI change in `packages/clawhub/`: run the package-local verify contract:
 
 ```bash
-cd /Users/dejain/nvidia/oss/clawhub
+cd {{you.checkouts}}/clawhub
 bun run --cwd packages/clawhub test
 bun run --cwd packages/clawhub verify:build
 bun run --cwd packages/clawhub test:artifact

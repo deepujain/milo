@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Legacy queue helper; policy handoffs require the agent's upstream stage owner.
 set -euo pipefail
+. "$(dirname "$0")/pulsar-user.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${1:?usage: sweep-maintain.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-maintain}"
@@ -15,11 +16,11 @@ fi
 case "$PROJECT" in
   skillspector)
     REPO="NVIDIA/SkillSpector"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/nvidia/skillspector"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/nvidia/skillspector"
     export PROJECT=skillspector
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url fork &>/dev/null || \
-        git -C "$CLONE" remote add fork git@github.com:deepujain/SkillSpector.git
+        git -C "$CLONE" remote add fork git@github.com:$PULSAR_GITHUB/SkillSpector.git
       git -C "$CLONE" remote get-url upstream &>/dev/null || \
         git -C "$CLONE" remote rename origin upstream 2>/dev/null || \
         git -C "$CLONE" remote add upstream https://github.com/NVIDIA/SkillSpector.git
@@ -30,7 +31,7 @@ case "$PROJECT" in
     ;;
   nemoclaw)
     REPO="NVIDIA/NemoClaw"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/nvidia/nemoclaw"
     export PROJECT=nemoclaw
     FORK_REMOTE=fork
     UPSTREAM_REMOTE=origin
@@ -38,11 +39,11 @@ case "$PROJECT" in
     ;;
   inspect-ai)
     REPO="UKGovernmentBEIS/inspect_ai"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/inspect-ai/inspect_ai"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/inspect-ai/inspect_ai"
     export PROJECT=inspect-ai
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url fork &>/dev/null || \
-        git -C "$CLONE" remote add fork git@github.com:deepujain/inspect_ai.git
+        git -C "$CLONE" remote add fork git@github.com:$PULSAR_GITHUB/inspect_ai.git
       git -C "$CLONE" remote get-url upstream &>/dev/null || {
         if git -C "$CLONE" remote get-url origin | grep -q UKGovernmentBEIS; then
           git -C "$CLONE" remote rename origin upstream 2>/dev/null || true
@@ -57,13 +58,13 @@ case "$PROJECT" in
     ;;
   hadoop)
     REPO="apache/hadoop"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/apache/hadoop"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/hadoop"
     export PROJECT=hadoop
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/hadoop.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:deepujain/hadoop.git
+        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/hadoop.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -71,13 +72,13 @@ case "$PROJECT" in
     ;;
   airflow)
     REPO="apache/airflow"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/apache/airflow"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/airflow"
     export PROJECT=airflow
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/airflow.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:deepujain/airflow.git
+        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/airflow.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -85,13 +86,13 @@ case "$PROJECT" in
     ;;
   superset)
     REPO="apache/superset"
-    CLONE="/Users/dejain/nvidia/oss/worktrees/apache/superset"
+    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/superset"
     export PROJECT=superset
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/superset.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:deepujain/superset.git
+        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/superset.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -129,7 +130,7 @@ if [[ ! -d "$CLONE/.git" ]]; then
   exit 1
 fi
 
-JSON=$(gh pr list --repo "$REPO" --author deepujain --state open --limit 20 \
+JSON=$(gh pr list --repo "$REPO" --author "$PULSAR_GITHUB" --state open --limit 20 \
   --json number,headRefName 2>&1) || {
   "$LOG" "$PROJECT" "MAINTAIN ERROR gh pr list failed: $JSON"
   exit 1

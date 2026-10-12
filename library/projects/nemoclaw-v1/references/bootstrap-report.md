@@ -50,7 +50,7 @@ No publication or Git transport capability was exercised, and no write scope
 or maintainer permission is claimed from successful reads.
 
 The v1 [PR limit file](https://github.com/NVIDIA/NemoClaw/blob/v1/.github/pr-limits.json)
-read during bootstrap specifies 10 for deepujain and 5 by default. The shared
+read during bootstrap specifies 10 for {{you.github}} and 5 by default. The shared
 Pulsar registry currently configures 10 for NemoClaw. This is one repository
 queue across main/v1, not an additional allowance. Recheck live limits and count
 all authored-open PRs before writing.

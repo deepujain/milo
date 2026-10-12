@@ -24,9 +24,9 @@ documentation, and shipped examples.
 
 ## Project facts
 
-- Local checkout: `/Users/dejain/nvidia/oss/aiq`
+- Local checkout: `{{you.checkouts}}/aiq`
 - Upstream: `NVIDIA-AI-Blueprints/aiq`
-- Fork owner: `deepujain`
+- Fork owner: `{{you.github}}`
 - Default contribution base: `develop`
 - Python: 3.11-3.13, managed with `uv`
 - UI: Node.js 22+, npm, Next.js/React/TypeScript
@@ -68,7 +68,7 @@ subsystem, and hot files:
 gh auth status
 gh issue list --repo NVIDIA-AI-Blueprints/aiq --state open --limit 100
 gh pr list --repo NVIDIA-AI-Blueprints/aiq --state open --limit 100
-gh pr list --repo NVIDIA-AI-Blueprints/aiq --author deepujain --state open
+gh pr list --repo NVIDIA-AI-Blueprints/aiq --author {{you.github}} --state open
 gh issue view <number> --repo NVIDIA-AI-Blueprints/aiq --comments
 gh search prs --repo NVIDIA-AI-Blueprints/aiq '<number> in:title,body' --state open
 gh search prs --repo NVIDIA-AI-Blueprints/aiq '<error text or subsystem>' --state open
@@ -105,10 +105,10 @@ Avoid or seek design alignment first for:
 
 Preserve unrelated user work. Inspect status, branch, and remotes first, ensure
 `upstream` points to `NVIDIA-AI-Blueprints/aiq` and `origin` points to
-`deepujain/aiq`, then branch from current `upstream/develop`:
+`{{you.github}}/aiq`, then branch from current `upstream/develop`:
 
 ```bash
-cd /Users/dejain/nvidia/oss/aiq
+cd {{you.checkouts}}/aiq
 git status --short
 git branch --show-current
 git remote -v
@@ -171,8 +171,8 @@ tool accepts the invocation.
 Use the user's exact identity and sign off every commit:
 
 ```bash
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" \
-  commit -s --author="Deepak Jain <deepujain@gmail.com>" \
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" \
+  commit -s --author="{{you.name}} <{{you.email}}>" \
   -m 'fix(scope): concise summary'
 ```
 
@@ -185,7 +185,7 @@ Launch the repository PR template exactly:
 
 - `Overview`: problem, root cause, solution, and intentional non-goals.
 - `DCO sign-off for the squash commit`: replace the placeholder with
-  `Signed-off-by: Deepak Jain <deepujain@gmail.com>` including angle brackets.
+  `Signed-off-by: {{you.name}} <{{you.email}}>` including angle brackets.
 - `Validation`: exact commands and observed results, plus honest limitations.
 - Checklist: mark only claims actually satisfied.
 - `Where should reviewers start?`: name the key file/test/design decision.

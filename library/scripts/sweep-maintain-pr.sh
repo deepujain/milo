@@ -21,8 +21,8 @@ esac
 LOG_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/scripts/sweep-log.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${PROJECT:-nemoclaw}"
-SIGNING_KEY="${NEMOCLAW_SIGNING_KEY:-/Users/dejain/.ssh/id_ed25519_github.pub}"
-SKILLSPECTOR_SIGNING_KEY="${SKILLSPECTOR_SIGNING_KEY:-/Users/dejain/.ssh/id_ed25519.pub}"
+SIGNING_KEY="${NEMOCLAW_SIGNING_KEY:-$HOME/.ssh/id_ed25519_github.pub}"
+SKILLSPECTOR_SIGNING_KEY="${SKILLSPECTOR_SIGNING_KEY:-$HOME/.ssh/id_ed25519.pub}"
 
 log() { "$LOG_SCRIPT" "$PROJECT" "$*"; }
 log_push() { "$LOG_SCRIPT" --push "$PROJECT" "$*"; }
@@ -161,7 +161,8 @@ if [[ ! -d "$CLONE/.git" ]]; then
   exit 1
 fi
 
-OSS_ROOT="/Users/dejain/nvidia/oss"
+. "$(dirname "$0")/pulsar-user.sh"
+OSS_ROOT="$PULSAR_CHECKOUTS"
 WORKTREES_ROOT="${PULSAR_WORKTREES:-$OSS_ROOT/worktrees}"
 REL="${CLONE#$WORKTREES_ROOT/}"
 RUN_COMPONENT="${PULSAR_RUN_ID:-manual}"
@@ -201,8 +202,8 @@ if ! git -C "$CLONE" worktree add --detach "$WT" "$FORK_REMOTE/$BRANCH" 2>/dev/n
     fail "worktree add failed at unique path $WT; cleanup deferred"
 fi
 
-git -C "$WT" config user.name "Deepak Jain"
-git -C "$WT" config user.email "deepujain@gmail.com"
+git -C "$WT" config user.name "$PULSAR_NAME"
+git -C "$WT" config user.email "$PULSAR_EMAIL"
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
   git -C "$WT" config commit.gpgsign false
 else
@@ -233,10 +234,10 @@ fi
 OLD=$(git -C "$WT" rev-parse --short HEAD)
 REBASE_FAIL=0
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
-  REBASE_OUT=$(GIT_COMMITTER_NAME="Deepak Jain" GIT_COMMITTER_EMAIL="deepujain@gmail.com" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$PULSAR_NAME" GIT_COMMITTER_EMAIL="$PULSAR_EMAIL" \
     git -C "$WT" rebase --force-rebase "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 else
-  REBASE_OUT=$(GIT_COMMITTER_NAME="Deepak Jain" GIT_COMMITTER_EMAIL="deepujain@gmail.com" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$PULSAR_NAME" GIT_COMMITTER_EMAIL="$PULSAR_EMAIL" \
     git -C "$WT" -c gpg.format=ssh -c user.signingkey="$SIGNING_KEY" -c commit.gpgsign=true \
     rebase --force-rebase -S "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 fi

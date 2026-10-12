@@ -85,10 +85,10 @@ link-only comment do not mean the approval-gated build/test workflows ran.
 
 ## 1. Local setup
 
-Use `/Users/dejain/nvidia/oss/worktrees/pytorch/pytorch` as the default local clone unless the user has a different path. Remotes: `origin` is the fork `deepujain/pytorch`, `upstream` is `pytorch/pytorch`. Read [Fresh clone](references/lessons.md#fresh-clone) when the clone is missing.
+Use `{{you.checkouts}}/worktrees/pytorch/pytorch` as the default local clone unless the user has a different path. Remotes: `origin` is the fork `{{you.github}}/pytorch`, `upstream` is `pytorch/pytorch`. Read [Fresh clone](references/lessons.md#fresh-clone) when the clone is missing.
 
 For local branch pushes, prefer the fork's SSH remote
-(`git@github.com:deepujain/pytorch.git`); verify with a dry-run push and use
+(`git@github.com:{{you.github}}/pytorch.git`); verify with a dry-run push and use
 `--force-with-lease` for a reviewed rebase. Never replace a remote branch
 without first confirming the current PR head. Read
 [Push transport](references/lessons.md#push-transport) when an auth check or push fails.
@@ -142,7 +142,7 @@ For broad cleanup issues, use the maintainer's requested wording and scope. If t
 Always start from a fresh upstream `main` unless continuing an existing PR branch.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/pytorch/pytorch
+cd {{you.checkouts}}/worktrees/pytorch/pytorch
 git status --short && git branch --show-current
 git fetch upstream && git checkout main && git pull --ff-only upstream main
 git checkout -b fix/<issue>-short-description
@@ -166,7 +166,7 @@ If the user points to an existing PR, use that branch. Do not open a duplicate P
 Common commands (C++ tests need a build; docs build from `docs/`):
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/pytorch/pytorch
+cd {{you.checkouts}}/worktrees/pytorch/pytorch
 git diff --check
 spin quicklint
 spin quickfix
@@ -193,9 +193,9 @@ Validation rules:
 PyTorch uses EasyCLA. Use the user's GitHub-linked identity and avoid unknown coauthor trailers.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/pytorch/pytorch
+cd {{you.checkouts}}/worktrees/pytorch/pytorch
 git add <files>
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit -m '[module] Short imperative summary'
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit -m '[module] Short imperative summary'
 git show --stat --oneline --decorate -1        # inspect before pushing
 git log -1 --format='%an <%ae>%n%B'
 git push --set-upstream origin fix/<issue>-short-description

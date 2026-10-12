@@ -101,7 +101,7 @@ Project deltas:
 If the user cloned from their fork, add NVIDIA as upstream:
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
 git remote add upstream https://github.com/NVIDIA/NemoClaw.git
 # or: git remote add upstream git@github.com:NVIDIA/NemoClaw.git
 git fetch upstream
@@ -141,7 +141,7 @@ NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Us
 - **Prefer `gh` for issue and PR discovery.** Run `gh auth status` first. If auth is healthy, use:
   - `gh issue list --repo NVIDIA/NemoClaw --state open --limit 100`
   - `gh issue view <number> --repo NVIDIA/NemoClaw`
-  - `gh pr list --repo NVIDIA/NemoClaw --author deepujain --state open`
+  - `gh pr list --repo NVIDIA/NemoClaw --author {{you.github}} --state open`
 - **Fallback when `gh` is unavailable or unauthenticated:** use web fetch on the GitHub issues and PR list pages, then fetch individual issue pages for details.
 - **Read the full issue before choosing it.** Check the issue body, comments, linked PRs, referenced commits, and any maintainer guidance.
 - **Treat scope labels as hard gates.** Do not branch, edit, or open a PR for an issue labeled `needs: triage`, `needs: design`, or `needs: unblock` until a maintainer removes the gate or explicitly approves the proposed scope and direction. A clear reproduction or seemingly obvious patch does not override the label.
@@ -174,7 +174,7 @@ Before picking or implementing a new issue, scan the latest merged PRs from othe
 ```bash
 gh pr list --repo NVIDIA/NemoClaw --state merged --limit 30 \
   --json number,title,author,mergedAt,headRefName,url \
-  --jq '[.[] | select(.author.login != "deepujain")][0:10]'
+  --jq '[.[] | select(.author.login != "{{you.github}}")][0:10]'
 gh pr view <number> --repo NVIDIA/NemoClaw \
   --json number,title,author,mergedAt,body,files,reviews,comments
 # same subsystem as the candidate: also inspect the diff
@@ -195,7 +195,7 @@ Before claiming a candidate, also read [lessons](references/lessons.md#issue-sel
 **Do this before making any fixes.** Switch to main, update from upstream, then create the feature branch.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
 git fetch upstream
 git checkout main
 git pull upstream main
@@ -224,14 +224,14 @@ Lifecycle state and cleanup, Security, CI, workflows, and release inputs) for th
 **Build** (if you touched TypeScript in `nemoclaw/`):
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
 cd nemoclaw && npm install --ignore-scripts && npm run build && cd ..
 ```
 
 **Test** (always run before push/PR):
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
 npm test
 ```
 
@@ -253,7 +253,7 @@ and local validation).
 ## 5. Commit (sign-off required)  - the agent runs commit directly
 
 - **Sign-off:** NemoClaw requires [DCO](https://github.com/NVIDIA/NemoClaw/blob/main/CONTRIBUTING.md) sign-off. Every commit must use `-s` or `--signoff`.
-- **Author and Signed-off-by:** GitHub username is **deepujain**. Use real name and email so both **Author** and **Signed-off-by** show **Deepak Jain &lt;deepujain@gmail.com&gt;** (not "dejain" or the GitHub username). Always use `-c user.name="Deepak Jain" -c user.email="deepujain@gmail.com"` and `--author="Deepak Jain <deepujain@gmail.com>"`. Put `-c` on `git`, not on `commit`.
+- **Author and Signed-off-by:** GitHub username is **{{you.github}}**. Use real name and email so both **Author** and **Signed-off-by** show **{{you.name}} &lt;{{you.email}}&gt;** (not your computer username or the GitHub username). Always use `-c user.name="{{you.name}}" -c user.email="{{you.email}}"` and `--author="{{you.name}} <{{you.email}}>"`. Put `-c` on `git`, not on `commit`.
 - **Treat repository Git identity as test-contaminated state.** Tests and fixtures can write `Test User <test@example.com>` into the shared worktree config. After the final test run and immediately before every commit or amend, inspect `git config --show-origin --get user.name` and `user.email`, restore them if needed, and still pass the explicit `-c user.*` plus `--author` arguments below. Never rely on a previously correct config.
 - **Message:** Clear summary; reference the issue (e.g. `Fixes #NNNNN`). Use **single quotes** in shell to avoid zsh history expansion.
 - **Preserve the upstream hook contract.** Run required hooks and validation. If a hook is unavailable, follow the documented substitute and report its limitation; do not skip it merely to simplify publication.
@@ -264,9 +264,9 @@ and local validation).
 **Commit command (agent runs this directly):**
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
 git add <list of changed files>
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit -s -S --author="Deepak Jain <deepujain@gmail.com>" -m 'fix(scope): short summary
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit -s -S --author="{{you.name}} <{{you.email}}>" -m 'fix(scope): short summary
 
 Fixes #NNNNN'
 ```
@@ -277,8 +277,8 @@ For a published PR, add a follow-up commit or use an explicit upstream recovery
 decision; do not amend away the reviewed remote head.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/nvidia/nemoclaw
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit --amend -S -s --author="Deepak Jain <deepujain@gmail.com>" -m 'fix(scope): short summary
+cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit --amend -S -s --author="{{you.name}} <{{you.email}}>" -m 'fix(scope): short summary
 
 Fixes #NNNNN'
 ```
@@ -327,7 +327,7 @@ successful result or silently scheduling a new recurring task.
 
 - Create a local file (e.g. `PR_NNNNN_body.md`) for the PR description; do not commit it. Use it for copy-paste into the GitHub PR description.
 - **PR title:** Include the issue number so the PR links to the issue and is easy to find. Use: `fix: short summary (Fixes #66)` or `fix: short summary (#66)`. Example: `fix: use nvcr.io/nim/nvidia/nemotron-3-nano for NIM local pull (Fixes #66)`.
-- **PR body format:** Use the current NemoClaw PR template, not a short custom body. Include Summary, Related Issue when applicable, Changes, Type of Change, Quality Gates, Documentation Writer Review, DGX Station Hardware Evidence, Verification, and `Signed-off-by: Deepak Jain <deepujain@gmail.com>`. Include "Fixes #66" (or Closes #66) in the body only when the PR fully resolves the issue so GitHub auto-closes it on merge; otherwise use `Refs #66` and explain the remaining scope in the PR body.
+- **PR body format:** Use the current NemoClaw PR template, not a short custom body. Include Summary, Related Issue when applicable, Changes, Type of Change, Quality Gates, Documentation Writer Review, DGX Station Hardware Evidence, Verification, and `Signed-off-by: {{you.name}} <{{you.email}}>`. Include "Fixes #66" (or Closes #66) in the body only when the PR fully resolves the issue so GitHub auto-closes it on merge; otherwise use `Refs #66` and explain the remaining scope in the PR body.
 - **Documentation Writer Review is revision-bound evidence.** After every commit, merge-from-main update, conflict resolution, or maintainer push, rerun or refresh the documentation review and update its head/blob receipt metadata to the latest PR commit. Do this even when the final change is test-only: the receipt attests to the complete final change set, not only the latest file. In the PR body and review comments, say `latest PR commit <sha>` or cite the SHA directly; do not use `current-head` or `exact-head` as revision terminology.
 - **Evidence it works is mandatory.** Every PR must show concrete validation, not just "looks correct". For normal code changes, include the exact local test/build commands and outcomes. For environment-sensitive fixes, include the real workflow or smoke/e2e evidence that matches the bug report.
 - **Launch every Quality Gate honestly.** Mark whether tests were added, existing tests cover the change, or tests are not applicable with a concrete justification. For sensitive paths, either cite the reviewer/approval link or explicitly say review is pending. For skipped, non-success, or missing CI, name the check and justification or leave it pending rather than implying it passed.
@@ -388,7 +388,7 @@ behavior even if its display name still contains `sweep`. Follow the shared
   relying on an exemption because the core-maintainer list can change. Treat
   ten as the queue target and hard ceiling; every replenishment reads
   `.github/pr-limits.json` from current canonical `main` and uses the lower of
-  the live `deepujain` entry and the configured target.
+  the live `{{you.github}}` entry and the configured target.
 - Treat queue health as a stricter gate below the numeric limit: do **not** open
   a new PR while authored branches are stale, conflicting, red, blocked on
   runner approval you have not surfaced, or waiting on follow-up you can still

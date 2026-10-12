@@ -112,7 +112,7 @@ Append the shared universal tail in its exact order: Branch currency, Human revi
 - **Prefer `gh` for issue and PR discovery.** Run `gh auth status` first. If auth is healthy, use:
   - `gh issue list --repo openclaw/openclaw --state open --limit 100`
   - `gh issue view <number> --repo openclaw/openclaw`
-  - `gh pr list --repo openclaw/openclaw --author deepujain --state open`
+  - `gh pr list --repo openclaw/openclaw --author {{you.github}} --state open`
 - **Fallback when `gh` is unavailable or unauthenticated:** use web fetch/search to inspect issues and the user's open PRs.
 - **Read the full issue before choosing it.** Check the issue body, comments, linked PRs, referenced commits, and any maintainer guidance.
 - **Do not pick an issue that already has an active PR** unless the user explicitly asks to work on that existing PR.
@@ -144,19 +144,19 @@ Append the shared universal tail in its exact order: Branch currency, Human revi
 ## Commit
 
 - **Commit only the fix files.** Do **not** add or commit `PR_NNNNN_body.md`; keep it untracked.
-- **Author:** Deepak Jain &lt;deepujain@gmail.com&gt; (never "dejain").
+- **Author:** {{you.name}} &lt;{{you.email}}&gt; (never your computer username).
 - **Message:** Conventional style. Example: `fix(scope): summary` or `feat(scope): summary`, then body, then `Fixes #NNNNN`. No coding-agent attribution in the message. Use **single quotes** for the commit message in shell commands to avoid zsh history expansion (e.g. `!`).
 - **Always include author in git commit commands:** When generating any `git commit` or `git commit --amend` command, always add:
-  `-c user.name="Deepak Jain" -c user.email="deepujain@gmail.com"`
-  Example: `git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit --no-verify -m 'message'`
+  `-c user.name="{{you.name}}" -c user.email="{{you.email}}"`
+  Example: `git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit --no-verify -m 'message'`
 - **How to avoid host-added tool attribution and a wrong author:**
   - Prefer the user's **commit script** from a normal (external) terminal:
-    `/Users/dejain/nvidia/oss/commit.sh "your message"`
+    `{{you.checkouts}}/commit.sh "your message"`
   - Or run `git commit` (and any `git commit --amend`) in an **external** Terminal with:
-    `git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" commit -m "..."`
+    `git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit -m "..."`
   - If the host mutates amended commit messages, use **git plumbing** so the host cannot alter the message:
     - Get message: `git log -1 --format=%B`
-    - Rewrite: `TREE=$(git rev-parse HEAD^{tree}); PARENT=$(git rev-parse HEAD^); export GIT_AUTHOR_NAME="Deepak Jain" GIT_AUTHOR_EMAIL="deepujain@gmail.com"; NEW=$(echo "$MSG" | git commit-tree $TREE -p $PARENT -m "$MSG"); git reset --hard $NEW`
+    - Rewrite: `TREE=$(git rev-parse HEAD^{tree}); PARENT=$(git rev-parse HEAD^); export GIT_AUTHOR_NAME="{{you.name}}" GIT_AUTHOR_EMAIL="{{you.email}}"; NEW=$(echo "$MSG" | git commit-tree $TREE -p $PARENT -m "$MSG"); git reset --hard $NEW`
 
 ## Push
 
@@ -179,7 +179,7 @@ See [PR body detail](references/lessons.md#pr-body-detail) for section content. 
 
 When the user shares a PR URL, it means there is something to act on: reviewer comments, CI/CD failures, merge conflicts, or a requested rebase. **Read the PR page first** to find out what needs attention before assuming "just rebase". Use that PR branch; do not open a replacement PR unless the user explicitly asks for one.
 
-An OpenClaw author PR-list URL (`https://github.com/openclaw/openclaw/pulls/deepujain`, `https://github.com/openclaw/openclaw/pulls?q=is%3Apr+author%3Adeepujain`) or wording like "open MRs", "my open PRs", or "sweep the open PRs" means the **full open-PR sweep** across every currently open PR for that author in `openclaw/openclaw`. Do **not** answer it with only a link summary.
+An OpenClaw author PR-list URL (`https://github.com/openclaw/openclaw/pulls/{{you.github}}`, `https://github.com/openclaw/openclaw/pulls?q=is%3Apr+author%3A{{you.github}}`) or wording like "open MRs", "my open PRs", or "sweep the open PRs" means the **full open-PR sweep** across every currently open PR for that author in `openclaw/openclaw`. Do **not** answer it with only a link summary.
 
 Every OpenClaw sweep uses the shared
 [sweep output contract](../../references/sweep-output-contract.md). Identify
@@ -200,7 +200,7 @@ For each PR:
 6. Leave a short reviewer-facing PR comment on branches you changed or retriggered. Prefer `gh` when auth is healthy:
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/openclaw/openclaw
+cd {{you.checkouts}}/worktrees/openclaw/openclaw
 gh pr comment <url-or-number> --repo openclaw/openclaw --body 'Rebased on main. Addressed the review comments and reran the relevant tests locally. Should be good to go!'
 ```
 

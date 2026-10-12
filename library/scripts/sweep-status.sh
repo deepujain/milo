@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Live queue snapshot → sweep-output.log (verify scheduler + gh access).
 set -euo pipefail
+. "$(dirname "$0")/pulsar-user.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${1:?usage: sweep-status.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset> [reason]}"
 REASON="${2:-status-check}"
@@ -14,32 +15,32 @@ fi
 case "$PROJECT" in
   skillspector)
     REPO="NVIDIA/SkillSpector"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=5
     ;;
   nemoclaw)
     REPO="NVIDIA/NemoClaw"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=5
     ;;
   inspect-ai)
     REPO="UKGovernmentBEIS/inspect_ai"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=4
     ;;
   hadoop)
     REPO="apache/hadoop"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=5
     ;;
   airflow)
     REPO="apache/airflow"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=5
     ;;
   superset)
     REPO="apache/superset"
-    AUTHOR="deepujain"
+    AUTHOR="$PULSAR_GITHUB"
     TARGET=5
     ;;
   *)

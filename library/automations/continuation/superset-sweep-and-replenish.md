@@ -12,10 +12,10 @@ Read:
 - `projects/apache/superset/SKILL.md`
 - `projects/apache/superset/references/queue-policy.md`
 
-Local checkout: `/Users/dejain/nvidia/oss/worktrees/apache/superset` (remotes: `apache`=upstream,
+Local checkout: `{{you.checkouts}}/worktrees/apache/superset` (remotes: `apache`=upstream,
 `origin`=fork). Clone or refresh if missing.
 
-Maintain **5 healthy open contributions** for contributor `deepujain` on
+Maintain **5 healthy open contributions** for contributor `{{you.github}}` on
 [apache/superset](https://github.com/apache/superset).
 
 Reconcile departed PRs, maintain every authored open PR, run the bounded learning

@@ -14,9 +14,9 @@ Read:
 - `projects/inspect-ai/references/queue-policy.md`
 - `projects/inspect-ai/references/bootstrap-report.md`
 
-Local checkout: `/Users/dejain/nvidia/oss/worktrees/inspect-ai/inspect_ai` (fork remote `fork`, upstream `upstream`).
+Local checkout: `{{you.checkouts}}/worktrees/inspect-ai/inspect_ai` (fork remote `fork`, upstream `upstream`).
 
-Maintain **4 healthy open contributions** for contributor `deepujain` on
+Maintain **4 healthy open contributions** for contributor `{{you.github}}` on
 [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai).
 Respect the 4-PR cap for non-write-access contributors.
 

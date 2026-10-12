@@ -13,7 +13,7 @@ means Repair, never new-PR creation.
 
 Canonical repository: https://github.com/NVIDIA/NeMo-Agent-Toolkit
 Snapshot: 2026-09-17, develop at `013255a4dfdf6afe89e80729caba0b2c3bc9513d`.
-Local checkout: `/Users/dejain/nvidia/oss/nat`. Contributor: `deepujain`.
+Local checkout: `{{you.checkouts}}/nat`. Contributor: `{{you.github}}`.
 Default base: `develop`. License: Apache-2.0. Python: >=3.11,<3.14.
 
 Apply the [shared contribution protocol](../../references/contribution-quality.md),
@@ -43,7 +43,7 @@ The root `CONTRIBUTING.md` points to the detailed guide.
   functionality normally belongs in a provider-owned plugin; do not assume a
   proposal is an invitation to add a core package.
 - Sign off commits with the user's verified identity. Known workspace identity:
-  `Deepak Jain <deepujain@gmail.com>`. Verify Git author configuration before use.
+  `{{you.name}} <{{you.email}}>`. Verify Git author configuration before use.
   DCO is required; no separate cryptographic-signature requirement was found in
   the inspected contributor guide. Record remote verification truthfully.
 - Preserve submodule contents and existing user changes. Do not update dependencies

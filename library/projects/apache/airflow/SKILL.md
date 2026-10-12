@@ -103,7 +103,7 @@ Apply the shared [execution guardrails](../../../references/execution-guardrails
 **Do this before making any fixes.** The default branch is `main`. Prefer running these commands in the agent environment where possible.
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/apache/airflow
+cd {{you.checkouts}}/worktrees/apache/airflow
 git fetch apache
 git checkout main
 git pull apache main
@@ -112,7 +112,7 @@ git checkout -b fix-NNNNN-short-description
 
 Use the **actual issue number** in the branch name (e.g. `fix-62622-s3-dag-bundle-recursive-stale-delete`). If there are uncommitted changes: `git stash push -m "wip"` before the above, then `git stash pop` after creating the branch.
 
-**Remotes (one-time):** Ensure **origin** = your fork (e.g. `git@github.com:deepujain/airflow.git`) and **apache** = upstream: `git remote add apache https://github.com/apache/airflow.git` if missing.
+**Remotes (one-time):** Ensure **origin** = your fork (e.g. `git@github.com:{{you.github}}/airflow.git`) and **apache** = upstream: `git remote add apache https://github.com/apache/airflow.git` if missing.
 
 ## 3. Implement (only after the new branch exists)
 
@@ -161,17 +161,17 @@ Run the specific test(s) you added or modified: `uv run --project <PROJECT> pyte
 ## 5. Commit
 
 - **Commit only the fix files.** Do not commit unrelated reformats from ruff-format or other hooks; `git restore` out-of-scope auto-formatted files. Do **not** add or commit any `PR_NNNNN_body.md` if you create one for copy-paste.
-- **Author:** Deepak Jain &lt;deepujain@gmail.com&gt; (must show as "Deepak Jain", not the GitHub username dejain). Always use `--author` on both commit and amend.
+- **Author:** {{you.name}} &lt;{{you.email}}&gt; (must show as "{{you.name}}", not your computer username). Always use `--author` on both commit and amend.
 - **Message:** Short summary and issue reference. Example: `Fix S3DagBundle to delete stale dags recursively (#62622)`. Use **single quotes** in shell to avoid zsh history expansion.
 - **Commit command (author):**
-  `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'Fix ... (#NNNNN)'`
+  `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m 'Fix ... (#NNNNN)'`
 
 ## 6. Push
 
-- **When giving push commands to the user**, always prefix with the amend step so they can fix tool-attribution text or an incorrect host-provided author. Include `--author` so the author stays "Deepak Jain". Give the full block:
+- **When giving push commands to the user**, always prefix with the amend step so they can fix tool-attribution text or an incorrect host-provided author. Include `--author` so the author stays "{{you.name}}". Give the full block:
   ```bash
-  cd /Users/dejain/nvidia/oss/worktrees/apache/airflow
-  git commit --amend --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'Fix ... (#NNNNN).'
+  cd {{you.checkouts}}/worktrees/apache/airflow
+  git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" -m 'Fix ... (#NNNNN).'
   git push --no-verify --set-upstream origin fix-NNNNN-short-description
   ```
   Use the **actual** issue number and commit message for the current PR.

@@ -58,16 +58,16 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
 
 ## 2026-09-20 — JIRA-first comms process added (user correction)
 
-- Deepak pointed out the adapter missed Hadoop's actual comms process: reviews
+- the user pointed out the adapter missed Hadoop's actual comms process: reviews
   are JIRA-driven, and the nine PRs stalled because only GitHub PRs were
   opened, without the JIRA workflow (claim issue, Patch Available) or dev-list
   outreach.
 - Verified live: 8 of 9 JIRAs are status Open with no assignee (HDFS-17179
   assigned to someone else); none marked Patch Available; only HADOOP-19991
-  assigned to Deepak. Added a "Contribution comms process (JIRA-first)"
+  assigned to the user. Added a "Contribution comms process (JIRA-first)"
   section to the adapter plus the evidence table in the bootstrap report.
 - JIRA transitions/comments speak as the contributor: runs prepare the exact
-  actions for approval by default; performing them needs Deepak's explicit
+  actions for approval by default; performing them needs the user's explicit
   go-ahead (and JIRA auth on this host, which is not yet set up).
 
 ## 2026-09-20 — Bootstrap
@@ -78,7 +78,7 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
   cap — repair maintains all; replenish adds nothing until the queue drops
   below 5.
 - Working checkout `~/workspace/hadoop` bootstrapped (origin
-  `deepujain/hadoop` fork, upstream `apache/hadoop`; upstream/trunk at
+  `{{you.github}}/hadoop` fork, upstream `apache/hadoop`; upstream/trunk at
   `3f440d2423`, local trunk at fork tip `df15c5b3c5` — blobless clone after
   the full clone failed on a TLS disconnect).
 - Gating check is Apache Yetus Jenkins precommit ("This commit looks good");
@@ -90,8 +90,8 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
 ## 2026-09-20 — First scheduled repair run
 
 - The `Build` (`build_and_test.yml`) check runs for fork PRs live in the fork
-  repo (`deepujain/hadoop` Actions), not `apache/hadoop`: failure forensics
-  must query `repos/deepujain/hadoop/actions/...` (the check-run ID on
+  repo (`{{you.github}}/hadoop` Actions), not `apache/hadoop`: failure forensics
+  must query `repos/{{you.github}}/hadoop/actions/...` (the check-run ID on
   apache/hadoop is not a job ID there). The legacy `github.com/apache/hadoop/
   runs/<id>` URL is a JS redirect; go straight to the fork run page.
 - `rerun-failed-jobs` POST is permitted on fork runs and is the supported
@@ -137,7 +137,7 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
   checking the Jenkins console before rebasing: on 2026-09-22, #8305's build 3
   -1'd because Jenkins downloaded a GitHub HTML page as out/input.patch and
   stopped before any tests ran. The correct response was a content-identical
-  retry push (Deepak: `f6d5dbe1` -> `b0ed8adf`), not a rebase or source change.
+  retry push (the user: `f6d5dbe1` -> `b0ed8adf`), not a rebase or source change.
 - If the patch-retrieval flake recurs on the retry, the retrigger is exhausted
   and the issue escalates to Hadoop Jenkins infra — never a third blind push.
 
@@ -157,9 +157,9 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
 ## 2026-09-22 — Fork workflow runs are invisible to the upstream Actions API
 
 - A PR's `Build` check-run resolves to a workflow run in the *fork* repo
-  (deepujain/hadoop), not apache/hadoop. `gh api repos/apache/hadoop/actions/runs/<id>/...`
+  ({{you.github}}/hadoop), not apache/hadoop. `gh api repos/apache/hadoop/actions/runs/<id>/...`
   404s on it. Job inspection and `gh run rerun --failed` must target
-  `repos/deepujain/hadoop/actions/runs/<id>` (2026-09-22: #8305 rerun job
+  `repos/{{you.github}}/hadoop/actions/runs/<id>` (2026-09-22: #8305 rerun job
   `106888729415` verified `in_progress` only via the fork repo).
 
 ## 2026-09-22 — Another unrelated Build flake cleared via fork rerun

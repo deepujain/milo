@@ -2,7 +2,7 @@
 
 Snapshot: 2026-09-19 UTC, `trunk` at `a3febb258a28c1023a09ba29bc41c1b98a2c2cc7`.
 Canonical repository: https://github.com/apache/hadoop (public, Apache-2.0).
-Requested author view: https://github.com/apache/hadoop/pulls/deepujain.
+Requested author view: https://github.com/apache/hadoop/pulls/{{you.github}}.
 This refresh configures future work; it does not repair or publish PRs.
 
 ## Observed contribution contract
@@ -28,17 +28,17 @@ This refresh configures future work; it does not repair or publish PRs.
 
 ## GitHub access path and environment proof
 
-Authenticated `gh` reads succeeded as `deepujain`, including repository metadata,
+Authenticated `gh` reads succeeded as `{{you.github}}`, including repository metadata,
 source contents, open PRs, and merged/closed PR files and comments. The connected
 GitHub tool was available but its repository probe rejected the argument shape;
 that was not a repository permission denial. CLI fallback supplied the evidence.
 No write operation, device login, or push transport was exercised.
 
-The prior checkout `/Users/dejain/nvidia/oss/worktrees/apache/hadoop` is absent.
+The prior checkout `{{you.checkouts}}/worktrees/apache/hadoop` is absent.
 `java -version` failed because no runtime was installed; `mvn -version` returned
 command not found. No Hadoop build/test was run. The wrapper still needs Java.
 Future work must discover or provision a checkout and suitable JDK/container.
-The intended fork is `deepujain/hadoop`; verify remotes live before a push.
+The intended fork is `{{you.github}}/hadoop`; verify remotes live before a push.
 
 ## Architecture and ownership map
 

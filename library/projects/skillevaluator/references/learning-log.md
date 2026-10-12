@@ -611,7 +611,7 @@ unauthenticated public-REST fallback and re-check authenticated access at the
 start of every run; when authenticated access recovers on its own, use it and
 record the recovery.
 
-Next action: re-check `gh` API access at the start of each run; flag to Deepak
+Next action: re-check `gh` API access at the start of each run; flag to the user
 if the enterprise 403 returns or if the session state changes again.
 
 ## 2026-09-20: NVIDIA enterprise blocks the saved classic PAT; public reads suffice
@@ -623,7 +623,7 @@ Classification: recurring environment constraint, verified transition
 Observation: the classic PAT saved to `gh` ~13:30 PDT 2026-09-20 is rejected by
 the NVIDIA enterprise ("forbids access via a personal access tokens (classic)
 if the token's lifetime is greater than 366 days"). `gh auth status` still
-shows deepujain logged in, but every authenticated API call to this repository
+shows {{you.github}} logged in, but every authenticated API call to this repository
 403s. Per the skill's GitHub access ladder (step 5), this run completed all
 read evidence (live authored queue, 13 open PRs, 12 open issues, blocker
 freshness, new-issue screening) through unauthenticated public REST, which
@@ -638,7 +638,7 @@ instruction and lose the PAT's `workflow` scope. Authenticated writes (if ever
 needed) require a compliant token: classic PAT with lifetime <= 366 days, or a
 fine-grained PAT.
 
-Next action: surface the PAT-lifetime block to Deepak; re-check `gh` API access
+Next action: surface the PAT-lifetime block to the user; re-check `gh` API access
 at the start of each run.
 
 ## 2026-09-20: #148 merged with zero review comments

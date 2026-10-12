@@ -6,10 +6,10 @@ Canonical repository: https://github.com/UKGovernmentBEIS/inspect_ai
 
 ## 2026-09-20 refresh (bootstrap-on-host, Linux VM)
 
-- Contributor: `deepujain`; `gh` CLI authenticated on this host (token scopes:
+- Contributor: `{{you.github}}`; `gh` CLI authenticated on this host (token scopes:
   gist, read:org, repo). Authenticated live GitHub reads/writes verified; the
   2026-08-31 "gh auth invalid" state no longer applies.
-- Working checkout: `~/workspace/inspect_ai` (origin `deepujain/inspect_ai`,
+- Working checkout: `~/workspace/inspect_ai` (origin `{{you.github}}/inspect_ai`,
   upstream remote `UKGovernmentBEIS/inspect_ai`). Upstream `main` HEAD at sync:
   `ec4dfc6953784dc45b79de3147530c89868c6e26` (2026-09-19T13:10:22Z).
 - Toolchain verified on host: Python 3.12.3; `uv` 0.12.17 installed standalone
@@ -30,7 +30,7 @@ Canonical repository: https://github.com/UKGovernmentBEIS/inspect_ai
 - Queue target: 5 open authored PRs (Pulsar default; no user-confirmed project
   override exists for inspect_ai as of 2026-09-20). Upstream removed the former
   per-author cap in `cf70b2404`; the accepted-issue / qualified-contributor
-  gate (`.github/qualified.yml`) remains. deepujain (id 406777) is not listed
+  gate (`.github/qualified.yml`) remains. {{you.github}} (id 406777) is not listed
   in `.github/qualified.yml` (verified live 2026-09-20), so non-qualified
   contributor rules apply: an `accepted` issue is required before coding,
   except for trivial docs-only fixes.
@@ -58,11 +58,11 @@ Canonical repository: https://github.com/UKGovernmentBEIS/inspect_ai
 
 ## GitHub access path (updated 2026-09-20)
 
-- Local `gh` authentication for `deepujain` is valid on this VM (token scopes:
+- Local `gh` authentication for `{{you.github}}` is valid on this VM (token scopes:
   gist, read:org, repo). Live repository, issue, PR, and CI reads verified
   2026-09-20; branch push and PR creation are available through the same
   authenticated path per the skill's GitHub access ladder.
-- Refresh before any sweep: confirm `gh auth status` still reports deepujain
+- Refresh before any sweep: confirm `gh auth status` still reports {{you.github}}
   and the token still carries `repo` scope.
 
 ## Architecture and ownership map

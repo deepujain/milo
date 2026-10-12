@@ -7,8 +7,8 @@ Canonical repository: https://github.com/apache/superset
 ## Observed contribution contract
 
 - Default branch: `master`. Upstream remote: `apache`. Fork remote: `origin`
-  (`deepujain/superset`). Local checkout:
-  `/Users/dejain/nvidia/oss/worktrees/apache/superset`.
+  (`{{you.github}}/superset`). Local checkout:
+  `{{you.checkouts}}/worktrees/apache/superset`.
 - Issues and PRs live on GitHub (not JIRA). PR titles follow
   [Conventional Commits](https://www.conventionalcommits.org/) prefixes
   (`fix:`, `docs:`, `feat:`, etc.). Source:
@@ -25,11 +25,11 @@ Canonical repository: https://github.com/apache/superset
 ## GitHub access path
 
 - Public GitHub REST reads, canonical HTTPS fetches, and authenticated API
-  actions succeeded on 2026-09-14. The `deepujain` device login was refreshed
+  actions succeeded on 2026-09-14. The `{{you.github}}` device login was refreshed
   and verified with `repo`, `read:org`, and `gist` scopes.
 - Git transport is independent and working: SSH fetch and exact-lease
-  force-push to `git@github.com:deepujain/superset.git` both succeeded.
-- Fork exists at `deepujain/superset`; two authored PRs were open at refresh
+  force-push to `git@github.com:{{you.github}}/superset.git` both succeeded.
+- Fork exists at `{{you.github}}/superset`; two authored PRs were open at refresh
   time (#43803 and #43806).
 
 ## Architecture and ownership map

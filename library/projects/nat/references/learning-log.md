@@ -91,7 +91,7 @@ Adopted these rules in SKILL.md. No repository runtime/code changes were made.
   #2229/#2237, #2230/#2234, #2212/#2215, #2223/#2226, #2177/#2178, #2185/#2192,
   #2184/#2191, #2183/#2186, #2235/#2236, #2241/#2242, #2243/#2244, #2248/#2249
   (reporter anishmehta24, own PR #2249 still open); #2238 is
-  deepujain's own issue served by #2239. Until the open-issue set changes,
+  {{you.github}}'s own issue served by #2239. Until the open-issue set changes,
   re-screening the tail adds no qualified candidates. Update 2026-09-22
   10:18Z: #2250 reporter-owned (reporter PR #2251 open, peer #2252 closed);
   newest open issue unchanged since the 09:18Z run. Update 2026-09-22

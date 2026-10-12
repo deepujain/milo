@@ -26,10 +26,10 @@ Use this recipe for [NousResearch/hermes-agent](https://github.com/NousResearch/
 
 ## Project facts
 
-- Local checkout: `/Users/dejain/nvidia/oss/hermes-agent`
+- Local checkout: `{{you.checkouts}}/hermes-agent`
 - Upstream repo: `NousResearch/hermes-agent`
 - Default branch: `main`
-- Fork/head owner: `deepujain`
+- Fork/head owner: `{{you.github}}`
 - License: MIT
 - Python: 3.11+
 - Node: 20+ for root browser tooling, `ui-tui/`, `web/`, and `website/`
@@ -75,7 +75,7 @@ gh auth status
 gh issue list --repo NousResearch/hermes-agent --state open --limit 100
 gh pr list --repo NousResearch/hermes-agent --state open --limit 100
 gh pr list --repo NousResearch/hermes-agent --state merged --limit 30
-gh pr list --repo NousResearch/hermes-agent --author deepujain --state open
+gh pr list --repo NousResearch/hermes-agent --author {{you.github}} --state open
 ```
 
 For the user's open PRs, also inspect review visibility and workflow state before assuming a maintainer has seen them:
@@ -125,7 +125,7 @@ Run `git status`, `git branch`, and `git remote -v` before changing branches. If
 Create the branch from current upstream `main` before editing:
 
 ```bash
-cd /Users/dejain/nvidia/oss/hermes-agent
+cd {{you.checkouts}}/hermes-agent
 git fetch upstream
 git switch main
 git pull --ff-only upstream main
@@ -168,7 +168,7 @@ Validation evidence for PRs should be specific enough that a maintainer can trus
 ### Python core, CLI, gateway, tools, plugins
 
 ```bash
-cd /Users/dejain/nvidia/oss/hermes-agent
+cd {{you.checkouts}}/hermes-agent
 scripts/run_tests.sh tests/path/to/test_file.py::test_name
 scripts/run_tests.sh tests/path/or/directory/
 scripts/check-windows-footguns.py --all
@@ -202,13 +202,13 @@ Run `bash -n scripts/install.sh` and `pwsh -NoProfile -Command '$null = [scriptb
 
 - Commit only files needed for the PR. Do not include local PR body scratch files.
 - Use conventional commit messages such as `fix(cli): ...`, `feat(gateway): ...`, `docs: ...`, `test(skills): ...`, or `chore(deps): ...`.
-- Use the correct author identity: `Deepak Jain <deepujain@gmail.com>`.
+- Use the correct author identity: `{{you.name}} <{{you.email}}>`.
 
 ```bash
-cd /Users/dejain/nvidia/oss/hermes-agent
+cd {{you.checkouts}}/hermes-agent
 git add <changed-files>
-git -c user.name="Deepak Jain" -c user.email="deepujain@gmail.com" \
-  commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" \
+git -c user.name="{{you.name}}" -c user.email="{{you.email}}" \
+  commit --no-verify --author="{{you.name}} <{{you.email}}>" \
   -m 'fix(cli): short summary
 
 Fixes #NNNN'
@@ -221,11 +221,11 @@ If Python files changed and `contributor-check.yml` flags a new email, add the r
 Push to the user's fork with `git push --no-verify --set-upstream origin <branch>`. Prefer opening a draft PR while CI and review feedback settle:
 
 ```bash
-cd /Users/dejain/nvidia/oss/hermes-agent
+cd {{you.checkouts}}/hermes-agent
 gh pr create \
   --repo NousResearch/hermes-agent \
   --base main \
-  --head deepujain:<branch> \
+  --head {{you.github}}:<branch> \
   --draft \
   --title 'fix(scope): short summary (Fixes #NNNN)' \
   --body-file PR_NNNN_body.md

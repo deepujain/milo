@@ -9,7 +9,7 @@ pushing past hooks, or drafting the follow-up PR comment.
 the user gave). From the PR page obtain:
 
 1. **PR details**
-   - **Head branch** (e.g. `deepujain:SPARK-xxxxx-short-description`) → local
+   - **Head branch** (e.g. `{{you.github}}:SPARK-xxxxx-short-description`) → local
      branch name = part after the colon.
    - **Base branch** (usually `apache:master`).
    - **CI status:** Failing checks (e.g. "Build failed", "Tests failed", job
@@ -50,9 +50,9 @@ For each CI failure or reviewer comment:
 3. **Run relevant local tests** for the touched module so the fix is verified
    before push.
 4. **Commit** with the same author and message style: `git add <files>` then
-   `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m '...'`.
+   `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m '...'`.
    For a small follow-up amend:
-   `git commit --amend --no-verify --author="Deepak Jain <deepujain@gmail.com>" --no-edit`.
+   `git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" --no-edit`.
 5. **Rebase** if master has moved: `git fetch upstream && git rebase upstream/master`.
 6. **Push:** `git push --no-verify --force-with-lease origin <branch-name>`.
 7. Generate the PR comment below.

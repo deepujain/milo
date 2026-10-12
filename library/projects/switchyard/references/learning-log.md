@@ -8,7 +8,7 @@ Sources: [#826](https://github.com/NVIDIA-NeMo/Switchyard/pull/826), the
 The 20:00Z receipt recorded #826's conflict as `.github/workflows/ci.yml` vs
 the moved base. Re-running merge-tree with the true merge-base computed at run
 time (`git merge-base upstream/main origin/fix/redact-upstream-error-server-logs`
-= c6e5958a, the upstream commit Deepak merged at 7b6cca3f) against the live
+= c6e5958a, the upstream commit the user merged at 7b6cca3f) against the live
 upstream head 70f277e0 showed the single conflicted file is actually
 `crates/switchyard-server/src/lib.rs` (a test hunk collision with upstream
 #828's `anthropic_stream_error_uses_api_error_type` test).
@@ -43,7 +43,7 @@ classifications, observed-only PRs, and slot blockers that the task brief's
 abbreviated previous-run context may omit. Read the newest receipt in
 `~/workspace/goals/switchyard-pr-repair-and-replenish/hidden_files/` before
 any repair push or review request, and treat a prior run's explicit
-observe-only classification as binding unless Deepak himself has since acted
+observe-only classification as binding unless the user himself has since acted
 differently on that PR.
 
 ## 2026-09-23: cargo build environment on this host
@@ -100,7 +100,7 @@ Authoritative sources: [#817](https://github.com/NVIDIA-NeMo/Switchyard/pull/817
 
 #817 and #818 were opened against issues whose covering PRs were already in the
 ledger (#803 for #802, #627 for #626) and closed as duplicates within hours of
-opening - one by Deepak, one by the maintainer. The #826 screening proves the
+opening - one by the user, one by the maintainer. The #826 screening proves the
 full check works: ~24 issues cross-checked against open, merged, AND recently
 closed PRs by keyword plus the issue's linked Development section, which caught
 #698 (same area as open #807), #495 (contradicts approved #815), #819 (open
@@ -118,7 +118,7 @@ Provider `error.code` is a free-form string, not an enum. Treat it like the prov
 ## 2026-09-22: OAuth token without workflow scope blocks workflow-crossing pushes
 
 Sources: push rejections on #826's base integration (merge commit and rebase
-variant), `POST /repos/deepujain/Switchyard/merge-upstream` HTTP 422, all
+variant), `POST /repos/{{you.github}}/Switchyard/merge-upstream` HTTP 422, all
 refusing "an OAuth App to create or update workflow `.github/workflows/ci.yml`
 without `workflow` scope"; SSH transport reset by the sandbox proxy.
 
@@ -128,7 +128,7 @@ rebased single commit that itself touches no workflow file, because the pushed
 object set carries the upstream workflow change (#825's `ci.yml`). The
 server-side `merge-upstream` API is blocked identically, and SSH is unavailable
 in this sandbox. When a PR's base integration must cross an upstream
-workflow-file change, do not retry pushes: record the exact blocker with Deepak
+workflow-file change, do not retry pushes: record the exact blocker with the user
 as owner (re-provision the classic PAT with `workflow` scope, or click "Update
 branch" on the PR) and keep the locally resolved commit as the delivery
 artifact.
@@ -136,18 +136,18 @@ artifact.
 ## 2026-09-22: stand down when the author self-repairs a PR
 
 Sources: [#826](https://github.com/NVIDIA-NeMo/Switchyard/pull/826) merge
-commit 7b6cca3f, Deepak's 2026-09-23T04:45-04:53Z comment thread, CodeRabbit
+commit 7b6cca3f, the user's 2026-09-23T04:45-04:53Z comment thread, CodeRabbit
 invocation replies on that thread.
 
 Observation: the 22:10Z run recorded #826's CONFLICTING state and a blocked
 push (OAuth token without `workflow` scope) as a contributor-owned repair with
-Deepak as owner. Deepak resolved it himself at 21:45 PDT with a DCO-signed,
+the user as owner. the user resolved it himself at 21:45 PDT with a DCO-signed,
 SSH-verified merge of upstream main that kept both test functions
 (`stream_client_error_warn_redacts_upstream_body` and upstream #828's
 `anthropic_stream_error_uses_api_error_type`), then invoked CodeRabbit review
 himself (bot confirmed the latest commit already reviewed).
 
-Adopted rule: once Deepak takes an active repair step on a PR (push, merge,
+Adopted rule: once the user takes an active repair step on a PR (push, merge,
 comment, review invocation), Pulsar stops all work on that PR for the rest of
 the run and subsequent runs treat it as author-driven: observe and verify only,
 no comments, no pushes, no review requests, no duplicate refresh work. Do not

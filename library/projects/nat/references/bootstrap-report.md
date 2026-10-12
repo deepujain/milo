@@ -29,9 +29,9 @@ found in the inspected contributor guide; DCO is explicit.
 
 Connected GitHub repository read returned organization SAML denial. The first
 sandboxed CLI check could not resolve GitHub and misleadingly reported invalid
-authentication. Outside that network sandbox, gh authenticated as deepujain and
+authentication. Outside that network sandbox, gh authenticated as {{you.github}} and
 repository/issue/PR reads succeeded. No login or credential changes were needed.
-Public HTTPS clone succeeded into /Users/dejain/nvidia/oss/nat.
+Public HTTPS clone succeeded into {{you.checkouts}}/nat.
 No fork, claim comment, PR creation, or push was needed in this run; mutation
 permissions and fork push transport remain unverified, not failed.
 

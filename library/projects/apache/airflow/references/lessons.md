@@ -124,4 +124,4 @@ Provider tests (S4d):
 
 ## Other Apache projects tracked in JIRA
 
-- **Apache projects tracked in JIRA (Spark, Hadoop, HDFS, etc.):** In the PR description, include the contributor's **JIRA id for credit** (e.g. `**JIRA assignee for credit:** deepujain`). Issues are tracked in JIRA; committers use this to assign the JIRA to the contributor when the PR is merged.
+- **Apache projects tracked in JIRA (Spark, Hadoop, HDFS, etc.):** In the PR description, include the contributor's **JIRA id for credit** (e.g. `**JIRA assignee for credit:** {{you.github}}`). Issues are tracked in JIRA; committers use this to assign the JIRA to the contributor when the PR is merged.

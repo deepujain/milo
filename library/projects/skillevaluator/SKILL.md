@@ -68,8 +68,8 @@ update this mapping rather than flattening the project into generic checks.
 ## GitHub access path
 
 Public web and HTTPS clone are usable for read evidence. A reusable
-account-level `gh` session exists for `deepujain`; the contributor fork is
-`git@github.com:deepujain/SkillEvaluator.git`. Fork creation, SSH push,
+account-level `gh` session exists for `{{you.github}}`; the contributor fork is
+`git@github.com:{{you.github}}/SkillEvaluator.git`. Fork creation, SSH push,
 pull-request creation, and read APIs are verified (evidence in the learning log).
 A maintainer merge from `main` creates new `action_required` runs after an
 earlier upstream approval, so treat approvals and green checks as

@@ -64,7 +64,7 @@ apt-get update -qq && apt-get install -y -qq \
 ## Option A: script in repo (preferred)
 
 The script is at `slurm/build-and-test-docker.sh` in the slurm repo root
-(`/Users/dejain/nvidia/oss/slurm/`): it mounts the repo read-only, copies it
+(`{{you.checkouts}}/slurm/`): it mounts the repo read-only, copies it
 into the container, installs deps (including **check**), runs
 `./configure --with-munge=no`, `make -j4`, and `make check`. Requires Docker
 and network.
@@ -75,7 +75,7 @@ If the script is missing or the agent needs to run it explicitly (same
 behaviour as the script):
 
 ```bash
-cd /Users/dejain/nvidia/oss/slurm
+cd {{you.checkouts}}/slurm
 docker run --rm \
   -v "$(pwd):/src:ro" -w /build ubuntu:22.04 bash -c '
 set -e

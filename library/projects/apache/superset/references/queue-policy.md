@@ -9,6 +9,6 @@ Read the shared `references/contribution-queues.md` policy before treating this
 target as actionable.
 
 Base branch: `master`. Upstream remote: `apache`. Fork remote: `origin`
-(`deepujain/superset`). Local clone: `/Users/dejain/nvidia/oss/worktrees/apache/superset`.
+(`{{you.github}}/superset`). Local clone: `{{you.checkouts}}/worktrees/apache/superset`.
 
 Past sweep state lives in [sweep history](../../../../docs/sweep-history/apache-superset.md). It is a record, not policy: read it only when a decision needs a specific earlier observation. Write new sweep state there, not here.

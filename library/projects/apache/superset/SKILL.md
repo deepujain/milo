@@ -2,7 +2,7 @@
 name: superset-pr-contribution
 description: >-
   Pick a GitHub issue, implement the fix, and prepare branch/commit/PR on
-  apache/superset from fork deepujain/superset. Also sweeps existing/open
+  apache/superset from fork {{you.github}}/superset. Also sweeps existing/open
   Superset PRs when the user shares a PR URL or author PR-list URL: inspect CI,
   reviewer/bot comments, rebase on apache/master, run pre-commit and focused
   tests, push follow-up commits, and leave PR status comments. Use when the
@@ -32,10 +32,10 @@ Applies to both new PRs and updates to existing PRs.
 
 ## Project facts
 
-- Local checkout: `/Users/dejain/nvidia/oss/worktrees/apache/superset`
+- Local checkout: `{{you.checkouts}}/worktrees/apache/superset`
 - Upstream repo: `apache/superset`
 - Default branch: `master`
-- Fork/head owner: `deepujain`
+- Fork/head owner: `{{you.github}}`
 - Python >= 3.11; React/TypeScript frontend
 - Dev setup: see `Makefile`, Developer Portal development-setup guide
 - Pre-push gate: `pre-commit run` on staged files (see `AGENTS.md`)
@@ -91,14 +91,14 @@ Apply the shared [execution guardrails](../../../references/execution-guardrails
 ## 2. Sync with upstream, create branch
 
 ```bash
-cd /Users/dejain/nvidia/oss/worktrees/apache/superset
+cd {{you.checkouts}}/worktrees/apache/superset
 git fetch apache
 git checkout master
 git pull apache master
 git checkout -b fix-NNNNN-short-description
 ```
 
-**Remotes (one-time):** `apache` = upstream, `origin` = `git@github.com:deepujain/superset.git`.
+**Remotes (one-time):** `apache` = upstream, `origin` = `git@github.com:{{you.github}}/superset.git`.
 
 ## 3. Implement
 
@@ -127,17 +127,17 @@ state limits explicitly in the PR body. Do not claim full validation without evi
 
 ## 5. Commit and push
 
-- **Author:** Deepak Jain `<deepujain@gmail.com>` — always `--author` on commit/amend.
+- **Author:** {{you.name}} `<{{you.email}}>` — always `--author` on commit/amend.
 - **Message:** Conventional prefix + summary, e.g. `docs: point Release Notes links at GitHub releases`
 - **Commit:**
-  `git commit --no-verify --author="Deepak Jain <deepujain@gmail.com>" -m 'docs: ...'`
+  `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m 'docs: ...'`
 - Push to **origin** (fork), not apache.
 - After rebase: `git push --force-with-lease origin <branch>`
 
 ## 6. Open the PR
 
 - **Compare URL:**
-  `https://github.com/apache/superset/compare/master...deepujain:superset:<branch>?expand=1`
+  `https://github.com/apache/superset/compare/master...{{you.github}}:superset:<branch>?expand=1`
 - **Title:** conventional prefix, e.g. `docs: point Release Notes links at GitHub releases`
 - **Body:** fill PR template — SUMMARY, TESTING INSTRUCTIONS, ADDITIONAL INFORMATION;
   check boxes; `Fixes #NNNNN` when applicable.
@@ -179,7 +179,7 @@ At the start of every sweep, reconcile departed PRs (merged/closed since last ru
 | --- | --- | --- | --- |
 
 Canonical author PR list:
-https://github.com/apache/superset/pulls/deepujain
+https://github.com/apache/superset/pulls/{{you.github}}
 
 ## Sweep replenishment
 
@@ -198,7 +198,7 @@ each unfilled slot.
 ## Live reconnaissance commands
 
 ```bash
-gh pr list --repo apache/superset --author deepujain --state open \
+gh pr list --repo apache/superset --author {{you.github}} --state open \
   --json number,title,url,headRefName,isDraft,mergeable,reviewDecision,statusCheckRollup
 gh issue list --repo apache/superset --state open --limit 50
 gh search prs --repo apache/superset '<issue-or-keyword>' --state open

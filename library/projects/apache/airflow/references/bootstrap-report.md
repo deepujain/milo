@@ -7,9 +7,9 @@ skill gaps block safe contribution.
 
 ## 2026-09-19 refresh (bootstrap-on-host, Linux VM)
 
-- Contributor: `deepujain`; `gh` CLI authenticated on this host (token scopes:
+- Contributor: `{{you.github}}`; `gh` CLI authenticated on this host (token scopes:
   gist, read:org, repo).
-- Working checkout: `~/workspace/airflow` (origin `deepujain/airflow`, upstream
+- Working checkout: `~/workspace/airflow` (origin `{{you.github}}/airflow`, upstream
   remote `apache` → `https://github.com/apache/airflow.git`, `main` tracking
   upstream at `61db43fb`, 2026-09-20T04:57:11Z).
 - Toolchain verified on host: Python 3.12.3; `uv` 0.12.17 installed standalone
@@ -25,9 +25,9 @@ skill gaps block safe contribution.
 
 ## Access and remotes
 
-- Contributor: `deepujain`; `gh` authenticated (keyring).
-- Local clone path: `/Users/dejain/nvidia/oss/worktrees/apache/airflow`
-- Remotes: `apache` → upstream, `origin` → `git@github.com:deepujain/airflow.git`
+- Contributor: `{{you.github}}`; `gh` authenticated (keyring).
+- Local clone path: `{{you.checkouts}}/worktrees/apache/airflow`
+- Remotes: `apache` → upstream, `origin` → `git@github.com:{{you.github}}/airflow.git`
 - Default branch: `main`
 
 ## Contribution surface (observed)
@@ -47,7 +47,7 @@ skill gaps block safe contribution.
 - Breeze/Docker available for integration testing; local `uv` preferred for
   focused unit tests.
 
-## Author PR precedent (deepujain)
+## Author PR precedent ({{you.github}})
 
 - Total PRs (GitHub): 31; open: 5; merged: 9 (verified via `gh` 2026-09-02).
 - Open heads: #72402 (new, #72337), #72394, #71430 (review required),

@@ -108,10 +108,10 @@ PR inspection and metadata.
 Read when the default local clone is missing.
 
 ```bash
-mkdir -p /Users/dejain/nvidia/oss/worktrees/pytorch
-cd /Users/dejain/nvidia/oss/worktrees/pytorch
-git clone git@github.com:deepujain/pytorch.git pytorch
-cd /Users/dejain/nvidia/oss/worktrees/pytorch/pytorch
+mkdir -p {{you.checkouts}}/worktrees/pytorch
+cd {{you.checkouts}}/worktrees/pytorch
+git clone git@github.com:{{you.github}}/pytorch.git pytorch
+cd {{you.checkouts}}/worktrees/pytorch/pytorch
 git remote add upstream https://github.com/pytorch/pytorch.git
 git fetch upstream
 git submodule update --init --recursive

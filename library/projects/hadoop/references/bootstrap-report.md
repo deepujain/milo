@@ -23,10 +23,10 @@ repo-root `AGENTS.md`, `BUILDING.txt` (in the working checkout).
 
 ## GitHub access path
 
-- `gh` authenticated as `deepujain` (repo, read:org, gist scopes) at bootstrap.
-- [`deepujain/hadoop`](https://github.com/deepujain/hadoop) is a fork of
+- `gh` authenticated as `{{you.github}}` (repo, read:org, gist scopes) at bootstrap.
+- [`{{you.github}}/hadoop`](https://github.com/{{you.github}}/hadoop) is a fork of
   `apache/hadoop`.
-- Working checkout at `~/workspace/hadoop` (origin `deepujain/hadoop`,
+- Working checkout at `~/workspace/hadoop` (origin `{{you.github}}/hadoop`,
   upstream `apache/hadoop`); upstream `trunk` fetched at `3f440d2423`, local
   `trunk` at the fork tip `df15c5b3c5` (blobless/partial clone — the full
   clone failed on a TLS disconnect). The first run syncs to upstream trunk
@@ -48,7 +48,7 @@ Queried live JIRA states for the nine authored PRs:
 | HDFS-17179 | Open | Bryan Beaudreault |
 | HADOOP-19815 | Open | unassigned |
 | HADOOP-19801 | Open | unassigned |
-| HADOOP-19991 | Open | Deepak Jain (DJ) |
+| HADOOP-19991 | Open | {{you.name}} (DJ) |
 
 Eight of nine issues are Open with no owner assigned, and none are marked
 Patch Available — the no-movement explanation. Repair must include JIRA
