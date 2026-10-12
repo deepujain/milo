@@ -46,6 +46,7 @@ const ICONS={
  stop:'<rect width="14" height="14" x="5" y="5" rx="2"/>',
  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
  loop:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+ star:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
  zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -501,6 +502,7 @@ function projectsPage(){
   ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
+  <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
  ${onboardingPanel()}
@@ -530,6 +532,24 @@ function projectCard(p){
   ${limit&&count!=null?`<span class="capacity ${count>=limit?'full':''}" title="${count} of ${limit} contribution slots in use"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
   ${tags.length?`<span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}"${tip?` title="${esc(tip)}"`:''}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}</span>`:''}
  </button></div>`;
+}
+const compact=n=>n>=1e3?`${(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')}k`:String(n);
+let discoverState={loading:false,error:'',data:null};
+function discoverDialog(){
+ const {loading,error,data}=discoverState,list=data?.projects||[],days=data?.windowDays||30;
+ const body=loading?`<p class="hint">${icon('clock')}Searching GitHub. This takes about 20 seconds.</p>`:error?`<p class="error-text" role="alert">${esc(error)}</p>`:!list.length?'<p class="hint">No new projects matched. Try Refresh later.</p>':
+  `<ul class="bulk-list discover-list">${list.map(p=>`<li><span><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.repo)}</a> <small class="discover-meta">${icon('star')}${compact(p.stars)}${p.language?` · ${esc(p.language)}`:''}</small></span><button class="button ghost small" data-do="discoverAdd" data-url="${esc(p.url)}">${icon('plus')}Add</button>
+   ${p.description?`<small>${esc(p.description)}</small>`:''}
+   <small class="effort-line">${p.outsideMerged}${p.capped?'+':''} outside PRs merged in ${days} days${p.medianDays!=null?`, usually within ${p.medianDays<1?'a day':plural(Math.round(p.medianDays),'day')}`:''} · ${compact(p.openPRs)} open PRs</small></li>`).join('')}</ul>`;
+ return `<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">Discover projects</h2><p>Popular AI and AI agent repositories on GitHub with recent activity, ranked by how many outside contributors' PRs maintainers merged in the last ${days} days and how fast. Projects you already track are hidden.</p></div></header>
+  ${body}
+  <footer class="dialog-actions">${data?`<span class="hint">Checked ${esc(relative(data.at))}</span>`:''}<button type="button" class="button ghost" data-do="discoverRefresh" ${loading?'disabled':''}>${icon('refresh')}Refresh</button><button type="button" class="button ghost" data-do="closeModal">Close</button></footer></div>`;
+}
+async function loadDiscover(refresh){
+ discoverState={...discoverState,loading:true,error:''};refreshModal();
+ try{discoverState={loading:false,error:'',data:await api('/api/discover'+(refresh?'?refresh=1':''))};}
+ catch(e){discoverState={...discoverState,loading:false,error:/not found/i.test(e.message)?'Restart Pulsar to turn on Discover.':e.message};}
+ refreshModal();
 }
 function onboardingPanel(){
  if(!ui.onboardingOpen)return '';
@@ -3966,6 +3986,9 @@ const actions={
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
  onboardingClose:()=>{ui.onboardingOpen=false;render();},
+ discoverOpen:()=>{openModal(discoverDialog(),{label:'dialog-title',render:discoverDialog});if(!discoverState.data&&!discoverState.loading)loadDiscover(false);},
+ discoverRefresh:()=>loadDiscover(true),
+ discoverAdd:t=>{modal.close();ui.onboardingRepository=t.dataset.url;ui.onboardingError='';ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
  syncProject:()=>{const p=project();if(p)syncProject(p);},
  projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
  prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed')loadClosedWeeks();},

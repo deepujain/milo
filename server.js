@@ -19,6 +19,7 @@ import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary} from './public/pr-status.js';
 import {createMergedReceipts} from './lib/merged.js';
+import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -167,6 +168,7 @@ const port = Number(process.env.PORT || 4317);
 let refreshing = false;
 const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
 let quotaProbe;
+let discovered=null,discovering=null;
 async function readRateLimit(){
   try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
 }
@@ -1090,6 +1092,12 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/live-activity' && req.method==='GET'){
       const status=await liveActivity();
       return json(res,200,{items:liveCache.items,observedAt:new Date(liveCache.at).toISOString(),github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
+    }
+    if(url.pathname==='/api/discover' && req.method==='GET'){
+      const fresh=discovered&&Date.now()-Date.parse(discovered.at)<6*3600e3;
+      if(!fresh||url.searchParams.get('refresh')==='1')discovered={at:new Date().toISOString(),projects:await (discovering||=findProjects(gh,{exclude:store.state.projects.map(p=>p.repo)}).finally(()=>{discovering=null;}))};
+      const tracked=new Set(store.state.projects.map(p=>p.repo.toLowerCase()));
+      return json(res,200,{at:discovered.at,windowDays:DISCOVER_WINDOW_DAYS,projects:discovered.projects.filter(p=>!tracked.has(p.repo.toLowerCase()))});
     }
     if(url.pathname==='/api/merged' && req.method==='GET'){
       const scope=url.searchParams.get('project')||'all';

@@ -1706,3 +1706,9 @@ a.dock-action{text-decoration:none}
 .tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .tidy-row [hidden]{display:none}
 .bulk-list li small.effort-line{color:var(--ink)}
+.discover-list{max-height:min(60vh,520px)}
+.discover-list li{padding:10px 12px}
+.discover-list a{font-weight:600;color:var(--ink)}
+.discover-list .discover-meta{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:12px}
+.discover-meta .icon{width:12px;height:12px}
+.button.small{padding:4px 10px;font-size:12px;min-height:0}
