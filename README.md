@@ -42,8 +42,18 @@ count, how many PRs need you, and tags such as Repair only, Paused, Outside
 queue or GitLab · not tracked. The greeting row counts merged PRs, open PRs, PRs
 that need you and running agents; each opens the matching view.
 
+![Projects page](docs/screenshots/projects.png)
+
+- **On fire** marks a project where one of your PRs merged, or a maintainer
+  commented on or reviewed one of your open PRs, in the last 7 days. **Stale**
+  marks a project where every PR you sent was closed without merging; Top up,
+  Launch and Train skip it.
 - Sort by **Most merged**, **Needs you** or **A–Z**.
 - **Share** downloads a PNG of the dashboard.
+- **Discover** searches GitHub for popular AI and AI agent repositories with
+  recent activity, ranked by how many outside contributors' PRs maintainers
+  merged in the last 30 days and how quickly. **Add** fills that repository
+  into Add project. Read-only; results are kept for 6 hours.
 - **Add project** onboards a GitHub repository (see below).
 - Tick cards to run **Reload**, **Repair**, **Learn**, **Top up**, **Launch** or
   **Train** across them.
@@ -55,10 +65,16 @@ Pick a project, or **All projects**, from the scope picker. The header shows the
 repository, last sync, slot usage, **Refresh**, **Skills** and the project's
 policy chips. The tabs are:
 
+- **Issues:** issues assigned to you, filtered **All**, **With a PR** or
+  **No PR yet**, each with its PR and that PR's state.
+
+  ![Workspace Issues tab](docs/screenshots/workspace-issues.png)
 - **Triage:** screens open issues read-only and ranks them. Its journey
   (Listed, Screened, Ruled out, Research) shows why issues were ruled out, and
   the Next bar sends the rest to the Research tab. Each triage run shows its
   harness and can be stopped.
+
+  ![Workspace Triage tab](docs/screenshots/workspace-triage.png)
 - **Research:** research and launch issue work. **Pick an issue** looks up an
   issue by number or URL. Each issue follows a journey (Research, You, Launch);
   issues Triage handed over wait at Research. Research writes a brief, you
@@ -66,6 +82,8 @@ policy chips. The tabs are:
   PR, which continues in Live and Pull requests. The launch dialog can assign
   the issue to you and, where the project allows it, post a claim comment you
   write first.
+
+  ![Workspace Research tab](docs/screenshots/workspace-research.png)
 - **Live:** every open PR at its real stage on one journey (Issue, Repair,
   Checks, PR, CI, Review, Queue, main), with PRs in motion first and problems
   looping back to Repair. Captions say what each PR waits on, from GitHub data.
@@ -74,11 +92,15 @@ policy chips. The tabs are:
   last week follow, so a landing can be replayed or recorded. Expanding a PR
   shows its harness: the agent and model of its last run, the Pulsar skill, the
   project adapter and the repository skills it inherits.
+
+  ![Workspace Live tab](docs/screenshots/workspace-live.png)
 - **Pull requests:** filter **Open**, **Needs you**, **Waiting on others** or
   **Recently closed**. Each row says whose move it is next, with readiness, CI
   and a stalled tag. Tick PRs and pick an action: **Repair**, **Loop**,
   **Autopilot**, **Chain**, **Gather evidence**, **Explain**, **Reload** or
   **Learn**. A dialog confirms the PRs and permissions before anything starts.
+
+  ![Workspace Pull requests tab](docs/screenshots/workspace-prs.png)
 - **Review:** maintainer reviews of other people's PRs (see
   [PR reviews](#pr-reviews)).
 - **Receipts:** the MERGE-O-MATIC 40 prints your merged PRs (see
@@ -94,6 +116,8 @@ Launch or Train.
 The Review tab lists PRs that request your review, with **Review**,
 **Re-review** or **Review again**, and **Review by link** for any PR URL in the
 project.
+
+![Workspace Review tab](docs/screenshots/workspace-review.png)
 
 - **Mode:** **Autopilot** reviews each new request and posts its decision as you;
   **Copilot** drafts the review for you to read, edit and post; **Off** only
@@ -145,7 +169,11 @@ The MERGE-O-MATIC 40 prints your merged PRs for the last **Week**, **Month** or
 tracked project. Lines changed are prices; files, checks and commits are listed
 per item; test and docs shares are tax; passing PRs are CI tender; the barcode
 encodes the PR numbers. Every value is real GitHub data, and the receipt never
-names the app.
+names the app. PRs closed without merging print as returns, and reviews you
+gave on other people's PRs print as **Reviews given**; neither counts toward
+the total.
+
+<img src="docs/screenshots/workspace-receipts.png" alt="Workspace Receipts tab with a printed receipt" width="600">
 
 Nothing prints until you press **PRINT**: the machine warms up, feeds the paper
 at a register's pace (under about 20 seconds even for long receipts), and tears
@@ -160,13 +188,18 @@ browser.
 
 Every PR you authored across projects, as **Open** (with a **Needs you** filter),
 **Merged** or **Closed · not merged**, with a project picker and search (press
-`/`). **Track a PR** adds one by URL. The details drawer shows checks, head and
+`/`). **Quiet 30+ days** lists open PRs at least 30 days old with nothing from
+anyone but you, people or bots, in the last 30 days; tick them to close them
+with a prefilled comment and a summary of your effort on each. **Track a PR**
+adds one by URL. The details drawer shows checks, head and
 diff size, the next step with **Open in workspace**, a readiness table with
 **Mark ready for review** or **Request review**, **Decide for me** findings,
 the harness, and a **Quick local check** (**Review**, **Deep review** or
 **Local repair**). Latest evidence covers CI attempts with run links and
 CodeRabbit state; a passed check is not treated as proof that every finding is
 resolved.
+
+![Pull requests page](docs/screenshots/pull-requests.png)
 
 ### Activity
 
@@ -176,6 +209,8 @@ Every run on one day-by-day timeline, filtered by project and by **All runs**,
 the full agent log: the prompt, every message, and every command with its whole
 output, with tokens redacted. Runs from before full logging download the steps
 Pulsar kept, marked partial. A side feed shows live GitHub updates.
+
+![Activity page](docs/screenshots/activity.png)
 
 ### Skills, Guide and Settings
 
@@ -187,6 +222,10 @@ Pulsar kept, marked partial. A side feed shows live GitHub updates.
 - **Settings:** GitHub connection; the agent (**Codex** or **Cursor**, with a
   Cursor model picker); theme, page style and **Reduce motion**; the local
   checkout path for a project; and a link to the skill library.
+
+| Skills | Guide | Settings |
+| --- | --- | --- |
+| ![Skills page](docs/screenshots/skills.png) | ![Guide page](docs/screenshots/guide.png) | ![Settings page](docs/screenshots/settings.png) |
 
 ### Style, sound and celebrations
 
