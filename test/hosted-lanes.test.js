@@ -44,16 +44,72 @@ test('a pending dispatch reads as E2E not started, and sibling job labels keep t
   assert.deepEqual([...got.values()],['PR build… startup (Hermes)','PR build… startup (OpenClaw)','PR exact… runtime activation','PR… activation on rootless Podman']);
 });
 
+test('a merge conflict reads as a conflict on the card, the Push chip and its lane, not as a failed check', async () => {
+  const {watchReport}=await import('../public/pr-status.js');
+  const pr={number:1,url:'u',headRefOid:'h',baseRefName:'main',mergeable:'CONFLICTING',statusCheckRollup:[{name:'a',status:'COMPLETED',conclusion:'SUCCESS'},{name:'b',status:'IN_PROGRESS'}]};
+  assert.equal(watchReport(pr).label,'Conflicts with main · 1 running');
+  assert.equal(watchReport({...pr,mergeable:'MERGEABLE'}).label,'1/2 passed · 1 running');
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const READY_STATE={failed:['Failed'],passed:['Passed']},READY_BAD=['failed','blocked','missing','stale'];
+  const word=new Function('READY_STATE','READY_BAD',/function gateWord[\s\S]*?\n}\n/.exec(app)[0]+';return gateWord;')(READY_STATE,READY_BAD);
+  assert.equal(word({id:'merge',state:'failed'}),'conflict with base');assert.equal(word({id:'merge',state:'passed'}),'no conflicts');
+  assert.equal(word({id:'pull-ref',state:'stale'}),'stale pull ref');assert.equal(word({id:'signatures',state:'failed'}),'Failed');
+  assert.match(app,/gone\.length===1&&gone\[0\]\.gate&&gone\[0\]\.word&&!cats\.some\(c=>c\.state==='run'\)\)return gone\[0\]\.word/,'one failed gate names itself at the station');
+});
+
+test('Related work at Issue skips other repositories and the epic, and is not counted as a check', async () => {
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=[app.slice(app.indexOf('const plainLane=')).split('\n')[0],app.slice(app.indexOf('const BOT=l=>')).split('\n')[0],/function relatedLane[\s\S]*?\n}\n/.exec(app)[0]].join('\n');
+  const related=new Function('nameList',src+';return relatedLane;')(xs=>xs.join(', '));
+  const pr={number:12889,repo:'NVIDIA/NemoClaw',author:{login:'me'},epic:{number:12558},closingIssuesReferences:[{number:12636}],comments:[],reviews:[
+    {author:{login:'rev'},body:'stopped at [brevdev/nemoclaw-image #205](https://github.com/brevdev/nemoclaw-image/pull/205); scope in #12636 and epic #12558'},
+    {author:{login:'rev2'},body:'Read the merged #12895 dependency.'}]};
+  const [lane]=related(pr);
+  assert.equal(lane.word,'#12895');assert.equal(lane.info,true);
+  assert.deepEqual(related({...pr,reviews:pr.reviews.slice(0,1)}),[]);
+  assert.match(app,/const laneSize=c=>c\.state==='skip'\|\|c\.info\?0/);
+});
+
+test('the PR Advisor station shows one lane per job its run created, with how each ended', async () => {
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=['const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/function gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
+  const lanes=new Function('clockMins',src+';return gateJobLanes;')(ms=>`${Math.round(ms/6e4)}m`)({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[
+    {name:'Specialist / Security',state:'success',startedAt:'2026-10-13T20:00:00Z',completedAt:'2026-10-13T20:04:00Z'},
+    {name:'Specialist / Delivery',state:'failure'},{name:'Publish report',state:'skipped'},{name:'Require no Advisor blockers',state:'in_progress'}]}});
+  assert.deepEqual(lanes.map(l=>[l.label,l.state,l.word]),[['Specialist / Security','pass','passed'],['Specialist / Delivery','fail','failure'],['Publish report','skip','skipped'],['Require no Advisor blockers','run','running']]);
+  assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
+  assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
+  assert.match(app,/gateLanes\(pr,JS\.review,\{jobs:false\}\)/,'the Review tab keeps one lane per gate');
+  const ev=await readFile(new URL('../lib/ci-evidence.js',import.meta.url),'utf8');
+  assert.match(ev,/w\.status!=='completed'\|\|\['failure','success'\]\.includes\(w\.conclusion\)\?gateDetail/,'a running gate lists its jobs too');
+});
+
 test('open CodeRabbit threads show at CodeRabbit and put the trouble there; other threads stay at Review', async () => {
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const fn=new Function(/function rabbitThreads[\s\S]*?\n}\n/.exec(app)[0]+';return rabbitThreads;')();
-  const row={id:'findings',name:'Open inline threads',state:'failed',owner:'You',reason:'1 open inline thread (1 from bots).',tally:{rabbit:1,others:0}};
-  const [own,rest]=fn(row);
-  assert.equal(own.id,'rabbit-threads');assert.equal(own.state,'failed');assert.deepEqual(own.tally,{open:1});
-  assert.equal(rest.id,'findings');assert.equal(rest.state,'passed');
-  assert.deepEqual(fn({...row,tally:{rabbit:1,others:2}})[1].tally,{open:2});
-  assert.deepEqual(fn({...row,tally:null}),[{...row,tally:null}]);
-  assert.match(app,/\['coderabbit','rabbit-threads'\]\.includes\(r\.id\)\?JS\.rabbit/);
+  const check={id:'coderabbit',name:'CodeRabbit',kind:'review-tool',state:'passed',reason:'Reviewed this head.'};
+  const row={id:'findings',name:'Open inline threads',state:'failed',owner:'You',reason:'2 open inline threads (2 from bots).',tally:{rabbit:2,others:0}};
+  // One CodeRabbit lane counts its open threads, and Review drops the threads lane when none are left there.
+  const [own,...rest]=fn([check,row]);
+  assert.equal(own.id,'coderabbit');assert.equal(own.name,'Actionable findings');assert.equal(own.state,'failed');assert.deepEqual(own.tally,{open:2});
+  assert.equal(rest.length,0);
+  const mixed=fn([check,{...row,tally:{rabbit:1,others:2}}]);
+  assert.deepEqual(mixed.map(x=>[x.id,x.state,x.tally]),[['coderabbit','failed',{open:1}],['findings','failed',{open:2}]]);
+  assert.deepEqual(fn([check,{id:'findings',state:'passed'}]).map(x=>[x.id,x.state,x.tally]),[['coderabbit','passed',{open:0}]]);
+  assert.equal(fn([{...check,state:'running'},row])[0].state,'running');
+  // No CodeRabbit lane is made up for a repository without CodeRabbit, and an unknown count leaves the rows as read.
+  assert.deepEqual(fn([{id:'findings',state:'passed'}]),[]);
+  assert.deepEqual(fn([check,{...row,tally:null}]),[check,{...row,tally:null}]);
+  assert.match(app,/r\.id==='coderabbit'\?JS\.rabbit/);
+  assert.match(app,/gate==='findings'&&journeyTrouble\(pr\)==='rabbit'\?JS\.rabbit/);
+  // Push with a pre-push hooks lane that has no record, and CI with jobs skipped by design, are green once the rest passed.
+  const src=['laneAside','laneTone'].map(n=>new RegExp(`const ${n}=[\\s\\S]*?\\};\\n`).exec(app)[0]).join('');
+  const laneTone=new Function(src+'return laneTone;')();
+  assert.equal(laneTone([{state:'pass'},{gate:true,state:'skip',word:'no record'}]),'pass');
+  assert.equal(laneTone([{state:'pass'},{state:'skip'}]),'pass');
+  assert.equal(laneTone([{gate:true,state:'skip',word:'no record'}]),'warn');
+  assert.equal(laneTone([{state:'pass'},{gate:true,state:'skip',word:'not run yet'}]),'warn');
+  assert.equal(laneTone([{state:'pass'},{state:'fail'}]),'fail');
   const {journeyTrouble}=await import('../public/pr-status.js');
   const pr={headRefOid:'h',statusCheckRollup:[],readiness:{head:'h',state:'blocked',gate:'findings',rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:0}}]}};
   assert.equal(journeyTrouble(pr),'rabbit');

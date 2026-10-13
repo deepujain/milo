@@ -26,6 +26,18 @@ export const LOOPS={
       [at(3,0),64,2],[at(3,2),68,2],[at(3,4),71,2],[at(3,6),76,2],[at(3,8),74,2],[at(3,10),71,2],[at(3,12),68,2],[at(3,14),71,2]]},
     {voice:'theremin',gain:.12,notes:[[0,76,14],[16,77,14],[32,74,14],[48,80,12]]}
   ]},
+  crayon:{title:'Toy piano',bpm:112,steps:64,swing:.12,filter:6200,tracks:[
+    {voice:'kick',gain:.32,hits:bars('x.......x.......',4)},
+    {voice:'block',gain:.2,hits:bars('..x...x...x..xx.',4)},
+    {voice:'pluck',gain:.5,notes:[[0,48,2],[4,55,2],[8,48,2],[12,55,2],[16,53,2],[20,60,2],[24,53,2],[28,60,2],
+      [32,55,2],[36,62,2],[40,55,2],[44,62,2],[48,48,2],[52,55,2],[56,48,2],[60,43,2]]},
+    {voice:'toy',gain:.22,notes:[
+      [at(0,0),72,2],[at(0,2),76,2],[at(0,4),79,2],[at(0,6),76,2],[at(0,8),77,2],[at(0,10),76,2],[at(0,12),74,2],[at(0,14),72,2],
+      [at(1,0),69,2],[at(1,2),72,2],[at(1,4),77,2],[at(1,6),72,2],[at(1,8),76,2],[at(1,10),74,2],[at(1,12),72,4],
+      [at(2,0),71,2],[at(2,2),74,2],[at(2,4),79,2],[at(2,6),74,2],[at(2,8),77,2],[at(2,10),76,2],[at(2,12),74,2],[at(2,14),71,2],
+      [at(3,0),72,2],[at(3,2),76,2],[at(3,4),79,2],[at(3,6),84,4],[at(3,10),79,2],[at(3,12),72,4]]},
+    {voice:'toy',gain:.08,notes:[[at(0,7),91,1],[at(1,15),89,1],[at(2,7),91,1],[at(3,9),96,1]]}
+  ]},
   normal:{title:'Chill keys',bpm:76,steps:64,swing:.22,filter:2600,tracks:[
     {voice:'kick',gain:.5,hits:bars('x......x..x.....',4)},
     {voice:'brush',gain:.3,hits:bars('....x.......x...',4)},
@@ -129,6 +141,12 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
     keys(out,t,e,d){const a=ctx.createOscillator(),b=ctx.createOscillator(),bg=ctx.createGain(),g=ctx.createGain();a.frequency.value=hz(e.midi);
       b.frequency.value=hz(e.midi)*2;b.detune.value=4;bg.gain.value=.18;b.connect(bg).connect(g);a.connect(g);g.connect(out);
       const end=env(g,t,e.gain,.008,Math.min(d*.4,.5),Math.min(1.6,d*.5+.4));const s=[b,a];s.startAt=t;note(out,[a,b,bg,g],s,end);},
+    // A toy piano: a bright sine with a clangy fourth harmonic that dies away first.
+    toy(out,t,e){const a=ctx.createOscillator(),b=ctx.createOscillator(),bg=ctx.createGain(),g=ctx.createGain();a.frequency.value=hz(e.midi);
+      b.frequency.value=hz(e.midi)*4.02;bg.gain.setValueAtTime(.35,t);bg.gain.exponentialRampToValueAtTime(.001,t+.12);b.connect(bg).connect(g);a.connect(g);g.connect(out);
+      const end=env(g,t,e.gain,.002,.01,.5);const s=[b,a];s.startAt=t;note(out,[a,b,bg,g],s,end);},
+    block(out,t,e){const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(900,t);o.frequency.exponentialRampToValueAtTime(620,t+.03);
+      f.type='bandpass';f.frequency.value=1100;f.Q.value=4;o.connect(f).connect(g).connect(out);const end=env(g,t,e.gain,.001,.003,.05);const s=[o];s.startAt=t;note(out,[o,f,g],s,end);},
     sub(out,t,e,d){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=hz(e.midi);o.connect(g).connect(out);
       const end=env(g,t,e.gain,.02,d*.5,.3);const s=[o];s.startAt=t;note(out,[o,g],s,end);}
   };

@@ -6,6 +6,9 @@ const BAT=`<svg viewBox="0 0 40 20" aria-hidden="true"><path d="M20 6c1.2-2.2 2.
 const GEM=c=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5L22 12 12 22.5 2 12z" fill="${c}"/><path d="M12 1.5L16 12 12 22.5 8 12z" fill="#ffffff" fill-opacity=".35"/><path d="M2 12h20" stroke="#ffffff" stroke-opacity=".5" stroke-width=".8"/></svg>`;
 
 const GEMS=['#34d399','#a78bfa','#fbbf24','#60a5fa','#f472b6'];
+const CRAYON=c=>`<svg viewBox="0 0 40 12" aria-hidden="true"><rect x="1" y="2" width="28" height="8" rx="1.5" fill="${c}" stroke="#2b2118" stroke-width="1"/><path d="M29 2l9 4-9 4z" fill="#f4d6b0" stroke="#2b2118" stroke-width="1" stroke-linejoin="round"/><path d="M35.4 4.8v2.4L38 6z" fill="${c}"/><path d="M6 2v8M24 2v8" stroke="#2b2118" stroke-width=".9"/></svg>`;
+const STAR=c=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.7 6 6.5.6-4.9 4.3 1.5 6.4L12 16.5l-5.8 3.3 1.5-6.4-4.9-4.3 6.5-.6z" fill="${c}" stroke="#2b2118" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+const CRAYONS=['#e63946','#f4a261','#ffd60a','#52b788','#4895ef','#9d4edd'];
 
 /* Each theme picks its pieces. Every piece gets a spray angle, how far it sprays, its size and spin, and a fly-away
    direction: up and out for most. */
@@ -13,6 +16,9 @@ function pieces(style){
  if(style==='halloween')return [
   ...Array.from({length:14},()=>({html:PUMPKIN,size:36+Math.random()*18,spin:Math.random()*80-40,kind:'pumpkin'})),
   ...Array.from({length:5},()=>({html:BAT,size:38+Math.random()*14,spin:0,kind:'bat'}))];
+ if(style==='crayon')return [
+  ...Array.from({length:12},(_,i)=>({html:CRAYON(CRAYONS[i%CRAYONS.length]),size:40+Math.random()*12,spin:Math.random()*540-270,kind:'crayon'})),
+  ...Array.from({length:8},(_,i)=>({html:STAR(CRAYONS[(i+2)%CRAYONS.length]),size:20+Math.random()*12,spin:Math.random()*160-80,kind:'star'}))];
  return [...candies(),...Array.from({length:6},(_,i)=>({html:GEM(GEMS[i%GEMS.length]),size:16+Math.random()*12,spin:Math.random()*360-180,kind:'gem'}))];
 }
 
@@ -53,7 +59,7 @@ function witchFlight(rider,root,doc,win){
  return {x,y:y-40,delay:520};
 }
 
-/* A human approval: a thank-you note to the approvers rises off the gate while gems and sparkles (candies at Halloween) float up
+/* A human approval: a thank-you note to the approvers rises off the gate while gems and sparkles (candies at Halloween, stars in Crayon) float up
    around it. It shares the landing layer, so screen recordings wait for it to finish. */
 export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
  if(!anchor?.isConnected||!names.length)return;
@@ -69,7 +75,7 @@ export function thanksBurst(anchor,style='normal',names=[],{doc=document}={}){
   {transform:'translate(-50%,-220%) scale(.96)',opacity:0}],{duration:3600,easing:'ease-out',fill:'both'}).onfinish=()=>note.remove();
  Array.from({length:16},(_,i)=>{
   const sparkle=!candy&&i%2===1,el=doc.createElement('span'),size=candy?26+Math.random()*12:sparkle?12+Math.random()*10:14+Math.random()*10,c=(candy?CANDIES:GEMS)[i%5];
-  el.innerHTML=candy?CANDY(c):sparkle?SPARKLE(c):GEM(c);el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
+  el.innerHTML=candy?CANDY(c):style==='crayon'?STAR(CRAYONS[i%CRAYONS.length]):sparkle?SPARKLE(c):GEM(c);el.firstElementChild.style.cssText='width:100%;height:100%;display:block;overflow:visible';
   Object.assign(el.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:`${size}px`,height:`${size*(candy?.5:1)}px`,margin:`${-size/2}px 0 0 ${-size/2}px`,display:'block',willChange:'transform,opacity'});
   root.append(el);
   const dx=(Math.random()-.5)*260,rise=120+Math.random()*130,sway=(Math.random()-.5)*50,spin=candy?Math.random()*300-150:sparkle?Math.random()*90-45:Math.random()*240-120;
@@ -88,9 +94,9 @@ const candies=()=>[
  ...Array.from({length:12},(_,i)=>({html:CANDY(SWEETS[i%SWEETS.length]),size:34+Math.random()*12,spin:Math.random()*200-100,kind:'candy'})),
  ...Array.from({length:6},(_,i)=>({html:LOLLIPOP(SWEETS[(i+2)%SWEETS.length],'#ffffff'),size:38+Math.random()*10,spin:Math.random()*120-60,kind:'lollipop'}))];
 
-/* An approved review: pumpkins and the witch at Halloween, colourful candies otherwise, spraying off the station. */
+/* An approved review: pumpkins and the witch at Halloween, crayons and stars in Crayon, colourful candies otherwise, spraying off the station. */
 export function approvedBurst(anchor,style='normal',opts={}){
- return style==='halloween'?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:candies(),ring:'#ec4899'});
+ return ['halloween','crayon'].includes(style)?landingBurst(anchor,style,opts):landingBurst(anchor,style,{...opts,list:candies(),ring:'#ec4899'});
 }
 
 const HALF=(side,c)=>`<svg viewBox="0 0 24 22" aria-hidden="true"><path d="${side==='l'?'M12 4.9C11.3 3.7 10.1 3 8.5 3 5.6 3 3 5.3 3 8.8 3 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z':'M12 4.9C12.7 3.7 13.9 3 15.5 3 18.4 3 21 5.3 21 8.8 21 15.4 12 21 12 21l-1.6-4.2 2-3-2.4-3.3 2.2-2.8z'}" fill="${c}" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
@@ -134,7 +140,7 @@ export function landingBurst(anchor,style='normal',{doc=document,win=window,ride
  const list=(given||pieces(style)).map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(([,p])=>p),far=Math.hypot(win.innerWidth,win.innerHeight);
  if(style!=='halloween'||given){
   const ring=doc.createElement('i');
-  Object.assign(ring.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'14px',height:'14px',margin:'-7px 0 0 -7px',borderRadius:'50%',border:`3px solid ${ringColor||'#34d399'}`});
+  Object.assign(ring.style,{position:'absolute',left:`${x}px`,top:`${y}px`,width:'14px',height:'14px',margin:'-7px 0 0 -7px',borderRadius:'50%',border:`3px solid ${ringColor||(style==='crayon'?'#ffd60a':'#34d399')}`});
   root.append(ring);ring.animate([{transform:'scale(.4)',opacity:1},{transform:'scale(9)',opacity:0}],{duration:900,easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>ring.remove();
  }
  list.forEach((p,i)=>{

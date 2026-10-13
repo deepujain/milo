@@ -85,19 +85,21 @@ policy chips. The tabs are:
 
   ![Workspace Research tab](docs/screenshots/workspace-research.png)
 - **Live:** every open PR at its real stage on one journey, with PRs in motion
-  first and problems looping back to Repair. The stations are Issue, Repair,
-  Pre-commit (local checks, then the pre-commit and commit-message hooks),
-  Commit (signatures, sign-off and any post-commit hooks), Push (pre-push
+  first and problems looping back to Repair. The stations are Issue, Repair
+  (the change and the local checks, one loop), Commit (the pre-commit,
+  commit-message and post-commit hooks, signatures and sign-off), Push (pre-push
   hooks, mergeability and the pull ref), then CI, Images and CodeRabbit, which
   a push starts together: each of the three still running glows, and any of
   them opens its own lanes when clicked. The PR is opened
   once, so it is a marker over Push rather than a station. Hook lanes list the
-  hooks the repository's `.pre-commit-config.yaml` declares at each stage. CI and
+  hooks the repository's `.pre-commit-config.yaml` declares at each stage. Local
+  checks and hooks Pulsar has no record of, because another agent or a terminal
+  ran them, are left out rather than shown as missing. CI and
   Images show one lane per workflow job (matrix shards as one lane), including
   jobs an earlier run had that have not started yet and workflows waiting for
-  approval; CodeRabbit shows its review state. Review holds the PR Advisor,
-  which starts after CI is green and is counted in specialists when its jobs
-  name them, plus open threads. E2E shows the runs selected and dispatched for
+  approval; CodeRabbit shows one lane, its actionable findings, which are its
+  open threads on the head. PR Advisor starts after CI is green and shows one
+  lane per job its run created, plus open threads from people or other bots. E2E shows the runs selected and dispatched for
   this PR, each split into Docker and Podman jobs. Approval (human review, branch protection and reviewer
   follow-up) and Land. Hooks come from the `git commit` and `git push`
   that Pulsar runs; a commit or push with `--no-verify` reads as hooks skipped.
@@ -273,15 +275,19 @@ Pulsar kept, marked partial. A side feed shows live GitHub updates.
 
 ### Style, sound and celebrations
 
-- **Page styles** on the T button: Normal or Halloween (stitched patch headings
-  and buttons in pumpkin colours, a jack-o'-lantern and an occasional bat), each
-  in light or dark.
+- **Page styles** on the T button, each in light or dark: Normal; Halloween
+  (pumpkin colours, a jack-o'-lantern A, spiders, an occasional bat and a witch
+  on the journey); or Crayon (a kid's drawing: ruled paper and crayons in
+  light, a chalkboard in dark, with handwritten headings, wobbly hand-drawn
+  panels, bunting, a sun (or moon) for the light and dark button, a snail, ladybugs on the journey lanes and a
+  paper plane for the orb).
 - **Music** on the note button: a short loop made on the fly for the style
-  (lo-fi keys or a haunted harpsichord). Off by default; it
+  (lo-fi keys, a haunted harpsichord or a toy piano). Off by default; it
   keeps playing across pages and is mixed into recordings.
 - **Celebrations:** a PR landing at main sprays colourful candies, lollipops
-  and a few gems (Normal) or jack-o'-lanterns and bats (Halloween). An approved
-  review sprays candies too (pumpkins at Halloween). Real celebrations
+  and a few gems (Normal), jack-o'-lanterns and bats (Halloween), or crayons
+  and stars (Crayon). An approved review sprays candies too (pumpkins at
+  Halloween, crayons in Crayon). Real celebrations
   need a newly confirmed GitHub merge or approval.
 - **Record** on a Live journey replays it and saves a 1440p, 60 fps video named
   like `nemoclaw-pr-12491.mp4`.
@@ -497,8 +503,8 @@ states, not interchangeable progress labels.
 Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
 commit credentials or runtime data. The web service binds to loopback; it is
 not a hosted multi-user service. Project logos load from external sources;
-fonts are bundled locally (Inter, and Graduate for the Halloween style, both
-under the SIL Open Font License in `public/fonts/`).
+Inter is bundled locally under the SIL Open Font License in `public/fonts/`;
+Crayon's handwritten headings use faces already on the system.
 
 ```sh
 npm run check

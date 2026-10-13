@@ -1,0 +1,281 @@
+/* ── Crayon style ───────────────────────────────────────
+   <html data-style="crayon">: the page as a kid's drawing. Crayon Light is ruled paper in a box of crayons; Crayon Dark
+   is a chalkboard with chalk colours and a wooden tray. Headings, buttons and tabs use a handwritten system face; body
+   text, tables, PR lists and logs keep the Normal faces and AA contrast. Panels get wobbly hand-drawn edges and a
+   crayon shadow. The receipt paper and the machine keep their own colours. crayon.js adds the doodles: bunting, a sun
+   or moon on the light and dark button, clouds, a snail, and a paper plane that loops off the brand. */
+.cr-sky,.cr-flyer,.cr-snail,.jl-plane,.jl-lane-bug{display:none}
+
+[data-style="crayon"]{
+ --hand:"Chalkboard SE","Marker Felt","Comic Sans MS","Segoe Print","Bradley Hand",cursive;
+ --wobble:14px 5px 16px 6px/6px 16px 5px 14px;--wobble-sm:10px 4px 12px 5px/5px 12px 4px 10px;--blob:47% 53% 42% 58%/56% 44% 57% 43%;
+ --bg:#fbf6ea;--bg-glow:#ffe8b8;
+ --surface:#fffdf7;--surface-2:#fbf5e6;--surface-3:#f4ecd8;
+ --line:#e4d8bf;--line-strong:#c9b690;
+ --ink:#2b2118;--ink-2:#4a3d30;--muted:#6b5c4b;
+ --amethyst:#7b3fc4;--amethyst-soft:#7b3fc41c;--amethyst-ink:#5b2a99;
+ --emerald:#2d9b6a;--emerald-soft:#2d9b6a1f;--emerald-ink:#1d6b48;
+ --topaz:#f08c00;--topaz-soft:#f08c0021;--topaz-ink:#9a5600;
+ --ruby:#e63946;--ruby-soft:#e639461c;--ruby-ink:#b0222f;
+ --sapphire:#2f6fdb;--sapphire-soft:#2f6fdb1c;--sapphire-ink:#1f4fa8;
+ --accent:var(--sapphire);--focus:0 0 0 3px #2f6fdb66;
+ --pencil:color-mix(in srgb,var(--ink) 72%,transparent);
+ --smudge:color-mix(in srgb,var(--ink) 14%,transparent);
+ --shadow:3px 4px 0 var(--smudge);
+ --shadow-lg:5px 7px 0 var(--smudge),0 12px 30px #2b211814;
+ --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='6'%3E%3Cpath d='M0 3q5-4 10 0t10 0' fill='none' stroke='%23e63946' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+[data-style="crayon"][data-theme="dark"]{
+ --bg:#1c3a2f;--bg-glow:#2a5242;
+ --surface:#22463a;--surface-2:#274d40;--surface-3:#2d5647;
+ --line:#3f6a5a;--line-strong:#6a9584;
+ --ink:#f7f4ea;--ink-2:#e2decf;--muted:#bad3c6;
+ --amethyst:#c39bff;--amethyst-soft:#c39bff26;--amethyst-ink:#d9c2ff;
+ --emerald:#7ee0a8;--emerald-soft:#7ee0a824;--emerald-ink:#a6f0c4;
+ --topaz:#ffd166;--topaz-soft:#ffd16624;--topaz-ink:#ffe199;
+ --ruby:#ff8a8a;--ruby-soft:#ff8a8a26;--ruby-ink:#ffb3b3;
+ --sapphire:#8ec5ff;--sapphire-soft:#8ec5ff26;--sapphire-ink:#b8dbff;
+ --focus:0 0 0 3px #ffd16680;
+ --pencil:#f4f1e6b3;
+ --smudge:#0000004d;
+ --shadow:3px 4px 0 var(--smudge);
+ --shadow-lg:5px 7px 0 var(--smudge),0 16px 40px #0006;
+ --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='6'%3E%3Cpath d='M0 3q5-4 10 0t10 0' fill='none' stroke='%23ffd166' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Paper: faint blue rules, a red margin and two soft crayon smears. Chalkboard: chalk dust where it was wiped. */
+[data-style="crayon"] body{background:none}
+[data-style="crayon"]{background:
+ linear-gradient(90deg,transparent 14px,#e6394633 14px 16px,transparent 16px),
+ repeating-linear-gradient(transparent 0 29px,#4895ef1f 29px 30px),
+ radial-gradient(900px 420px at 8% -10%,#ffd60a2e,transparent 60%),
+ radial-gradient(800px 420px at 105% 0%,#4895ef1f,transparent 60%),var(--bg)}
+[data-style="crayon"][data-theme="dark"]{background:
+ url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .16 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+ radial-gradient(760px 220px at 22% 16%,#ffffff14,transparent 70%),
+ radial-gradient(620px 180px at 74% 34%,#ffffff0f,transparent 70%),
+ radial-gradient(900px 260px at 40% 82%,#ffffff10,transparent 70%),
+ radial-gradient(1200px 700px at 50% 40%,#2a5444,transparent 75%),var(--bg)}
+[data-style="crayon"][data-theme="dark"] :where(h1,h2,h3,.jl-label strong,.brand-word){text-shadow:0 0 1px #fff8,0 0 6px #ffffff1f}
+
+/* Top bar: a rainbow crayon stripe in light, the chalk tray in dark */
+[data-style="crayon"] .topbar{border-bottom:3px solid transparent;border-image:linear-gradient(90deg,#e63946,#f4a261 18%,#ffd60a 35%,#52b788 52%,#4895ef 70%,#9d4edd 88%,#e63946) 1}
+[data-style="crayon"][data-theme="dark"] .topbar{border-image:none;border-bottom:6px solid #8a5a32;box-shadow:0 2px 0 #5b3a1f}
+[data-style="crayon"] .nav-item{font-family:var(--hand);font-size:14px}
+[data-style="crayon"] .nav-item.active{border-radius:var(--wobble-sm);box-shadow:inset 0 0 0 2px var(--pencil),2px 3px 0 var(--smudge)}
+[data-style="crayon"] .nav-item.active .icon{color:var(--ruby)}
+[data-style="crayon"] .nav-live{background:var(--ruby)}
+[data-style="crayon"] .avatar{background:linear-gradient(135deg,#e63946,#f08c00 50%,#2f6fdb);font-family:var(--hand)}
+[data-style="crayon"] .brand-mark{--pulsar-beam:#ffd60a;--pulsar-spark:#fff7c2;filter:drop-shadow(1px 2px 0 var(--smudge))}
+[data-style="crayon"] #pulsar-gem stop:nth-child(1){stop-color:#ffd60a}
+[data-style="crayon"] #pulsar-gem stop:nth-child(2){stop-color:#f4a261}
+[data-style="crayon"] #pulsar-gem stop:nth-child(3){stop-color:#e63946}
+
+/* Brand: every letter its own crayon, a little crooked, and they jiggle when pointed at */
+[data-style="crayon"] .brand-word{align-items:baseline;font-family:var(--hand);font-size:21px;font-weight:700;letter-spacing:.01em}
+[data-style="crayon"] .bl{display:inline-block;color:var(--c);transition:transform .3s var(--ease)}
+[data-style="crayon"] .bl-0{--c:#d62839;transform:rotate(-6deg)}
+[data-style="crayon"] .bl-1{--c:#d9480f;transform:translateY(1px) rotate(4deg)}
+[data-style="crayon"] .bl-2{--c:#b08900;transform:rotate(-3deg)}
+[data-style="crayon"] .bl-3{--c:#2b8a3e;transform:translateY(-1px) rotate(5deg)}
+[data-style="crayon"] .bl-4{--c:#1f63d6;transform:rotate(-4deg)}
+[data-style="crayon"] .bl-5{--c:#7b2fbf;transform:translateY(1px) rotate(6deg)}
+[data-style="crayon"][data-theme="dark"] .bl-0{--c:#ff8a8a}
+[data-style="crayon"][data-theme="dark"] .bl-1{--c:#ffb070}
+[data-style="crayon"][data-theme="dark"] .bl-2{--c:#ffe066}
+[data-style="crayon"][data-theme="dark"] .bl-3{--c:#8ce99a}
+[data-style="crayon"][data-theme="dark"] .bl-4{--c:#8ec5ff}
+[data-style="crayon"][data-theme="dark"] .bl-5{--c:#d9b3ff}
+@media (prefers-reduced-motion:no-preference){
+ [data-style="crayon"] .brand:hover .bl{animation:cr-jiggle .5s ease-in-out calc(var(--j,0) * 60ms)}
+ [data-style="crayon"] .bl-1{--j:1}[data-style="crayon"] .bl-2{--j:2}[data-style="crayon"] .bl-3{--j:3}[data-style="crayon"] .bl-4{--j:4}[data-style="crayon"] .bl-5{--j:5}
+}
+@keyframes cr-jiggle{30%{translate:0 -4px;rotate:-8deg}60%{translate:0 1px;rotate:6deg}}
+
+/* Handwritten headings, underlined with a crayon squiggle */
+[data-style="crayon"] :where(h1,h2,h3,h4){font-family:var(--hand);font-weight:700;letter-spacing:0}
+[data-style="crayon"] :is(.page-header h1,.ws-identity h1,.hero h1){text-decoration:underline wavy var(--ruby) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
+[data-style="crayon"] .hero h1 span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--sapphire-ink)}
+[data-style="crayon"] :is(.hero-gem strong,.project-card-stats b){font-family:var(--hand)}
+
+/* Panels and cards drawn by hand, a little crooked, with a crayon shadow */
+[data-style="crayon"] :is(.panel,.run-card,.hero-gem,.project-card,.api-meter){border:2px solid var(--pencil);border-radius:var(--wobble);box-shadow:var(--shadow)}
+[data-style="crayon"] .project-card-wrap:nth-child(3n+1)>.project-card{rotate:-.5deg}
+[data-style="crayon"] .project-card-wrap:nth-child(3n+2)>.project-card{rotate:.4deg}
+[data-style="crayon"] .project-card:hover{box-shadow:var(--shadow-lg);border-color:var(--ink)}
+[data-style="crayon"] :is(.project-card.is-running,.run-card.tone-amethyst){border-color:var(--emerald);box-shadow:3px 4px 0 color-mix(in srgb,var(--emerald) 35%,transparent)}
+[data-style="crayon"] .panel-head{border-bottom:2px dashed var(--line-strong)}
+/* After dark the Live journey is its own little chalkboard in a wooden frame. */
+[data-style="crayon"][data-theme="dark"] .jl-journey{border:7px solid #9a6a3c;border-radius:10px;background:radial-gradient(900px 260px at 30% 30%,#ffffff0d,transparent 70%),#1f4335;
+ box-shadow:inset 0 0 0 1px #5b3a1f,inset 0 0 24px #0005,0 0 0 1px #5b3a1f,4px 6px 0 #0005}
+[data-style="crayon"][data-theme="dark"] .jl-journey .panel-head{border-bottom-color:#f7f4ea40}
+
+/* Chalk doodles in the bottom corners, behind the page. */
+.cr-doodles{display:none}
+[data-style="crayon"] .cr-doodles{display:block;position:fixed;inset:auto 0 0 0;height:0;z-index:-1;pointer-events:none}
+.cr-doodle{position:absolute;bottom:14px;width:300px;height:220px;opacity:.5;overflow:visible}
+.cr-doodle.left{left:24px}
+.cr-doodle.right{right:24px}
+.cr-doodle :is(path,circle){fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14 2.5}
+.cr-doodle .d1{stroke:#e63946}.cr-doodle .d2{stroke:#f08c00}.cr-doodle .d3{stroke:#e0b400}.cr-doodle .d4{stroke:#2d9b6a}.cr-doodle .d5{stroke:#2f6fdb}.cr-doodle .d6{stroke:#8e44c9}
+[data-theme="dark"] .cr-doodle{opacity:.55}
+[data-theme="dark"] .cr-doodle .d1{stroke:#ff9aa2}[data-theme="dark"] .cr-doodle .d2{stroke:#ffc08a}[data-theme="dark"] .cr-doodle .d3{stroke:#fff1a1}
+[data-theme="dark"] .cr-doodle .d4{stroke:#a8f0c6}[data-theme="dark"] .cr-doodle .d5{stroke:#a6d4ff}[data-theme="dark"] .cr-doodle .d6{stroke:#e0c3ff}
+@media (max-width:1100px){.cr-doodle.left{display:none}}
+@media (max-width:820px){[data-style="crayon"] .cr-doodles{display:none}}
+
+/* Buttons: crayon-coloured with hatching, an ink outline and a shadow that presses in */
+[data-style="crayon"] .button{font-family:var(--hand);font-weight:700;border:2px solid var(--pencil);border-radius:var(--wobble-sm);box-shadow:2px 3px 0 var(--smudge);transition:transform .12s,box-shadow .12s,background .15s}
+[data-style="crayon"] .button:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 4px 0 var(--smudge)}
+[data-style="crayon"] .button:active:not(:disabled){transform:translate(2px,3px);box-shadow:0 0 0 var(--smudge)}
+[data-style="crayon"] .button.primary{background:repeating-linear-gradient(-58deg,#ffffff1f 0 2px,transparent 2px 6px),#2a62c9;color:#fff;border-color:#163b80}
+[data-style="crayon"] .button.primary:hover:not(:disabled){box-shadow:3px 4px 0 #163b8099}
+[data-style="crayon"] .button.danger{background:repeating-linear-gradient(-58deg,#ffffff1f 0 2px,transparent 2px 6px),#c92a37;color:#fff;border-color:#7a1720}
+[data-style="crayon"] .button.green{background:repeating-linear-gradient(-58deg,color-mix(in srgb,var(--emerald) 22%,transparent) 0 2px,transparent 2px 6px),var(--emerald-soft)}
+[data-style="crayon"] .button.amber{background:repeating-linear-gradient(-58deg,color-mix(in srgb,var(--topaz) 26%,transparent) 0 2px,transparent 2px 6px),var(--topaz-soft)}
+[data-style="crayon"] .button.ghost{background:var(--surface)}
+[data-style="crayon"][data-theme="dark"] .button.primary{background:repeating-linear-gradient(-58deg,#ffffff1a 0 2px,transparent 2px 6px),#2558b8;border-color:#b8dbff99}
+[data-style="crayon"] .button:focus-visible{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--sapphire)}
+[data-style="crayon"] :is(.icon-button:hover:not(:disabled),.icon-button.active){border-radius:var(--wobble-sm);box-shadow:inset 0 0 0 2px var(--pencil)}
+[data-style="crayon"] :is(.style-toggle[aria-expanded="true"],.music-toggle[aria-pressed="true"]){background:#ffd60a40;color:var(--ink);border-radius:var(--wobble-sm);box-shadow:inset 0 0 0 2px var(--pencil)}
+
+/* Fields, tabs, segmented controls and badges */
+[data-style="crayon"] :is(.field,.search,.select-pill){border:2px solid var(--line-strong);border-radius:var(--wobble-sm)}
+[data-style="crayon"] :is(.field,.search,.select-pill):is(:focus,:focus-within){border-color:var(--sapphire)}
+[data-style="crayon"] .tabs{border-bottom:2px dashed var(--line-strong)}
+[data-style="crayon"] .tabs [role="tab"]{font-family:var(--hand);font-size:14.5px}
+[data-style="crayon"] .tabs [role="tab"][aria-selected="true"]::after{height:6px;bottom:-4px;border-radius:0;background:var(--squiggle) repeat-x center/20px 6px}
+[data-style="crayon"] .tabs [role="tab"][aria-selected="true"] .icon{color:var(--ruby)}
+[data-style="crayon"] .segmented{border:2px solid var(--line-strong);border-radius:var(--wobble-sm)}
+[data-style="crayon"] .segmented button{font-family:var(--hand)}
+[data-style="crayon"] .segmented button[aria-pressed="true"]{border-radius:var(--wobble-sm);box-shadow:inset 0 0 0 2px var(--pencil),2px 2px 0 var(--smudge)}
+[data-style="crayon"] .badge{border:1.5px solid color-mix(in srgb,var(--tone) 70%,transparent);border-radius:var(--wobble-sm)}
+[data-style="crayon"] :is(.badge i,.gem-dot){border-radius:50%;transform:none}
+[data-style="crayon"] #toast{border-radius:var(--wobble);font-family:var(--hand)}
+[data-style="crayon"] .style-menu{border:2px solid var(--pencil);border-radius:var(--wobble);box-shadow:var(--shadow-lg)}
+[data-style="crayon"] .sm-name{font-family:var(--hand);font-size:15px}
+[data-style="crayon"] .sm-item:is(:hover,:focus-visible){background:#ffd60a33;box-shadow:inset 0 0 0 2px var(--pencil);border-radius:var(--wobble-sm)}
+[data-style="crayon"] .sm-check{color:var(--emerald-ink)}
+.sm-icon.is-crayon svg{width:28px;height:28px}
+[data-style="crayon"] .thanks-note{font-family:var(--hand);color:#2b2118;background:#ffe066;border-radius:3px;rotate:-3deg;box-shadow:3px 4px 0 #2b211833}
+
+/* Doodles under the top bar: bunting across, and clouds drifting behind the bar */
+[data-style="crayon"] .cr-sky{display:block;position:absolute;left:0;right:0;top:100%;height:0;pointer-events:none}
+.cr-bunting{position:absolute;left:0;right:0;top:0;height:24px;display:flex;overflow:hidden}
+.cr-bunting svg{flex:none;width:420px;height:24px;overflow:visible}
+.cr-string{fill:none;stroke:var(--pencil);stroke-width:1.6}
+.cr-flag{stroke:#2b211866;stroke-width:1.2;stroke-linejoin:round;transform-box:fill-box;transform-origin:50% 0}
+[data-theme="dark"] .cr-flag{stroke:#f4f1e655;opacity:.88}
+.cr-cloud{position:absolute;z-index:-1;top:-56px;width:70px;height:34px;opacity:.55}
+.cr-cloud svg{display:block;width:100%;height:100%}
+.cr-cloud path{fill:#fff;stroke:#4895ef;stroke-width:1.8;stroke-linejoin:round}
+[data-theme="dark"] .cr-cloud path{fill:#ffffff1a;stroke:#f4f1e680}
+.cr-cloud.c1{left:22%}
+.cr-cloud.c2{left:58%;top:-46px;width:52px;height:26px;opacity:.45}
+/* The light and dark button is the sun or the moon, a little larger than the other icons. */
+.cr-toggle{display:none}
+[data-style="crayon"] .theme-toggle :is(.theme-sun,.theme-moon){display:none}
+[data-style="crayon"] .cr-toggle{display:block;position:relative;width:30px;height:30px}
+.cr-toggle svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+@media (prefers-reduced-motion:no-preference){[data-style="crayon"] .theme-toggle:hover .cr-toggle{animation:cr-jiggle .5s ease-in-out}}
+.cr-rays path{stroke:#f4a261;stroke-width:3.2;stroke-linecap:round}
+.cr-rays{transform-origin:32px 32px}
+.cr-sun-face{fill:#ffd60a;stroke:#e07a00;stroke-width:1.8}
+.cr-eye{fill:#2b2118}
+.cr-smile{fill:none;stroke:#2b2118;stroke-width:1.8;stroke-linecap:round}
+.cr-cheek{fill:#ff8fa3;opacity:.7}
+.cr-moon{display:none}
+.cr-moon-face{fill:#fff3c4;stroke:#f4f1e6;stroke-width:1.4}
+.cr-stars path{fill:#ffd166}
+[data-theme="dark"] .cr-sun{display:none}
+[data-theme="dark"] .cr-moon{display:block}
+@media (prefers-reduced-motion:no-preference){
+ [data-style="crayon"] .cr-flag{animation:cr-flutter 2.8s ease-in-out calc(var(--i) * -.7s) infinite alternate}
+ [data-style="crayon"] .cr-rays{animation:cr-spin 40s linear infinite}
+ [data-style="crayon"] .cr-cloud.c1{animation:cr-drift 70s linear -20s infinite}
+ [data-style="crayon"] .cr-cloud.c2{animation:cr-drift 95s linear -60s infinite}
+ [data-style="crayon"] .cr-stars path{animation:cr-twinkle 2.4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+ [data-style="crayon"] .cr-stars path+path{animation-delay:-1.2s}
+}
+@keyframes cr-flutter{from{rotate:-5deg}to{rotate:5deg}}
+@keyframes cr-spin{to{rotate:360deg}}
+@keyframes cr-drift{from{translate:-40vw 0}to{translate:60vw 0}}
+@keyframes cr-twinkle{from{scale:.75;opacity:.6}to{scale:1.1;opacity:1}}
+
+/* The snail: crawls along the bottom of the page, very slowly, and turns around at the edge. */
+[data-style="crayon"] .cr-snail{display:block;position:fixed;left:0;bottom:6px;z-index:5;width:46px;height:29px;pointer-events:none;animation:cr-crawl 160s linear infinite}
+.cr-snail svg{display:block;width:100%;height:100%;overflow:visible}
+.sn-body{fill:#c3e88d;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
+.sn-horn{fill:none;stroke:#2b2118;stroke-width:1.4;stroke-linecap:round}
+.sn-tip{fill:#2b2118}
+.sn-shell{fill:#f4a261;stroke:#2b2118;stroke-width:1.5}
+.sn-swirl{fill:none;stroke:#9a3412;stroke-width:1.6;stroke-linecap:round}
+[data-theme="dark"] .cr-snail{filter:drop-shadow(0 0 1px #f4f1e699)}
+@keyframes cr-crawl{0%{translate:-50px 0;scale:1 1}49.9%{translate:calc(100vw + 10px) 0;scale:1 1}50%{translate:calc(100vw + 10px) 0;scale:-1 1}99.9%{translate:-50px 0;scale:-1 1}100%{translate:-50px 0;scale:1 1}}
+
+/* The paper plane crayon.js flies off the brand. */
+[data-style="crayon"] .cr-flyer{display:block;position:fixed;left:0;top:0;z-index:40;width:40px;height:25px;margin:-12.5px 0 0 -20px;pointer-events:none;opacity:0}
+:is(.cr-flyer,.jl-plane) svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(1px 2px 0 #2b211833)}
+.pl-wing{fill:#fff;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
+.pl-under{fill:#cfe3ff;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
+.pl-fold{fill:none;stroke:#2b2118;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){[data-style="crayon"] :is(.cr-flyer,.cr-snail){display:none}}
+
+/* Live journey: the orb is a paper plane, the stations are crayon blobs and every lane gets a ladybug. */
+[data-style="crayon"] .jl{--amethyst:#2f6fdb;--amethyst-soft:#2f6fdb1f;--amethyst-ink:#1f4fa8}
+[data-style="crayon"][data-theme="dark"] .jl{--amethyst:#8ec5ff;--amethyst-soft:#8ec5ff26;--amethyst-ink:#b8dbff}
+[data-style="crayon"] .jl-gem{border-width:2px;border-radius:var(--blob);border-color:var(--pencil)}
+[data-style="crayon"] .jl-gem::before{border-radius:var(--blob)}
+[data-style="crayon"] .jl-label strong{font-family:var(--hand);font-size:13.5px}
+[data-style="crayon"] .jl-wave{stroke-dasharray:6 6;stroke-width:2.2}
+/* Stations not yet reached are outlined in a box of chalk colours; reached, active and failed keep their state colours. */
+[data-style="crayon"][data-theme="dark"] .jl-wave:not(.lit){stroke:#f7f4ea8c}
+[data-style="crayon"][data-theme="dark"] .jl-station:not(.done,.active,.parallel,.off,.before,.where) .jl-gem{border-color:var(--chalk,#f7f4eab3);color:var(--chalk,var(--ink-2));background:#ffffff0a}
+[data-style="crayon"][data-theme="dark"] .jl-station:not(.done,.active,.parallel,.off,.before,.where) .jl-label strong{color:var(--ink-2)}
+[data-style="crayon"][data-theme="dark"] :is(.jl-station[data-station="0"],.jl-station[data-station="6"]){--chalk:#ff9aa2}
+[data-style="crayon"][data-theme="dark"] :is(.jl-station[data-station="1"],.jl-station[data-station="7"]){--chalk:#ffc08a}
+[data-style="crayon"][data-theme="dark"] :is(.jl-station[data-station="2"],.jl-station[data-station="8"]){--chalk:#fff1a1}
+[data-style="crayon"][data-theme="dark"] :is(.jl-station[data-station="3"],.jl-station[data-station="9"]){--chalk:#a8f0c6}
+[data-style="crayon"][data-theme="dark"] :is(.jl-station[data-station="4"],.jl-station[data-station="10"]){--chalk:#a6d4ff}
+[data-style="crayon"][data-theme="dark"] .jl-station[data-station="5"]{--chalk:#e0c3ff}
+[data-style="crayon"] .jl-orb :is(.jl-orb-core,.jl-orb-star,.jl-orb-ring){display:none}
+[data-style="crayon"] .jl-plane{display:block;position:absolute;left:-22px;top:-16px;width:44px;height:28px;transform-origin:22px 14px}
+[data-style="crayon"] .jl-orb.rev .jl-plane{transform:scaleX(-1)}
+[data-style="crayon"] .jl-trail i{border-radius:2px;filter:none;width:7px;height:3px;margin:-1.5px 0 0 -3.5px;background:var(--pencil)}
+[data-style="crayon"] .jl-lane-core{display:none}
+[data-style="crayon"] .jl-lane-bug{display:block;position:absolute;left:-11px;top:-11px;width:22px;height:22px;transform:rotate(90deg)}
+[data-style="crayon"] .jl-island.flip .jl-lane-bug{transform:rotate(-90deg)}
+[data-style="crayon"] .jl-lane-bug svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(1px 1px 0 #2b211840)}
+.lb-legs path{fill:none;stroke:#2b2118;stroke-width:1.3;stroke-linecap:round}
+.lb-head{fill:#2b2118}
+.lb-shell{fill:#e63946;stroke:#2b2118;stroke-width:1.4}
+.lb-seam{stroke:#2b2118;stroke-width:1.2}
+.lb-spots circle{fill:#2b2118}
+.lb-eye{fill:#fff}
+/* CodeRabbit's lane keeps its bunny, drawn in white crayon with a pink tail. */
+[data-style="crayon"] .jl-lane-dot:has(.jl-lane-rabbit) .jl-lane-bug{display:none}
+[data-style="crayon"] .jl-lane-rabbit{display:block;position:absolute;left:-15px;top:-17px;width:30px;height:20px;color:#fffdf7;filter:drop-shadow(0 0 .6px #2b2118) drop-shadow(0 0 .6px #2b2118) drop-shadow(1px 1px 0 #2b211840)}
+[data-style="crayon"] .jl-lane-rabbit svg{display:block;width:100%;height:100%;fill:currentColor}
+[data-style="crayon"] .jl-lane-rabbit .rb-tail{fill:#ff8fa3}
+[data-style="crayon"] .jl-lane-rabbit .rb-eye{fill:#2b2118}
+[data-style="crayon"] .jl-island.flip .jl-lane-rabbit svg{transform:scaleX(-1)}
+@media (prefers-reduced-motion:no-preference){
+ [data-style="crayon"] .jl-orb.flying .jl-plane{animation:cr-glide 1.1s ease-in-out infinite alternate}
+ [data-style="crayon"] .jl-orb.rev.flying .jl-plane{animation-name:cr-glide-rev}
+ [data-style="crayon"] .jl-island.split .lb-legs{animation:cr-scuttle .18s linear infinite alternate;transform-origin:12px 13px}
+ [data-style="crayon"] .jl-lane-dot.rest .jl-lane-bug svg{animation:cr-peek 1s ease-in-out infinite alternate}
+ [data-style="crayon"] .jl-island.split .jl-lane-rabbit svg{animation:jl-rabbit-hop .32s ease-in-out infinite alternate}
+ [data-style="crayon"] .jl-island.flip.split .jl-lane-rabbit svg{animation-name:jl-rabbit-hop-rev}
+}
+@keyframes cr-glide{from{transform:translateY(1px) rotate(4deg)}to{transform:translateY(-3px) rotate(-5deg)}}
+@keyframes cr-glide-rev{from{transform:scaleX(-1) translateY(1px) rotate(4deg)}to{transform:scaleX(-1) translateY(-3px) rotate(-5deg)}}
+@keyframes cr-scuttle{to{transform:scaleY(.8)}}
+@keyframes cr-peek{to{transform:scale(1.12) rotate(6deg)}}
+
+@media (max-width:820px){
+ [data-style="crayon"] :is(.cr-cloud.c2,.cr-snail){display:none}
+ [data-style="crayon"] .brand-word{font-size:18px}
+ [data-style="crayon"] .bottom-item{font-family:var(--hand)}
+ [data-style="crayon"] .bottom-item.active{background:#ffd60a33}
+}
+@media (forced-colors:active){[data-style="crayon"] :is(.cr-sky,.cr-snail,.cr-flyer){display:none}}

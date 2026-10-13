@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {STYLES,STYLE_NAMES,menuMarkup,nextFocus,openFocus,toggleLabel,normalizeStyle} from '../public/style-menu.js';
 import {batFrames} from '../public/halloween.js';
+import {planeFrames} from '../public/crayon.js';
 
 const THEME_JS=readFileSync(new URL('../public/theme.js',import.meta.url),'utf8');
 
@@ -21,12 +22,10 @@ function boot(stored={},{dark=false}={}){
 test('retired style values migrate to Normal under the same key',()=>{
   const off=boot({'pulsar-style':'classic'});
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
-  assert.equal('patches' in off.root.dataset,false);
   assert.equal(off.store.get('pulsar-style'),'normal','and is saved again as normal');
 
   const on=boot({'pulsar-style':'halloween'});
   assert.equal(on.root.dataset.style,'halloween');
-  assert.equal(on.root.dataset.patches,'');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
   for(const [value,style] of [['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
@@ -49,7 +48,6 @@ test('a chosen style persists and is applied before first paint on the next load
   const first=boot({'pulsar-theme':'dark'});
   assert.equal(first.api.set('halloween'),'halloween');
   assert.equal(first.root.dataset.style,'halloween');
-  assert.equal(first.root.dataset.patches,'');
   assert.equal(first.meta.content,'#150b21');
   const next=boot(first.stored());
   assert.equal(next.root.dataset.style,'halloween');
@@ -59,38 +57,51 @@ test('a chosen style persists and is applied before first paint on the next load
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
-  assert.equal('patches' in next.root.dataset,false);
+  assert.deepEqual(Object.keys(next.root.dataset).sort(),['theme'],'Normal leaves only the theme on the root');
   assert.equal(boot(next.stored()).api.get(),'normal');
   assert.equal(next.api.set('bogus'),'normal','unknown values fall back to Normal');
 });
 
-test('the menu offers Normal and Halloween as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','halloween']);
+test('Crayon is paper in light and a chalkboard in dark, and persists like the others',()=>{
+  const b=boot();
+  assert.equal(b.api.set('crayon'),'crayon');
+  assert.equal(b.root.dataset.style,'crayon');
+  assert.equal(b.meta.content,'#fbf6ea');
+  const next=boot({...b.stored(),'pulsar-theme':'dark'});
+  assert.equal(next.api.get(),'crayon');
+  assert.equal(next.meta.content,'#1c3a2f');
+  assert.deepEqual(next.writes,[]);
+});
+
+test('the menu offers Normal, Halloween and Crayon as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','halloween','crayon']);
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
     assert.deepEqual(items,STYLES.map(s=>[s,String(s===current)]));
-    assert.equal((html.match(/tabindex="-1"/g)||[]).length,2,'items are reached with the arrow keys, not Tab');
+    assert.equal((html.match(/tabindex="-1"/g)||[]).length,3,'items are reached with the arrow keys, not Tab');
     assert.match(toggleLabel(current),new RegExp(`Page style: ${STYLE_NAMES[current]}\\.`));
   }
   assert.match(menuMarkup('normal'),/sm-icon is-normal[^>]*>Aa</);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-varsity/);
   assert.match(menuMarkup('normal'),/sm-icon is-halloween/);
+  assert.match(menuMarkup('normal'),/sm-icon is-crayon/);
   assert.doesNotMatch(menuMarkup('halloween'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
 });
 
 test('arrow keys, Home and End move focus through the menu and wrap; opening focuses the checked item',()=>{
-  assert.equal(nextFocus('ArrowDown',0,2),1);
-  assert.equal(nextFocus('ArrowDown',1,2),0);
-  assert.equal(nextFocus('ArrowUp',0,2),1);
-  assert.equal(nextFocus('Home',1,2),0);
-  assert.equal(nextFocus('End',0,2),1);
-  assert.equal(nextFocus('Enter',1,2),null,'Enter activates the item as a click');
+  assert.equal(nextFocus('ArrowDown',0,3),1);
+  assert.equal(nextFocus('ArrowDown',2,3),0);
+  assert.equal(nextFocus('ArrowUp',0,3),2);
+  assert.equal(nextFocus('Home',2,3),0);
+  assert.equal(nextFocus('End',0,3),2);
+  assert.equal(nextFocus('Enter',1,3),null,'Enter activates the item as a click');
   assert.equal(openFocus('halloween'),1);
+  assert.equal(openFocus('crayon'),2);
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
-  assert.equal(openFocus('normal','last'),1);
+  assert.equal(openFocus('normal','last'),2);
 });
 
 test('the bat starts and ends hidden at the lantern and circles it',()=>{
@@ -101,4 +112,13 @@ test('the bat starts and ends hidden at the lantern and circles it',()=>{
   const xs=f.slice(3,-2).map(x=>Number(/translate\(([-\d.]+)px/.exec(x.transform)[1]));
   assert.ok(Math.min(...xs)<g.cx-g.w/2&&Math.max(...xs)>g.cx+g.w/2,'the loop passes both sides of the letter');
   assert.ok(Number(/,([-\d.]+)px\)/.exec(f.at(-1).transform)[1])<0,'it leaves off the top of the page');
+});
+
+test('the paper plane leaves the brand hidden, loops once upside down and glides off the right edge',()=>{
+  const f=planeFrames({cx:120,cy:30},1280);
+  assert.equal(f[0].opacity,0);assert.equal(f.at(-1).opacity,0);
+  assert.ok(f.every((x,i)=>i===0||x.offset>=f[i-1].offset),'offsets increase');
+  const rot=f.map(x=>Number(/rotate\(([-\d.]+)deg/.exec(x.transform)[1]));
+  assert.ok(rot.some(r=>Math.abs(r+180)<20),'it is upside down at the top of the loop');
+  assert.ok(Number(/translate\(([-\d.]+)px/.exec(f.at(-1).transform)[1])>1280,'it leaves past the right edge');
 });

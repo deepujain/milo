@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince} from '../lib/ci-evidence.js';
+import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince,backfillGateJobs} from '../lib/ci-evidence.js';
 test('latest workflow attempts replace historic failure and preserve other workflows',()=>{
  const base={workflow_id:1,event:'pull_request',head_sha:'head',html_url:'https://github.com/a/b/actions/runs/1'};
  const rows=latestWorkflows([{...base,id:1,run_started_at:'2026-09-20',conclusion:'failure'},{...base,id:2,run_attempt:3,run_started_at:'2026-09-22',conclusion:'success'},{...base,id:3,workflow_id:2,run_started_at:'2026-09-21',conclusion:'failure'},{...base,id:4,head_sha:'old',run_started_at:'2026-09-23'}],'head');
@@ -46,4 +46,18 @@ test('workflow_run lookup pages back past the first hundred runs', async () => {
   assert.equal(runs.length, 204);
   assert.equal(asked.length, 3);
   assert.match(asked[0], /created=2026-01-01T00:00:00Z\.\.2026-01-02T00:00:00Z/);
+});
+
+test('gate runs saved without their job list are read once so each job gets a lane',async()=>{
+  const old={id:7,name:'Advisor after CI PR #5',status:'completed',conclusion:'success',jobs:{total:2,passed:2}};
+  const listed={id:8,name:'Other gate',status:'completed',conclusion:'success',jobs:{total:1,list:[{name:'a',state:'success'}]}};
+  const skipped={id:9,name:'Off gate',status:'completed',conclusion:'skipped'};
+  const prs=[{repo:'o/r',evidence:{linked:[old,listed,skipped]}},{repo:'o/r'}],asked=[];
+  const gh=async args=>{asked.push(args[1]);
+    if(/runs\/7\/jobs/.test(args[1]))return JSON.stringify({jobs:[{id:1,name:'Build',status:'completed',conclusion:'success'},{id:2,name:'Specialist / Docs',status:'completed',conclusion:'success'}]});
+    throw new Error(`unexpected ${args[1]}`);};
+  assert.equal(await backfillGateJobs(prs,gh),1);
+  assert.deepEqual(old.jobs.list.map(j=>[j.name,j.state]),[['Build','success'],['Specialist / Docs','success']]);
+  assert.deepEqual(asked,['repos/o/r/actions/runs/7/jobs?per_page=100'],'runs that already list jobs, or were skipped, are not read');
+  assert.equal(await backfillGateJobs(prs,gh),0,'a second pass reads nothing');
 });

@@ -40,6 +40,8 @@
 }
 
 /* ── Base ─────────────────────────────────────────────── */
+.brand-word{display:inline-flex}
+.brand-word b{font-weight:inherit}
 *{box-sizing:border-box}
 html{font-family:var(--font);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 body{margin:0;min-height:100vh;font-size:14px;line-height:1.5;background:radial-gradient(1200px 500px at 10% -10%,var(--bg-glow),transparent 60%),radial-gradient(900px 400px at 110% 0%,color-mix(in srgb,var(--emerald) 8%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
@@ -912,8 +914,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-label strong{font-size:13px;font-weight:620;color:var(--muted);transition:color .3s}
 /* Forked stations share CI's column, so their labels sit beside the gem instead of under it. */
 .jl-label small{font-size:11.5px;color:var(--muted);opacity:.85}
-/* Twelve stations share the track, so a caption stays within the gap to its neighbours. */
-.jl-label small{max-width:max(64px,calc(100vw / 13 - 6px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Eleven stations share the track, so a caption stays within the gap to its neighbours. */
+.jl-label small{max-width:max(64px,calc(100vw / 12 - 6px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jl-station.where .jl-label small{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 16%,transparent);color:var(--tone);opacity:1;font-weight:600}
 .jl-station.where .jl-label small{white-space:nowrap;max-width:min(128px,calc(100vw / 12));overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 .jl-station.pushed .jl-label small{background:var(--emerald-soft);color:var(--emerald-ink)}

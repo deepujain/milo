@@ -47,12 +47,15 @@ test('the config is read at the PR head; a repository without one is false, an u
   assert.equal(await gitHooks(async()=>{throw new Error('HTTP 500');},'o/r','abc'),null);
 });
 
-test('Pre-commit, Commit and Push stations carry the hooks git runs at each, and the PR is a one-time marker on Push', () => {
+test('Commit and Push stations carry the hooks git runs at each, and the PR is a one-time marker on Push', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/const HOOK_STAGES=\[\['pre-commit','Pre-commit hooks','l-commit',JS\.local\],\['commit-msg','Commit message hooks','l-commit',JS\.local\],\['post-commit','Post-commit hooks','l-commit',JS\.commit\],\['pre-push','Pre-push hooks','l-push',JS\.push\]\]/);
+  assert.match(app,/const HOOK_STAGES=\[\['pre-commit','Pre-commit hooks','l-commit',JS\.commit\],\['commit-msg','Commit message hooks','l-commit',JS\.commit\],\['post-commit','Post-commit hooks','l-commit',JS\.commit\],\['pre-push','Pre-push hooks','l-push',JS\.push\]\]/);
   assert.match(app,/r\.id==='signatures'\?JS\.commit:\['merge','pull-ref','push-hooks'\]\.includes\(r\.id\)\?JS\.push:/,'signatures belong to Commit; mergeability and the pull ref to Push');
   assert.match(app,/<span class="jl-pr-flag" hidden style="left:\$\{stationX\(JS\.push\)\}/);
   assert.doesNotMatch(app,/\['pr','PR','pushed'\]/,'there is no PR station');
+  assert.doesNotMatch(app,/'Pre-commit','checks/,'local checks are lanes at Repair, not a station of their own');
+  assert.match(app,/const JS=\{issue:0,change:1,local:1,commit:2,/);
+  assert.match(app,/const locals=localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks Pulsar has no record of are left out of Live');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/hooks:facts\.hooks\?\?null/,'the stored readiness carries the hook config to the browser');
 });

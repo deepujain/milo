@@ -153,7 +153,7 @@ const READINESS_STEPS={
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
  'blocked':(r,pr)=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
-  if(gate==='findings')return {owner:'You',label:'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};
+  if(gate==='findings'){const t=r.rows?.find(x=>x.id==='findings')?.tally;return {owner:'You',label:t?.rabbit&&!t.others?'Resolve CodeRabbit findings':'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};}
   if(gate.startsWith('gate:')&&r.incomplete){const who=(r.gateName||'review gate').replace(/ after CI$/,'');return pr?.maintainer?{owner:'You',label:`Rerun ${who}`,detail:`${r.detail} You maintain this repository, so you can rerun its failed jobs.`,action:'rerun-gate'}:{owner:'Maintainer',label:`${who} run incomplete`,detail:`${r.detail} Only a maintainer can rerun it.`,action:null};}
   if(gate.startsWith('gate:')&&r.coverage)return {owner:'Maintainer',label:'E2E coverage needed',detail:`${r.detail} A code repair cannot clear this, so another Loop on this commit returns the same answer. A maintainer has to provide the coverage or decide on it.`,action:null};
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
@@ -279,8 +279,11 @@ export function watchReport(pr){
  const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),...e2eFailed];
  const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed'),...e2eRunning];
  const counted=ci.total-ci.skipped;
+ // A conflict with the base blocks the PR whatever its checks say, so it leads, and passing counts are left out.
+ const conflict=pr.mergeable==='CONFLICTING'?`Conflicts with ${pr.baseRefName||'base'}`:'';
  const e2eNote=e2eFailed.length?`${e2eFailed.length} E2E ${e2eFailed.length===1?'run':'runs'} failed`:e2eRunning.length?`${e2eRunning.length} E2E ${e2eRunning.length===1?'run':'runs'} running`:'';
- const label=e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
+ const label=conflict?[conflict,ci.failed&&`${ci.failed} failing`,ci.pending&&`${ci.pending} running`].filter(Boolean).join(' · ')
+  :e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
   :!ci.total?'No checks reported yet'
   :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`
   :ci.failed&&ci.pending?`${ci.failed} failing · ${ci.pending} running`

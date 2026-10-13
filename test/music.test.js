@@ -30,6 +30,7 @@ test('each page style has its own loop, and an unknown style plays Normal',()=>{
   const voices=name=>new Set(LOOPS[name].tracks.map(t=>t.voice));
   assert.ok(voices('halloween').has('harpsi')&&voices('halloween').has('theremin'),'a spooky harpsichord with a theremin');
   assert.ok(voices('normal').has('keys')&&voices('normal').has('brush'),'calm keys');
+  assert.ok(voices('crayon').has('toy')&&voices('crayon').has('block'),'a toy piano with a woodblock');
   for(const name of MUSIC_STYLES){
     const loop=LOOPS[name],events=compileLoop(loop);
     assert.equal(events.length,loop.steps);
