@@ -34,3 +34,12 @@ test('the CI and Images stations draw lanes from workflows and jobs, not keyword
  assert.match(app,/'needs approval'/);assert.match(app,/\['run','waiting'\]/);
  assert.doesNotMatch(app,/IMAGE_LANES|imagesIsland/);
 });
+
+test('a pending dispatch reads as E2E not started, and sibling job labels keep the word that names the job', async () => {
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/status:e2e\?\(dispatch==='running'\?'E2E running':'E2E not started'\)/);
+  const jl=/const jobLabel=[\s\S]*?\n(?=function hostedJobs|const |function )/.exec(app.slice(app.indexOf('// Long job names')))[0];
+  const labels=new Function(jl+/function siblingLabels[\s\S]*?\n}\n/.exec(app)[0]+';return siblingLabels;')();
+  const got=labels(['PR build and direct managed startup (Hermes)','PR build and direct managed startup (OpenClaw)','PR exact all-agent managed runtime activation','PR exact all-agent managed runtime activation on rootless Podman']);
+  assert.deepEqual([...got.values()],['PR build… startup (Hermes)','PR build… startup (OpenClaw)','PR exact… runtime activation','PR… activation on rootless Podman']);
+});

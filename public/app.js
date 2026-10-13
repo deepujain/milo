@@ -3087,14 +3087,14 @@ const shardOf=n=>/^(.+?)\s*\((\d+)\)$/.exec(n)?.[1]||null;
 const jobLabel=n=>{const s=String(n).replace(/\$\{\{[^}]*\}\}/g,'').replace(/\(\s*\)/g,'').replace(/\s+/g,' ').trim()||String(n);if(s.length<=26)return s;
  const tail=/(?:\([^()]+\)|\bon [\w ]+)$/.exec(s)?.[0]||'';return tail&&tail.length<20?`${s.slice(0,Math.max(12,25-tail.length)).trimEnd()}… ${tail}`:s;};
 /* Jobs of one workflow often share a long opening ("PR build and direct managed startup (Hermes)", "(OpenClaw)"), so a
-   long name keeps its first words and the words that differ from its closest sibling ("PR build and… (Hermes)"). A name
-   that is all shared opening keeps its last two words instead. */
+   long name keeps its first words, the last word it shares with its closest sibling, which often names the job, and
+   the words that differ ("PR build… startup (Hermes)"). A name that is all shared opening keeps its last two words. */
 function siblingLabels(names){
  const words=names.map(n=>jobLabel(n).length<=26?null:String(n).replace(/\$\{\{[^}]*\}\}/g,'').replace(/\(\s*\)/g,'').trim().split(/\s+/));
  const shared=(a,b)=>{let k=0;while(k<a.length&&k<b.length&&a[k]===b[k])k++;return k;};
  return new Map(names.map((n,i)=>{const w=words[i];if(!w)return [n,jobLabel(n)];
-  const k=Math.max(0,...words.map((o,j)=>o&&j!==i?shared(w,o):0)),tail=(k>=w.length?w.slice(-2):w.slice(k)).join(' ');
-  const pick=[3,2].map(h=>k>h?`${w.slice(0,h).join(' ')}… ${tail}`:'').find(l=>l&&l.length<=34);
+  const k=Math.max(0,...words.map((o,j)=>o&&j!==i?shared(w,o):0)),all=k>=w.length,tail=(all?w.slice(-2):[w[k-1],...w.slice(k)]).join(' ');
+  const pick=[2,1].map(h=>k>h+(all?1:0)?`${w.slice(0,h).join(' ')}… ${tail}`:'').find(l=>l&&l.length<=34);
   return [n,pick||jobLabel(n)];}));
 }
 function hostedJobs(pr,now){
@@ -3428,8 +3428,9 @@ function liveFrame(pr,run,local,worktree=local){
   const noCi=!checks.total;
   return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
- if(readyNow?.state==='review-running'){const rows=readyRows(pr),open=x=>['running','pending'].includes(rows.find(r=>r.id===x)?.state),e2e=open('dispatch')&&!rows.some(r=>STATION_OF(r)===JS.review&&['running','pending'].includes(r.state));
-  return {...base,...lap,station:e2e?JS.e2e:JS.review,status:e2e?'E2E running':'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}
+ if(readyNow?.state==='review-running'){const rows=readyRows(pr),dispatch=rows.find(r=>r.id==='dispatch')?.state,e2e=['running','pending'].includes(dispatch)&&!rows.some(r=>STATION_OF(r)===JS.review&&['running','pending'].includes(r.state));
+  // A pending dispatch row means the selected E2E have not started on this head, not that they are running.
+  return {...base,...lap,station:e2e?JS.e2e:JS.review,status:e2e?(dispatch==='running'?'E2E running':'E2E not started'):'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}
  // The PR tab's rule decides whether a change request is answered, so both tabs agree.
  const review=reviewDisposition(pr);
  if(review==='addressed'){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>r.login);return {...base,loop:JS.queue,station:JS.queue,status:'awaiting re-review',tone:'amethyst',caption:`Fixes pushed on the current head and checks are green. Waiting for ${who.length?nameList([...new Set(who)]):'the reviewer'} to re-review.`,detail:since,marks:['good'],fresh};}
