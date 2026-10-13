@@ -86,12 +86,19 @@ policy chips. The tabs are:
   ![Workspace Research tab](docs/screenshots/workspace-research.png)
 - **Live:** every open PR at its real stage on one journey, with PRs in motion
   first and problems looping back to Repair. The stations are Issue, Repair,
-  Checks (local checks, commit hooks and pre-push hooks), PR (mergeability and
-  signatures), CI (hosted checks), Images (image build, managed activation, CI
-  E2E, and Docker or Podman lanes for checks that name a runtime), Review (PR
-  Advisor, counted in specialists when its jobs name them, plus CodeRabbit and
-  open threads), E2E (runs dispatched for the PR, each split into Docker and
-  Podman jobs), Approval (human review, branch protection and reviewer
+  Pre-commit (local checks, then the pre-commit and commit-message hooks),
+  Commit (signatures, sign-off and any post-commit hooks), Push (pre-push
+  hooks, mergeability and the pull ref), then CI, Images and CodeRabbit, which
+  a push starts together: each of the three still running glows, and any of
+  them opens its own lanes when clicked. The PR is opened
+  once, so it is a marker over Push rather than a station. Hook lanes list the
+  hooks the repository's `.pre-commit-config.yaml` declares at each stage. CI and
+  Images show one lane per workflow job (matrix shards as one lane), including
+  jobs an earlier run had that have not started yet and workflows waiting for
+  approval; CodeRabbit shows its review state. Review holds the PR Advisor,
+  which starts after CI is green and is counted in specialists when its jobs
+  name them, plus open threads. E2E shows the runs selected and dispatched for
+  this PR, each split into Docker and Podman jobs. Approval (human review, branch protection and reviewer
   follow-up) and Land. Hooks come from the `git commit` and `git push`
   that Pulsar runs; a commit or push with `--no-verify` reads as hooks skipped.
   Dispatched E2E runs are workflow runs whose name contains the PR number and

@@ -18,6 +18,17 @@ export function checkSummary(checks){
 const isRabbit=c=>rabbitName(c.name||c.context)||rabbitName(c.app?.slug);
 // The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
 export const ownChecks=pr=>latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
+/* The jobs CI ran on the PR's last head where every check finished, so on a new head the jobs not reported yet still
+   show. Jobs of a workflow waiting for approval on that head carry over from the head before. */
+export function rememberJobs(pr){
+ const own=ownChecks(pr);if(!pr?.headRefOid||!own.length||pr.checksIncomplete)return false;
+ if(own.some(c=>c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED','QUEUED','IN_PROGRESS'].includes(c.conclusion||c.state||'')))return false;
+ const at=c=>String(c.startedAt||c.completedAt||''),jobs=[...own].sort((a,b)=>at(a).localeCompare(at(b))).map(c=>[c.workflowName||'',c.name||c.context||'']);
+ const ran=new Set(jobs.map(([w])=>w)),gated=new Set((pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[]).filter(w=>w.conclusion==='action_required').map(w=>w.name));
+ for(const j of pr.ciShape?.jobs||[])if(gated.has(j[0])&&!ran.has(j[0]))jobs.push(j);
+ if(pr.ciShape?.head===pr.headRefOid&&JSON.stringify(pr.ciShape.jobs)===JSON.stringify(jobs))return false;
+ pr.ciShape={head:pr.headRefOid,jobs};return true;
+}
 export function prSignals(pr){
  const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
  ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
@@ -156,7 +167,7 @@ const READINESS_STEPS={
   if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
   return null;},
 };
-export const READINESS_STATION={'pull-ref':'pr',merge:'pr',signatures:'pr',findings:'review',coderabbit:'review',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
+export const READINESS_STATION={'pull-ref':'push',merge:'push',signatures:'commit',findings:'review',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
 // A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
 // everything else is current only while CI, review and mergeability are as they were when it was read.
 const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
@@ -219,8 +230,8 @@ export function reviewActivity(pr){
 }
 // Where a PR's open problem sits on the journey: a conflict on the PR, red CI, or review feedback.
 export function journeyTrouble(pr){
- if(pr.mergeable==='CONFLICTING')return 'pr';
- if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='dispatch')return 'e2e';
+ if(pr.mergeable==='CONFLICTING')return 'push';
+ if(currentReadiness(pr)?.state==='blocked'&&['dispatch','coderabbit'].includes(currentReadiness(pr).gate))return READINESS_STATION[currentReadiness(pr).gate];
  return prSignals(pr).ci.failed?'ci':'review';
 }
 export function currentPRStatus(pr){
@@ -276,10 +287,16 @@ export function watchReport(pr){
  // "Nothing is running" is only said when every source for this head was read.
  const unknown=!evidence||pr.evidence?.dispatchError||pr.checksIncomplete;
  const list=(xs,max=4)=>xs.slice(0,max).map(x=>x.name).join(', ')+(xs.length>max?` and ${xs.length-max} more`:'');
- const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set((evidence?.dispatched||[]).filter(w=>w.earlier&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
+ // Earlier-head runs count from the last batch dispatched before this head, the same rule as the readiness table.
+ const earlier=(evidence?.dispatched||[]).filter(w=>w.earlier),lastOld=Math.max(0,...earlier.map(w=>Date.parse(w.startedAt)||0));
+ const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set(earlier.filter(w=>(Date.parse(w.startedAt)||0)>=lastOld-864e5&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
  const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
   'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
- return {owner:'Agent',watching:true,label,detail,action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
+ // Live has one line: what blocks first, then counts; the names are in the lanes and the PR row.
+ const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
+ const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',failing.length&&`${failing.length} failing`,running.length&&`${running.length} running`,old.length&&`${old.length} selected E2E not rerun`].filter(Boolean);
+ if(!failing.length&&!running.length&&ci.total)short.push(unknown?'activity unknown':'nothing running');
+ return {owner:'Agent',watching:true,label,detail,short:short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
 
 /* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), what an

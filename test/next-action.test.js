@@ -149,7 +149,7 @@ test('requested reviewers are recognized even when reviewDecision is empty',()=>
 
 test('the journey places an open problem where it sits',()=>{
  const red={state:'COMPLETED',conclusion:'FAILURE',name:'test',workflowName:'ci'};
- assert.equal(journeyTrouble({mergeable:'CONFLICTING',statusCheckRollup:[red]}),'pr','a conflict outranks red CI');
+ assert.equal(journeyTrouble({mergeable:'CONFLICTING',statusCheckRollup:[red]}),'push','a conflict outranks red CI');
  assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[red]}),'ci');
  assert.equal(journeyTrouble({mergeable:'MERGEABLE',statusCheckRollup:[],reviewDecision:'CHANGES_REQUESTED'}),'review');
 });

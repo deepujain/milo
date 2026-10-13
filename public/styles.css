@@ -831,6 +831,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 /* The island's room opens at once and closes after its pill has shrunk: animating the margin would lay the whole page
    out again every frame, and the orb and lanes would stutter while it ran. */
 .jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom 0s linear .35s}
+/* The PR is opened once, at the first push: a marker over Push, not a station. */
+.jl-pr-flag{position:absolute;transform:translate(-50%,-100%);padding:1px 7px;border:1px solid var(--line-strong);border-radius:999px;font-size:10px;color:var(--muted);white-space:nowrap;z-index:1}
+.jl-pr-flag[hidden]{display:none}
 .jl-track.island-open .jl-inner{margin-bottom:calc(72px + var(--n,5) * 44px);transition:none}
 /* A re-render rebuilds the journey mid-animation; the open lanes and the diving orb are restored where they were, not replayed. */
 .jl-track.island-restore,.jl-track.island-restore *{transition:none!important}
@@ -840,7 +843,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-island-stem{position:absolute;left:0;top:6px;width:2px;height:0;border-radius:2px;transform:translateX(-50%);background:linear-gradient(var(--tone),color-mix(in srgb,var(--tone) 20%,transparent));transition:height .25s ease}
 .jl-island.open .jl-island-stem{height:8px}
 /* Lanes stack off one fork under CI and run right to each category's gem, its finish line. Geometry matches ISLAND in app.js. */
-.jl-island-pill{position:absolute;left:-34px;top:14px;width:calc(236px + var(--tw,300px));height:calc(44px + var(--n,5) * 44px);border-radius:26px;
+.jl-island-pill{position:absolute;left:-34px;top:14px;width:calc(276px + var(--tw,300px));height:calc(44px + var(--n,5) * 44px);border-radius:26px;
  background:transparent;border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);transform-origin:34px 0;transform:scale(.08,.04);opacity:0;
  transition:transform .6s cubic-bezier(.34,1.3,.5,1),opacity .2s}
 .jl-island.open .jl-island-pill{transform:none;opacity:1}
@@ -854,7 +857,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane .jl-gem::before{inset:5px}
 .jl-lane .jl-gem .icon{width:13px;height:13px}
 .jl-lane-label{position:absolute;left:calc(var(--tw,300px) + 22px);top:-18px;display:grid;justify-items:start;gap:2px;white-space:nowrap}
-.jl-lane-label b{max-width:172px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
+.jl-lane-label b{max-width:212px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
@@ -874,7 +877,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
 .jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
-.jl-island.flip .jl-island-pill{left:calc(-180px - var(--tw,300px));transform-origin:calc(180px + var(--tw,300px)) 0}
+.jl-island.flip .jl-island-pill{left:calc(-220px - var(--tw,300px));transform-origin:calc(220px + var(--tw,300px)) 0}
 .jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
 .jl-island.flip .jl-lane-label{left:auto;right:calc(var(--tw,300px) + 22px);justify-items:end}
 .jl-island.flip .jl-lane-track{left:calc(16px - var(--tw,300px))}
@@ -907,8 +910,12 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-gem .icon{width:17px;height:17px;transform:rotate(-45deg)}
 .jl-label{position:absolute;left:0;top:32px;width:120px;transform:translateX(-50%);display:grid;justify-items:center;text-align:center;gap:1px}
 .jl-label strong{font-size:13px;font-weight:620;color:var(--muted);transition:color .3s}
+/* Forked stations share CI's column, so their labels sit beside the gem instead of under it. */
 .jl-label small{font-size:11.5px;color:var(--muted);opacity:.85}
+/* Twelve stations share the track, so a caption stays within the gap to its neighbours. */
+.jl-label small{max-width:max(64px,calc(100vw / 13 - 6px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jl-station.where .jl-label small{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 16%,transparent);color:var(--tone);opacity:1;font-weight:600}
+.jl-station.where .jl-label small{white-space:nowrap;max-width:min(128px,calc(100vw / 12));overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 .jl-station.pushed .jl-label small{background:var(--emerald-soft);color:var(--emerald-ink)}
 .jl-station.where .jl-label small.jl-pass{background:var(--emerald-soft);color:var(--emerald);transition:background .3s,color .3s}
 .jl-station.where .jl-label small.jl-warn{background:var(--topaz-soft);color:var(--topaz-ink);transition:background .3s,color .3s}
@@ -923,6 +930,13 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.active .jl-gem::before{border-color:color-mix(in srgb,var(--tone) 60%,transparent)}
 .jl-station.active .jl-gem .icon{color:var(--ink)}
 .jl-station.active .jl-label strong{color:var(--ink)}
+/* CI, Images and CodeRabbit run side by side; the ones still running glow while the orb sits on another. */
+.jl-station.parallel{--tone:var(--amethyst)}
+.jl-station.parallel .jl-gem{border-color:var(--tone);color:var(--tone);box-shadow:0 0 0 3px var(--tone-soft,var(--amethyst-soft)),0 0 18px color-mix(in srgb,var(--tone) 40%,transparent);animation:jl-glow 1.8s ease-in-out infinite}
+.jl-station.parallel .jl-label strong{color:var(--ink-2)}
+.jl-stage.idle .jl-station.parallel .jl-gem{animation:none}
+.jl-wave-run{stroke:var(--amethyst);stroke-width:2.5;stroke-dasharray:6 6;animation:jl-flow .8s linear infinite}
+.jl-wave-run[hidden]{display:none}
 .jl-station.off{opacity:.4}
 .jl-station.off .jl-gem{border-style:dashed;background:var(--surface)}
 .jl-station.crown .jl-gem{width:44px;height:44px;border-radius:10px}
@@ -1397,7 +1411,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .harness-box.open .harness-all .review-skills{display:contents}
 .rj .jl-label strong{white-space:nowrap}
 .rj .jl-label{width:140px}
-.rj .jl-label small{white-space:pre-line;text-align:center;line-height:1.35}
+.rj .jl-label small{max-width:none;overflow:visible;white-space:pre-line;text-align:center;line-height:1.35}
 .skill-tag{border:0;cursor:pointer;font-family:inherit}
 .skill-src{--sc:var(--muted);display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:15px;vertical-align:1px;color:var(--sc);background:color-mix(in srgb,var(--sc) 16%,transparent)}
 .skill-tag b{font-weight:inherit}

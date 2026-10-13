@@ -112,7 +112,13 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'the Live tab badge counts open PRs in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
-  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local'\],\['terminal','Checks','local hooks'\],\['pr','PR','pushed'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['eye','Review','Advisor \+ CodeRabbit'\],\['rocket','E2E','runtime qualification'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, builds images after CI, runs dispatched E2E after review and approval last, and problems loop back to Repair');
+  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local'\],\['terminal','Pre-commit','checks \+ hooks'\],\['commit','Commit','local'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['scan','CodeRabbit','full review'\],\['eye','Review','PR Advisor'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI, Images and CodeRabbit on each push, then the Advisor, then the E2E selected for the PR, approval last, and problems loop back to Repair');
+  assert.doesNotMatch(app,/JL_DROP|jlRowY|islandBase|jl-inner forked/,'the track stays one straight line');
+  assert.match(app,/PARALLEL=\[JS\.ci,JS\.images,JS\.rabbit\]/,'a push starts CI, Images and CodeRabbit together');
+  assert.match(app,/PARALLEL\.includes\(i\)&&\(f\.islands\?\.\[i\]\|\|\[\]\)\.some\(c=>c\.state==='run'\);/,'each of them still running glows, not only the one the orb is on');
+  assert.match(app,/g\.setAttribute\('width',i<node&&busy\(i\)\?1000\/JL_SPAN:0\)/,'the lit line does not run through one still running behind the orb');
+  assert.match(app,/class="jl-wave jl-wave-run"/,'that stretch of line shows it running instead');
+  assert.match(app,/const busy=i=>i===JS\.change\?Boolean\(f\.localWork\)/,'unpushed local repair glows at Repair while remote checks run');
   assert.match(server,/run\.prTrouble=Object\.fromEntries\(started\.map\(p=>\[p\.id,journeyTrouble\(p\)\]\)\)/,'a write run remembers where each PR problem was');
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');
