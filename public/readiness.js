@@ -162,7 +162,8 @@ function findingsRow(pr,facts){
  if(!t)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
  const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
  return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
-  reason:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||''};
+  reason:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||'',
+  ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{})};
 }
 
 function promotionRow(pr,facts){

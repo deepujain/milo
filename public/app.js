@@ -3140,7 +3140,7 @@ function hostedLanes(pr,images,now=Date.now()){
  });
 }
 /* Readiness gates that are not CI check categories, as island lanes on the station they belong to. */
-const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message',human:'user',promotion:'zap',dispatch:'rocket',protection:'layers'};
+const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message','rabbit-threads':'message',human:'user',promotion:'zap',dispatch:'rocket',protection:'layers'};
 const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
 // Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
 // Who approved and who asked for changes, from each person's latest review. Bots do not count, and a repository that
@@ -3160,6 +3160,13 @@ function reviewFallback(pr,v){
  return [...(rabbit?[{id:'coderabbit',name:'CodeRabbit',kind:'review-tool',state:'passed',reason:`Reviewed${rabbit.commit?.oid?` ${rabbit.commit.oid.slice(0,7)}`:''}.`}]:[]),
   {id:'human',name:'Human review',kind:'human',state:v.state||'pending',reason:v.reason||(asked.length?`Requested from ${asked.join(', ')}.`:'No review yet.')}];
 }
+/* CodeRabbit's open inline threads are its findings, so they show at CodeRabbit; the rest stay at Review. The
+   CodeRabbit status check alone only says the review finished. */
+function rabbitThreads(x){
+ const t=x.id==='findings'&&x.tally;if(!t?.rabbit)return [x];
+ const own={...x,id:'rabbit-threads',name:'Open CodeRabbit threads',tally:{open:t.rabbit},reason:`${t.rabbit} open CodeRabbit ${t.rabbit===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`};
+ return [own,{...x,tally:t.others?{open:t.others}:null,state:t.others?x.state:'passed',owner:t.others?x.owner:null,reason:t.others?`${t.others} open inline ${t.others===1?'thread':'threads'} from people or other bots.`:'No open inline threads besides CodeRabbit\'s.'}];
+}
 function readyRows(pr){
  const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,merged=pr.state==='MERGED';
  const known=merged?'passed':{MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
@@ -3167,13 +3174,14 @@ function readyRows(pr){
  if(!r?.rows)return reviewFallback(pr,v);
  // Readiness is cached per head, but the base and reviews keep moving: a clean head can conflict later, and approval
  // usually arrives after the last readiness pass on that head.
- return (r?.rows||[]).map(x=>x.id==='merge'&&known&&x.state!==known?{...x,state:known,owner:known==='failed'?'You':null,reason:merged?`Merged into ${pr.baseRefName||'the base branch'}.`:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}
+ return (r?.rows||[]).flatMap(rabbitThreads).map(x=>x.id==='merge'&&known&&x.state!==known?{...x,state:known,owner:known==='failed'?'You':null,reason:merged?`Merged into ${pr.baseRefName||'the base branch'}.`:known==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}.`:'Conflicts with the base branch.'}
   :x.id==='human'&&human&&(x.state!==human||v.reason&&x.reason!==v.reason)?{...x,state:human,suggested:[],reason:v.reason}:x);
 }
 // A gate's chip: the blocker count a failed gate reported, or how many of a workflow group passed, else its state.
 function gateWord(x){
  const t=x.tally,word=(READY_STATE[x.state]||[x.state])[0];if(!t)return word;
  if(t.blocking!=null)return `${t.blocking} blocking`;
+ if(t.open!=null)return `${t.open} open`;
  if(x.id==='promotion'&&t.total)return t.waiting===t.total&&x.state==='pending'?`${t.total} start when ready`:`${t.passed}/${t.total} passed`;
  return word;
 }
@@ -3308,10 +3316,10 @@ function relatedLane(pr){
  return [plainLane('related','Related work','link','warn',list,`${who} pointed to ${list}. Check whether either must land first, and say so in the PR or cover both orders with a test.`)];
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
-const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.kind==='checks'||r.id==='promotion'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
+const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.kind==='checks'||r.id==='promotion'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:['coderabbit','rabbit-threads'].includes(r.id)?JS.rabbit:JS.review;
 /* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
    workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
-const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
+const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='rabbit-threads'?['GitHub','Open CodeRabbit threads in the PR Files tab.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
 const READY_BAD=['failed','blocked','missing','stale'];
 function readinessStations(pr,subs){
  const rows=readyRows(pr),tones={},titles={};

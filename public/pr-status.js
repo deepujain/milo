@@ -232,6 +232,9 @@ export function reviewActivity(pr){
 export function journeyTrouble(pr){
  if(pr.mergeable==='CONFLICTING')return 'push';
  if(currentReadiness(pr)?.state==='blocked'&&['dispatch','coderabbit'].includes(currentReadiness(pr).gate))return READINESS_STATION[currentReadiness(pr).gate];
+ // Open threads that are all CodeRabbit's are its findings, so the problem sits at CodeRabbit rather than Review.
+ const threads=(pr.readiness?.rows||[]).find(r=>r.id==='findings')?.tally;
+ if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&threads?.rabbit&&!threads.others&&!prSignals(pr).ci.failed)return 'rabbit';
  return prSignals(pr).ci.failed?'ci':'review';
 }
 export function currentPRStatus(pr){

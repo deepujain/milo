@@ -43,3 +43,19 @@ test('a pending dispatch reads as E2E not started, and sibling job labels keep t
   const got=labels(['PR build and direct managed startup (Hermes)','PR build and direct managed startup (OpenClaw)','PR exact all-agent managed runtime activation','PR exact all-agent managed runtime activation on rootless Podman']);
   assert.deepEqual([...got.values()],['PR build… startup (Hermes)','PR build… startup (OpenClaw)','PR exact… runtime activation','PR… activation on rootless Podman']);
 });
+
+test('open CodeRabbit threads show at CodeRabbit and put the trouble there; other threads stay at Review', async () => {
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const fn=new Function(/function rabbitThreads[\s\S]*?\n}\n/.exec(app)[0]+';return rabbitThreads;')();
+  const row={id:'findings',name:'Open inline threads',state:'failed',owner:'You',reason:'1 open inline thread (1 from bots).',tally:{rabbit:1,others:0}};
+  const [own,rest]=fn(row);
+  assert.equal(own.id,'rabbit-threads');assert.equal(own.state,'failed');assert.deepEqual(own.tally,{open:1});
+  assert.equal(rest.id,'findings');assert.equal(rest.state,'passed');
+  assert.deepEqual(fn({...row,tally:{rabbit:1,others:2}})[1].tally,{open:2});
+  assert.deepEqual(fn({...row,tally:null}),[{...row,tally:null}]);
+  assert.match(app,/\['coderabbit','rabbit-threads'\]\.includes\(r\.id\)\?JS\.rabbit/);
+  const {journeyTrouble}=await import('../public/pr-status.js');
+  const pr={headRefOid:'h',statusCheckRollup:[],readiness:{head:'h',state:'blocked',gate:'findings',rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:0}}]}};
+  assert.equal(journeyTrouble(pr),'rabbit');
+  assert.equal(journeyTrouble({...pr,readiness:{...pr.readiness,rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:1}}]}}),'review');
+});
