@@ -834,8 +834,6 @@ input[type="radio"]{accent-color:var(--amethyst)}
    out again every frame, and the orb and lanes would stutter while it ran. */
 .jl-inner{position:relative;height:210px;margin-top:10px;transition:margin-bottom 0s linear .35s}
 /* The PR is opened once, at the first push: a marker over Push, not a station. */
-.jl-pr-flag{position:absolute;transform:translate(-50%,-100%);padding:1px 7px;border:1px solid var(--line-strong);border-radius:999px;font-size:10px;color:var(--muted);white-space:nowrap;z-index:1}
-.jl-pr-flag[hidden]{display:none}
 .jl-track.island-open .jl-inner{margin-bottom:calc(72px + var(--n,5) * 44px);transition:none}
 /* A re-render rebuilds the journey mid-animation; the open lanes and the diving orb are restored where they were, not replayed. */
 .jl-track.island-restore,.jl-track.island-restore *{transition:none!important}
@@ -879,7 +877,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
 .jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
-.jl-island.flip .jl-island-pill{left:calc(-220px - var(--tw,300px));transform-origin:calc(220px + var(--tw,300px)) 0}
+.jl-island.flip .jl-island-pill{left:calc(-242px - var(--tw,300px));transform-origin:calc(242px + var(--tw,300px)) 0}
 .jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
 .jl-island.flip .jl-lane-label{left:auto;right:calc(var(--tw,300px) + 22px);justify-items:end}
 .jl-island.flip .jl-lane-track{left:calc(16px - var(--tw,300px))}
@@ -933,6 +931,9 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.active .jl-gem .icon{color:var(--ink)}
 .jl-station.active .jl-label strong{color:var(--ink)}
 /* CI, Images and CodeRabbit run side by side; the ones still running glow while the orb sits on another. */
+.jl-par{position:absolute;height:116px;border:1.5px dashed color-mix(in srgb,var(--amethyst) 38%,transparent);border-radius:22px;background:color-mix(in srgb,var(--amethyst) 6%,transparent);z-index:1;pointer-events:auto}
+.jl-par b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);padding:0 8px;border-radius:999px;background:var(--surface);font-size:10px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,var(--amethyst) 80%,var(--muted));white-space:nowrap}
+.jl-spark{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--amethyst);box-shadow:0 0 10px var(--amethyst);z-index:3;pointer-events:none}
 .jl-station.parallel{--tone:var(--amethyst)}
 .jl-station.parallel .jl-gem{border-color:var(--tone);color:var(--tone);box-shadow:0 0 0 3px var(--tone-soft,var(--amethyst-soft)),0 0 18px color-mix(in srgb,var(--tone) 40%,transparent);animation:jl-glow 1.8s ease-in-out infinite}
 .jl-station.parallel .jl-label strong{color:var(--ink-2)}

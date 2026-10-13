@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,ownChecks,watchReport} from './pr-status.js';
+import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState,dispatchMembers} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -771,7 +771,7 @@ function mergedWeekCount(p){
  if(hit!=null)return hit;
  const now=new Date(),since=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6).getTime(),login=connections.github?.login;
  const repos=new Set((p?[p]:state.projects.filter(x=>x.queueTracked!==false)).map(x=>x.repo.toLowerCase()));
- return state.prs.filter(pr=>Date.parse(pr.mergedAt)>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
+ return state.prs.filter(pr=>Date.parse(landedAt(pr))>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
 }
 function receiptMount(){
  if(ui.page!=='workspace'||!loaded)return;
@@ -1203,7 +1203,7 @@ function ijFrames(url,runs,p){
  const cmds=(launch.progress||[]).filter(s=>s.kind==='command').map(s=>String(s.text).split('\n')[0]),tests=cmds.filter(c=>RJ_VALIDATE.test(c));
  const scripts=[...new Set(tests.flatMap(rjScripts))],work=[cmds.some(c=>/\bgit (worktree|checkout|switch)\b/.test(c))&&'Built in an isolated worktree',tests.length&&`ran ${scripts.slice(0,3).join(', ')||plural(tests.length,'check')}`].filter(Boolean).join(', ');
  const pr=issuePR(url,p.repo);
- if(pr)return [...f,[IJ_PR,`PR #${pr.number} launched to Live`,pr.state==='MERGED'?'Merged. Its journey to main is in Live.':`${work?`${work}. `:''}Opened${pr.isDraft?' as a draft':''}. CI, review and merge continue in Live and Pull requests.`,pr.state==='MERGED'?'merged':'in Live','emerald',pr.url]];
+ if(pr)return [...f,[IJ_PR,`PR #${pr.number} launched to Live`,landed(pr)?'Merged. Its journey to main is in Live.':`${work?`${work}. `:''}Opened${pr.isDraft?' as a draft':''}. CI, review and merge continue in Live and Pull requests.`,landed(pr)?'merged':'in Live','emerald',pr.url]];
  if(launch.status==='running')return [...f,[IJ_PR,'Launching…',rjBrief(said(launch))||work||'Building in an isolated worktree','now','amethyst']];
  if(launch.savedWork&&!launch.abandonedAt)return [...f,[IJ_PR,'Launched to Live','Built and checked locally. Publishing continues in Live.','in Live','emerald']];
  if(launch.status!=='completed')return [...f,[IJ_PR,'Launch failed',launch.error||entry(launch)?.reason||'','blocked','ruby']];
@@ -1348,7 +1348,7 @@ const launchPRs=(run,p)=>[...new Set((run.issueUrls||[]).map(u=>issuePR(u,p.repo
 const issueRef=(run,p)=>(run.issueUrls||[]).map(u=>{const n=u.split('/').pop(),t=state.runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===u)?.title||'';return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${t?` <span class="issue-ref-title" title="${esc(t)}">${esc(t)}</span>`:''}`;}).join('<br>');
 function launchResult(run,p){
  const prs=launchPRs(run,p);
- if(prs.length)return prs.map(pr=>`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(`PR #${pr.number} ${pr.state==='MERGED'?'merged':pr.isDraft?'draft':'open'}`,'green')}</a>`).join(' ');
+ if(prs.length)return prs.map(pr=>`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,'green')}</a>`).join(' ');
  if(run.status==='running')return '<span class="run-status-running" role="status"><i aria-hidden="true"></i>Implementing</span>';
  if(run.savedWork&&!run.abandonedAt)return `<span title="Built and checked locally. Publishing needs your PR description.">${badge('Succeeded','green')}</span>`;
  if(run.status==='stopped'||run.status==='interrupted')return badge('Stopped','muted');
@@ -1371,7 +1371,7 @@ function issueRunTable(runs,p,{key,title,first}){
    badge only; the next step comes from the issue journey's action bar. */
 function issueLaunchState(i,plan,p){
  const pr=state.prs.find(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(x.closingIssuesReferences||[]).some(c=>Number(c.number)===Number(i.number)));
- if(pr)return {badge:`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(pr.state==='MERGED'?'Merged':pr.state==='OPEN'?`PR #${pr.number} open`:'PR closed',pr.state==='CLOSED'?'muted':'green')}</a>`};
+ if(pr)return {badge:`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(landed(pr)?'Merged':pr.state==='OPEN'?`PR #${pr.number} open`:'PR closed',pr.state==='CLOSED'&&!landed(pr)?'muted':'green')}</a>`};
  const run=state.runs.filter(r=>r.issueTask==='implement'&&r.issueUrls?.includes(i.url)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
  const blocked=i.status==='blocked'?'Research found a blocker. Resolve it on GitHub, then research again.':'';
  if(!run)return {badge:blocked?'':badge('Your turn','amber'),note:blocked};
@@ -2033,7 +2033,7 @@ function prsPage(){
  if(!loaded)return loadingBlock('Loading pull requests…');
  const p=project();
  const scoped=state.prs.filter(pr=>(p?pr.repo.toLowerCase()===p.repo.toLowerCase():projectByRepo(pr.repo)));
- const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(pr=>pr.state==='MERGED'||pr.acceptance),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
+ const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(landed),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!landed(pr));
  let rows=ui.prState==='merged'?merged:ui.prState==='unmerged'?unmerged:open;
  const quietView=ui.prState==='open'&&ui.prQuiet,quiet=open.filter(pr=>unanswered(pr));
  if(ui.prState==='open'&&ui.prNeedsYou)rows=rows.filter(needsYou);
@@ -2527,8 +2527,7 @@ const JOURNEY_MODES={
 };
 /* Issue, repair and the commit happen locally; the push (after its pre-push hooks), CI, automated review, dispatched E2E
    and approval on GitHub. Repairing and testing locally are one loop, so local checks are lanes at Repair, and the hooks
-   git runs inside a commit are lanes at Commit. The PR is opened once, at the first push, so it is a marker on Push
-   rather than a station. Problems loop back to Repair. */
+   git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
 const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['scan','CodeRabbit','full review'],['eye','PR Advisor','after CI'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,rabbit:6,review:7,e2e:8,queue:9,main:10},PARALLEL=[JS.ci,JS.images,JS.rabbit];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
@@ -2792,6 +2791,16 @@ function jlPeek(root,from,to,home,{cats=null,num=''}={}){
   },shown?shown+200:1100);
  },there);
 }
+/* A push starts CI, Images and CodeRabbit together: as the orb leaves Push, sparks fan out and reach all three at once. */
+function jlFork(root,ms){
+ const inner=root.querySelector('.jl-inner');if(!inner||reducedMotion())return;
+ const W=inner.clientWidth,x=i=>i/JL_SPAN*W,from=x(JS.push);
+ PARALLEL.forEach((to,k)=>{
+  const el=document.createElement('i');el.className='jl-spark';el.setAttribute('aria-hidden','true');el.style.left=`${from}px`;el.style.top=`${JL_Y}px`;inner.append(el);
+  const h=k*16,frames=Array.from({length:13},(_,n)=>{const t=n/12;return {translate:`${(x(to)-from)*t}px ${-h*Math.sin(Math.PI*t)}px`,opacity:t>.9?(1-t)*10:1};});
+  el.animate(frames,{duration:ms,easing:'cubic-bezier(.3,0,.25,1)'}).finished.then(()=>{el.remove();jlPing(root,to);},()=>el.remove());
+ });
+}
 function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  const lane=jlRoot(root);
  if(from===to&&lane.flight?.to===to&&jlAdopt(root))return Math.max(1,lane.flight.dur-(performance.now()-lane.flight.t0));
@@ -2817,13 +2826,14 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  };
  E.orb?.classList.add('flying');E.orb?.classList.toggle('rev',to<from);E.trailBox?.classList.add('flying');
  const fl=lane.flight={root,to,dur,t0:performance.now()};
- G=glideStart(E,point(0),!lane.island);let passed=Math.floor(from);
+ G=glideStart(E,point(0),!lane.island);let passed=Math.floor(from),forked=!(mark&&!viaOrbit&&from<=JS.push&&to>JS.push);
  const frame=now=>{
   if(lane.flight!==fl)return;
   if(fl.root!==E.r){E=els(fl.root);G=glideStart(E,G,!lane.island,false);}
   if(!E.rider?.isConnected){lane.flight=null;return;}
   const raw=Math.min(1,Math.max(0,now-fl.t0)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
   hist.unshift(p);hist.length=Math.min(hist.length,E.trail.length*2);
+  if(!forked&&p.u*JL_SPAN>=JS.push){forked=true;jlFork(E.r,Math.min(900,dur*.55));}
   glideMove(E,G,p,raw,!lane.island,hist);if(mark)jlSetLit(E.r,p.u);fl.at=p.u*JL_SPAN;
   if(mark&&!viaOrbit&&to>from){const k=Math.floor(p.u*JL_SPAN+1e-6),sts=E.r.querySelectorAll('.jl-station');while(passed<Math.min(k,to-1)){passed++;jlPing(E.r,passed);if(!sts[passed].classList.contains('off'))sts[passed].classList.add('done');}}
   if(raw<1)lane.raf=requestAnimationFrame(frame);else end();
@@ -2842,11 +2852,11 @@ function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&(
 // PRs closed without merging follow those, over the same week.
 function closedThisWeek(pr){
  // Records read before closedAt was fetched fall back to the last update, which a close always bumps.
- if(pr.state!=='CLOSED'||pr.mergedAt||!(Date.parse(pr.closedAt||pr.updatedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
+ if(pr.state!=='CLOSED'||landed(pr)||!(Date.parse(pr.closedAt||pr.updatedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
  const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
 }
 function landedThisWeek(pr){
- if(pr.state!=='MERGED'||!(Date.parse(pr.mergedAt)>=Date.parse(closedSince(1)+'T00:00:00')))return false;
+ if(!landed(pr)||!(Date.parse(landedAt(pr))>=Date.parse(closedSince(1)+'T00:00:00')))return false;
  const login=connections.github?.login;return !login||!pr.author?.login||pr.author.login===login;
 }
 /* One render asks for the Live list several times: the tab count, the board and its dock. The list is kept while the
@@ -2866,7 +2876,7 @@ function liveList(p,all){
   if(p?pr.repo.toLowerCase()!==p.repo.toLowerCase():!owner)continue;
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
-  if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:pr.mergedAt});}continue;}
+  if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:landedAt(pr)});}continue;}
   if(pr.state==='CLOSED'&&run?.status!=='running'){if(all&&closedThisWeek(pr))out.push({pr,run:null,local:null,frame:liveFrame(pr,null,null,local),motion:false,closed:true,running:false,at:pr.closedAt});continue;}
   const localLive=pr.state==='OPEN'&&localInMotion(local);
   if(run||localLive){const frame=liveFrame(pr,run,localLive?local:null,local);if(run?.status!=='running')withStep(rowStatus(frame,pr),liveStep(pr));out.push({pr,run,local:localLive?local:null,frame,motion:true,running:run?.status==='running',at:frame.at});continue;}
@@ -3154,7 +3164,7 @@ const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',runn
 // Who approved and who asked for changes, from each person's latest review. Bots do not count, and a repository that
 // does not require approval leaves reviewDecision empty, so the reviews themselves decide.
 function humanVerdict(pr){
- const people=reviewActivity(pr).filter(r=>!r.bot&&!/\[bot\]$|^coderabbitai$/i.test(r.login)),merged=pr.state==='MERGED';
+ const people=reviewActivity(pr).filter(r=>!r.bot&&!/\[bot\]$|^coderabbitai$/i.test(r.login)),merged=landed(pr);
  const approvers=people.filter(r=>r.state==='APPROVED').map(r=>r.login),changers=people.filter(r=>r.state==='CHANGES_REQUESTED').map(r=>r.login);
  const state=changers.length&&!merged||pr.reviewDecision==='CHANGES_REQUESTED'?'failed':approvers.length||merged||pr.reviewDecision==='APPROVED'?'passed':null;
  const reason=state==='failed'?`Changes requested by ${changers.join(', ')||'a reviewer'}.`:approvers.length?`Approved by ${approvers.join(', ')}.`:merged?'Merged without a recorded approval.':state==='passed'?'Approved.':null;
@@ -3182,7 +3192,7 @@ function rabbitThreads(rows){
  return rows.flatMap(x=>x.id==='coderabbit'?[own]:x.id==='findings'?[...(!check&&n?[own]:[]),...(rest?[rest]:[])]:[x]);
 }
 function readyRows(pr){
- const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,merged=pr.state==='MERGED';
+ const r=pr.readiness?.head===pr.headRefOid?pr.readiness:null,merged=landed(pr);
  const known=merged?'passed':{MERGEABLE:'passed',CONFLICTING:'failed'}[pr.mergeable];
  const v=humanVerdict(pr),human=v.state;
  if(!r?.rows)return reviewFallback(pr,v);
@@ -3313,7 +3323,7 @@ function queueLanes(pr){
  const changes=asks.filter(a=>a.changes),notAsked=changes.filter(a=>!a.requested);
  if(changes.length)out.push(plainLane('q-rereview','Re-review requested','user',notAsked.length?'warn':'pass',notAsked.length?'not requested':'requested',notAsked.length?`${names(notAsked)} requested changes and has not been asked to review again.`:`${names(changes)} has been asked to review again.`));
  if(pr.mergeStateStatus==='BEHIND')out.push(plainLane('behind','Up to date with base','merge','warn','behind base','The base branch has moved; update the branch before it can merge.'));
- const gate=pr.state==='MERGED'?['pass','merged','GitHub merged it.']:{CLEAN:['pass','can merge','GitHub reports every required check and review is satisfied.'],BLOCKED:['warn','blocked','GitHub reports a required review or check is not satisfied yet.'],UNSTABLE:['warn','unstable','Mergeable, but a check that is not required is failing.']}[pr.mergeStateStatus];
+ const gate=pr.state==='MERGED'?['pass','merged','GitHub merged it.']:landed(pr)?['pass','merged upstream',creditNote(pr)]:{CLEAN:['pass','can merge','GitHub reports every required check and review is satisfied.'],BLOCKED:['warn','blocked','GitHub reports a required review or check is not satisfied yet.'],UNSTABLE:['warn','unstable','Mergeable, but a check that is not required is failing.']}[pr.mergeStateStatus];
  if(gate)out.push(plainLane('q-merge','Branch protection','layers',...gate));
  return out;
 }
@@ -3411,10 +3421,10 @@ function liveFrame(pr,run,local,worktree=local){
  // Checks and hooks Pulsar has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
  const locals=localLanes(last,pr).filter(l=>l.word!=='no record');
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),opened:pr.createdAt?{draft:Boolean(pr.isDraft),at:pr.createdAt}:null,before};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
- if(pr.state==='CLOSED'&&!pr.mergedAt&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
- if(pr.state==='MERGED'||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:'Landed on main.',detail:`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`,marks:['good'],note:'merged',layers:1,fresh:false};
+ if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
+ if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.acceptance&&pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
@@ -3562,7 +3572,7 @@ const DEMO_CI=failed=>[['governance',4,.08,'1m'],['docs',2,.1,'1m'],['build',12,
 function demoFrame(f){
  const m=JOURNEY_MODES[jl.mode],failed=/failed/.test(f[1]),reached=Math.max(...journeyScenes[jl.mode].slice(0,jl.step+1).map(x=>x[0]));
  return {islands:f[0]===JS.ci?{[JS.ci]:DEMO_CI(failed)}:{},loop:reached>f[0]?reached:null,station:f[0],status:f[1],caption:f[2],detail:f[3],tone:failed?'ruby':f[0]===JL_LAST?'emerald':'amethyst',marks:f[4]?Array(f[4]).fill('bad'):['good'],note:f[4]?plural(f[4],'finding'):f[5]?`+${plural(f[5],'commit')}`:'new PR',layers:f[6],failed,
-  opened:reached>=JS.push?{draft:/draft/.test(journeyScenes[jl.mode].find(x=>x[0]===JS.push)?.[1]||'')}:null,num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length]};
+  num:jl.mode==='chain'?`#${2046+jl.cycle*5}-${2050+jl.cycle*5}`:`#${2041+jl.cycle}`,title:m.titles[jl.cycle%m.titles.length]};
 }
 async function loadLiveActivity(force=false){
  if(liveLocal.loading||(!force&&Date.now()-liveLocal.at<20000))return;
@@ -3585,6 +3595,8 @@ function journeyResolve(){
  if(live.length&&!jl.userMode&&jl.mode!=='live'){jl.mode='live';jl.step=0;jl.prev=0;}
  return live;
 }
+/* Live draws no arrows back to Repair: every failing station sends the PR back to one repair pass, which the red
+   station captions and the glowing Repair station already show. The demos keep theirs to teach the loop. */
 function jlTrack({key,arcs,at,chain=false}){
  const Y=JL_Y,H=JL_H,k=1,ist=jlRoots.get(key)?.island,io=islandOpen(ist)?islandOrb(ist):null;
  const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
@@ -3596,7 +3608,7 @@ function jlTrack({key,arcs,at,chain=false}){
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <span class="jl-pr-flag" hidden style="left:${stationX(JS.push)};top:${Y-48}px"></span>
+   <i class="jl-par" style="left:calc(${stationX(PARALLEL[0])} - 54px);width:calc(${(PARALLEL.length-1)*JL_STEP}% + 108px);top:${Y-40}px" title="A push starts CI, Images and CodeRabbit at the same time." aria-hidden="true"><b>run together</b></i>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
@@ -3623,8 +3635,8 @@ function jlSelfPaint(root,pr){
  el.title=pr.state==='OPEN'?'Runs once this PR merges or closes.':'Turn this PR\'s archived runs, reviews and CI history into guidance.';
 }
 function selfImproveDialog(pr){
- const s=selfState(pr),landed=pr.state!=='OPEN',busy=s.run?.status==='running';
- const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${landed?`This PR ${pr.state==='MERGED'?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve reads every archived run of it, with its reviews and CI history, and proposes at most three edits to the Pulsar library under the regularized learning rules. It never changes the PR, its repository or GitHub.</p></div></div>
+ const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
+ const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve reads every archived run of it, with its reviews and CI history, and proposes at most three edits to the Pulsar library under the regularized learning rules. It never changes the PR, its repository or GitHub.</p></div></div>
  ${s.run?runResult(s.run):''}
  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Close</button><button type="button" class="button primary" data-do="startSelfImprove" data-id="${esc(pr.id)}" ${!landed||busy?'disabled':''}>${icon('sparkles')}${s.run?'Run again':'Start Self-improve'}</button></footer>`;
  openModal(draw(),{label:'dialog-title',render:draw});
@@ -3637,9 +3649,7 @@ function journeyLive({compact=false,project=null}={}){
  if(isLive&&!live.some(e=>e.pr.id===jl.livePr)){const was=jl.livePr.startsWith('issue:')&&jl.livePr.slice(6),pr=was&&live.find(e=>!e.issue&&(e.pr.closingIssuesReferences||[]).some(c=>c.url===was||`https://github.com/${e.pr.repo}/issues/${c.number}`===was));jl.livePr=(pr||live[0])?.pr.id||'';}
  const entry=live.find(e=>e.pr.id===jl.livePr);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
- const conflict=entry&&(entry.frame.loop===JS.push||entry.frame.station===JS.push&&entry.frame.tone==='ruby');
- const late=entry&&[JS.e2e,JS.queue].find(s=>entry.frame.loop===s||entry.frame.station===s&&entry.frame.tone==='ruby');
- const arcs=isLive?[...(conflict?[[JS.change,JS.push]]:[]),[JS.change,JS.ci],[JS.change,JS.review],...(late?[[JS.change,late]]:[])]:m.arcs;
+ const arcs=isLive?[]:m.arcs;
  const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Local worktree':'GitHub status';
  const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
@@ -3839,15 +3849,13 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t,f.subTones?.[i])){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
- const flag=(r=root)=>{const el=r.querySelector('.jl-pr-flag'),o=f.opened;if(!el)return;el.hidden=!o||litTo<JS.push;if(!o)return;
-  el.textContent=o.draft?'PR opened · draft':'PR opened';el.title=`${o.at?`Opened ${relative(o.at)}${o.draft?' and still a draft':''}. `:''}A PR is opened once; every later push updates it.`;};
  // A push starts CI, Images and CodeRabbit together, so each one still running glows, not only the one the orb is on.
  // Another agent's unpushed repair runs alongside them too, so Repair glows while the orb stays on the pushed head.
  const busy=i=>i===JS.change?Boolean(f.localWork):PARALLEL.includes(i)&&(f.islands?.[i]||[]).some(c=>c.state==='run');
  // Around one still running behind the orb the line shows it running, so it does not read as passed.
  const gaps=r=>{r.querySelectorAll('.jl-lit-gap').forEach(g=>{const i=Number(g.dataset.i);g.setAttribute('width',i<node&&busy(i)?1000/JL_SPAN:0);});
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
- const mark=(r=root)=>{flag(r);gaps(r);r.querySelectorAll('.jl-station').forEach((el,i)=>{
+ const mark=(r=root)=>{gaps(r);r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   el.classList.toggle('done',!before&&i!==node&&i<=litTo&&(i<node||f.loop!=null)&&!busy(i));el.classList.toggle('active',i===node);
   const side=i!==node&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
@@ -4732,7 +4740,7 @@ const submits={
  'import-form':form=>submitForm(form,async()=>{
   const pr=await api('/api/prs',{url:new FormData(form).get('url'),mode:'loop'});
   const p=projectByRepo(pr.repo);if(p)setProject(p.id);else ui.projectId='all';
-  await load();modal.close();ui.prState=pr.state==='OPEN'?'open':pr.state==='MERGED'?'merged':'unmerged';ui.prNeedsYou=false;go('prs');toast('Pull request tracked. You’re looking at live GitHub data.');prDetail(pr.id);
+  await load();modal.close();ui.prState=pr.state==='OPEN'?'open':landed(pr)?'merged':'unmerged';ui.prNeedsYou=false;go('prs');toast('Pull request tracked. You’re looking at live GitHub data.');prDetail(pr.id);
  }),
  'settings-form':form=>submitForm(form,async()=>{
   const data=new FormData(form);

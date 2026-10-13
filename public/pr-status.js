@@ -1,6 +1,10 @@
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 // One entry per workflow and check name. A copy that was skipped never ran, so it cannot hide a real result from another run on the same head.
 // GitHub reports a check still running as completed at 0001-01-01; that is no time at all.
+// Some projects land a PR by pushing its commit themselves and closing the PR (Apache Spark's merge script, PyTorch's
+// Merged label). GitHub calls those closed; the recorded upstream credit says they landed.
+export const landed=pr=>pr.state==='MERGED'||pr.state==='CLOSED'&&Boolean(pr.acceptance);
+export const landedAt=pr=>pr.mergedAt||(landed(pr)?pr.closedAt||pr.updatedAt:null)||null;
 export const realDate=s=>s&&!/^0001-/.test(String(s))?s:'';
 const cleanCheck=c=>c&&/^0001-/.test(String(c.completedAt||''))?{...c,completedAt:''}:c;
 export function latestChecks(checks=[]){
@@ -181,7 +185,7 @@ export function currentReadiness(pr){
 // Recommendations describe the next owner of work, never imply merge authorization.
 export function nextAction(pr,{agent:useAgent=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
- if(pr.state!=='OPEN')return {owner:'None',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No open repair work.',action:null};
+ if(pr.state!=='OPEN')return {owner:'None',label:landed(pr)?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent0=useAgent&&currentAgentNext(pr);
@@ -238,7 +242,7 @@ export function journeyTrouble(pr){
  return prSignals(pr).ci.failed?'ci':'review';
 }
 export function currentPRStatus(pr){
- if(pr.state==='MERGED')return {label:'Merged',tone:'green'};
+ if(landed(pr))return {label:pr.acceptance?'Merged upstream':'Merged',tone:'green'};
  if(pr.state==='CLOSED')return {label:'Closed',tone:'muted'};
  if(pr.isDraft)return {label:'Draft',tone:'muted'};
  if(pr.error)return {label:'Status unavailable',tone:'muted'};
@@ -388,12 +392,12 @@ export const FIRE_DAYS=7;
 const same=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
 export function projectHealth(project,prs=[],now=Date.now()){
  const mine=prs.filter(pr=>same(pr.repo,project?.repo));
- const open=mine.filter(pr=>pr.state==='OPEN'),closed=mine.filter(pr=>pr.state==='CLOSED'&&!pr.acceptance);
- const merged=Math.max(project?.mergedCount||0,mine.filter(pr=>pr.state==='MERGED'||pr.acceptance).length);
+ const open=mine.filter(pr=>pr.state==='OPEN'),closed=mine.filter(pr=>pr.state==='CLOSED'&&!landed(pr));
+ const merged=Math.max(project?.mergedCount||0,mine.filter(landed).length);
  const openCount=project?.observedAt&&project.openCount!=null?project.openCount:open.length;
  if(!openCount&&!merged&&closed.length)return {kind:'stale',label:'Stale',detail:`All ${closed.length} of your PRs here were closed without merging. New issue work skips this project.`};
  const since=now-FIRE_DAYS*864e5,recent=t=>Date.parse(t||'')>=since;
- const merges=mine.filter(pr=>(pr.state==='MERGED'||pr.acceptance)&&recent(pr.mergedAt||pr.acceptance?.at)).length;
+ const merges=mine.filter(pr=>landed(pr)&&recent(landedAt(pr))).length;
  const replies=open.flatMap(pr=>humanReplies(pr)).filter(x=>recent(x.createdAt||x.submittedAt)).length;
  if(merges||replies)return {kind:'fire',label:'On fire',detail:[merges&&`${merges} merged`,replies&&`${replies} maintainer ${replies===1?'reply':'replies'} on your open PRs`].filter(Boolean).join(' and ')+` in the last ${FIRE_DAYS} days.`};
  return null;

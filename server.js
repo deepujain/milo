@@ -18,7 +18,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary} from './public/pr-status.js';
-import {createMergedReceipts} from './lib/merged.js';
+import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
 import {resolveProfile,profileNote,validProfile,fillProfile} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
@@ -352,6 +352,11 @@ async function syncProject(project) {
       try{const next=await fetchPR(previous);store.state.prs[store.state.prs.indexOf(previous)]=next;
         if(canCelebrate(previous,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);}
       }catch{previous.error='Could not verify whether this PR closed. Showing its last observed state.';}
+    }
+    // A PR that closed since the last credit scan is checked for upstream credit once, so a maintainer-landed close
+    // reads as merged now instead of after the next history scan.
+    if(creditRepos.has(project.repo.toLowerCase()))for(const pr of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.state==='CLOSED'&&!p.mergedAt&&!p.acceptance&&p.creditCheckedFor!==p.closedAt&&Date.parse(p.closedAt)>Date.now()-7*86400000)){
+      try{const credit=await acceptanceCredit(project.repo,pr,gh);pr.creditCheckedFor=pr.closedAt;if(credit){pr.acceptance=credit;event('merged',`#${pr.number} landed on ${pr.baseRefName} upstream. ${credit.reason}`,pr.id);}}catch{}
     }
     // A PR that merged after the last count recounts now instead of within the hour. Search can lag the merge, so a count
     // that has not moved yet is retried on later syncs for ten minutes.
@@ -1150,7 +1155,10 @@ const server = http.createServer(async(req,res)=>{
       let receipt;
       try{receipt=await mergedReceipts.get({login,repos,since:url.searchParams.get('since'),until:url.searchParams.get('until')||null});}
       catch(e){return json(res,e.input?422:502,{error:e.message?.startsWith('Command failed')?'GitHub could not complete the search.':e.message,input:Boolean(e.input)});}
-      return json(res,200,{...receipt,login,repos});
+      const window=mergedWindow(url.searchParams.get('since'),url.searchParams.get('until')||null);
+      const seen=new Set(receipt.items.map(i=>i.url)),credited=creditedItems(store.state.prs,{login,repos,...window}).filter(i=>!seen.has(i.url)),moved=new Set(credited.map(i=>i.url));
+      const items=[...receipt.items,...credited].sort((a,b)=>Date.parse(a.mergedAt)-Date.parse(b.mergedAt)||a.repo.localeCompare(b.repo)||a.number-b.number);
+      return json(res,200,{...receipt,items,returned:(receipt.returned||[]).filter(i=>!moved.has(i.url)),login,repos});
     }
     const watchMatch=/^\/api\/prs\/([\w-]+)\/watch$/.exec(url.pathname);
     if(watchMatch && req.method==='POST'){

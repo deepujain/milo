@@ -287,3 +287,17 @@ test('reviews you gave print in their own section, only when submitted in the wi
   assert.doesNotMatch(plain,/REVIEWS GIVEN/,'no reviews, no section');
   assert.match(rowsText(receiptRows({...base,items:[],reviewed:[{...got.items[0],time:'THU'}]})),/NO SALE[\s\S]*REVIEWS GIVEN[\s\S]*SUBTOTAL +0/);
 });
+
+test('a PR a maintainer landed by closing it joins the receipt from its recorded credit', async () => {
+  const {creditedItems}=await import('../lib/merged.js');
+  const pr={repo:'apache/spark',number:59028,title:'[SPARK-43253][SQL] Report unresolved MapObjects as an internal error',url:'https://github.com/apache/spark/pull/59028',state:'CLOSED',mergedAt:null,closedAt:'2026-10-12T08:50:11Z',baseRefName:'master',headRefOid:'f585364',author:{login:'deepujain'},additions:16,deletions:7,changedFiles:1,
+    files:[{path:'sql/x.scala',additions:16,deletions:7}],recentCommits:{total:1},reviews:[{state:'APPROVED',author:{login:'uros-b'}}],
+    acceptance:{kind:'maintainer-comment',commitUrl:'https://github.com/apache/spark/commit/13f7d1ecd08ca9750f4fd9e1307c616d48de1027'}};
+  const win={login:'deepujain',repos:['apache/spark'],since:'2026-10-12T00:00:00Z',until:null};
+  const [item]=creditedItems([pr,{...pr,number:1,url:'u1',acceptance:null},{...pr,number:2,url:'u2',author:{login:'someone'}}],win);
+  assert.equal(creditedItems([pr],win).length,1,'only credited PRs by the receipt owner count');
+  assert.equal(item.mergedAt,pr.closedAt);
+  assert.equal(item.mergeSha,'13f7d1ecd08ca9750f4fd9e1307c616d48de1027');
+  assert.equal(item.approvals,1);assert.equal(item.commits,1);assert.equal(item.credited,true);
+  assert.equal(creditedItems([pr],{...win,since:'2026-10-13T00:00:00Z'}).length,0,'outside the window it stays out');
+});
