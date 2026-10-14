@@ -127,6 +127,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
+  assert.match(app,/if\(m\.state==='stale'\)return \{\.\.\.plainLane\(`dispatch-\$\{m\.id\}`,m\.name,'rocket','skip','not dispatched'/,'E2E from an earlier head is grey and not dispatched, not orange with its old jobs');
+  assert.match(app,/if\(cats\.length&&cats\.every\(c=>c\.stale\)\)return '';/,'a station whose lanes all ran on an earlier head has no tone');
   assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');
   assert.match(app,/readiness\?stations=\$\{jlActiveStations\(e\)\.join\(','\)\}/,'a refresh names only the stations still running');
   assert.match(server,/evidence:moved\|\|only\.evidence\?await fetchEvidence\(fresh,gh\):pr\.evidence/,'finished CI stations keep their saved evidence unless the head moved');

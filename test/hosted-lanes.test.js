@@ -108,7 +108,7 @@ test('open CodeRabbit threads show at CodeRabbit and put the trouble there; othe
   assert.equal(laneTone([{state:'pass'},{gate:true,state:'skip',word:'no record'}]),'pass');
   assert.equal(laneTone([{state:'pass'},{state:'skip'}]),'pass');
   assert.equal(laneTone([{gate:true,state:'skip',word:'no record'}]),'warn');
-  assert.equal(laneTone([{state:'pass'},{gate:true,state:'skip',word:'not run yet'}]),'warn');
+  assert.equal(laneTone([{state:'pass'},{gate:true,state:'skip',word:'not run yet'}]),'pass','every lane that ran passed');
   assert.equal(laneTone([{state:'pass'},{state:'fail'}]),'fail');
   const {journeyTrouble}=await import('../public/pr-status.js');
   const pr={headRefOid:'h',statusCheckRollup:[],readiness:{head:'h',state:'blocked',gate:'findings',rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:0}}]}};

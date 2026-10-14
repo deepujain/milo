@@ -199,7 +199,8 @@ export function dispatchMembers(pr){
 function dispatchMember(w){
   const state=checkState({status:String(w.status||'').toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()}),j=w.jobs||{};
   const ph=w.phases||[],PHASE={runtime:'runtime assertions','image build':'the image build',cleanup:'cleanup'};
-  const what=w.setup?`Setup failed (${(j.failedNames||[]).join(', ')}), so its tests did not run.`
+  const sel=w.selection,chosen=sel?[sel.jobs.length&&`${sel.jobs.length} ${sel.jobs.length===1?'job':'jobs'} (${sel.jobs.join(', ')})`,sel.targets.length&&`${sel.targets.length} ${sel.targets.length===1?'target':'targets'} (${sel.targets.join(', ')})`].filter(Boolean).join(' and '):'';
+  const what=w.setup?`Setup failed (${(j.failedNames||[]).join(', ')}${w.failedSteps?.length?` at ${w.failedSteps.map(s=>`"${s}"`).join(', ')}`:''}), so its tests did not run.${chosen?` Selected ${chosen}.`:''}`
    :j.failedNames?.length?(ph.length===1&&ph[0]==='cleanup'?`Only cleanup failed (${j.failedNames.join(', ')}); the tests before it finished.`:`Failed in ${ph.map(p=>PHASE[p]||p).join(' and ')||'its jobs'}: ${j.failedNames.join(', ')}.`)
    :j.runningNames?.length?`Running: ${j.runningNames.join(', ')}.`:j.total?`${j.passed} of ${j.total} jobs passed.`:'';
   const list=w.list||[],count=st=>list.filter(x=>x.state===st).length,queued=count('pending');

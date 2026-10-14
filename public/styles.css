@@ -814,7 +814,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-pop td span{color:var(--muted)}
 .jl-pop tbody tr+tr>*{border-top:1px solid var(--line-soft,#8881)}
 .jl-pop em{font-style:normal;font-weight:600}
-.jl-pop em.tone-pass{color:var(--emerald-ink)}.jl-pop em.tone-fail{color:var(--ruby-ink)}.jl-pop em.tone-run{color:var(--topaz-ink)}.jl-pop em.tone-none{color:var(--muted)}
+.jl-pop em.tone-pass{color:var(--emerald-ink)}.jl-pop em.tone-fail{color:var(--ruby-ink)}.jl-pop em.tone-run{color:var(--topaz-ink)}.jl-pop em.tone-none{color:var(--muted)}.jl-pop em.tone-resolved{color:#a16207}[data-theme="dark"] .jl-pop em.tone-resolved{color:#facc15}
 .jl-fact.live{font-weight:650;color:var(--emerald-ink)}
 .jl-fact.live i{background:var(--emerald);animation:jl-live 1.6s ease-out infinite}
 .jl-fact.live.quiet{color:var(--muted)}

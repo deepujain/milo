@@ -42,6 +42,12 @@ test('E2E dispatched after the head was committed is the head E2E; CodeRabbit fa
   assert.equal(rabbitVerdict(null,0),'passed','a review with no findings passes even without a status');
   assert.equal(rabbitVerdict('running',null),'running');
   assert.equal(rabbitVerdict(null,null),null);
+  assert.equal(rabbitVerdict('passed',3,0),'resolved','findings all answered and closed on GitHub are resolved, not failed');
+  assert.equal(rabbitVerdict('passed',3,1),'failed','one still open fails the push');
+  const closed=(open,resolved)=>({headRefOid:'h2',commits:{nodes:[commit('h2','2026-10-13T06:00:00Z',{ci:'SUCCESS'})]},reviewThreads:{nodes:[...Array(open).fill({isResolved:false}),...Array(resolved).fill({isResolved:true})].map(t=>({...t,comments:{nodes:[{author:{login:'coderabbitai'},originalCommit:{oid:'h2'}}]}}))}});
+  assert.deepEqual([parseLaps(closed(0,3),since).laps[0]].map(l=>[l.findings,l.open]),[[3,0]]);
+  assert.deepEqual([parseLaps(closed(1,2),since).laps[0]].map(l=>[l.findings,l.open]),[[3,1]]);
+  assert.match(lapsQuery({repo:'NVIDIA/NemoClaw',number:12889}),/reviewThreads\(last:100\)\{nodes\{isResolved comments/);
   const thread=login=>({comments:{nodes:[{author:{login},originalCommit:{oid:'h1'}}]}});
   const node={headRefOid:'h1',commits:{nodes:[commit('h1','2026-10-13T05:00:00Z',{ci:'SUCCESS'})]},reviews:{nodes:[{author:{login:'coderabbitai'},commit:{oid:'h1'}}]},reviewThreads:{nodes:[thread('coderabbitai'),thread('coderabbitai'),thread('someone')]}};
   assert.equal(parseLaps(node,since).laps[0].findings,2,'only threads CodeRabbit started count');

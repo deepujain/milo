@@ -2597,10 +2597,12 @@ const laneCaption=cats=>{if(cats.length&&cats.every(c=>c.finding))return `${cats
  if(failed)return `${failed} failed`;
  const stale=cats.filter(c=>c.stale).length;
  if(stale&&!failed&&!running)return `${stale} need rerun${passed?`, ${passed}/${total} passed`:''}`;
- return `${passed}/${total} ${running?'checking':'passed'}${aside?`, ${aside}`:''}`;};
+ // Once every counted lane passed, lanes that did not run are left to the hover.
+ return `${passed}/${total} ${running?'checking':'passed'}${aside&&passed<total?`, ${aside}`:''}`;};
 // A lane that was skipped or has no record ran nothing, so it neither passes nor holds back a station whose other lanes passed.
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
- return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')&&!laneAside(cats)?'pass':'warn';};
+ if(cats.length&&cats.every(c=>c.stale))return '';
+ return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')?'pass':'warn';};
 const parLine=cats=>{if(!cats?.length)return ['not started','none'];
  const tone=cats.some(c=>c.state==='run')?'run':laneTone(cats)||'run';
  if(cats.every(c=>c.finding))return [laneCaption(cats),tone];
@@ -2639,7 +2641,7 @@ function islandLanePaint(cur,st){
   sum+=c.unit?(done?lanePassed(c):0):c.ran>0?Math.min(p,c.ran):done?lanePassed(c):0;
   const li=lanes[k];if(li){
    li.querySelector(".jl-lane-lit").style.transform=`scaleX(${lit?reach:0})`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
-   const s=li.querySelector("small"),text=c.state==="skip"?(c.gate&&c.word||"skipped"):done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?(c.state==="run"?"checking":""):`${p}/${c.ran}${f?` · ${f} failed`:""}`;
+   const s=li.querySelector("small"),text=c.state==="skip"?((c.gate||c.stale)&&c.word||"skipped"):done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?(c.state==="run"?"checking":""):`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
    if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
@@ -3261,6 +3263,9 @@ function dispatchLanes(pr){
  if(!members.length)return row?[plainLane('dispatch-none','Dispatched E2E','rocket','warn',row.state==='needs-assessment'?'activity unknown':'not run yet',row.reason)]:[];
  return members.map(m=>{const state=GATE_STATE[m.state]||'run',j=m.jobs||{},good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
   const a=Date.parse(m.startedAt),b=state==='run'?Date.now():Date.parse(m.updatedAt);
+  // A run on an earlier head says nothing about this one: it is not dispatched here yet, and its old result is history.
+  if(m.state==='stale')return {...plainLane(`dispatch-${m.id}`,m.name,'rocket','skip','not dispatched',[`Not dispatched on this head yet.`,total?`Last run on an earlier head: ${good}/${total} jobs passed${fail?`, ${fail} failed`:''}.`:'',m.note||''].filter(Boolean).join('\n')),
+   gate:false,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,stale:true,where:'earlier head',whereNote:'Its last run was on an earlier head.'};
   return {id:`dispatch-${m.id}`,name:m.name,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,icon:'rocket',state,unit:'jobs',reason:m.note,waiting:m.state==='pending'&&!good&&!fail,
    stale:m.state==='stale',where:m.state==='stale'?'earlier head':m.setup?'setup failed':m.phases?.length===1&&PHASE_WHERE[m.phases[0]]?PHASE_WHERE[m.phases[0]]:m.bound==='time'?'from main':'',whereNote:m.bound==='time'?'Ran from the default branch; matched to this head by PR number and start time.':'',
    passed:good,failed:fail,running:busy,skipped:j.skipped||0,ran:total,ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,total)),fticks:Array.from({length:fail},(_,i)=>(good+i+1)/Math.max(1,total)),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};});
@@ -3600,21 +3605,21 @@ function jlLapsFact(pr,round=false){
  const d=lapsFor(pr);if(!d?.laps?.length)return '';
  const n=d.laps.length,merges=d.laps.filter(l=>l.merge).length,plus=d.incomplete?'+':'',e=d.e2e;
  const pushes=`${n}${plus} ${n===1?'push':'pushes'}`,tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
- const line=({passed=0,failed=0,running=0},rest='')=>[passed&&tag('pass',`${passed} passed`),failed&&tag('fail',`${failed} failed`),running&&tag('run',`${running} running`),rest&&`<span>${rest}</span>`].filter(Boolean).join('')||'<span>not run</span>';
+ const line=({passed=0,failed=0,resolved=0,running=0},rest='')=>[passed&&tag('pass',`${passed} passed`),failed&&tag('fail',`${failed} failed`),resolved&&tag('resolved',`${resolved} resolved`),running&&tag('run',`${running} running`),rest&&`<span>${rest}</span>`].filter(Boolean).join('')||'<span>not run</span>';
  // A station's line counts pushes by its result there; pushes it never reached are named, not counted as passes.
- const count=key=>{const s=d.laps.map(l=>l.stations?.[key]??null),c=v=>s.filter(x=>x===v).length;return {passed:c('passed'),failed:c('failed'),running:c('running'),none:c(null)};};
+ const count=key=>{const s=d.laps.map(l=>l.stations?.[key]??null),c=v=>s.filter(x=>x===v).length;return {passed:c('passed'),failed:c('failed'),resolved:c('resolved'),running:c('running'),none:c(null)};};
  const per=key=>{const t=count(key);return line(t,t.none&&t.none<n?`not run on ${t.none}`:'');};
  const {passed,failed}=count('ci'),head=d.laps.at(-1);
  // The latest push's own result at each station, beside the day's totals.
- const NOW={passed:['pass','passed'],failed:['fail','failed'],running:['run','running']};
+ const NOW={passed:['pass','passed'],failed:['fail','failed'],resolved:['resolved','resolved'],running:['run','running']};
  const now=(s,extra='')=>{const [tone,word]=NOW[s]||['none','not run'];return `${tag(tone,word)}${extra?`<span>${extra}</span>`:''}`;};
- const found=head.findings>0?`${head.findings} ${head.findings===1?'finding':'findings'}`:'';
+ const found=head.findings>0?(head.stations?.rabbit==='resolved'?`${plural(head.findings,'finding')} closed`:`${head.findings} ${head.findings===1?'finding':'findings'}`):'';
  const rows=[['CI',now(head.stations?.ci),per('ci')],['Images',now(head.stations?.images),per('images')],['CodeRabbit',now(head.stations?.rabbit,found),per('rabbit')],
   ['Advisor',now(head.stations?.advisor),per('advisor')],['E2E',e2eNow(head.e2e),e2eDay(e)]];
  const pop=`<div class="jl-pop" role="tooltip"><strong>${pushes} in the last 24 hours</strong><small>${churnSplit(d.laps,connections.github?.login||pr.author?.login)}</small>
   <table><thead><tr><th></th><th>${round?'Last push':'This push'} <code>${esc(head.oid.slice(0,7))}</code></th><th>Last 24h</th></tr></thead><tbody>
   ${rows.map(([k,a,b])=>`<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
-  <small>CodeRabbit passes a push only when its review left no findings.</small></div>`;
+  <small>CodeRabbit passes a push only when its review left no findings. Resolved means every finding on that push has since been closed on GitHub.</small></div>`;
  return `<span class="jl-fact jl-laps ${n>=6?'churn':''}" tabindex="0"><i></i>Churn<small>${pushes} in 24h</small>${pop}</span>`;
 }
 function jlCommitFact({pr,run,frame}){
@@ -3847,7 +3852,7 @@ function explainStations(pr,x,peerNote){
  const islands=prIslands(pr),subs={},{tones}=readinessStations(pr,subs),base=esc(x.base.ref),claimed=new Set();
  const rows=EXPLAIN_STATIONS.map(i=>{
   const lanes=(islands[i]||[]).map(l=>({l,checks:x.checks.filter(c=>c.main!=='gate'&&!claimed.has(c)&&l.members?.includes(checkKey(c))&&claimed.add(c))}));
-  return {i,lanes,extra:[],word:lanes.length?laneCaption(lanes.map(r=>r.l)):subs[i]||'did not run',tone:lanes.length?laneTone(lanes.map(r=>r.l))||'run':tones[i]||'skip'};
+  return {i,lanes,extra:[],word:lanes.length?laneCaption(lanes.map(r=>r.l)):subs[i]||'did not run',tone:lanes.length?laneTone(lanes.map(r=>r.l))||(lanes.every(r=>r.l.state==='skip')?'skip':'run'):tones[i]||'skip'};
  });
  // A review gate's failure sits under PR Advisor's failing lane; any check no lane holds is listed on its station.
  for(const c of x.checks)if(!claimed.has(c)){const r=rows.find(r=>r.i===(c.main==='gate'?JS.review:JS.ci)),lane=r.lanes.find(y=>y.l.state==='fail');(lane?lane.checks:r.extra).push(c);}
