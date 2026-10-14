@@ -3886,7 +3886,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const flight=replay||lane.peek?0:jlFly(root,from,node,back);
  if(!flight&&!replay)jlSetLit(root,node/JL_SPAN);
  // A later station already known to fail or pass (changes requested at Approval while E2E runs) shows its verdict too.
- const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i<JS.main)&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
+ const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review)&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
  const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
@@ -3899,7 +3899,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
  const mark=(r=root)=>{gaps(r);r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
-  const ahead=isLive&&!before&&i>node&&i<JS.main?f.subTones?.[i]:null;
+  const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:null;
   el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node);
   el.classList.toggle('ahead-fail',ahead==='fail');
   const side=i!==node&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
