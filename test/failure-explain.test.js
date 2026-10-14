@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {explainFailure,failureVerdict,mainState} from '../lib/failure-explain.js';
+import {explainFailure,failureVerdict,mainState,peerState} from '../lib/failure-explain.js';
 
 test('base branch states come from the same check on its head',()=>{
   assert.equal(mainState([]),'not-run');
@@ -64,4 +64,29 @@ test('explainFailure compares each failing check with the base branch head',asyn
 test('a stale GitHub pull ref is not worth a Repair',()=>{
  const v=failureVerdict({checks:[{name:'cli-tests',main:'passing'}],agent:null,head:'b'.repeat(40),pullRef:'a'.repeat(40)});
  assert.equal(v.worth,'no');assert.match(v.title,/older commit/);
+});
+
+test('a check the base never runs is judged by other recent PRs into the same base',()=>{
+ assert.equal(peerState({passed:9,failed:1}),'passing');
+ assert.equal(peerState({passed:4,failed:3}),'failing');
+ assert.equal(peerState({passed:1,failed:1}),null,'too few runs say nothing');
+ const passing=[{name:'static-checks',main:'not-run',peers:{passed:9,failed:1}},{name:'cli-test-shards (12)',main:'not-run',peers:{passed:8,failed:0}}];
+ const v=failureVerdict({checks:passing,agent:null,head:'h'});
+ assert.equal(v.worth,'yes');assert.match(v.text,/static-checks \(9 of 10\), cli-test-shards \(12\) \(8 of 8\) passed/);
+ const flaky=failureVerdict({checks:[{name:'e2e',main:'not-run',peers:{passed:3,failed:4}}],agent:null,head:'h'});
+ assert.equal(flaky.worth,'no');assert.equal(flaky.title,'Other PRs fail these too');
+ assert.equal(failureVerdict({checks:[{name:'e2e',main:'not-run'}],agent:null,head:'h'}).title,'Not clear from CI alone');
+});
+
+test('explain compares unrun checks with other PRs, leaving this PR out',async ()=>{
+ const pr={repo:'o/r',number:7,headRefOid:'h'.repeat(40),baseRefName:'main',statusCheckRollup:[{__typename:'CheckRun',name:'static-checks',workflowName:'CI',status:'COMPLETED',conclusion:'FAILURE',detailsUrl:'u'}]};
+ const peer=(number,conclusion)=>({number,commits:{nodes:[{commit:{statusCheckRollup:{contexts:{nodes:[{name:'static-checks',conclusion}]}}}}]}});
+ const gh=async args=>{const a=args.join(' ');
+  if(a.includes('/commits/main'))return 'b'.repeat(40)+' 2026-10-13T00:00:00Z';
+  if(a.includes('check-runs'))return '[]';
+  if(a.includes('graphql'))return JSON.stringify({data:{search:{nodes:[peer(7,'FAILURE'),peer(1,'SUCCESS'),peer(2,'SUCCESS'),peer(3,'SUCCESS'),peer(4,'IN_PROGRESS')]}}});
+  if(a.includes('/pulls/7/commits'))return '[]';
+  return '';};
+ const x=await explainFailure(pr,gh);
+ assert.deepEqual(x.checks[0].peers,{passed:3,failed:0});assert.equal(x.checks[0].peerState,'passing');assert.equal(x.verdict.worth,'yes');
 });

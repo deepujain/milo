@@ -117,7 +117,9 @@ function gateRows(pr,facts){
 
 function rabbitRow(pr,facts){
  const reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||'')));
- const current=reviews.find(r=>r.commit?.oid===pr.headRefOid),earlier=reviews[0];
+ // A reply in one of its threads files an empty COMMENTED review on the head; that is not a review of the head.
+ const written=r=>r.state==='CHANGES_REQUESTED'||Boolean(String(r.body||'').trim());
+ const current=reviews.find(r=>r.commit?.oid===pr.headRefOid&&written(r)),earlier=reviews.find(written)||reviews[0];
  const status=facts.rabbit,seen=Boolean(status||reviews.length||(pr.statusCheckRollup||[]).some(c=>rabbitName(c.name||c.context)));
  if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:pr.baseRefName?`Not used on ${pr.baseRefName}: no CodeRabbit config on that branch and no activity on this PR.`:'No CodeRabbit config or activity in this repository.'};
  if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so Pulsar cannot tell whether CodeRabbit applies.'};
@@ -127,7 +129,9 @@ function rabbitRow(pr,facts){
  if(offBase&&!current&&(skipped||!status&&!reviews.length))return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:`Does not review PRs into ${pr.baseRefName}: CodeRabbit auto-reviews PRs into ${facts.defaultBranch}.${skipped?` It reported: ${status.description}.`:''}`,url:status?.url||'',at:status?.at||''};
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
  const rolled=(pr.statusCheckRollup||[]).find(c=>rabbitName(c.name||c.context)),rolledGreen=Boolean(rolled)&&/^success$/i.test(rolled.conclusion||rolled.state||'')&&!/paus|skip/i.test(rolled.description||'');
+ const reviewing=status&&['pending','queued','in_progress'].includes(status.state)||Boolean(rolled)&&/^(pending|queued|in_progress|expected)$/i.test(rolled.conclusion||rolled.state||rolled.status||'');
  if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
+ else if(reviewing){state='running';reason=status?.description||'Reviewing this head.';}
  else if(current){state='passed';reason='Reviewed this head.';}
  else if(status&&skipped){state='skipped';reason=status.description;}
  else if(status&&['pending','queued','in_progress'].includes(status.state)){state='running';reason=status.description||'Reviewing.';}
@@ -163,7 +167,7 @@ function findingsRow(pr,facts){
  const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
  return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
   reason:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||'',
-  ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{})};
+  ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{}),...(t.rabbitItems?.length?{rabbitItems:t.rabbitItems}:{})};
 }
 
 function promotionRow(pr,facts){

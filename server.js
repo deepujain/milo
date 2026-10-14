@@ -1014,6 +1014,11 @@ const server = http.createServer(async(req,res)=>{
       if(!pr)return json(res,404,{error:'PR not found.'});
       if(pr.state!=='OPEN')return json(res,409,{error:'This PR is not open.'});
       const live=cached=>liveReadiness(pr,cached);
+      if(readyMatch[2]==='readiness'&&url.searchParams.has('stations')){
+        const st=new Set(url.searchParams.get('stations').split(',').filter(Boolean));
+        const out=await liveReadiness(pr,false,{only:{evidence:['ci','images','e2e'].some(k=>st.has(k)),facts:['rabbit','review','e2e'].some(k=>st.has(k))}});
+        return json(res,200,{...out,refreshedAt:new Date().toISOString()});
+      }
       if(readyMatch[2]==='readiness')return json(res,200,await live(true));
       await body(req);
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
@@ -1330,21 +1335,26 @@ async function backfillArchive(){for(const run of [...store.state.runs].reverse(
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.PULSAR_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
-async function liveReadiness(pr,cached=true,{asked=[]}={}){
+async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const load=async()=>{const fresh=withAsked(await fetchPR(pr),asked);return {fresh,evidence:await fetchEvidence(fresh,gh)};};
+  /* A Live refresh re-reads the PR (a new push restarts every station) and only what the stations still running read:
+     CI run evidence for CI, Images and E2E, and review facts for CodeRabbit, the Advisor and E2E. Finished ones keep theirs. */
+  const partial=only&&(async()=>{const fresh=withAsked(await fetchPR(pr),asked),moved=fresh.headRefOid!==pr.headRefOid;
+    return {fresh,moved,evidence:moved||only.evidence?await fetchEvidence(fresh,gh):pr.evidence||await fetchEvidence(fresh,gh)};})();
   const branch=defaultBranchMemo(pr.repo,async()=>(await gh(['api',`repos/${pr.repo}`,'--jq','.default_branch'])).trim()).catch(()=>'');
-  const {fresh,evidence}=cached?await evidenceMemo(pr.id,load):await load();
+  const part=partial&&await partial;
+  const {fresh,evidence}=part||(cached?await evidenceMemo(pr.id,load):await load());
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
   const defaultBranch=await branch;
   const view={...latest,...fresh,evidence},stacked=stackedParent(view).catch(()=>null);
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
-  const facts=cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
+  const facts=part?(part.moved||only.facts?await loadFacts():await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts)):cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
-  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
+  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
   const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
@@ -1387,7 +1397,7 @@ async function peerReadiness(repo,number){
     const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
     const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))})]);
     const view={...fresh,evidence},r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
-    const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally})=>({id,name,kind,state,reason,...(tally?{tally}:{})}));
+    const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,hooks:facts.hooks??null,at:new Date().toISOString()}};
   });
 }

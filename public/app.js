@@ -1258,7 +1258,8 @@ function liveAct(entry){
  if(entry.issue)return null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
- if(liveFailing(entry))return {kind:'explain',why:f.caption,head:'is failing'};
+ // During a local repair round the failure belongs to the pushed commit the repair started from, not to the PR now.
+ if(liveFailing(entry))return f.round?{kind:'explain',why:f.caption,head:`commit ${f.round.slice(0,7)} failed`,round:f.round}:{kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -1269,7 +1270,7 @@ function liveDock(entry,a){
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
-  :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
+  :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>${a.round?`Why ${esc(a.round.slice(0,7))} failed`:'Why is it failing'}</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
   <div class="dock-count"><strong>#${esc(entry.pr.number)}</strong><span title="${esc(a.why||'')}">${esc(a.head)}</span></div>
   <div class="dock-actions">${main}</div>
@@ -2585,16 +2586,15 @@ const laneAside=cats=>{const idle=cats.filter(c=>c.gate&&c.state==='skip'&&!['no
 const laneSummary=cats=>{const {passed,total}=laneTally(cats);return `${passed}/${total} passed`;};
 // Counts the way laneSize does: a gate or a run counted in jobs is one, a check category is its checks.
 const laneCount=(cats,state,key)=>cats.reduce((t,c)=>t+(c.state==='skip'||state==='run'&&c.waiting?0:c.gate||c.unit?(c.state===state?1:0):(c[key]||0)),0);
-const laneCaption=cats=>{const {passed,total}=laneTally(cats),aside=laneAside(cats);
+const laneCaption=cats=>{if(cats.length&&cats.every(c=>c.finding))return `${cats.length} ${cats.length===1?'finding':'findings'}`;
+ const {passed,total}=laneTally(cats),aside=laneAside(cats);
  if(cats.length===1&&/^\d+ open$/.test(cats[0].word||''))return cats[0].word;
  // One failed gate names what failed rather than counting it.
  const gone=cats.filter(c=>c.state==='fail');if(gone.length===1&&gone[0].gate&&gone[0].word&&!cats.some(c=>c.state==='run'))return gone[0].word;
  if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Pulsar evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running'),waiting=cats.filter(c=>c.state==='run'&&c.waiting).length;
- if(running&&failed)return `${failed} failed, ${running} running`;
- if(waiting&&failed)return `${failed} failed, ${waiting} waiting`;
- if(failed&&failed===total)return `${failed} failed${aside?`, ${aside}`:''}`;
+ if(failed)return `${failed} failed`;
  const stale=cats.filter(c=>c.stale).length;
  if(stale&&!failed&&!running)return `${stale} need rerun${passed?`, ${passed}/${total} passed`:''}`;
  return `${passed}/${total} ${running?'checking':'passed'}${aside?`, ${aside}`:''}`;};
@@ -2603,14 +2603,16 @@ const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')&&!laneAside(cats)?'pass':'warn';};
 const parLine=cats=>{if(!cats?.length)return ['not started','none'];
  const tone=cats.some(c=>c.state==='run')?'run':laneTone(cats)||'run';
+ if(cats.every(c=>c.finding))return [laneCaption(cats),tone];
  if(cats.length===1&&cats[0].gate)return [String(cats[0].word||cats[0].state).replace(/^./,c=>c.toUpperCase()),tone];
  const {passed,total}=laneTally(cats),running=laneCount(cats,'run','running'),failed=laneCount(cats,'fail','failed');
- return [total?[`${passed}/${total} passed`,failed&&`${failed} failed`,running&&`${running} running`].filter(Boolean).join(' · '):laneCaption(cats),tone];};
+ const parts=total?[[`${passed}/${total} passed`,'pass'],failed&&[`${failed} failed`,'fail'],running&&[`${running} running`,'run']].filter(Boolean):[[laneCaption(cats),tone]];
+ return [parts.map(p=>p[0]).join(' · '),tone,parts];};
 const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.running} running`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
-const islandTitle=c=>`${laneTitle(c)}${c.whereNote?` ${c.whereNote}`:""}`;
+const islandTitle=c=>c.finding?c.reason:c.whereNote||"";
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
 const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
-const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
+const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
 function islandLabel(cur,st,final=false){
@@ -2680,7 +2682,8 @@ function jlIslandClose(root){
 const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&st.num===num&&st.phase!=="closed");};
 function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  jlIslandClose(root);
- if(!root.querySelector(".jl-island")||!cats?.length||reducedMotion())return 0;
+ // One lane only repeats its station, so lanes open when there are several or when each is a finding worth reading.
+ if(!root.querySelector(".jl-island")||!(cats?.length>1||cats?.some(c=>c.finding))||reducedMotion())return 0;
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
  const lane=jlRoot(root),timers=lane.islandTimers,gates=cats.every(c=>c.gate),T=islandTimes(speed,gates);
  // The lanes run from the station to each gem, leaving room for its label after it; near the right edge they run left.
@@ -2890,10 +2893,15 @@ function liveList(p,all){
   const frame=withStep(rowStatus(idleFrame(pr,local),pr),liveStep(pr));
   out.push({pr,run:null,local:null,frame,motion:false,running:false,at:frame.at});
  }
- // A watched PR's station is where its pushed head is on GitHub; another agent's unpushed work does not move it to Repair.
+ // A watched PR's station is where its pushed head is on GitHub, until another agent's fresh local work starts a new round.
  for(const e of out)if(e.pr.watch&&e.pr.state==='OPEN'){const w=watchReport(e.pr),l=e.local,gh=l?liveFrame(e.pr,null,null,l):e.frame;
   const parts=l?[l.ahead>0&&plural(l.ahead,'local commit'),l.dirty>0&&plural(l.dirty,'changed file')].filter(Boolean).join(' and '):'';
-  e.frame={...gh,status:w.label,caption:(t=>t?t.replace(/^./,c=>c.toUpperCase())+'.':'')([w.short.replace(/\.$/,''),parts&&`${parts} not pushed`].filter(Boolean).join(' · ')),captionHtml:null,detail:"",step:null,note:'watching',idleFor:null,localWork:parts&&Date.now()-Date.parse(l.lastActivityAt)<LIVE_FRESH?parts:''};}
+  e.frame={...gh,status:w.label,caption:(t=>t?t.replace(/^./,c=>c.toUpperCase())+'.':'')([w.short.replace(/\.$/,''),parts&&`${parts} not pushed`].filter(Boolean).join(' · ')),captionHtml:null,detail:"",step:null,note:'watching',idleFor:null,localWork:parts&&Date.now()-Date.parse(l.lastActivityAt)<LIVE_FRESH?parts:''};
+  // The round starts from the pushed head, so the stations after Repair have not run on it yet and show nothing from before.
+  if(e.frame.localWork){const at=l.dirty>0?JS.change:JS.commit,keep=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<at));
+   e.frame={...e.frame,station:at,loop:null,tone:'amethyst',status:at===JS.change?'repairing locally':'committed locally',round:e.pr.headRefOid,
+    caption:`New round from ${e.pr.headRefOid.slice(0,7)} · ${parts} not pushed.`,subs:{...keep(e.frame.subs),...(at===JS.commit&&{[JS.change]:'repaired'}),[at]:at===JS.change?'repairing':'not pushed'},subTones:keep(e.frame.subTones),
+    stationTitles:keep(e.frame.stationTitles),islands:keep(e.frame.islands)};}}
  // Triage and research stay in the Research tab. A launch rides Live from Issue until its PR takes over the track, and
  // stays at Checks while its work is saved locally, until it is published or dropped. Only an issue's newest launch shows.
  const seen=new Set();
@@ -3192,7 +3200,7 @@ function rabbitThreads(rows){
  if(n==null)return rows;
  const check=rows.find(x=>x.id==='coderabbit'),busy=['running','pending'].includes(check?.state);
  const own={...(check||f),id:'coderabbit',name:'Actionable findings',kind:'review-tool',
-  ...(busy?{}:n?{state:'failed',owner:'You',tally:{open:n},reason:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
+  ...(busy?{}:n?{state:'failed',owner:'You',tally:{open:n},items:f?.rabbitItems||[],reason:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
    :check?.state==='failed'?{}:{state:'passed',owner:null,tally:{open:0},reason:'No open CodeRabbit threads on this head.'})};
  const others=t?.others||0,rest=others?{...f,tally:{open:others},reason:`${others} open inline ${others===1?'thread':'threads'} from people or other bots.`}:null;
  return rows.flatMap(x=>x.id==='coderabbit'?[own]:x.id==='findings'?[...(!check&&n?[own]:[]),...(rest?[rest]:[])]:[x]);
@@ -3233,6 +3241,7 @@ function gateRun(pr,x){
 }
 function gateLanes(pr,station,{jobs=true}={}){
  return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
+  if(x.id==='coderabbit'&&bad&&x.items?.length)return x.items.map(findingLane);
   if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run);
   if(run){const spec=run.specialists?.total?run.specialists:null,j=spec||run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
    const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
@@ -3258,6 +3267,10 @@ const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
+// Each open CodeRabbit thread is its own lane: its title, where it is, and how severe CodeRabbit rated it.
+const findingLane=(it,k)=>{const sev=String(it.severity||'').toLowerCase(),at=it.path?`${it.path.split('/').pop()}${it.line?`:${it.line}`:''}`:'';
+ return {...plainLane(`coderabbit:${k}`,it.title,'alert',['critical','major'].includes(sev)||!sev?'fail':'warn',sev||'finding',[`${it.title}.`,[it.category,it.severity,it.effort].filter(Boolean).join(' · '),it.path&&`${it.path}${it.line?` line ${it.line}`:''}`].filter(Boolean).join('\n')),
+  label:it.title.length>48?`${it.title.slice(0,47)}…`:it.title,finding:true,where:at,whereNote:it.path||''};};
 const plainLane=(id,name,icon,state,word,reason)=>({id,gate:true,name,label:name,icon,state,word,reason,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:state==='pass'?[1]:[],fticks:state==='fail'?[1]:[],end:state==='skip'?0:1,mins:''});
 const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM|AI[- ]assisted|AI[- ]generated|coding agent)\b/;
 const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||'')?'pass':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED)$/i.test(c.conclusion||c.state||'')?'fail':'run';
@@ -3368,9 +3381,8 @@ const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions 
 const READY_BAD=['failed','blocked','missing','stale'];
 function readinessStations(pr,subs){
  const rows=readyRows(pr),tones={},titles={};
- for(const st of [JS.local,JS.commit,JS.push,JS.ci,JS.images,JS.rabbit,JS.review,JS.e2e,JS.queue]){const mine=rows.filter(x=>STATION_OF(x)===st);if(mine.length)titles[st]=mine.map(x=>`${x.name}: ${(READY_STATE[x.state]||[x.state])[0]}. ${x.reason}`).join('\n');}
- for(const [st,images] of [[JS.ci,false],[JS.images,true]])if(!titles[st]){const l=hostedLanes(pr,images);if(l.length)titles[st]=l.map(laneTitle).join('\n');}
- if(titles[JS.ci])titles[JS.ci]+='\nClick CI to open its workflows and jobs.';
+ // Station tooltips say how to use the station; its state is on the station and its lanes.
+ if(rows.some(x=>STATION_OF(x)===JS.ci)||hostedLanes(pr,false).length)titles[JS.ci]='Click CI to open its workflows and jobs.';
  const row=id=>rows.find(x=>x.id===id);
  const merge=row('pull-ref')||row('merge'),sig=row('signatures');
  if(merge&&READY_BAD.includes(merge.state)){subs[JS.push]=merge.id==='pull-ref'?'stale pull ref':'conflict';tones[JS.push]='fail';}
@@ -3513,15 +3525,27 @@ function prNext(pr){
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
-// Replay and Record play the current head only.
+// The stations still running, by the name the refresh endpoint reads; a finished station's results do not change.
+const JL_LIVE_KEYS={[JS.ci]:'ci',[JS.images]:'images',[JS.rabbit]:'rabbit',[JS.review]:'review',[JS.e2e]:'e2e'};
+const jlActiveStations=e=>Object.entries(JL_LIVE_KEYS).filter(([i])=>Number(i)===e.frame?.station||(e.frame?.islands?.[i]||[]).some(c=>c.state==='run')).map(([,k])=>k);
+const jlRefreshedText=at=>at?`Refreshed ${relative(at)}`:'Not refreshed yet';
+// Refresh re-reads the PR and its running stations; Record plays the current head only.
 function jlReplayButton(entry){
  if(!entry||entry.issue)return '';
- const rec=journeyRecording();
- const replay=`<div class="jl-menu"><button type="button" class="jl-replay" data-do="jlReplayCommits" data-n="1" title="Plays the current commit from the start.">${icon('refresh')}<span>Replay</span></button></div>`;
+ const rec=journeyRecording(),at=entry.pr.readiness?.at||'',busy=jlRefreshing.has(entry.pr.id);
+ const replay=`<div class="jl-menu jl-refresh"><small class="jl-refreshed" data-at="${esc(at)}">${busy?'Refreshing…':jlRefreshedText(at)}</small><button type="button" class="jl-replay ${busy?'spinning':''}" data-do="jlRefresh" ${busy?'disabled':''} title="Fetches the latest for the stations still running. Finished stations do not change.">${icon('refresh')}<span>Refresh</span></button></div>`;
  const record=rec?`<div class="jl-menu"><button type="button" class="jl-replay jl-record on" data-do="jlRecord" title="Stop and save the recording"><i class="jl-rec-dot"></i><span>Stop <time>${rec.clock}</time></span></button></div>`
   :`<div class="jl-menu"><button type="button" class="jl-replay jl-record" data-do="jlRecord" data-n="1" title="Records this card while it replays, then saves a video. The browser asks to share this tab.">${'<i class="jl-rec-dot"></i>'}<span>Record</span></button></div>`;
  const ctx=contextButton(state.runs.find(r=>hasContext(r)&&runCoversPR(r,entry.pr)),'jl-replay');
  return `<div class="jl-acts">${ctx?`<div class="jl-menu">${ctx}</div>`:''}${replay}${record}</div>`;
+}
+const jlRefreshing=new Set();
+setInterval(()=>document.querySelectorAll('.jl-refreshed[data-at]').forEach(el=>{if(el.dataset.at)el.textContent=jlRefreshedText(el.dataset.at);}),30000);
+function jlRefresh(){
+ const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(!e||jlRefreshing.has(e.pr.id))return;
+ const id=e.pr.id;jlRefreshing.add(id);jlRecUi();
+ api(`/api/prs/${id}/readiness?stations=${jlActiveStations(e).join(',')}`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);})
+  .catch(err=>toast(err.message,'error')).finally(()=>{jlRefreshing.delete(id);render();jlRecUi();});
 }
 function jlPlayCommits(n){journeyApply(true,{from:0,history:n>1?n:false});}
 // From the top of the page (app bar, project header and tabs) down to the bottom of the journey card.
@@ -3568,9 +3592,9 @@ function churnSplit(laps,me){
  const who=list=>[...list.reduce((m,l)=>m.set(l.by||'unknown',(m.get(l.by||'unknown')||0)+1),new Map())].map(([k,v])=>`${k} ${v}`).join(', ');
  return [`<span>${laps.filter(mine).length} yours</span>`,
   `<span title="${esc(who(mates))}">${mates.length} from ${mates.length===1?'a teammate':'teammates'}${mates.length?` (${esc([...new Set(mates.map(l=>l.by||'unknown'))].join(', '))})`:''}</span>`,
-  `<span title="${esc(who(main))}">${main.length} merging main in</span>`].join(' · ');
+  `<span title="${esc(who(main))}">${main.length} merged in main</span>`].join(' · ');
 }
-function jlLapsFact(pr){
+function jlLapsFact(pr,round=false){
  const d=lapsFor(pr);if(!d?.laps?.length)return '';
  const n=d.laps.length,merges=d.laps.filter(l=>l.merge).length,plus=d.incomplete?'+':'',e=d.e2e;
  const pushes=`${n}${plus} ${n===1?'push':'pushes'}`,tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
@@ -3586,18 +3610,18 @@ function jlLapsFact(pr){
  const rows=[['CI',now(head.stations?.ci),per('ci')],['Images',now(head.stations?.images),per('images')],['CodeRabbit',now(head.stations?.rabbit,found),per('rabbit')],
   ['Advisor',now(head.stations?.advisor),per('advisor')],['E2E',e2eNow(head.e2e),e2eDay(e)]];
  const pop=`<div class="jl-pop" role="tooltip"><strong>${pushes} in the last 24 hours</strong><small>${churnSplit(d.laps,connections.github?.login||pr.author?.login)}</small>
-  <table><thead><tr><th></th><th>This push <code>${esc(head.oid.slice(0,7))}</code></th><th>Last 24h</th></tr></thead><tbody>
+  <table><thead><tr><th></th><th>${round?'Last push':'This push'} <code>${esc(head.oid.slice(0,7))}</code></th><th>Last 24h</th></tr></thead><tbody>
   ${rows.map(([k,a,b])=>`<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
   <small>CodeRabbit passes a push only when its review left no findings.</small></div>`;
- return `<span class="jl-fact jl-laps ${n>=6?'churn':''}" tabindex="0"><i></i>Churn<small>${pushes} in 24h · ${failed?`CI failed on ${failed}`:passed===n?'CI passed on all':`CI passed on ${passed}`}</small>${pop}</span>`;
+ return `<span class="jl-fact jl-laps ${n>=6?'churn':''}" tabindex="0"><i></i>Churn<small>${pushes} in 24h</small>${pop}</span>`;
 }
-function jlCommitFact({pr,run}){
- const from=run?.prHeads?.[pr.id]||run?.head,moved=from&&from!==pr.headRefOid;
- const note=!moved?'':runPushedPR(run,pr)?` · pushed by this run from ${from.slice(0,7)}`:` · run started on ${from.slice(0,7)}`;
+function jlCommitFact({pr,run,frame}){
+ const from=run?.prHeads?.[pr.id]||run?.head,moved=from&&from!==pr.headRefOid,round=frame?.round===pr.headRefOid;
+ const note=round?'':!moved?'':runPushedPR(run,pr)?` · pushed by this run from ${from.slice(0,7)}`:` · run started on ${from.slice(0,7)}`;
  const c=pr.recentCommits?.list?.at(-1)?.oid===pr.headRefOid?pr.recentCommits.list.at(-1):{oid:pr.headRefOid},[tone,word]=COMMIT_CI[c.ci]||['','CI not reported'];
- const title=`${c.title?`${c.title}\n`:''}${word}${c.at?` · committed ${relative(c.at)}`:''}\nThe stations show this commit. A new push restarts them.`;
+ const title=`${c.title?`${c.title}\n`:''}${word}${c.at?` · committed ${relative(c.at)}`:''}\n${round?'A repair started from this commit. The stations show that new round; they restart from Commit when the fix is committed.':'The stations show this commit. A new push restarts them.'}`;
  const total=pr.recentCommits?.total||0;
- return `<span class="jl-fact jl-commit ${moved?'moved':''}"><i></i>Commit<span class="jl-sha head ${tone?`tone-${tone}`:''}" title="${esc(title)}"><code>${esc(c.oid.slice(0,7))}</code></span>${total>1?`<small>${total} commits in all</small>`:''}${esc(note)}</span>`;
+ return `<span class="jl-fact jl-commit ${moved?'moved':''}"><i></i>Commit<span class="jl-sha head ${round?'stale':tone?`tone-${tone}`:''}" title="${esc(title)}"><code>${esc(c.oid.slice(0,7))}</code></span>${round?`<span class="jl-stale-to">→ local repair${frame.station===JS.change?'':', committed'}</span>`:''}${total>1?`<small>${total} commits in all</small>`:''}${esc(note)}</span>`;
 }
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
@@ -3700,7 +3724,7 @@ function journeyLive({compact=false,project=null}={}){
  const entry=live.find(e=>e.pr.id===jl.livePr);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
  const arcs=isLive?[]:m.arcs;
- const facts=isLive?[entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.pr.state==='OPEN'?jlLapsFact(entry.pr):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
+ const facts=isLive?[entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.pr.state==='OPEN'?jlLapsFact(entry.pr,entry.frame?.round===entry.pr.headRefOid):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
@@ -3804,23 +3828,30 @@ function explainMessage(pr,x){
  const state=gates.length===x.checks.length&&gates.length?`is blocked by ${names(gates)} findings on head ${x.head.slice(0,7)}; CI itself passed.`
   :failingMain.length?`is blocked on ${names(failingMain)}, which also ${verb(failingMain,'fails','fail')} on ${base} at ${x.base.sha.slice(0,7)}.`
   :passingMain.length?`is failing ${names(passingMain)}, which ${verb(passingMain,'passes','pass')} on ${base}, so I am looking into it.`
+  :x.checks.some(c=>c.peerState==='passing')?`is failing ${names(x.checks.filter(c=>c.peerState==='passing'))}, which ${verb(x.checks.filter(c=>c.peerState==='passing'),'passes','pass')} on other recent PRs into ${base}, so I am looking into it.`
+  :x.checks.length&&x.checks.every(c=>c.peerState==='failing')?`is failing ${names(x.checks)}, which also ${verb(x.checks,'fails','fail')} on other recent PRs into ${base}.`
   :`is failing ${names(x.checks)}, which ${verb(x.checks,'does','do')} not run on ${base}.`;
  const ask=gates.length===x.checks.length&&gates.length?(x.agent?.sameHead&&x.agent.next==='comment'?'The findings conflict with earlier review feedback. Could a maintainer confirm which behavior to keep so I can repair them?':'I am repairing the findings.')
   :failingMain.length?'Anyone else seeing this, or is a fix in progress I can rebase on?':'Anyone else seeing this on their PRs?';
  return `The ${pr.isDraft?'draft ':''}PR #${pr.number} ${kind}${issues.length?` for issue ${issues.join(', ')}`:''} ${state}${cause&&cause.length<=220?` ${cause}`:''}\n\n${ask}`;
 }
+// The pushed commit a local repair round started from; its failure is history, the repair is not pushed yet.
+const repairRoundOf=pr=>(jlLiveNow()||[]).find(e=>e.pr.id===pr.id)?.frame?.round===pr.headRefOid?pr.headRefOid:null;
+const explainTitle=pr=>{const r=repairRoundOf(pr);return r?`Why commit ${r.slice(0,7)} failed`:`Why #${pr.number} is failing`;};
 function explainView(pr,x){
- if(!x)return `<div class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p>Comparing the failing checks with ${esc(pr.baseRefName||'main')} on GitHub…</p></div></div>`;
- if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
+ if(!x)return `<div class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p>Comparing the failing checks with ${esc(pr.baseRefName||'main')} on GitHub…</p></div></div>`;
+ if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
  const v=x.verdict,base=esc(x.base.ref),a=x.agent;
- const last=!a?'No Repair has judged this PR yet.':a.sameHead?`The last Repair worked on this exact commit ${relative(a.at)} and judged it ${EXPLAIN_AGENT[a.next]||esc(a.next)}. ${esc(a.reason||'')}`:'The last Repair judged an earlier commit, so its verdict does not cover this one.';
- return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Why #${pr.number} is failing</h2><p>Head <code>${esc(x.head.slice(0,7))}</code> compared with ${base} at <code>${esc(x.base.sha.slice(0,7))}</code>, committed ${relative(x.base.at)}.</p></div></div>
+ const peerNote=c=>c.main==='not-run'&&c.peers&&c.peers.passed+c.peers.failed?` · ${c.peers.failed?`fails on ${c.peers.failed} of ${c.peers.passed+c.peers.failed}`:`passes on all ${c.peers.passed}`} other PRs`:'';
+ const last=pr.watch?'Watched: another agent owns this PR, so Pulsar does not repair it.':!a?'No Repair has judged this PR yet.':a.sameHead?`The last Repair worked on this exact commit ${relative(a.at)} and judged it ${EXPLAIN_AGENT[a.next]||esc(a.next)}. ${esc(a.reason||'')}`:'The last Repair judged an earlier commit, so its verdict does not cover this one.';
+ return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p>Head <code>${esc(x.head.slice(0,7))}</code> compared with ${base} at <code>${esc(x.base.sha.slice(0,7))}</code>, committed ${relative(x.base.at)}.</p></div></div>
+ ${repairRoundOf(pr)?`<p class="explain-round">${icon('wrench')}A repair is running locally from this commit. Nothing is pushed yet, so these results are from before it.</p>`:''}
  <section class="explain-verdict worth-${v.worth}"><strong>${esc(v.title)}</strong><p>${esc(v.text)}</p></section>
  <h3 class="explain-h">Failing checks</h3>
- <ul class="explain-checks">${x.checks.map(c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}">${EXPLAIN_MAIN[c.main]} ${base}</em></li>`).join('')}</ul>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
+ <ul class="explain-checks">${x.checks.map(c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}${c.peerState?` peers-${c.peerState}`:''}">${EXPLAIN_MAIN[c.main]} ${base}${peerNote(c)}</em></li>`).join('')}</ul>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
  <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
  ${(share=>v.worth==='no'?`<h3 class="explain-h">Message to share</h3>${share}`:`<details class="explain-share-toggle"><summary>Message to share</summary>${share}</details>`)(`<div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>`)}
- <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
+ <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate,{from,history=false}={}){
  const root=document.getElementById('journey-live');if(!root)return;
@@ -3848,7 +3879,7 @@ function journeyApply(animate,{from,history=false}={}){
   if(ask){
    // Request review lives only in the action bar; the passed gates on the journey already say why.
    const s=f.step?.kind==='review'?null:f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
-   explain.hidden=!failing;explain.dataset.id=entry.pr.id;
+   explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent=f.round?`Why ${f.round.slice(0,7)} failed`:'Explain';
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    if(s){
@@ -3899,22 +3930,22 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t,f.subTones?.[i])){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
  // A push starts CI, Images and CodeRabbit together, so each one still running glows, not only the one the orb is on.
  // Another agent's unpushed repair runs alongside them too, so Repair glows while the orb stays on the pushed head.
- const busy=i=>i===JS.change?Boolean(f.localWork):PARALLEL.includes(i)&&(f.islands?.[i]||[]).some(c=>c.state==='run');
+ const busy=i=>i===JS.change?Boolean(f.localWork)&&!(f.round&&node!==JS.change):PARALLEL.includes(i)&&(f.islands?.[i]||[]).some(c=>c.state==='run');
  // Around one still running behind the orb the line shows it running, so it does not read as passed.
  const gaps=r=>{r.querySelectorAll('.jl-lit-gap').forEach(g=>{const i=Number(g.dataset.i);g.setAttribute('width',i<node&&busy(i)?1000/JL_SPAN:0);});
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
  // While any of the three is running, the ticket rides the group box and reports each one, and all three glow alike.
  const par=isLive&&PARALLEL.includes(node)&&PARALLEL.some(busy);
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
-  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${esc(t)}</span>`;}).join(''):'';
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:null;
   el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
   el.classList.toggle('ahead-fail',ahead==='fail');
   const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
-  caption(el,i===JS.change&&f.localWork&&i!==node?'repairing':fact(i),i);
-  el.title=[f.stationTitles?.[i]||'',i===JS.change&&f.localWork?`Local repair in progress: ${f.localWork} not pushed yet.`:'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
+  caption(el,i===JS.change&&f.localWork&&i!==node&&!f.round?'repairing':fact(i),i);
+  el.title=[f.stationTitles?.[i]||'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
   const broken=i===node&&failed;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':JOURNEY_STATIONS[i][0]);}
  });};
@@ -4392,6 +4423,7 @@ const actions={
  prDetail:t=>prDetail(t.dataset.id),
  reloadReadiness:t=>loadReadiness(t.dataset.id),
  jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
+ jlRefresh:()=>{document.activeElement?.blur();jlRefresh();},
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
   const projectOf=x=>state.projects.find(q=>q.repo?.toLowerCase()===x?.repo?.toLowerCase());

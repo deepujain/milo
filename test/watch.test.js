@@ -7,7 +7,7 @@ const pr=checks=>({id:'a',number:12889,url:'https://github.com/o/r/pull/12889',s
 
 test('a watched PR reports its checks exactly, with running and failing names',()=>{
  const w=watchReport(pr([{name:'lint',conclusion:'SUCCESS',status:'COMPLETED'},{name:'e2e',status:'IN_PROGRESS'},{name:'unit',conclusion:'FAILURE',status:'COMPLETED',detailsUrl:'https://x/unit'},{name:'docs',conclusion:'SKIPPED',status:'COMPLETED'}]));
- assert.equal(w.label,'1 failing · 1 running');
+ assert.equal(w.label,'CI: 1 failed');
  assert.deepEqual(w.failing,[{name:'unit',url:'https://x/unit'}]);
  assert.deepEqual(w.running.map(c=>c.name),['e2e']);
  assert.match(w.detail,/Failing: unit\. Running: e2e\./);

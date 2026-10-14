@@ -803,7 +803,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-laps:hover .jl-pop,.jl-laps:focus-within .jl-pop{display:block}
 .jl-pop>strong{display:block;color:var(--ink);font-size:13px;font-weight:650}
 .jl-pop>small{display:block;margin-top:2px;color:var(--muted);font-size:11.5px}
-.jl-pop{width:min(560px,90vw)}
+.jl-pop{width:max-content;max-width:min(560px,90vw)}
 .jl-pop table{width:100%;margin:10px 0 8px;border-collapse:collapse}
 .jl-pop th,.jl-pop td{padding:4px 12px 4px 0;text-align:left;vertical-align:baseline;font-weight:400}
 .jl-pop thead th{color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line)}
@@ -897,6 +897,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane-label small.jl-warn{color:var(--topaz-ink);background:var(--topaz-soft)}
 .jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
 .jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
+.jl-lane.is-skip .jl-lane-lit{background:var(--line-strong);box-shadow:none}
+.jl-lane-dot.is-pass{--tone:var(--emerald)}.jl-lane-dot.is-fail{--tone:var(--ruby)}.jl-lane-dot.is-warn{--tone:var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
 .jl-island.flip .jl-island-pill{left:calc(-242px - var(--tw,300px));transform-origin:calc(242px + var(--tw,300px)) 0}
 .jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
@@ -963,7 +965,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.parallel .jl-gem{border-color:var(--tone);color:var(--tone);box-shadow:0 0 0 3px var(--tone-soft,var(--amethyst-soft)),0 0 18px color-mix(in srgb,var(--tone) 40%,transparent);animation:jl-glow 1.8s ease-in-out infinite}
 .jl-station.parallel .jl-label strong{color:var(--ink-2)}
 .jl-stage.idle .jl-station.parallel .jl-gem{animation:none}
-.jl-stage.in-par .jl-rider{--x:var(--par-x)!important;width:320px;transition:left .6s var(--ease),transform .6s var(--ease)}
+.jl-stage.in-par .jl-rider{--x:var(--par-x)!important;width:380px;transition:left .6s var(--ease),transform .6s var(--ease)}
 .jl-stage.in-par .jl-pin{left:calc(var(--par-x) * 1%)!important;translate:none!important;top:var(--par-pin,96px);height:calc(108px - var(--par-pin,96px));transition:left .6s var(--ease)}
 .jl-stage.in-par .jl-orb,.jl-stage.in-par .jl-trail{opacity:0!important}
 .jl-stage.in-par :is(.jl-status,.jl-ticket footer){display:none}
@@ -972,7 +974,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-stage.in-par .jl-parrows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;font-size:11.5px;line-height:15px;font-weight:650;letter-spacing:.02em}
 .jl-parrows b{color:var(--ink-2);font-weight:650}
 .jl-parrows span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jl-parrows .is-run{color:var(--amethyst)}.jl-parrows .is-pass{color:var(--emerald)}.jl-parrows .is-fail{color:var(--ruby)}.jl-parrows .is-warn{color:var(--topaz-ink)}.jl-parrows .is-none{color:var(--muted)}
+.jl-parrows i{font-style:normal}.jl-parrows .is-run{color:var(--amethyst)}.jl-parrows .is-pass{color:var(--emerald)}.jl-parrows .is-fail{color:var(--ruby)}.jl-parrows .is-warn{color:var(--topaz-ink)}.jl-parrows .is-none{color:var(--muted)}
 .jl-wave-run{stroke:var(--amethyst);stroke-width:2.5;stroke-dasharray:6 6;animation:jl-flow .8s linear infinite}
 .jl-wave-run[hidden]{display:none}
 .jl-station.off{opacity:.4}
@@ -1078,7 +1080,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .explain-checks small{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
 .explain-checks em{flex:none;font-style:normal;font-size:11.5px;font-weight:650;padding:3px 8px;border-radius:999px;background:var(--surface);color:var(--muted)}
 .explain-checks em.main-failing{color:var(--topaz);background:color-mix(in srgb,var(--topaz) 14%,transparent)}
-.explain-checks em.main-passing{color:var(--ruby);background:color-mix(in srgb,var(--ruby) 14%,transparent)}
+.explain-checks em.main-passing,.explain-checks em.peers-passing{color:var(--ruby);background:color-mix(in srgb,var(--ruby) 14%,transparent)}
+.explain-checks em.peers-failing{color:var(--topaz);background:color-mix(in srgb,var(--topaz) 14%,transparent)}
 .explain-last{margin:0;font-size:13px;line-height:1.5}
 .explain-share{position:relative}
 .explain-share textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;padding:12px 14px 44px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:12.5px/1.55 var(--mono);white-space:pre-wrap}
@@ -1795,3 +1798,9 @@ a.dock-action{text-decoration:none}
 .ptip[hidden]{display:none}
 @keyframes ptip-in{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.ptip{animation:none}}
+
+.jl-refresh{display:flex;align-items:center;gap:8px}.jl-refreshed{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.jl-replay.spinning svg{animation:jl-spin 1s linear infinite}@keyframes jl-spin{to{rotate:360deg}}
+.explain-round{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--amethyst) 10%,transparent);color:var(--ink-2);font-size:13px}.explain-round svg{width:15px;height:15px;color:var(--amethyst);flex:none}
+.jl-sha.stale code{color:var(--muted);text-decoration:line-through;font-weight:500;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.jl-stale-to{color:var(--amethyst);font-weight:650;font-size:12px;white-space:nowrap}

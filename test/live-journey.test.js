@@ -119,6 +119,14 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/g\.setAttribute\('width',i<node&&busy\(i\)\?1000\/JL_SPAN:0\)/,'the lit line does not run through one still running behind the orb');
   assert.match(app,/class="jl-wave jl-wave-run"/,'that stretch of line shows it running instead');
   assert.match(app,/const busy=i=>i===JS\.change\?Boolean\(f\.localWork\)/,'unpushed local repair glows at Repair while remote checks run');
+  assert.doesNotMatch(app,/<span>Replay<\/span>/,'the Live card has no Replay button');
+  assert.match(app,/head:`commit \$\{f\.round\.slice\(0,7\)\} failed`/,'during a local repair round the bar says the pushed commit failed, not that the PR is failing');
+  assert.match(app,/r\?`Why commit \$\{r\.slice\(0,7\)\} failed`:`Why #\$\{pr\.number\} is failing`/,'Explain is titled for that commit during the round');
+  assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');
+  assert.match(app,/readiness\?stations=\$\{jlActiveStations\(e\)\.join\(','\)\}/,'a refresh names only the stations still running');
+  assert.match(server,/evidence:moved\|\|only\.evidence\?await fetchEvidence\(fresh,gh\):pr\.evidence/,'finished CI stations keep their saved evidence unless the head moved');
+  assert.match(server,/part\.moved\|\|only\.facts\?await loadFacts\(\)/,'finished review stations keep their facts unless the head moved');
+  assert.match(app,/if\(e\.frame\.localWork\)\{const at=l\.dirty>0\?JS\.change:JS\.commit,keep=o=>Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<at\)\)/,'fresh local work on a watched PR starts a new round: the stations after Repair drop the old head’s verdicts');
   assert.match(server,/run\.prTrouble=Object\.fromEntries\(started\.map\(p=>\[p\.id,journeyTrouble\(p\)\]\)\)/,'a write run remembers where each PR problem was');
   assert.match(server,/return orderLive\(entries\)\.map\(e=>e\.pr\)/,'the batched status query covers all open PRs, in-motion first');
   assert.match(server,/'\/live-journey\.js':'live-journey\.js'/,'the shared module is served to the browser');

@@ -286,12 +286,11 @@ export function watchReport(pr){
  // A conflict with the base blocks the PR whatever its checks say, so it leads, and passing counts are left out.
  const conflict=pr.mergeable==='CONFLICTING'?`Conflicts with ${pr.baseRefName||'base'}`:'';
  const e2eNote=e2eFailed.length?`${e2eFailed.length} E2E ${e2eFailed.length===1?'run':'runs'} failed`:e2eRunning.length?`${e2eRunning.length} E2E ${e2eRunning.length===1?'run':'runs'} running`:'';
- const label=conflict?[conflict,ci.failed&&`${ci.failed} failing`,ci.pending&&`${ci.pending} running`].filter(Boolean).join(' · ')
+ const label=conflict?[conflict,ci.failed?`CI: ${ci.failed} failed`:ci.pending&&`${ci.pending} running`].filter(Boolean).join(' · ')
   :e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
   :!ci.total?'No checks reported yet'
   :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`
-  :ci.failed&&ci.pending?`${ci.failed} failing · ${ci.pending} running`
-  :ci.failed?`${ci.failed} failing · ${ci.passed}/${counted} passed`
+  :ci.failed?`CI: ${ci.failed} failed`
   :ci.pending?`${ci.passed}/${counted} passed · ${ci.pending} running`
   :ci.label==='Passed'?(pr.checksIncomplete?`${ci.passed} checks passed · list incomplete`:`All ${ci.passed} checks passed`):`Checks ${ci.label.toLowerCase()}`;
  // "Nothing is running" is only said when every source for this head was read.

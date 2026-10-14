@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readiness} from '../public/readiness.js';
-import {readyWorkflows,branchRules,readinessFacts} from '../lib/readiness-facts.js';
+import {readyWorkflows,branchRules,readinessFacts,rabbitFinding} from '../lib/readiness-facts.js';
 
 const H='a'.repeat(40);
 const run=(name,conclusion='SUCCESS',extra={})=>({__typename:'CheckRun',name,workflowName:extra.workflow||'CI',status:conclusion==='RUNNING'?'IN_PROGRESS':'COMPLETED',conclusion:conclusion==='RUNNING'?null:conclusion,startedAt:extra.at||'2026-10-01T10:00:00Z',detailsUrl:`https://ci/${name}`});
@@ -182,4 +182,29 @@ test('CodeRabbit skipping a stacked PR is not a pending review, and requested re
  assert.equal(onMain.rows.find(r=>r.id==='coderabbit').state,'skipped');
  assert.equal(onMain.summary.state,'review-running');assert.deepEqual(onMain.summary.asked,['cv']);
  assert.match(onMain.summary.detail,/Review requested from cv\./);
+});
+
+test('a CodeRabbit comment yields its title, category, severity and effort, past any analysis block',()=>{
+ assert.deepEqual(rabbitFinding('**🎯 Functional Correctness** | **🟠 Major** | **⚡ Quick win**\n\n<details>\n<summary>🔎 Supported by static analysis</summary>\n\n**Not this**\n</details>\n\n**Preserve endpoint-specific authority during DCode rebuild.**\n\nMore text.'),
+  {title:'Preserve endpoint-specific authority during DCode rebuild',category:'Functional Correctness',severity:'Major',effort:'Quick win'});
+ assert.equal(rabbitFinding('Plain note without a header.').title,'Plain note without a header');
+ assert.equal(rabbitFinding('').title,'CodeRabbit finding');
+});
+
+test('open CodeRabbit threads carry where each finding is into the findings row',()=>{
+ const items=[{title:'Fix the route',severity:'Major',path:'src/a.ts',line:9,url:'u'}];
+ const x=readiness(basePR(),{...facts(),threads:{unresolved:2,bots:2,humans:0,rabbit:1,rabbitItems:items,url:'f'}});
+ assert.deepEqual(row(x,'findings').rabbitItems,items);
+ assert.equal(row(readiness(basePR(),facts()),'findings').rabbitItems,undefined);
+});
+
+test('an empty CodeRabbit review on the head is a thread reply, so a pending review reads running, not passed',()=>{
+ const rabbit=login=>({author:{login},state:'COMMENTED',submittedAt:'2026-10-14T01:27:47Z'});
+ const reviews=[{...rabbit('coderabbitai'),body:'',commit:{oid:H}},{...rabbit('coderabbitai'),submittedAt:'2026-10-14T00:38:56Z',body:'**Actionable comments posted: 5**',commit:{oid:'c'.repeat(40)}}];
+ const pending={__typename:'StatusContext',context:'CodeRabbit',state:'PENDING',targetUrl:''};
+ const pr=o=>({...basePR(),reviews,...o});
+ const busy=row(readiness(pr({statusCheckRollup:[...basePR().statusCheckRollup,pending]}),{...facts(),coderabbitConfig:true}),'coderabbit');
+ assert.equal(busy.state,'running');
+ const quiet=row(readiness(pr(),{...facts(),coderabbitConfig:true}),'coderabbit');
+ assert.equal(quiet.state,'stale');assert.match(quiet.reason,/^Last review was on c{7}/);
 });
