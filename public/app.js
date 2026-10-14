@@ -799,7 +799,7 @@ function projectWorkspace(p){
  ].filter(Boolean);
  return `<header class="ws-header">
   <div class="ws-identity">${projectLogo(p,'xl')}<div><h1>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${open.length} of ${p.contributionLimit} slots used`:''}</p>${policyChips(p)}</div></div>
-  <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="syncProject" ${p.syncing||p.provider!=='github'?'disabled':''}>${icon('refresh',p.syncing?'spin':'')}Refresh</button><button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
+  <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
  ${workspaceTabs(open.length,p)}
@@ -2598,7 +2598,9 @@ const laneCaption=cats=>{if(cats.length&&cats.every(c=>c.finding))return `${cats
  const stale=cats.filter(c=>c.stale).length;
  if(stale&&!failed&&!running)return `${stale} need rerun${passed?`, ${passed}/${total} passed`:''}`;
  // Once every counted lane passed, lanes that did not run are left to the hover.
- return `${passed}/${total} ${running?'checking':'passed'}${aside&&passed<total?`, ${aside}`:''}`;};
+ // Dispatched E2E are runs, not checks, so they read as running.
+ const busy=cats.every(c=>String(c.id).startsWith('dispatch-'))?'running':'checking';
+ return `${passed}/${total} ${running?busy:'passed'}${aside&&passed<total?`, ${aside}`:''}`;};
 // A lane that was skipped or has no record ran nothing, so it neither passes nor holds back a station whose other lanes passed.
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  if(cats.length&&cats.every(c=>c.stale))return '';
@@ -2610,7 +2612,7 @@ const parLine=cats=>{if(!cats?.length)return ['not started','none'];
  const {passed,total}=laneTally(cats),running=laneCount(cats,'run','running'),failed=laneCount(cats,'fail','failed');
  const parts=total?[[`${passed}/${total} passed`,'pass'],failed&&[`${failed} failed`,'fail'],running&&[`${running} running`,'run']].filter(Boolean):[[laneCaption(cats),tone]];
  return [parts.map(p=>p[0]).join(' · '),tone,parts];};
-const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.running} running`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
+const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.failed?`${c.failed} failed`:`${c.running} running`}`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
 const islandTitle=c=>c.finding?c.reason:c.whereNote||"";
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
 const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
@@ -2624,7 +2626,7 @@ function islandLabel(cur,st,final=false){
  const back=["merge","home","closing"].includes(st.phase);
  // Gates carry no timing, so a station of finished gates shows its result at once rather than counting up.
  const finished=!st.running&&(st.tau>=1||back||st.cats.every(c=>c.gate))||!st.total;
- el.classList.add("where");sub.textContent=finished?st.prev.text:`${st.count}/${st.total} checking`;
+ el.classList.add("where");sub.textContent=finished?st.prev.text:`${st.count}/${st.total} ${st.cats.every(c=>String(c.id).startsWith('dispatch-'))?'running':'checking'}`;
  if(finished&&st.prev.cls)sub.classList.add(st.prev.cls);
 }
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
@@ -2643,7 +2645,7 @@ function islandLanePaint(cur,st){
    li.querySelector(".jl-lane-lit").style.transform=`scaleX(${lit?reach:0})`;li.classList.toggle("on",done||c.state==="skip"&&phase!=="drop");li.classList.toggle("live",racing&&!done&&c.state!=="skip");
    const s=li.querySelector("small"),text=c.state==="skip"?((c.gate||c.stale)&&c.word||"skipped"):done?islandText(c):phase==="drop"?"":c.waiting?"waiting":c.gate?(c.state==="run"?"checking":""):`${p}/${c.ran}${f?` · ${f} failed`:""}`;
    if(done&&c.state==="pass"&&c.who?.length&&!st.thanked&&!reducedMotion()){st.thanked=true;thanksBurst(li.querySelector(".jl-gem"),pageStyle(),c.who);}
-   if(s.textContent!==text)s.textContent=text;s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
+   if(s.dataset.text!==text){s.dataset.text=text;s.innerHTML=esc(text).replace(/\b\d+ failed\b/,m=>`<em class="jl-failn">${m}</em>`);}s.classList.toggle("jl-pass",done&&c.state==="pass");s.classList.toggle("jl-fail",done&&c.state==="fail");s.classList.toggle("jl-warn",done&&c.state==="warn");
   }
   const d=dots[k];if(d){
    const at=phase==="fan"?[0,islandLaneY(k)]:phase==="race"?[dir*reach*tw,islandLaneY(k)]:[0,ISLAND.fork];
@@ -3689,7 +3691,7 @@ function jlTrack({key,arcs,at,chain=false}){
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <i class="jl-par" style="left:calc(${stationX(PARALLEL[0])} - 54px);width:calc(${(PARALLEL.length-1)*JL_STEP}% + 108px);top:${Y-40}px" title="A push starts CI, Images and CodeRabbit at the same time." aria-hidden="true"><b>run together</b></i>
+   <i class="jl-par" style="left:calc(${stationX(PARALLEL[0])} - 54px);width:calc(${(PARALLEL.length-1)*JL_STEP}% + 108px);top:${Y-44}px" title="A push starts CI, Images and CodeRabbit at the same time." aria-hidden="true"><b>run together</b></i>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>

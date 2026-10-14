@@ -127,6 +127,9 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
+  assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
+  assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
+  assert.match(app,/c\.state==="run"\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
   assert.match(app,/if\(m\.state==='stale'\)return \{\.\.\.plainLane\(`dispatch-\$\{m\.id\}`,m\.name,'rocket','skip','not dispatched'/,'E2E from an earlier head is grey and not dispatched, not orange with its old jobs');
   assert.match(app,/if\(cats\.length&&cats\.every\(c=>c\.stale\)\)return '';/,'a station whose lanes all ran on an earlier head has no tone');
   assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');

@@ -204,7 +204,7 @@ function dispatchMember(w){
    :j.failedNames?.length?(ph.length===1&&ph[0]==='cleanup'?`Only cleanup failed (${j.failedNames.join(', ')}); the tests before it finished.`:`Failed in ${ph.map(p=>PHASE[p]||p).join(' and ')||'its jobs'}: ${j.failedNames.join(', ')}.`)
    :j.runningNames?.length?`Running: ${j.runningNames.join(', ')}.`:j.total?`${j.passed} of ${j.total} jobs passed.`:'';
   const list=w.list||[],count=st=>list.filter(x=>x.state===st).length,queued=count('pending');
-  const cover=list.length?` Jobs: ${[[count('passed'),'passed'],[count('failed'),'failed'],[count('running'),'running'],[queued,'queued'],[count('skipped'),'skipped']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`:'';
+  const cover=list.length?` Jobs: ${[[count('passed'),'passed'],[count('failed'),'failed'],[count('running'),'running'],[queued,'queued'],[j.skipped??count('skipped'),'skipped']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`:'';
   // Runtime matrix jobs carry the runtime in their name, so each run says how Docker and Podman did separately.
   const runtimes=[['Docker',/\(docker\)|\bon docker\b/i],['Podman',/\(podman\)|\bon (?:rootless )?podman\b/i]].map(([rt,re])=>[rt,list.filter(x=>re.test(x.name)&&x.state!=='skipped')]).filter(([,l])=>l.length)
    .map(([rt,l])=>{const k=st=>l.filter(x=>x.state===st).length;return {runtime:rt,passed:k('passed'),failed:k('failed'),running:k('running')+k('pending'),total:l.length};});

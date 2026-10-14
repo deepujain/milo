@@ -167,6 +167,8 @@ test('a run whose setup failed is named by what its dispatch selected, read from
  assert.equal(dispatchSelection('no selectors here'),null);
  const [r]=dispatchJobs([{id:50,name:'E2E PR #7 (sel)',status:'completed',conclusion:'failure',selection:dispatchSelection(log),
   jobList:[job('package-openshell-sdk','passed'),{...job('generate-matrix','failed'),step:'Stage immutable native Podman E2E toolchains'},job('Relevant E2E','failed')]}]);
+ assert.deepEqual([r.jobs.passed,r.jobs.failed,r.jobs.total],[1,2,3],'counts match GitHub: the summary job failed too');assert.deepEqual(r.jobs.failedNames,['generate-matrix'],'the cause is the setup job');
+ assert.equal(dispatchJobs([{id:51,name:'E2E PR #7',jobList:[job('a','passed'),job('Shared (${{ matrix.id }})','skipped'),job('b','skipped')]}])[0].jobs.skipped,2,'a matrix job GitHub never expanded counts as skipped, as GitHub lists it');
  assert.equal(r.label,'Selected E2E: cloud-onboard, full-e2e +3');assert.deepEqual(r.failedSteps,['Stage immutable native Podman E2E toolchains']);
  const [m]=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:[r]}});
  assert.match(m.note,/^Setup failed \(generate-matrix at "Stage immutable native Podman E2E toolchains"\), so its tests did not run\. Selected 3 jobs \(cloud-onboard, full-e2e, hermes-e2e\) and 2 targets \(sandbox-survival, ubuntu-repo\)\./);

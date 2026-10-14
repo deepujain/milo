@@ -883,6 +883,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
 .jl-lane-label small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
+.jl-lane-label small .jl-failn{font-style:normal;color:var(--ruby)}
 .jl-lane-track{position:absolute;left:8px;top:-1px;width:calc(var(--tw,300px) - 24px);height:2px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--line-strong) 0 3px,transparent 3px 8px)}
 .jl-lane-lit{position:absolute;left:0;top:0;height:2px;width:100%;transform:scaleX(0);transform-origin:left;will-change:transform;border-radius:2px;background:var(--tone);box-shadow:0 0 6px var(--tone)}
 .jl-lane.on b,.jl-lane.live b{color:var(--ink-2)}
@@ -958,7 +959,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.active .jl-gem .icon{color:var(--ink)}
 .jl-station.active .jl-label strong{color:var(--ink)}
 /* CI, Images and CodeRabbit run side by side; the ones still running glow while the orb sits on another. */
-.jl-par{position:absolute;height:116px;border:1.5px dashed color-mix(in srgb,var(--amethyst) 38%,transparent);border-radius:22px;background:color-mix(in srgb,var(--amethyst) 6%,transparent);z-index:1;pointer-events:auto}
+.jl-par{position:absolute;height:128px;border:1.5px dashed color-mix(in srgb,var(--amethyst) 38%,transparent);border-radius:22px;background:color-mix(in srgb,var(--amethyst) 6%,transparent);z-index:1;pointer-events:auto}
 .jl-par b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);padding:0 8px;border-radius:999px;background:var(--surface);font-size:10px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,var(--amethyst) 80%,var(--muted));white-space:nowrap}
 .jl-spark{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--amethyst);box-shadow:0 0 10px var(--amethyst);z-index:3;pointer-events:none}
 .jl-station.parallel{--tone:var(--amethyst)}
