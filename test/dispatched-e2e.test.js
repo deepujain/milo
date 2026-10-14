@@ -174,6 +174,14 @@ test('a run whose setup failed is named by what its dispatch selected, read from
  assert.match(m.note,/^Setup failed \(generate-matrix at "Stage immutable native Podman E2E toolchains"\), so its tests did not run\. Selected 3 jobs \(cloud-onboard, full-e2e, hermes-e2e\) and 2 targets \(sandbox-survival, ubuntu-repo\)\./);
 });
 
+test('when only dispatched E2E is still running, the next step counts the runs',()=>{
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],
+  evidence:{head:H,dispatched:[{id:1,status:'in_progress'},{id:2,status:'completed',conclusion:'success'},{id:3,status:'in_progress',earlier:true}]}};
+ const at=(rows)=>{const p={...pr,readiness:{state:'review-running',detail:'Waiting.',rows,head:H}};p.readiness.key=agentStateKey(p);return nextAction(p).label;};
+ assert.equal(at([{id:'dispatch',state:'running'},{id:'human',state:'pending'},{id:'protection',state:'pending'}]),'1 E2E running');
+ assert.equal(at([{id:'dispatch',state:'running'},{id:'checks:static',state:'running'}]),'Wait for post-promotion checks','other checks still running keep the general step');
+});
+
 test('a category is running while any of its jobs runs, and running checks carry no completion date',()=>{
  const run={...check('static-checks'),status:'IN_PROGRESS',conclusion:null,completedAt:'0001-01-01T00:00:00Z',startedAt:'2026-10-01T10:05:00Z'};
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',reviews:[],evidence:{head:H,linked:[],workflows:[]},statusCheckRollup:[check('checks'),run]};

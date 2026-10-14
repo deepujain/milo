@@ -2968,6 +2968,9 @@ function statusLine(pr){
 }
 function rowStatus(frame,pr){
  if(!/GitHub access/.test(frame.status||''))frame.status=statusLine(pr);
+ // The chip says how many E2E runs are still going; the ticket has room for how many of this head's runs passed.
+ const ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null,runs=(ev?.dispatched||[]).filter(w=>!w.earlier);
+ if(/^\d+ E2E running$/.test(frame.status)&&runs.length)frame.ticketStatus=`${runs.filter(w=>w.status==='completed'&&w.conclusion==='success').length}/${runs.length} E2E passed`;
  return frame;
 }
 // The next-step note under the caption already carries this sentence, so the caption keeps only the rest.
@@ -4000,7 +4003,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.status;r.dataset.litMin=litTo/JL_SPAN;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
+  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=litTo/JL_SPAN;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
   const legs=[];
   if(commits?.length){
    // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
@@ -4078,7 +4081,7 @@ function jlTicket(root,f){
  const num=root.querySelector('.jl-num');num.textContent=f.num;
  let ep=root.querySelector('.jl-epic');
  if(f.epic){if(!ep){ep=document.createElement('small');ep.className='jl-epic';num.after(ep);}ep.textContent=`Epic #${f.epic.number}`;ep.title=`Part of epic #${f.epic.number}: ${f.epic.title}`;}else ep?.remove();
- root.querySelector('.jl-status').textContent=f.status;
+ root.querySelector('.jl-status').textContent=f.ticketStatus||f.status;
  root.querySelector('.jl-title').textContent=f.title;
  root.querySelector('.jl-findings').innerHTML=f.marks.map(k=>`<i class="${k}"></i>`).join('');
  root.querySelector('.jl-commits').textContent=f.note;

@@ -127,6 +127,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
+  assert.match(app,/if\(\/\^\\d\+ E2E running\$\/\.test\(frame\.status\)&&runs\.length\)frame\.ticketStatus=`\$\{runs\.filter\(w=>w\.status==='completed'&&w\.conclusion==='success'\)\.length\}\/\$\{runs\.length\} E2E passed`/,'the ticket counts passed E2E runs while the chip says how many run');
+  assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|f\.status;/,'the ticket shows its own status');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
   assert.match(app,/c\.state==="run"\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
