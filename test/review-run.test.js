@@ -22,6 +22,20 @@ test('review runs accept only pasted PRs from the selected project and stay read
   assert.match(commandPrompt(s,'/root',{}),/GitHub data only/);
 });
 
+test('NemoClaw reviews carry the standing review instructions, the way repairs and loops carry theirs', () => {
+  const s=spec();
+  assert.equal(s.standing.id,'nemoclaw-pr-review');
+  const p=commandPrompt(s,'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md'});
+  assert.match(p,/STANDING INSTRUCTIONS \(NemoClaw PR review\)[\s\S]*Standing instruction: GitHub PR review[\s\S]*## Verdict rules/);
+  assert.match(p,/This run's permissions replace their "post it" step[\s\S]*Return the pulsar-reviews JSON block/);
+  assert.doesNotMatch(p,/This run is read-only and these instructions never widen it/,'review runs get review wording, not the status report\'s');
+  assert.doesNotMatch(p,/github-pr-review\/SKILL\.md/,'the older skill is not read as well');
+  assert.equal(spec({standing:'none'}).standing,null);
+  assert.match(commandPrompt(spec({standing:'none'}),'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md'}),/github-pr-review\/SKILL\.md/,'with standing instructions off, the skill applies');
+  const other=[{id:'o',name:'Other',repo:'owner/a'}];
+  assert.equal(commandSpec({command:'status',target:'o',reviewTask:'review',prUrls:'https://github.com/owner/a/pull/7'},other).standing,null,'projects without a review set review as before');
+});
+
 test('review results keep only well-formed PRs from the project', () => {
   const ok=parseReviews('done\n```pulsar-reviews\n{"error":null,"summary":"Two reviewed.","reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/11870","verdict":"ready-not-posted","summary":"Looks good.","comment":"LGTM","reviewUrl":"https://evil.example/x"}]}\n```','NVIDIA/NemoClaw');
   assert.equal(ok.reviews[0].number,11870);
@@ -63,6 +77,7 @@ test('only NemoClaw reviews read the peer-review reference, and the file exists'
   assert.match(peerReviewText('NVIDIA/NemoClaw', '/p'), /\/p\/library\/projects\/nemoclaw\/references\/peer-review\.md/);
   assert.match(peerReviewText('NVIDIA/NemoClaw', '/p'), /GitHub PR review skill at \/p\/library\/projects\/nemoclaw\/skills\/github-pr-review\/SKILL\.md[\s\S]*replace its "post it" step/);
   assert.equal(peerReviewText('apache/airflow', '/p'), '');
+  assert.doesNotMatch(peerReviewText('NVIDIA/NemoClaw', '/p', true), /github-pr-review/,'standing review instructions take the skill\'s place');
   await access(new URL('../library/projects/nemoclaw/references/peer-review.md', import.meta.url));
 });
 

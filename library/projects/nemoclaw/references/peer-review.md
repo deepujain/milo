@@ -15,8 +15,11 @@ route to (`nemoclaw-maintainer-e2e`, `nemoclaw-maintainer-classify-ci-failure`,
 ways: where they are stricter, and where they decide that something is not a
 gate.
 
-Run every NemoClaw review with the GitHub PR review skill in
-`library/projects/nemoclaw/skills/github-pr-review/SKILL.md`. It sets the
+Run every NemoClaw review with the run's standing review instructions
+(NemoClaw PR review, `library/standing-instructions/nemoclaw-pr-review.md`).
+A run started with standing instructions turned off uses the GitHub PR review
+skill in `library/projects/nemoclaw/skills/github-pr-review/SKILL.md` instead.
+Either one sets the
 procedure (state, context, discussion, CI check runs, workflow runs, E2E, PR
 Advisor, CodeRabbit, code trace, policy, inline anchors), the verdict rules and
 the review body and inline comment format. NemoClaw's own skills above are its
