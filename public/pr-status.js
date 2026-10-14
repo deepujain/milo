@@ -304,7 +304,7 @@ export function watchReport(pr){
   'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
  // Live has one line: what blocks first, then counts; the names are in the lanes and the PR row.
  const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
- const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',failing.length&&`${failing.length} failing`,running.length&&`${running.length} running`,old.length&&`${old.length} selected E2E not rerun`].filter(Boolean);
+ const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',failing.length&&`${failing.length} failing`,running.length&&`${running.length} running`,old.length&&!running.length&&`${old.length} selected E2E not rerun`].filter(Boolean);
  if(!failing.length&&!running.length&&ci.total)short.push(unknown?'activity unknown':'nothing running');
  return {owner:'Agent',watching:true,label,detail,short:short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }

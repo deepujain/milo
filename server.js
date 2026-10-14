@@ -15,6 +15,7 @@ import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan}
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
+import {fetchLaps} from './lib/laps.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary} from './public/pr-status.js';
@@ -89,7 +90,7 @@ const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:it
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
 const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
-const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 });
+const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 }), lapsMemo = memo({ ttl:300000 });
 /* A PR based on another open PR's branch is stacked: it cannot land, and often cannot be published, before its parent.
    Only same-repository branches count, since a fork's branch name says nothing about this repository's PRs. */
 async function stackedParent(pr){
@@ -988,6 +989,13 @@ const server = http.createServer(async(req,res)=>{
       const run=store.state.runs.find(r=>r.kind==='command'&&r.status==='completed'&&r.prResults?.some(x=>x.prId===pr.id&&x.headAfter===pr.headRefOid)&&r.prNext?.[pr.number]);
       const agent=run?{...run.prNext[pr.number],runId:run.id,at:run.finishedAt,head:pr.headRefOid}:pr.agentNext;
       return json(res,200,await explainMemo(`${pr.id}:${agentStateKey(pr)}:${run?.id||''}`,()=>explainFailure(pr,gh,{agent})));
+    }
+    const lapsMatch=/^\/api\/prs\/([\w-]+)\/laps$/.exec(url.pathname);
+    if(lapsMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===lapsMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      try{return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}`,()=>fetchLaps(pr,gh)));}
+      catch{return json(res,502,{error:'GitHub could not list this PR\'s pushes and runs.'});}
     }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
     if(evidenceMatch && req.method==='GET'){

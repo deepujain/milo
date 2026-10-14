@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseLaps,lapRuns,lapsQuery,lapChecksQuery,lapStations,rabbitVerdict,LAP_COMMITS} from '../lib/laps.js';
+
+const since='2026-10-12T23:00:00Z';
+const commit=(oid,at,{ci=null,parents=1}={})=>({commit:{oid,messageHeadline:`commit ${oid}`,committedDate:at,parents:{totalCount:parents},statusCheckRollup:ci?{state:ci}:null}});
+
+test('a push is a commit CI ran on; carried commits and older pushes are left out', () => {
+  const node={headRefOid:'h4',commits:{nodes:[commit('h0','2026-10-12T20:00:00Z',{ci:'SUCCESS'}),commit('h1','2026-10-13T01:00:00Z',{ci:'FAILURE'}),
+    commit('c2','2026-10-13T02:00:00Z'),commit('h3','2026-10-13T02:00:05Z',{ci:'SUCCESS',parents:2}),commit('h4','2026-10-13T03:00:00Z')]}};
+  const {laps,incomplete}=parseLaps(node,since);
+  assert.deepEqual(laps.map(l=>[l.oid,l.ci,l.merge]),[['h1','FAILURE',false],['h3','SUCCESS',true],['h4',null,false]],'the head counts before its checks report');
+  assert.equal(incomplete,false);
+  const full={headRefOid:'x',commits:{nodes:Array.from({length:LAP_COMMITS},(_,i)=>commit(`n${i}`,'2026-10-13T05:00:00Z',{ci:'SUCCESS'}))}};
+  assert.equal(parseLaps(full,since).incomplete,true,'a full page inside the window may not reach its start');
+  assert.match(lapsQuery({repo:'NVIDIA/NemoClaw',number:12889}),/commits\(last:60\)\{totalCount nodes\{commit\{oid messageHeadline committedDate parents\{totalCount\} author\{user\{login\} name\} statusCheckRollup\{state\}/);
+  assert.match(lapChecksQuery('NVIDIA/NemoClaw',['a1','b2']),/c0:object\(oid:"a1"\)\{\.\.\. on Commit\{statusCheckRollup\{contexts\(first:100\).* c1:object\(oid:"b2"\)/);
+});
+
+test('gate rounds count the heads a review gate ran on; E2E counts dispatched runs that name the PR', () => {
+  const sha=n=>String(n).repeat(40).slice(0,40);
+  const runs=[
+    {event:'workflow_run',name:`Advisor after CI PR #12889 head ${sha(1)} base ${sha(9)} gate true`,status:'completed',conclusion:'success'},
+    {event:'workflow_run',name:`Advisor after CI PR #12889 head ${sha(1)} base ${sha(9)} gate true`,status:'completed',conclusion:'failure'},
+    {event:'workflow_run',name:`Advisor after CI PR #12889 head ${sha(2)} base ${sha(9)} gate false`,status:'completed',conclusion:'skipped'},
+    {event:'workflow_run',name:`Advisor after CI PR #128890 head ${sha(3)} base ${sha(9)} gate true`,status:'completed',conclusion:'success'},
+    {event:'workflow_dispatch',display_title:'E2E for PR #12889',status:'completed',conclusion:'failure'},
+    {event:'workflow_dispatch',display_title:'E2E (#12889)',status:'in_progress',conclusion:null},
+    {event:'workflow_dispatch',display_title:'E2E for PR #12890',status:'completed',conclusion:'success'}];
+  const r=lapRuns(runs,{number:12889});
+  assert.deepEqual(r.gates,{runs:2,passed:1,failed:1,running:0,heads:1,byHead:{[sha(1)]:'failed'}},'skipped passes and other PRs do not count');
+  assert.deepEqual(r.e2e,{runs:2,passed:0,failed:1,running:1,latest:null});
+});
+
+test('E2E dispatched after the head was committed is the head E2E; CodeRabbit fails a push that left findings', () => {
+  const e2e=(at,status,conclusion)=>({event:'workflow_dispatch',display_title:'E2E PR #7',created_at:at,status,conclusion});
+  const runs=[e2e('2026-10-13T01:00:00Z','completed','success'),e2e('2026-10-13T03:00:00Z','completed','failure'),e2e('2026-10-13T03:30:00Z','in_progress',null)];
+  assert.equal(lapRuns(runs,{number:7},'2026-10-13T02:00:00Z').e2e.latest,'failed');
+  assert.equal(lapRuns(runs.slice(0,1),{number:7},'2026-10-13T02:00:00Z').e2e.latest,null,'runs before the head do not count for it');
+  assert.equal(rabbitVerdict('passed',3),'failed');
+  assert.equal(rabbitVerdict('passed',0),'passed');
+  assert.equal(rabbitVerdict(null,0),'passed','a review with no findings passes even without a status');
+  assert.equal(rabbitVerdict('running',null),'running');
+  assert.equal(rabbitVerdict(null,null),null);
+  const thread=login=>({comments:{nodes:[{author:{login},originalCommit:{oid:'h1'}}]}});
+  const node={headRefOid:'h1',commits:{nodes:[commit('h1','2026-10-13T05:00:00Z',{ci:'SUCCESS'})]},reviews:{nodes:[{author:{login:'coderabbitai'},commit:{oid:'h1'}}]},reviewThreads:{nodes:[thread('coderabbitai'),thread('coderabbitai'),thread('someone')]}};
+  assert.equal(parseLaps(node,since).laps[0].findings,2,'only threads CodeRabbit started count');
+  assert.equal(lapStations([{__typename:'StatusContext',context:'CodeRabbit',state:'SUCCESS',description:'Review paused'}]).rabbit,null,'a paused review is not run');
+});
+
+test('a head takes its latest run of each gate workflow: a newer pass replaces a failure, a running gate shows as running', () => {
+  const sha=n=>String(n).repeat(40).slice(0,40),gate=(h,wf,at,status,conclusion)=>({event:'workflow_run',workflow_id:wf,created_at:at,name:`Advisor after CI PR #7 head ${sha(h)} gate true`,status,conclusion});
+  const r=lapRuns([gate(1,10,'2026-10-13T01:00:00Z','completed','failure'),gate(1,10,'2026-10-13T02:00:00Z','completed','success'),
+    gate(2,10,'2026-10-13T01:00:00Z','completed','success'),gate(2,11,'2026-10-13T01:05:00Z','in_progress',null)],{number:7});
+  assert.deepEqual(r.gates.byHead,{[sha(1)]:'passed',[sha(2)]:'running'});
+});
+
+test('a push splits its checks into the CI, Images and CodeRabbit stations', () => {
+  const run=(name,conclusion,status='COMPLETED',workflow='CI')=>({__typename:'CheckRun',name,conclusion,status,checkSuite:{workflowRun:{workflow:{name:workflow}}}});
+  assert.deepEqual(lapStations([run('cli-test-shards (1)','SUCCESS'),run('build-sandbox-images','FAILURE','COMPLETED','Images / Build, Test, and Publish Managed Images'),
+    {__typename:'StatusContext',context:'CodeRabbit',state:'PENDING'}]),{ci:'passed',images:'failed',rabbit:'running'});
+  assert.deepEqual(lapStations([run('static-checks',null,'IN_PROGRESS'),run('lint','SKIPPED')]),{ci:'running',images:null,rabbit:null},'a station with no checks is not run');
+  assert.deepEqual(lapStations([]),{ci:null,images:null,rabbit:null});
+});
+
+test('each push names the author of the commit it ends at, for the yours, teammates and main split', async () => {
+  const node={headRefOid:'h2',commits:{nodes:[
+    {commit:{oid:'h1',messageHeadline:'fix',committedDate:'2026-10-13T01:00:00Z',parents:{totalCount:1},author:{user:{login:'deepujain'},name:'Deepak Jain'},statusCheckRollup:{state:'SUCCESS'}}},
+    {commit:{oid:'h2',messageHeadline:'Merge main',committedDate:'2026-10-13T02:00:00Z',parents:{totalCount:2},author:{user:null,name:'github-actions[bot]'},statusCheckRollup:{state:'PENDING'}}}]}};
+  assert.deepEqual(parseLaps(node,since).laps.map(l=>[l.by,l.merge]),[['deepujain',false],['github-actions[bot]',true]]);
+  const {readFileSync}=await import('node:fs');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/<small>\$\{churnSplit\(d\.laps,connections\.github\?\.login\|\|pr\.author\?\.login\)\}<\/small>/,'the card says whose pushes moved the branch');
+});
+
+test('a push has the CodeRabbit findings it started threads for, not the replies its reviews carried', () => {
+  const rabbit={login:'coderabbitai'};
+  const node={headRefOid:'h2',commits:{nodes:[commit('h1','2026-10-13T01:00:00Z',{ci:'SUCCESS'}),commit('h2','2026-10-13T02:00:00Z',{ci:'SUCCESS'}),commit('h3','2026-10-13T03:00:00Z',{ci:'SUCCESS'})]},
+    reviews:{nodes:[{author:rabbit,commit:{oid:'h1'}},{author:rabbit,commit:{oid:'h2'}},{author:rabbit,commit:{oid:'h2'}}]},
+    reviewThreads:{nodes:[{comments:{nodes:[{author:rabbit,originalCommit:{oid:'h2'}}]}},{comments:{nodes:[{author:rabbit,originalCommit:{oid:'h2'}}]}},{comments:{nodes:[{author:{login:'rsliter'},originalCommit:{oid:'h2'}}]}}]}};
+  assert.deepEqual(parseLaps(node,since).laps.map(l=>[l.oid,l.findings]),[['h1',0],['h2',2],['h3',null]],'a clean review is zero findings; no review is unknown');
+});
+
+test('E2E passes a push only when every job the PR needs passed on it', async () => {
+  const {e2eByPush}=await import('../lib/laps.js');
+  const job=(name,conclusion,status='completed')=>({name,conclusion,status});
+  const laps=[{oid:'a',at:'2026-10-13T01:00:00Z'},{oid:'b',at:'2026-10-13T05:00:00Z'},{oid:'c',at:'2026-10-13T09:00:00Z'},{oid:'d',at:'2026-10-13T12:00:00Z'}];
+  const runs=[
+    {created_at:'2026-10-13T02:00:00Z',conclusion:'success',jobs:[job('generate-matrix','success'),job('Brev Launchable','success'),job('Relevant E2E','success')]},
+    {created_at:'2026-10-13T02:10:00Z',conclusion:'failure',jobs:[job('Inference lifecycle (docker)','failure'),job('Inference lifecycle (podman)','success'),job('Inference routes (docker)','skipped')]},
+    {created_at:'2026-10-13T06:00:00Z',conclusion:'success',jobs:[job('Brev Launchable','success')]},
+    {created_at:'2026-10-13T09:30:00Z',conclusion:'failure',jobs:[job('generate-matrix','failure'),job('Brev Launchable','skipped')]},
+    {created_at:'2026-10-13T12:30:00Z',conclusion:'success',jobs:[job('Brev Launchable','success'),job('Inference lifecycle (docker)','success'),job('Inference lifecycle (podman)','success')]}];
+  const {required,push}=e2eByPush(laps,runs);
+  assert.deepEqual(required,['Brev Launchable','Inference lifecycle (docker)','Inference lifecycle (podman)'],'setup, summary and skipped jobs are not required');
+  assert.deepEqual(laps.map(l=>l.e2e?.verdict),['failed','partial','failed','passed'],'one passed set is partial; setup failing before tests is a failed attempt');
+  assert.deepEqual(push,{passed:1,failed:2,running:0,partial:1});
+});

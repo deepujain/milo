@@ -794,6 +794,27 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-fact{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-2)}
 .jl-fact i{width:7px;height:7px;border-radius:1.5px;transform:rotate(45deg);background:var(--sapphire)}
 .jl-fact.off i{background:var(--muted)}
+.jl-laps{position:relative;cursor:help;outline:none}
+.jl-laps.churn{color:var(--topaz-ink,var(--ink-2));font-weight:600}
+.jl-laps.churn>i{background:var(--topaz)}
+.jl-laps>small{font-size:11.5px;color:var(--muted);font-weight:500}
+.jl-pop{position:absolute;left:-8px;top:100%;z-index:40;display:none;width:min(420px,80vw);margin-top:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 32px #0006;color:var(--ink-2);font-size:12.5px;font-weight:400;line-height:1.45;cursor:default}
+.jl-pop::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+.jl-laps:hover .jl-pop,.jl-laps:focus-within .jl-pop{display:block}
+.jl-pop>strong{display:block;color:var(--ink);font-size:13px;font-weight:650}
+.jl-pop>small{display:block;margin-top:2px;color:var(--muted);font-size:11.5px}
+.jl-pop{width:min(560px,90vw)}
+.jl-pop table{width:100%;margin:10px 0 8px;border-collapse:collapse}
+.jl-pop th,.jl-pop td{padding:4px 12px 4px 0;text-align:left;vertical-align:baseline;font-weight:400}
+.jl-pop thead th{color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line)}
+.jl-pop thead code{font-size:11px;color:var(--ink-2)}
+.jl-pop tbody th{color:var(--muted);white-space:nowrap}
+.jl-pop td{white-space:nowrap}
+.jl-pop td em+em,.jl-pop td em+span{margin-left:8px}
+.jl-pop td span{color:var(--muted)}
+.jl-pop tbody tr+tr>*{border-top:1px solid var(--line-soft,#8881)}
+.jl-pop em{font-style:normal;font-weight:600}
+.jl-pop em.tone-pass{color:var(--emerald-ink)}.jl-pop em.tone-fail{color:var(--ruby-ink)}.jl-pop em.tone-run{color:var(--topaz-ink)}.jl-pop em.tone-none{color:var(--muted)}
 .jl-fact.live{font-weight:650;color:var(--emerald-ink)}
 .jl-fact.live i{background:var(--emerald);animation:jl-live 1.6s ease-out infinite}
 .jl-fact.live.quiet{color:var(--muted)}
@@ -924,6 +945,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
 .jl-station.done .jl-gem::before{border-color:color-mix(in srgb,var(--emerald) 45%,transparent)}
 .jl-station.done .jl-label strong{color:var(--ink-2)}
+.jl-station.ahead-fail .jl-gem{border-color:color-mix(in srgb,var(--ruby) 70%,transparent);color:var(--ruby);
+ background:conic-gradient(from 0deg,color-mix(in srgb,var(--ruby) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--ruby) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--ruby) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--ruby) 10%,var(--surface)) 0)}
+.jl-station.ahead-fail .jl-gem::before{border-color:color-mix(in srgb,var(--ruby) 45%,transparent)}
+.jl-station.ahead-fail .jl-label strong{color:var(--ink-2)}
 .jl-station.active .jl-gem{border-color:var(--tone);color:var(--tone);transform:translate(-50%,-50%) rotate(45deg) scale(1.12);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--tone) 34%,var(--surface)) 0 25%,color-mix(in srgb,var(--tone) 18%,var(--surface)) 0 50%,color-mix(in srgb,var(--tone) 28%,var(--surface)) 0 75%,color-mix(in srgb,var(--tone) 12%,var(--surface)) 0);
  box-shadow:0 0 0 4px var(--tone-soft),0 0 24px color-mix(in srgb,var(--tone) 50%,transparent);animation:jl-glow 1.8s ease-in-out infinite}

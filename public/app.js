@@ -2595,7 +2595,7 @@ const laneCaption=cats=>{const {passed,total}=laneTally(cats),aside=laneAside(ca
  if(waiting&&failed)return `${failed} failed, ${waiting} waiting`;
  if(failed&&failed===total)return `${failed} failed${aside?`, ${aside}`:''}`;
  const stale=cats.filter(c=>c.stale).length;
- if(stale&&!failed&&!running)return `${stale} not rerun${passed?`, ${passed}/${total} passed`:''}`;
+ if(stale&&!failed&&!running)return `${stale} need rerun${passed?`, ${passed}/${total} passed`:''}`;
  return `${passed}/${total} ${running?'checking':'passed'}${aside?`, ${aside}`:''}`;};
 // A lane that was skipped or has no record ran nothing, so it neither passes nor holds back a station whose other lanes passed.
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
@@ -3208,7 +3208,7 @@ function gateWord(x){
  if(x.id==='merge'&&x.state==='passed')return 'no conflicts';
  const t=x.tally,word=(READY_STATE[x.state]||[x.state])[0];if(!t)return word;
  if(t.blocking!=null)return `${t.blocking} blocking`;
- if(t.open!=null)return `${t.open} open`;
+ if(t.open!=null)return x.id==='coderabbit'?`${t.open} ${t.open===1?'finding':'findings'}`:`${t.open} open`;
  if(x.id==='promotion'&&t.total)return t.waiting===t.total&&x.state==='pending'?`${t.total} start when ready`:`${t.passed}/${t.total} passed`;
  return word;
 }
@@ -3423,6 +3423,13 @@ function liveFrame(pr,run,local,worktree=local){
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
+ /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
+    describe earlier heads, so the stations keep their plain subtitles. E2E that ran on this head and an approval stay. */
+ const ahead=own.pending>0||(base.islands[JS.images]||[]).some(c=>c.state==='run')||readyRows(pr).some(x=>STATION_OF(x)===JS.review&&x.id!=='human'&&['running','pending'].includes(x.state));
+ if(ahead&&!pr.isDraft){
+  if(!(base.islands[JS.e2e]||[]).some(c=>!c.stale&&['pass','fail','run'].includes(c.state))){delete subs[JS.e2e];delete subTones[JS.e2e];}
+  if(subTones[JS.queue]!=='pass'){delete subs[JS.queue];delete subTones[JS.queue];}
+ }
  if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.acceptance&&pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
@@ -3500,16 +3507,13 @@ function prNext(pr){
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
-// Replay and Record share one choice on hover: the latest commit alone, or the last two or three.
+// Replay and Record play the current head only.
 function jlReplayButton(entry){
  if(!entry||entry.issue)return '';
- const all=jlEarlierCommits(entry.pr),most=all?all.length+1:1,rec=journeyRecording();
- const what=n=>n===1?'Latest commit':`Last ${n} commits`;
- const tip=n=>n===1?'Plays the current commit from the start.':`Plays ${[...all.slice(-(n-1)),all.head].map(c=>c.oid.slice(0,7)).join(', then ')}: each earlier commit to where it turned back (failed CI, or a review left on it), then the current one in full.`;
- const menu=act=>most>1?`<div class="jl-menu-list" role="menu">${Array.from({length:most},(_,i)=>most-i).map(n=>`<button type="button" role="menuitem" data-do="${act}" data-n="${n}" title="${esc(tip(n))}">${what(n)}</button>`).join('')}</div>`:'';
- const replay=`<div class="jl-menu"><button type="button" class="jl-replay" data-do="jlReplayCommits" data-n="${most}" title="${esc(tip(most))}">${icon('refresh')}<span>Replay</span></button>${menu('jlReplayCommits')}</div>`;
+ const rec=journeyRecording();
+ const replay=`<div class="jl-menu"><button type="button" class="jl-replay" data-do="jlReplayCommits" data-n="1" title="Plays the current commit from the start.">${icon('refresh')}<span>Replay</span></button></div>`;
  const record=rec?`<div class="jl-menu"><button type="button" class="jl-replay jl-record on" data-do="jlRecord" title="Stop and save the recording"><i class="jl-rec-dot"></i><span>Stop <time>${rec.clock}</time></span></button></div>`
-  :`<div class="jl-menu"><button type="button" class="jl-replay jl-record" data-do="jlRecord" data-n="${most}" title="Records this card while it replays, then saves a video. The browser asks to share this tab.">${'<i class="jl-rec-dot"></i>'}<span>Record</span></button>${menu('jlRecord')}</div>`;
+  :`<div class="jl-menu"><button type="button" class="jl-replay jl-record" data-do="jlRecord" data-n="1" title="Records this card while it replays, then saves a video. The browser asks to share this tab.">${'<i class="jl-rec-dot"></i>'}<span>Record</span></button></div>`;
  const ctx=contextButton(state.runs.find(r=>hasContext(r)&&runCoversPR(r,entry.pr)),'jl-replay');
  return `<div class="jl-acts">${ctx?`<div class="jl-menu">${ctx}</div>`:''}${replay}${record}</div>`;
 }
@@ -3526,28 +3530,68 @@ function jlRecUi(){
  const paint=()=>{const acts=document.querySelector('#journey-live .jl-acts');const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(acts&&e)acts.outerHTML=jlReplayButton(e);};
  paint();if(rec)jlRecTick=setInterval(paint,1000);
 }
-/* Earlier heads of the trail with where each turned back: a failed CI loops from CI; a review left on that commit
-   (GitHub records which commit a review saw) loops from Review; otherwise the next push replaced it at CI. The head rides along as .head. */
-function jlEarlierCommits(pr,n=3){
- const list=pr.recentCommits?.list||[];if(list.length<2||list.at(-1).oid!==pr.headRefOid)return null;
- const me=pr.author?.login,rank={CHANGES_REQUESTED:3,COMMENTED:2,APPROVED:1};
- const out=list.slice(0,-1).map((c,k)=>{
-  const failed=COMMIT_CI[c.ci]?.[0]==='fail';
-  const review=failed?null:(pr.reviews||[]).filter(r=>r.commit?.oid===c.oid&&r.author?.login!==me&&rank[r.state]).sort((a,b)=>rank[b.state]-rank[a.state])[0]||null;
-  return {...c,k,review,stop:review?JS.review:JS.ci};
- });
- const head={oid:pr.headRefOid,k:list.length-1},kept=out.slice(-Math.max(1,n-1));kept.head=head;return kept;
-}
 const COMMIT_CI={SUCCESS:['pass','CI passed'],FAILURE:['fail','CI failed'],ERROR:['fail','CI errored'],PENDING:['run','CI running'],EXPECTED:['run','CI waiting']};
-// The trail ends at the head the stations describe; earlier heads show how CI went on each push before it.
+/* Churn on the selected PR over the last day: how many pushes, what CI made of them, and how many of those heads the
+   Advisor and dispatched E2E got to. Read on demand, five minutes at a time. */
+const lapsCache=new Map();
+function lapsFor(pr){
+ const c=lapsCache.get(pr.id);
+ if(!c?.loading&&(!c||c.head!==pr.headRefOid||Date.now()-c.at>300000)){
+  lapsCache.set(pr.id,{...c,loading:true});
+  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:pr.headRefOid,at:Date.now()});render();},()=>lapsCache.set(pr.id,{...c,loading:false,head:pr.headRefOid,at:Date.now()}));
+ }
+ return c?.data||null;
+}
+/* Who moved the branch: pushes ending in your own commit, pushes ending in a teammate's, and merges that brought the base
+   branch in (by anyone, GitHub's update-branch bot included). A push is credited to the author of the commit it ends at. */
+/* E2E counts pushes, not runs: a push passed only when every E2E job the PR needs passed on it. */
+function e2eNow(x){
+ const tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
+ if(!x)return `${tag('none','not run')}`;
+ const of=`<span>${x.passed} of ${x.total} jobs passed</span>`;
+ return x.verdict==='passed'?`${tag('pass','passed')}<span>all ${x.total} jobs</span>`:x.verdict==='failed'?`${tag('fail','failed')}${of}`:x.verdict==='running'?`${tag('run','running')}${of}`:`${tag('none','partly run')}${of}`;
+}
+function e2eDay(e){
+ const p=e.push||{},tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`,ran=(p.passed||0)+(p.failed||0)+(p.running||0)+(p.partial||0);
+ if(!ran)return '<span>not run</span>';
+ const need=e.required?.length&&!p.passed?`<span title="${esc(`All ${e.required.length} jobs must pass:\n${e.required.join('\n')}`)}">· never all passed</span>`:'';
+ return [p.passed&&tag('pass',`${p.passed} passed`),p.failed&&tag('fail',`${p.failed} failed`),p.running&&tag('run',`${p.running} running`),p.partial&&`<span>${p.partial} partly run</span>`,need].filter(Boolean).join(' ');
+}
+function churnSplit(laps,me){
+ const mine=l=>!l.merge&&me&&l.by?.toLowerCase()===me.toLowerCase(),mates=laps.filter(l=>!l.merge&&!mine(l)),main=laps.filter(l=>l.merge);
+ const who=list=>[...list.reduce((m,l)=>m.set(l.by||'unknown',(m.get(l.by||'unknown')||0)+1),new Map())].map(([k,v])=>`${k} ${v}`).join(', ');
+ return [`<span>${laps.filter(mine).length} yours</span>`,
+  `<span title="${esc(who(mates))}">${mates.length} from ${mates.length===1?'a teammate':'teammates'}${mates.length?` (${esc([...new Set(mates.map(l=>l.by||'unknown'))].join(', '))})`:''}</span>`,
+  `<span title="${esc(who(main))}">${main.length} merging main in</span>`].join(' · ');
+}
+function jlLapsFact(pr){
+ const d=lapsFor(pr);if(!d?.laps?.length)return '';
+ const n=d.laps.length,merges=d.laps.filter(l=>l.merge).length,plus=d.incomplete?'+':'',e=d.e2e;
+ const pushes=`${n}${plus} ${n===1?'push':'pushes'}`,tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
+ const line=({passed=0,failed=0,running=0},rest='')=>[passed&&tag('pass',`${passed} passed`),failed&&tag('fail',`${failed} failed`),running&&tag('run',`${running} running`),rest&&`<span>${rest}</span>`].filter(Boolean).join('')||'<span>not run</span>';
+ // A station's line counts pushes by its result there; pushes it never reached are named, not counted as passes.
+ const count=key=>{const s=d.laps.map(l=>l.stations?.[key]??null),c=v=>s.filter(x=>x===v).length;return {passed:c('passed'),failed:c('failed'),running:c('running'),none:c(null)};};
+ const per=key=>{const t=count(key);return line(t,t.none&&t.none<n?`not run on ${t.none}`:'');};
+ const {passed,failed}=count('ci'),head=d.laps.at(-1);
+ // The latest push's own result at each station, beside the day's totals.
+ const NOW={passed:['pass','passed'],failed:['fail','failed'],running:['run','running']};
+ const now=(s,extra='')=>{const [tone,word]=NOW[s]||['none','not run'];return `${tag(tone,word)}${extra?`<span>${extra}</span>`:''}`;};
+ const found=head.findings>0?`${head.findings} ${head.findings===1?'finding':'findings'}`:'';
+ const rows=[['CI',now(head.stations?.ci),per('ci')],['Images',now(head.stations?.images),per('images')],['CodeRabbit',now(head.stations?.rabbit,found),per('rabbit')],
+  ['Advisor',now(head.stations?.advisor),per('advisor')],['E2E',e2eNow(head.e2e),e2eDay(e)]];
+ const pop=`<div class="jl-pop" role="tooltip"><strong>${pushes} in the last 24 hours</strong><small>${churnSplit(d.laps,connections.github?.login||pr.author?.login)}</small>
+  <table><thead><tr><th></th><th>This push <code>${esc(head.oid.slice(0,7))}</code></th><th>Last 24h</th></tr></thead><tbody>
+  ${rows.map(([k,a,b])=>`<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
+  <small>CodeRabbit passes a push only when its review left no findings.</small></div>`;
+ return `<span class="jl-fact jl-laps ${n>=6?'churn':''}" tabindex="0"><i></i>Churn<small>${pushes} in 24h · ${failed?`CI failed on ${failed}`:passed===n?'CI passed on all':`CI passed on ${passed}`}</small>${pop}</span>`;
+}
 function jlCommitFact({pr,run}){
  const from=run?.prHeads?.[pr.id]||run?.head,moved=from&&from!==pr.headRefOid;
  const note=!moved?'':runPushedPR(run,pr)?` · pushed by this run from ${from.slice(0,7)}`:` · run started on ${from.slice(0,7)}`;
- const rc=pr.recentCommits,list=rc?.list?.at(-1)?.oid===pr.headRefOid?rc.list:[{oid:pr.headRefOid}],earlier=Math.max(0,(rc?.total||list.length)-list.length);
- const sha=(c,i)=>{const head=i===list.length-1,[tone,word]=COMMIT_CI[c.ci]||['','CI not reported'];
-  const title=`${c.oid.slice(0,7)}${c.title?` ${c.title}`:''}\n${word}${c.at?` · committed ${relative(c.at)}`:''}${head?'\nThe stations show this head. A new push restarts them.':''}`;
-  return `<a class="jl-sha ${tone?`tone-${tone}`:''} ${head?'head':''}" href="${esc(pr.url)}/commits/${esc(c.oid)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}"><code>${esc(c.oid.slice(0,7))}</code></a>`;};
- return `<span class="jl-fact jl-commit ${moved?'moved':''}"><i></i>${list.length>1?'Commits':'Commit'}${earlier?`<small>${earlier} earlier</small>`:''}${list.map(sha).join('<b aria-hidden="true">→</b>')}${esc(note)}</span>`;
+ const c=pr.recentCommits?.list?.at(-1)?.oid===pr.headRefOid?pr.recentCommits.list.at(-1):{oid:pr.headRefOid},[tone,word]=COMMIT_CI[c.ci]||['','CI not reported'];
+ const title=`${c.title?`${c.title}\n`:''}${word}${c.at?` · committed ${relative(c.at)}`:''}\nThe stations show this commit. A new push restarts them.`;
+ const total=pr.recentCommits?.total||0;
+ return `<span class="jl-fact jl-commit ${moved?'moved':''}"><i></i>Commit<span class="jl-sha head ${tone?`tone-${tone}`:''}" title="${esc(title)}"><code>${esc(c.oid.slice(0,7))}</code></span>${total>1?`<small>${total} commits in all</small>`:''}${esc(note)}</span>`;
 }
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
@@ -3650,8 +3694,7 @@ function journeyLive({compact=false,project=null}={}){
  const entry=live.find(e=>e.pr.id===jl.livePr);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
  const arcs=isLive?[]:m.arcs;
- const source=entry?.run?`Pulsar ${esc((ACTIONS[runAction(entry.run)]?.label||'').toLowerCase())} run`:entry?.local?'Local worktree':'GitHub status';
- const facts=isLive?[`<span class="jl-fact live ${entry?.frame.fresh?'':'quiet'}"><i></i>${entry?.frame.fresh?'Live':entry?.frame.idle?`Idle${entry.frame.idleFor?` ${entry.frame.idleFor}`:''}`:'Quiet'}</span>`,`<span class="jl-fact"><i></i>${source}</span>`,entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
+ const facts=isLive?[entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.pr.state==='OPEN'?jlLapsFact(entry.pr):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);
  const tab=(key,kicker,label,active,extra='')=>`<button role="tab" class="jl-tab ${key==='live'?'live-tab':''} ${active?'active':''}" aria-selected="${active}" data-do="jlMode" data-mode="${key}">${key==='live'?'<i class="jl-live-dot"></i>':`<i class="jl-tab-gem"></i>`}<span><strong>${label}</strong><small>${kicker}${extra}</small></span><i class="jl-tab-bar"><b></b></i></button>`;
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
@@ -3788,7 +3831,6 @@ function journeyApply(animate,{from,history=false}={}){
    origin=lane.flight?.at??lane.replay?.at??lane.orbAt??fr.station;
    // Ahead of the PR's station a replay would not reach the clicked one, so it is shown directly.
    if(from>fr.station&&!lane.replay&&fr.islands?.[from]?.length||from>Math.max(fr.station,fr.loop??fr.station)){jlPeek(root,origin,from,fr.station,{cats:fr.islands?.[from],num:fr.num});return;}
-   if(history&&!entry.issue)commits=jlEarlierCommits(entry.pr,history);
    if(!commits?.length&&from===fr.station&&fr.loop==null&&!lane.replay||reducedMotion()){if(fr.islands?.[from]?.length)jlIsland(root,fr.islands[from],{num:fr.num,station:from});else jlPing(root,from);return;}
   }
   f=entry.frame;firstShow=!jl.liveSeen.has(entry.pr.id);prevStation=jl.liveSeen.get(entry.pr.id)??f.station;samePr=jl.liveSeen.get('shown')===entry.pr.id;
@@ -3857,7 +3899,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
  const mark=(r=root)=>{gaps(r);r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
-  el.classList.toggle('done',!before&&i!==node&&i<=litTo&&(i<node||f.loop!=null)&&!busy(i));el.classList.toggle('active',i===node);
+  const ahead=isLive&&!before&&i>node&&i<JS.main?f.subTones?.[i]:null;
+  el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node);
+  el.classList.toggle('ahead-fail',ahead==='fail');
   const side=i!==node&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
   caption(el,i===JS.change&&f.localWork&&i!==node?'repairing':fact(i),i);
   el.title=[f.stationTitles?.[i]||'',i===JS.change&&f.localWork?`Local repair in progress: ${f.localWork} not pushed yet.`:'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
