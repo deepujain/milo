@@ -823,10 +823,11 @@ function stateDelta(url){
   if(url.searchParams.get('epoch')!==store.epoch||!Number.isInteger(since)||since<0||since>store.rev)return undefined;
   return store.delta(since,stateExtras().slice(1,-1));
 }
-// Local worktree activity and GitHub's live status for Live. Both answer from their last reading while a newer one runs;
-// only the first reading after a start is waited for, and the server takes it at startup.
+// Local worktree activity and GitHub's live status for Live. Both answer from their last reading while a newer one runs,
+// unless that reading is old enough to mislead (nobody asked for a while), when the new one is waited for, briefly.
 async function liveActivity(){
   if(!liveCache.at||Date.now()-liveCache.at>20000){
+    const stale=liveCache.at&&Date.now()-liveCache.at>120000;
     liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:async repo=>{
       const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
       if(saved)return saved;
@@ -835,6 +836,7 @@ async function liveActivity(){
       return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,exec:noClone,you}).catch(()=>null))?.directory;
     }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
     if(!liveCache.at)await liveCache.pending;
+    else if(stale)await Promise.race([liveCache.pending,new Promise(r=>setTimeout(r,10000))]);
   }
   const status=await liveStatus.get(livePRs());
   applyLiveStatus(status.items);

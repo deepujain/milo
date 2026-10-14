@@ -98,6 +98,8 @@ const music=pageMusic(window,{makeContext:audioContext,storage:(()=>{try{return 
  hidden:()=>document.hidden,theme:pageStyle(),onChange:()=>paintMusicButton(document.getElementById('music-toggle'),music,{still:reducedMotion()})});
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(!e.target.closest?.('#music-toggle'))music.gesture();},{capture:true,passive:true});
 document.addEventListener('visibilitychange',()=>music.visibility());
+// Local activity is polled only while the tab is visible, so a returning tab re-reads it at once.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity(true);});
 window.pulsarMusic={debug:()=>music.debug()};
 
 function relative(value){
@@ -841,7 +843,7 @@ function prWorkspace(p){
 function runStrip(run,pr){
  const running=run.status==='running',[label,tone]=runState(run),title=ACTIONS[runAction(run)]?.label||runTitle(run);
  const link=pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">Open #${pr.number}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
- const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span></p>`;
+ const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span>${contextButton(run)}</p>`;
  return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
 }
 function prListEmpty(p){
@@ -1487,6 +1489,11 @@ function runSkills(run){
  for(const s of run.progress||[])if(s.kind==='command'&&!cut(s))for(const m of String(s.text).split('\n')[0].matchAll(/skills\/([\w.-]+)\/[\w.-]+(?:\/[\w.-]+)*\.(?:md|sh|js|ts|py|json)\b/g))if(m[1]!=='_shared')seen.add(m[1]);
  return seen;
 }
+// The first line of every command the run recorded, or null when it recorded none. The harness shows only what these opened.
+function runReads(run){
+ const lines=(run.progress||[]).filter(s=>s.kind==='command').map(s=>String(s.text).split('\n')[0]);
+ return lines.length?lines.join('\n'):null;
+}
 /* ── Review journey: the Live constellation for one PR review, built from what the run recorded ── */
 const RJ=[['inbox','Requested','asked'],['github','Checkout','head'],['shield','PR gates','checks, reviews, merge'],['file','Code review','diff'],['terminal','Reproduce & verify','proof, tests'],['eye','Agent Decision','verdict'],['user','Human in Loop','read and post'],['message','Outcome','on GitHub']];
 const RJ_GATES=2,RJ_CODE=3,RJ_DECISION=5,RJ_YOU=6;
@@ -1864,9 +1871,13 @@ function runHarness(run,repo,reported=[]){
  const skills=[...new Set([...runSkills(run),...(reported||[])])].map(s=>({s,o:skillOrigin(h?.data,s)})).sort((a,b)=>(SKILL_ORIGIN_ORDER[a.o?.kind]??3)-(SKILL_ORIGIN_ORDER[b.o?.kind]??3));
  if(!agent&&!skills.length)return '<span class="muted">Not recorded</span>';
  const d=h?.data,guide=p&&run.kind==='review'&&PEER_REVIEW_GUIDE[String(repo).toLowerCase()];
- const own=[d?.pulsar&&[d.pulsar.id,'Pulsar','Pulsar skill','Pulsar\'s own workflow, read first on every run'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Pulsar's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Pulsar's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(Boolean)
-  .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'pulsar',label})}<b>${esc(name)}</b></button>`).join('');
- const counts=!d?[['Docs and skills',own.split('data-do="harnessDoc"').length-1+skills.length]]:[['Pulsar',own.split('data-do="harnessDoc"').length-1],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
+ const reads=runReads(run)||'',opened=id=>reads.includes(`library/${id}`);
+ const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
+ const own=[standing&&`<button type="button" class="tag tone-muted skill-tag" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'pulsar',label:'Standing'})}<b>${esc(standing.label)}</b></button>`,
+  ...[d?.pulsar&&[d.pulsar.id,'Pulsar','Pulsar skill','Pulsar\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Pulsar's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Pulsar's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
+  .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'pulsar',label})}<b>${esc(name)}</b></button>`)].filter(Boolean).join('');
+ const ownN=own.split('class="tag tone-muted skill-tag"').length-1;
+ const counts=!d?[['Docs and skills',ownN+skills.length]]:[['Pulsar',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
  const more=counts.length?`<button type="button" class="tag tone-muted harness-more" data-do="harnessMore" aria-expanded="false" title="Show every Pulsar doc and skill this run read">${counts.map(([l,n])=>`${esc(l)} ${n}`).join(' · ')}<i>Show all</i><i>Hide</i></button>`:'';
  return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${more}<span class="harness-all">${own}${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}</span>`;
 }
@@ -2564,7 +2575,9 @@ function jlCountUp(sub,key,text,tone){
    step repaints the island on the current copy from its saved progress. Returns how long the visit takes. */
 // Must match .jl-island-pill and .jl-lane in styles.css.
 const ISLAND={top:70,fork:30,lane:58,gap:44},islandLaneY=k=>ISLAND.lane+k*ISLAND.gap;
-const islandTimes=(s=1,gates=false)=>{const t={drop:460,fan:900,race:1350,raceMs:gates?2200:4500};t.gather=t.race+t.raceMs+700;t.merge=t.gather+650;t.home=t.merge+250;t.closing=t.home+550;t.close=t.closing+250;t.total=t.close+500;
+// Finished lanes hold for LANE_HOLD before they gather back, long enough to read every lane's result.
+const LANE_HOLD=4500;
+const islandTimes=(s=1,gates=false)=>{const t={drop:460,fan:900,race:1350,raceMs:gates?2200:4500};t.gather=t.race+t.raceMs+LANE_HOLD;t.merge=t.gather+650;t.home=t.merge+250;t.closing=t.home+550;t.close=t.closing+250;t.total=t.close+500;
  for(const k in t)t[k]=Math.round(t[k]*s);return t;};
 const islandMsFor=(cats,s=1)=>cats?.length?islandTimes(s,cats.every(c=>c.gate)).total:0;
 const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','merge'];
@@ -3555,7 +3568,7 @@ const jlRefreshing=new Set();
 setInterval(()=>document.querySelectorAll('.jl-refreshed[data-at]').forEach(el=>{if(el.dataset.at)el.textContent=jlRefreshedText(el.dataset.at);}),30000);
 function jlRefresh(){
  const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(!e||jlRefreshing.has(e.pr.id))return;
- const id=e.pr.id;jlRefreshing.add(id);jlRecUi();
+ const id=e.pr.id;jlRefreshing.add(id);jlRecUi();loadLiveActivity(true);
  api(`/api/prs/${id}/readiness?stations=${jlActiveStations(e).join(',')}`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);})
   .catch(err=>toast(err.message,'error')).finally(()=>{jlRefreshing.delete(id);render();jlRecUi();});
 }
@@ -3778,51 +3791,55 @@ function prHarness(pr){
  const h=harnessLoad(p.id),d=h.data,run=state.runs.find(r=>r.kind==='command'&&r.agent&&!r.issueTask&&runCoversPR(r,pr));
  const agent=run?runAgentLabel(run)||AGENT_NAMES[run.agent]||'Agent':AGENT_NAMES[selectedAgent()];
  const agentNote=run?`${(ACTIONS[runAction(run)]?.label||'Run')} ${relative(run.startedAt)}`:'Next run';
- const doc=(x,kind)=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}${x.references?` · ${plural(x.references,'reference')}`:''}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
- const inh=d?.inherited,routed=inh?.skills.filter(s=>s.routed)||[],rest=inh?.skills.filter(s=>!s.routed)||[];
- const copied=new Set((d?.added||[]).filter(s=>s.copyOfProject).map(s=>s.name));
- const chip=s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(`Inherited from ${p.repo}${copied.has(s.name)?'. Pulsar\'s adapter also keeps its own copy.':''}\n\n${s.description||s.path}`)}">${skillSrc({kind:'project',label:'Project'})}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`;
- const addedChips=(d?.added||[]).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(s.id)}" title="${esc(`${skillOrigin(d,s.name).tip}\n\n${s.description||s.id}`)}">${skillSrc(skillOrigin(d,s.name))}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('');
- const inherited=!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`
-  :`${inh.agents?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${routed.map(chip).join('')}${rest.length?`<span class="jl-h-more" title="${esc('Available, not routed by the adapter:\n'+rest.map(s=>s.name).join('\n'))}">+${rest.length} available</span>`:''}${!inh.agents&&!inh.skills.length?'<span class="muted">No repository skills found.</span>':''}`;
- return `<div class="jl-harness" data-project="${esc(p.id)}" data-pr="${esc(pr.id)}" aria-label="Harness">
+ const head=`<div class="jl-harness" data-project="${esc(p.id)}" data-pr="${esc(pr.id)}" aria-label="Harness">
   <span class="jl-h-kicker">${icon('layers')}Harness</span>
-  <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(agentNote)}</small></div></div>
+  <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(agentNote)}</small></div></div>`;
+ if(!run)return `${head}<i class="jl-h-arrow" aria-hidden="true"></i><div class="jl-h-step inherited"><small>Used</small><div class="jl-h-chips"><span class="muted">Shows what the run reads once it starts.</span></div></div></div>`;
+ // Only what this run read: Pulsar's docs and skills, its standing instructions, and the repository's own guidance.
+ const reads=runReads(run)||'',used=runSkills(run),opened=id=>reads.includes(`library/${id}`);
+ const doc=(x,kind)=>`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}</small></button>`;
+ const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
+ const standingChip=standing?`<button type="button" class="jl-h-chip" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'pulsar',label:'Standing'})}${esc(standing.label)}</button>`:'';
+ const docs=[d?.pulsar&&opened(d.pulsar.id)&&doc(d.pulsar,'Pulsar skill'),d?.adapter&&opened(d.adapter.id)&&doc(d.adapter,'Project adapter')].filter(Boolean).join('');
+ const added=(d?.added||[]).filter(s=>used.has(s.name)||opened(s.id)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(s.id)}" title="${esc(`${skillOrigin(d,s.name).tip}\n\n${s.description||s.id}`)}">${skillSrc(skillOrigin(d,s.name))}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('');
+ const inh=d?.inherited,addedNames=new Set((d?.added||[]).map(s=>s.name));
+ const repoChips=!inh?'':`${inh.agents&&/(^|[\s/'"])AGENTS\.md\b/.test(reads)?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${inh.skills.filter(s=>used.has(s.name)&&!addedNames.has(s.name)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(`Inherited from ${p.repo}\n\n${s.description||s.path}`)}">${skillSrc({kind:'project',label:'Project'})}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('')}`;
+ const pulsarPart=docs+(standingChip||added?`<div class="jl-h-chips added">${standingChip}${added}</div>`:'');
+ const none=run.status==='running'?'Nothing read yet.':'Nothing recorded.';
+ return `${head}
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Pulsar skill</small>${d?doc(d.pulsar,'Pulsar skill'):'<span class="muted">…</span>'}</div>
+  <div class="jl-h-step"><small>Pulsar</small>${!d?'<span class="muted">…</span>':pulsarPart||`<span class="muted">${none}</span>`}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter'):'<span class="muted">…</span>'}${addedChips?`<div class="jl-h-chips added">${addedChips}</div>`:''}</div>
-  <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step inherited"><small>Inherited from ${esc(p.repo)}${inh?.source?` · ${esc(inh.source)}`:''}</small><div class="jl-h-chips">${inherited}</div></div>
+  <div class="jl-h-step inherited"><small>From ${esc(p.repo)}</small><div class="jl-h-chips">${!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`:repoChips||`<span class="muted">${none}</span>`}</div></div>
  </div>`;
 }
 const ISSUE_RUN_STAGE={discover:['triage','issue-triage','Triage'],assess:['research','issue-research','Research'],implement:['launch','issue-launch','Launch']};
 // An issue run's harness for its stage: the agent, Pulsar with the stage skill, the project adapter, then the
-// repository's own skills for that stage. Once the run finishes, chips show what it actually read.
+// repository's own skills for that stage, each shown only once the run has read it.
 function issueHarness(run,p){
  const st=ISSUE_RUN_STAGE[run.issueTask];if(!st||!p)return '';
  const [stage,stageSkill,stageLabel]=st,h=harnessLoad(p.id),d=h.data,running=run.status==='running';
  const used=new Set([...runSkills(run),...(run.issueShortlist?.skills||[])].map(s=>String(s).toLowerCase()));
  const read=n=>used.has(n.toLowerCase());
  const agent=AGENT_NAMES[run.agent]||run.agent||'Agent',model=run.agentModel||(run.model&&modelLabel(run.model))||'';
- const skill=(name,{kind,label,tip,short=name})=>{const done=!running&&used.size?read(name):null;
-  return `<button type="button" class="jl-h-chip ${done===false?'unread':''}" data-do="showSkill" data-name="${esc(name)}" title="${esc(`${tip}${done===false?'. Not read in this run':done?'. Read in this run':''}. Show the skill`)}">${skillSrc({kind,label})}${esc(short)}${done?icon('check'):''}</button>`;};
- const doc=(x,kind,extra='')=>x?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description||''}\n\n${x.path}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(extra||kind)}</small></button>`:`<span class="jl-h-doc missing"><b>None</b><small>${kind}</small></span>`;
+ const skill=(name,{kind,label,tip,short=name})=>read(name)?`<button type="button" class="jl-h-chip" data-do="showSkill" data-name="${esc(name)}" title="${esc(`${tip}. Read in this run. Show the skill`)}">${skillSrc({kind,label})}${esc(short)}</button>`:'';
+ const reads=runReads(run)||'',none=`<span class="muted">${running?'Nothing read yet.':'Nothing recorded.'}</span>`;
+ const doc=(x,kind,extra='')=>x&&reads.includes(`library/${x.id}`)?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description||''}\n\n${x.path}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(extra||kind)}</small></button>`:'';
  const mapped=p.issueSkills?.[stage]||[],short=n=>n.replace(/^nemoclaw-/,'');
  const own=mapped.map(s=>skill(s.name,{kind:'project',label:'Project',tip:`${p.repo} · ${s.use}`,short:short(s.name)})).join('');
  const known=new Set(['pulsar',stageSkill,...mapped.map(s=>s.name),d?.adapter?.name].filter(Boolean).map(s=>s.toLowerCase()));
- const extra=!running?[...used].filter(s=>!known.has(s)):[];
+ const extra=[...used].filter(s=>!known.has(s));
  const extraChips=extra.map(n=>{const o=skillOrigin(d,n)||{kind:'personal',label:'Other',tip:'Read by the agent'};return skill(n,{...o,tip:`${o.tip}. Not mapped to ${stageLabel}`,short:short(n)});}).join('');
  const section=stage==='triage'&&p.issueCriteria?.section?`Rules · ${p.issueCriteria.section}`:'Project adapter';
+ const pulsarPart=d?doc(d.pulsar,'Pulsar skill')+(skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})?`<div class="jl-h-chips added">${skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})}</div>`:''):'';
+ const adapterPart=d?doc(d.adapter,'Project adapter',section):'';
  return `<div class="jl-harness issue-harness" data-project="${esc(p.id)}" ${d?'':`data-harness-wait="${esc(p.id)}"`} aria-label="Harness">
   <span class="jl-h-kicker">${icon('layers')}Harness</span>
   <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(model||stageLabel)}</small></div></div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Pulsar skill</small>${d?doc(d.pulsar,'Pulsar skill'):'<span class="muted">…</span>'}<div class="jl-h-chips added">${skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})}</div></div>
+  <div class="jl-h-step"><small>Pulsar</small>${!d?'<span class="muted">…</span>':pulsarPart+adapterPart||none}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Project adapter</small>${d?doc(d.adapter,'Project adapter',section):'<span class="muted">…</span>'}</div>
-  <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step inherited"><small>${esc(p.repo)} ${stageLabel} skills</small><div class="jl-h-chips">${own||`<span class="muted">This project ships no ${stageLabel.toLowerCase()} skills; Pulsar's apply.</span>`}</div>${extraChips?`<small>Also read</small><div class="jl-h-chips">${extraChips}</div>`:''}</div>
+  <div class="jl-h-step inherited"><small>${esc(p.repo)} ${stageLabel} skills</small><div class="jl-h-chips">${own||none}</div>${extraChips?`<small>Also read</small><div class="jl-h-chips">${extraChips}</div>`:''}</div>
  </div>`;
 }
 // Explain is offered once CI has failed and no run is working on the PR.
@@ -3964,6 +3981,8 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
  // While any of the three is running, the ticket rides the group box and reports each one, and all three glow alike.
  const par=isLive&&PARALLEL.includes(node)&&PARALLEL.some(busy);
+ // The ticket leaves the group box whenever the orb moves; mark puts it back once the orb lands on one of the three.
+ const unpar=(r=root)=>{r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
   const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
@@ -3986,13 +4005,13 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  /* First view of a live PR: replay its first pass, the repair lap back to Repair when there was one, then where it is now. */
  if(replay){
   // The journey can be rebuilt mid-replay (fresh data re-renders the page); every step works on rp.root, the current copy.
-  cancelAnimationFrame(lane.raf);lane.flight=null;lane.diffs.delete(`${f.num}:replay`);jlIslandClose(root);
+  cancelAnimationFrame(lane.raf);lane.flight=null;lane.diffs.delete(`${f.num}:replay`);jlIslandClose(root);unpar();
   const rp=lane.replay={num:f.num,f,root,pending:null,done:new Set(Array.from({length:Math.floor(Math.min(origin??0,start))+1},(_,i)=>i)),caps:new Map(),statusText:'',at:origin??start,lit:0,tone:'amethyst'};
   // The first pass is background, so it moves quicker; the repair lap and where the PR is now get the time.
   const R=()=>rp.root,stations=()=>[...R().querySelectorAll('.jl-station')],DWELL=1700,QUICK=.8,QUICK_DWELL=1300;
   const tone=t=>{rp.tone=t;R().querySelector('.jl-stage').dataset.tone=t;R().querySelector('.jl-ticket-gem').className=`jl-ticket-gem tone-${t}`;};
   const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
-  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);if(rp.sha!=null)R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===rp.sha));};
+  rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');unpar(R());stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);if(rp.sha!=null)R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===rp.sha));};
   // Words for local checks and E2E come from what was read for them; with no record the replay says so.
   const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Pulsar evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
   const LOCAL=said(JS.local,'changed and checked locally','local checks failed','local checks running','changed locally'),E2E=said(JS.e2e,'through E2E','E2E failed','E2E running','no E2E found');
@@ -4062,7 +4081,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const keep=jlIslandBusy(root,f.num);
   if(keep)jlIslandPaint(root);else jlIslandClose(root);
   const arrive=!keep&&animate&&f.islands?.[node]?.length,speed=isLive?1:.8;
-  if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));lane.markTimer=setTimeout(()=>{mark();if(arrive)visit(root,node,{speed});},flight*.92);}
+   if(flight){root.querySelectorAll('.jl-station.active').forEach(el=>el.classList.remove('active'));unpar();lane.markTimer=setTimeout(()=>{mark();if(arrive)visit(root,node,{speed});},flight*.92);}
   else{mark();if(arrive)visit(root,node,{speed});}
   if(arrive)lane.islandEnd=Date.now()+flight+islandMsFor(f.islands[node],speed);
  }
@@ -4539,6 +4558,10 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
  skillDoc:t=>{ui.skillDocId=t.dataset.id;writeRoute();render();window.scrollTo({top:0});loadSkills();},
+ showStanding:t=>{
+  const s=(state.standing||[]).find(x=>x.id===t.dataset.id);if(!s)return;
+  openModal(`<div class="skill-dialog harness-doc"><header class="skill-head">${icon('book')}<h2 id="dialog-title">${esc(s.label)}</h2><span class="skill-src">Standing instructions</span></header><p class="skill-desc">Sent with the run's prompt. The run's permissions still decide what it may post.</p><div class="skill-body md">${markdown(s.text)}</div></div>`,{kind:'wide',label:'dialog-title'});
+ },
  harnessDoc:async t=>{
   const {project:pid,id,path}=t.dataset,name=t.querySelector('b')?.textContent||t.textContent.trim();
   const head=(title,sub='')=>`<header class="skill-head">${icon('book')}<h2 id="dialog-title">${esc(title)}</h2>${sub}</header>`;
