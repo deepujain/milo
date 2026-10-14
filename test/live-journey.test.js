@@ -120,8 +120,13 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/class="jl-wave jl-wave-run"/,'that stretch of line shows it running instead');
   assert.match(app,/const busy=i=>i===JS\.change\?Boolean\(f\.localWork\)/,'unpushed local repair glows at Repair while remote checks run');
   assert.doesNotMatch(app,/<span>Replay<\/span>/,'the Live card has no Replay button');
-  assert.match(app,/head:`commit \$\{f\.round\.slice\(0,7\)\} failed`/,'during a local repair round the bar says the pushed commit failed, not that the PR is failing');
-  assert.match(app,/r\?`Why commit \$\{r\.slice\(0,7\)\} failed`:`Why #\$\{pr\.number\} is failing`/,'Explain is titled for that commit during the round');
+  assert.match(app,/if\(liveFailing\(entry\)&&!f\.round\)return \{kind:'explain'/,'during a local repair round the bar offers no Explain');
+  assert.match(app,/failing=liveFailing\(entry\)&&!f\.round,explain=/,'nor does the Live card');
+  assert.doesNotMatch(app,/`Why \$\{[af]\.round\.slice\(0,7\)\} failed`/,'no "Why <commit> failed" button');
+  assert.match(app,/const EXPLAIN_STATIONS=\[JS\.ci,JS\.images,JS\.rabbit,JS\.review,JS\.e2e\]/,'Explain walks the journey stations from CI to E2E');
+  assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
+  assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
+  assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
   assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');
   assert.match(app,/readiness\?stations=\$\{jlActiveStations\(e\)\.join\(','\)\}/,'a refresh names only the stations still running');
   assert.match(server,/evidence:moved\|\|only\.evidence\?await fetchEvidence\(fresh,gh\):pr\.evidence/,'finished CI stations keep their saved evidence unless the head moved');

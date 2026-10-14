@@ -1073,6 +1073,21 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .explain-verdict.worth-yes{border-color:color-mix(in srgb,var(--emerald) 55%,transparent);background:color-mix(in srgb,var(--emerald) 10%,var(--surface-2))}
 .explain-verdict.worth-yes strong{color:var(--emerald)}
 .explain-h{margin:16px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.explain-stations{display:grid;gap:8px}
+.explain-station{border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.explain-station header{display:flex;align-items:center;gap:8px;font-size:14px}
+.explain-station header svg{width:16px;height:16px;color:var(--muted);flex:none}
+.explain-station header em{margin-left:auto;font-style:normal;font-size:12px;font-weight:650;color:var(--muted)}
+.explain-station.tone-fail header em{color:var(--ruby)}.explain-station.tone-pass header em{color:var(--emerald)}.explain-station.tone-run header em{color:var(--amethyst)}.explain-station.tone-warn header em{color:var(--topaz)}
+.explain-station.tone-skip{border-style:dashed}.explain-station.tone-skip b{color:var(--muted)}
+.explain-lanes{list-style:none;margin:8px 0 2px;padding:0 0 0 24px;display:grid;gap:6px}
+.explain-lane>div{display:flex;align-items:center;gap:8px;font-size:13px}
+.explain-lane>div>i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}
+.explain-lane.is-pass>div>i{background:var(--emerald)}.explain-lane.is-fail>div>i{background:var(--ruby)}.explain-lane.is-run>div>i{background:var(--amethyst)}.explain-lane.is-warn>div>i{background:var(--topaz)}.explain-lane.is-skip>div>i{background:var(--line)}
+.explain-lane>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.explain-lane>div>em{margin-left:auto;flex:none;font-style:normal;font-size:12px;color:var(--muted)}
+.explain-lane.is-fail>div>em{color:var(--ruby)}.explain-lane.is-pass>div>em{color:var(--emerald)}
+.explain-lane>.explain-checks{margin-top:6px}
 .explain-checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .explain-checks li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:10px;background:var(--surface-2)}
 .explain-checks li>span{display:grid;min-width:0}

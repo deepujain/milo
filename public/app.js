@@ -1258,8 +1258,8 @@ function liveAct(entry){
  if(entry.issue)return null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
- // During a local repair round the failure belongs to the pushed commit the repair started from, not to the PR now.
- if(liveFailing(entry))return f.round?{kind:'explain',why:f.caption,head:`commit ${f.round.slice(0,7)} failed`,round:f.round}:{kind:'explain',why:f.caption,head:'is failing'};
+ // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
+ if(liveFailing(entry)&&!f.round)return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -1270,7 +1270,7 @@ function liveDock(entry,a){
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
-  :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>${a.round?`Why ${esc(a.round.slice(0,7))} failed`:'Why is it failing'}</span></button>`;
+  :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
   <div class="dock-count"><strong>#${esc(entry.pr.number)}</strong><span title="${esc(a.why||'')}">${esc(a.head)}</span></div>
   <div class="dock-actions">${main}</div>
@@ -3147,12 +3147,14 @@ function jobLane(x,at,now){
  const b=state==='run'?now:x.b,mins=Number.isFinite(x.a)&&Number.isFinite(b)&&b>=x.a?clockMins(b-x.a):'';
  const why=x.s==='approval'?'Waiting for a maintainer to approve the workflow run on this head.':x.ghost?(x.s==='pending'?'An earlier run had this job; it has not started on this head yet.':'An earlier run had this job; it did not run on this head.'):'';
  return {...plainLane(`job:${jobKey(x.c.workflowName,n)}`,`${x.c.workflowName?`${x.c.workflowName}: `:''}${n}`,CI_ICON[category(x.c)[0]]||'check',state,word,why),label:jobLabel(x.ghost&&x.whole?familyOf(n):n),
-  ticks:state==='pass'?[at(x.b)]:[],fticks:state==='fail'?[at(x.b)]:[],end:state==='skip'?0:state==='run'?1:at(x.b),mins,...(x.ghost&&x.s!=='skipped'?{waiting:true}:{})};
+  ticks:state==='pass'?[at(x.b)]:[],fticks:state==='fail'?[at(x.b)]:[],end:state==='skip'?0:state==='run'?1:at(x.b),mins,...(x.ghost&&x.s!=='skipped'?{waiting:true}:{}),members:[checkKey(x.c)]};
 }
+// Which checks a lane holds, so Explain can list each failing check under its lane.
+const checkKey=c=>`${c.workflowName??c.workflow??''}|${c.name||c.context||''}`;
 function groupLane(id,name,list,at,now){
- const gated=list.filter(x=>x.s==='approval'),rest=list.filter(x=>x.s!=='approval'),ic=CI_ICON[category(list[0].c)[0]]||'check';
- if(!rest.length)return plainLane(id,name,ic,'warn','needs approval',`Waiting for a maintainer to approve: ${[...new Set(gated.map(x=>x.c.workflowName))].join(', ')}.`);
- const lane=checkLane(id,name,jobLabel(name),rest,at,now,ic);
+ const gated=list.filter(x=>x.s==='approval'),rest=list.filter(x=>x.s!=='approval'),ic=CI_ICON[category(list[0].c)[0]]||'check',members=list.map(x=>checkKey(x.c));
+ if(!rest.length)return {...plainLane(id,name,ic,'warn','needs approval',`Waiting for a maintainer to approve: ${[...new Set(gated.map(x=>x.c.workflowName))].join(', ')}.`),members};
+ const lane={...checkLane(id,name,jobLabel(name),rest,at,now,ic),members};
  return gated.length?{...lane,where:`${gated.length} need approval`,whereNote:`Waiting for a maintainer to approve: ${[...new Set(gated.map(x=>x.c.workflowName))].join(', ')}.`}:lane;
 }
 function hostedLanes(pr,images,now=Date.now()){
@@ -3838,6 +3840,22 @@ function explainMessage(pr,x){
 // The pushed commit a local repair round started from; its failure is history, the repair is not pushed yet.
 const repairRoundOf=pr=>(jlLiveNow()||[]).find(e=>e.pr.id===pr.id)?.frame?.round===pr.headRefOid?pr.headRefOid:null;
 const explainTitle=pr=>{const r=repairRoundOf(pr);return r?`Why commit ${r.slice(0,7)} failed`:`Why #${pr.number} is failing`;};
+/* Explain walks the same stations and lanes as the journey, CI to E2E, and lists each failing check under its lane.
+   A station with nothing on this head says so instead of being left out. */
+const EXPLAIN_STATIONS=[JS.ci,JS.images,JS.rabbit,JS.review,JS.e2e];
+function explainStations(pr,x,peerNote){
+ const islands=prIslands(pr),subs={},{tones}=readinessStations(pr,subs),base=esc(x.base.ref),claimed=new Set();
+ const rows=EXPLAIN_STATIONS.map(i=>{
+  const lanes=(islands[i]||[]).map(l=>({l,checks:x.checks.filter(c=>c.main!=='gate'&&!claimed.has(c)&&l.members?.includes(checkKey(c))&&claimed.add(c))}));
+  return {i,lanes,extra:[],word:lanes.length?laneCaption(lanes.map(r=>r.l)):subs[i]||'did not run',tone:lanes.length?laneTone(lanes.map(r=>r.l))||'run':tones[i]||'skip'};
+ });
+ // A review gate's failure sits under PR Advisor's failing lane; any check no lane holds is listed on its station.
+ for(const c of x.checks)if(!claimed.has(c)){const r=rows.find(r=>r.i===(c.main==='gate'?JS.review:JS.ci)),lane=r.lanes.find(y=>y.l.state==='fail');(lane?lane.checks:r.extra).push(c);}
+ const check=c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}${c.peerState?` peers-${c.peerState}`:''}">${EXPLAIN_MAIN[c.main]} ${base}${peerNote(c)}</em></li>`;
+ const lane=(name,state,word,checks)=>`<li class="explain-lane is-${state}"><div><i aria-hidden="true"></i><span>${esc(name)}</span><em>${esc(word||'')}</em></div>${checks.length?`<ul class="explain-checks">${checks.map(check).join('')}</ul>`:''}</li>`;
+ return rows.map(r=>{const [ic,name]=JOURNEY_STATIONS[r.i],body=[...r.lanes.map(({l,checks})=>lane(l.label||l.name,l.state,l.word||laneCaption([l]),checks)),...(r.extra.length?[lane('Other failing checks','fail',`${r.extra.length} failed`,r.extra)]:[])];
+  return `<section class="explain-station tone-${r.tone}"><header>${icon(ic)}<b>${esc(name)}</b><em>${esc(r.word)}</em></header>${body.length?`<ul class="explain-lanes">${body.join('')}</ul>`:''}</section>`;}).join('');
+}
 function explainView(pr,x){
  if(!x)return `<div class="dialog-head"><span class="dialog-icon">${icon('search')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p>Comparing the failing checks with ${esc(pr.baseRefName||'main')} on GitHub…</p></div></div>`;
  if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
@@ -3847,8 +3865,8 @@ function explainView(pr,x){
  return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p>Head <code>${esc(x.head.slice(0,7))}</code> compared with ${base} at <code>${esc(x.base.sha.slice(0,7))}</code>, committed ${relative(x.base.at)}.</p></div></div>
  ${repairRoundOf(pr)?`<p class="explain-round">${icon('wrench')}A repair is running locally from this commit. Nothing is pushed yet, so these results are from before it.</p>`:''}
  <section class="explain-verdict worth-${v.worth}"><strong>${esc(v.title)}</strong><p>${esc(v.text)}</p></section>
- <h3 class="explain-h">Failing checks</h3>
- <ul class="explain-checks">${x.checks.map(c=>`<li><span>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>`:esc(c.name)}${c.workflow?`<small>${esc(c.workflow)}</small>`:''}</span><em class="main-${c.main}${c.peerState?` peers-${c.peerState}`:''}">${EXPLAIN_MAIN[c.main]} ${base}${peerNote(c)}</em></li>`).join('')}</ul>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
+ <h3 class="explain-h">Stations</h3>
+ <div class="explain-stations">${explainStations(pr,x,peerNote)}</div>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
  <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
  ${(share=>v.worth==='no'?`<h3 class="explain-h">Message to share</h3>${share}`:`<details class="explain-share-toggle"><summary>Message to share</summary>${share}</details>`)(`<div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>`)}
  <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
@@ -3878,8 +3896,8 @@ function journeyApply(animate,{from,history=false}={}){
   const ask=root.querySelector('.jl-ask');
   if(ask){
    // Request review lives only in the action bar; the passed gates on the journey already say why.
-   const s=f.step?.kind==='review'?null:f.step,failing=liveFailing(entry),explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
-   explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent=f.round?`Why ${f.round.slice(0,7)} failed`:'Explain';
+   const s=f.step?.kind==='review'?null:f.step,failing=liveFailing(entry)&&!f.round,explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
+   explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent='Explain';
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    if(s){
