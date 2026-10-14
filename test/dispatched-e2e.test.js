@@ -161,5 +161,5 @@ test('the non-draft facet and the thread row do not overclaim',()=>{
 test('a watched PR has a one-line Live caption: blockers first, then counts',()=>{
  const old=dispatchJobs([{...runs[1],id:20,earlier:true},{...runs[0],id:21,status:'completed',conclusion:'failure',earlier:true,jobList:[job('generate-matrix','passed'),job('Exact staging Brev Launchable','failed')]}]);
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,mergeable:'CONFLICTING',statusCheckRollup:[check('unit')],evidence:{head:H,dispatched:old}};
- assert.equal(watchReport(pr).short,'Merge conflict with base · 2 selected E2E not rerun · nothing running.');
+ assert.equal(watchReport(pr).short,'Merge conflict with base · 2 selected E2E not rerun.');
 });

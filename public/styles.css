@@ -963,6 +963,16 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-station.parallel .jl-gem{border-color:var(--tone);color:var(--tone);box-shadow:0 0 0 3px var(--tone-soft,var(--amethyst-soft)),0 0 18px color-mix(in srgb,var(--tone) 40%,transparent);animation:jl-glow 1.8s ease-in-out infinite}
 .jl-station.parallel .jl-label strong{color:var(--ink-2)}
 .jl-stage.idle .jl-station.parallel .jl-gem{animation:none}
+.jl-stage.in-par .jl-rider{--x:var(--par-x)!important;width:320px;transition:left .6s var(--ease),transform .6s var(--ease)}
+.jl-stage.in-par .jl-pin{left:calc(var(--par-x) * 1%)!important;translate:none!important;top:var(--par-pin,96px);height:calc(108px - var(--par-pin,96px));transition:left .6s var(--ease)}
+.jl-stage.in-par .jl-orb,.jl-stage.in-par .jl-trail{opacity:0!important}
+.jl-stage.in-par :is(.jl-status,.jl-ticket footer){display:none}
+.jl-stage.in-par{--par-pin:92px}
+.jl-parrows{display:none}
+.jl-stage.in-par .jl-parrows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;font-size:11.5px;line-height:15px;font-weight:650;letter-spacing:.02em}
+.jl-parrows b{color:var(--ink-2);font-weight:650}
+.jl-parrows span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jl-parrows .is-run{color:var(--amethyst)}.jl-parrows .is-pass{color:var(--emerald)}.jl-parrows .is-fail{color:var(--ruby)}.jl-parrows .is-warn{color:var(--topaz-ink)}.jl-parrows .is-none{color:var(--muted)}
 .jl-wave-run{stroke:var(--amethyst);stroke-width:2.5;stroke-dasharray:6 6;animation:jl-flow .8s linear infinite}
 .jl-wave-run[hidden]{display:none}
 .jl-station.off{opacity:.4}
@@ -1781,3 +1791,7 @@ a.dock-action{text-decoration:none}
 .discover-list .discover-meta{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:12px}
 .discover-meta .icon{width:12px;height:12px}
 .button.small{padding:4px 10px;font-size:12px;min-height:0}
+.ptip{position:fixed;inset:auto;left:0;top:0;z-index:10000;margin:0;overflow:visible;max-width:min(360px,calc(100vw - 16px));padding:8px 11px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow-lg);font:500 12.5px/1.45 var(--font);white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;animation:ptip-in .14s ease-out}
+.ptip[hidden]{display:none}
+@keyframes ptip-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ptip{animation:none}}

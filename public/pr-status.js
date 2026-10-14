@@ -302,11 +302,10 @@ export function watchReport(pr){
  const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set(earlier.filter(w=>(Date.parse(w.startedAt)||0)>=lastOld-864e5&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
  const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
   'Another agent owns this PR. Pulsar only watches it.'].filter(Boolean).join(' ');
- // Live has one line: what blocks first, then counts; the names are in the lanes and the PR row.
+ // Live's caption only adds what the ticket's label does not say: the label already counts failing and running checks.
  const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
- const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',failing.length&&`${failing.length} failing`,running.length&&`${running.length} running`,old.length&&!running.length&&`${old.length} selected E2E not rerun`].filter(Boolean);
- if(!failing.length&&!running.length&&ci.total)short.push(unknown?'activity unknown':'nothing running');
- return {owner:'Agent',watching:true,label,detail,short:short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
+ const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
+ return {owner:'Agent',watching:true,label,detail,short:short.length?short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.':'',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
 
 /* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Pulsar run or CI), what an

@@ -9,6 +9,7 @@ import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveA
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
+import './tooltip.js';
 import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
@@ -2600,6 +2601,11 @@ const laneCaption=cats=>{const {passed,total}=laneTally(cats),aside=laneAside(ca
 // A lane that was skipped or has no record ran nothing, so it neither passes nor holds back a station whose other lanes passed.
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')&&!laneAside(cats)?'pass':'warn';};
+const parLine=cats=>{if(!cats?.length)return ['not started','none'];
+ const tone=cats.some(c=>c.state==='run')?'run':laneTone(cats)||'run';
+ if(cats.length===1&&cats[0].gate)return [String(cats[0].word||cats[0].state).replace(/^./,c=>c.toUpperCase()),tone];
+ const {passed,total}=laneTally(cats),running=laneCount(cats,'run','running'),failed=laneCount(cats,'fail','failed');
+ return [total?[`${passed}/${total} passed`,failed&&`${failed} failed`,running&&`${running} running`].filter(Boolean).join(' · '):laneCaption(cats),tone];};
 const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.running} running`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
 const islandTitle=c=>`${laneTitle(c)}${c.whereNote?` ${c.whereNote}`:""}`;
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
@@ -2887,7 +2893,7 @@ function liveList(p,all){
  // A watched PR's station is where its pushed head is on GitHub; another agent's unpushed work does not move it to Repair.
  for(const e of out)if(e.pr.watch&&e.pr.state==='OPEN'){const w=watchReport(e.pr),l=e.local,gh=l?liveFrame(e.pr,null,null,l):e.frame;
   const parts=l?[l.ahead>0&&plural(l.ahead,'local commit'),l.dirty>0&&plural(l.dirty,'changed file')].filter(Boolean).join(' and '):'';
-  e.frame={...gh,status:w.label,caption:`${w.short.replace(/\.$/,'')}${parts?` · ${parts} not pushed`:''}.`,captionHtml:null,detail:"",step:null,note:'watching',idleFor:null,localWork:parts&&Date.now()-Date.parse(l.lastActivityAt)<LIVE_FRESH?parts:''};}
+  e.frame={...gh,status:w.label,caption:(t=>t?t.replace(/^./,c=>c.toUpperCase())+'.':'')([w.short.replace(/\.$/,''),parts&&`${parts} not pushed`].filter(Boolean).join(' · ')),captionHtml:null,detail:"",step:null,note:'watching',idleFor:null,localWork:parts&&Date.now()-Date.parse(l.lastActivityAt)<LIVE_FRESH?parts:''};}
  // Triage and research stay in the Research tab. A launch rides Live from Issue until its PR takes over the track, and
  // stays at Checks while its work is saved locally, until it is published or dropped. Only an issue's newest launch shows.
  const seen=new Set();
@@ -3658,7 +3664,7 @@ function jlTrack({key,arcs,at,chain=false}){
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
    <i class="jl-pin" style="left:${stationX(at)}" aria-hidden="true"></i>
-   <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
+   <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
 }
 /* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become at most three
@@ -3709,7 +3715,7 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Live journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP}"><span class="jl-glow" aria-hidden="true"><i></i></span>
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP};--par-x:${JS.images*JL_STEP}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -3897,12 +3903,16 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // Around one still running behind the orb the line shows it running, so it does not read as passed.
  const gaps=r=>{r.querySelectorAll('.jl-lit-gap').forEach(g=>{const i=Number(g.dataset.i);g.setAttribute('width',i<node&&busy(i)?1000/JL_SPAN:0);});
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
- const mark=(r=root)=>{gaps(r);r.querySelectorAll('.jl-station').forEach((el,i)=>{
+ // While any of the three is running, the ticket rides the group box and reports each one, and all three glow alike.
+ const par=isLive&&PARALLEL.includes(node)&&PARALLEL.some(busy);
+ const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${esc(t)}</span>`;}).join(''):'';
+  r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:null;
-  el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node);
+  el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
   el.classList.toggle('ahead-fail',ahead==='fail');
-  const side=i!==node&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
+  const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
   caption(el,i===JS.change&&f.localWork&&i!==node?'repairing':fact(i),i);
   el.title=[f.stationTitles?.[i]||'',i===JS.change&&f.localWork?`Local repair in progress: ${f.localWork} not pushed yet.`:'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
   const broken=i===node&&failed;
