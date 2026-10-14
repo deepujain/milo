@@ -889,6 +889,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.on b,.jl-lane.live b{color:var(--ink-2)}
 .jl-lane.is-pass .jl-lane-lit{background:var(--emerald);box-shadow:0 0 6px var(--emerald)}
 .jl-lane.is-fail .jl-lane-lit{background:var(--ruby);box-shadow:0 0 6px var(--ruby)}
+.jl-lane.is-run .jl-lane-lit{background:var(--amethyst);box-shadow:0 0 6px var(--amethyst)}
 .jl-lane.on.is-pass .jl-gem{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);color:var(--emerald-ink);
  background:conic-gradient(from 0deg,color-mix(in srgb,var(--emerald) 30%,var(--surface)) 0 25%,color-mix(in srgb,var(--emerald) 16%,var(--surface)) 0 50%,color-mix(in srgb,var(--emerald) 26%,var(--surface)) 0 75%,color-mix(in srgb,var(--emerald) 10%,var(--surface)) 0)}
 .jl-lane.on.is-fail .jl-gem{border-color:var(--ruby);color:var(--ruby-ink);

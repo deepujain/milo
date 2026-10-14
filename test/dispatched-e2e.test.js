@@ -142,12 +142,12 @@ test('a selected E2E whose last run was on an earlier head reads as not rerun, a
 });
 
 test('a rerun still in setup takes the name of its set, so it replaces the earlier run instead of adding a lane',()=>{
- const sdk=s=>job('package-openshell-sdk',s);
+ const sdk=s=>job('package-openshell-sdk',s),native={jobs:['native-lifecycle'],targets:[]};
  const out=dispatchJobs([
-  {id:31,name:'E2E PR #7 (new native)',status:'in_progress',jobList:[sdk('passed'),job('generate-matrix','passed'),job('base-image-publication','running'),job('Exact staging Brev Launchable','skipped')]},
+  {id:31,name:'E2E PR #7 (new native)',status:'in_progress',selection:native,jobList:[sdk('passed'),job('generate-matrix','passed'),job('base-image-publication','running'),job('Exact staging Brev Launchable','skipped')]},
   {id:30,name:'E2E PR #7 (new brev)',status:'in_progress',jobList:[sdk('passed'),job('generate-matrix','passed'),job('Exact staging Brev Launchable','running'),job('base-image-publication','skipped')]},
   {id:22,name:'E2E PR #7 (old setup)',status:'completed',conclusion:'failure',earlier:true,jobList:[sdk('passed'),job('generate-matrix','failed'),job('Relevant E2E','failed')]},
-  {id:21,name:'E2E PR #7 (old native)',status:'completed',conclusion:'failure',earlier:true,jobList:[sdk('passed'),job('generate-matrix','passed'),job('base-image-publication','passed'),job('Inference: native lifecycle (docker) / no credential','failed')]},
+  {id:21,name:'E2E PR #7 (old native)',status:'completed',conclusion:'failure',earlier:true,selection:native,jobList:[sdk('passed'),job('generate-matrix','passed'),job('base-image-publication','passed'),job('Inference: native lifecycle (docker) / no credential','failed')]},
   {id:20,name:'E2E PR #7 (old brev)',status:'completed',conclusion:'success',earlier:true,jobList:[sdk('passed'),job('generate-matrix','passed'),job('Exact staging Brev Launchable','passed')]}]);
  assert.deepEqual(out.map(r=>r.label),['Inference: native lifecycle','Exact staging Brev Launchable','Setup failed before any test ran','Inference: native lifecycle','Exact staging Brev Launchable']);
  const members=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:out}});
@@ -159,6 +159,19 @@ test('a rerun still in setup takes the name of its set, so it replaces the earli
  assert.deepEqual(moved.map(r=>r.label),['Inference: terminal','Inference: terminal','Exact staging Brev Launchable'],'a rerun that fails another test is still the same set');
  const lone=dispatchJobs([{id:40,name:'E2E PR #7 (lone)',status:'in_progress',jobList:[job('generate-matrix','passed'),job('base-image-publication','running')]}]);
  assert.equal(lone[0].label,'E2E PR #7 (lone)','with nothing to match, the run keeps its title');
+});
+
+test('sets that share only setup and image jobs stay apart, and a rerun of a large selection keeps its set name',()=>{
+ const common=[job('package-openshell-sdk','passed'),job('generate-matrix','passed'),job('base-image-publication','passed')];
+ const regress={jobs:['cloud-onboard','full-e2e','hermes-e2e','network-policy'],targets:[]};
+ const out=dispatchJobs([
+  {id:62,name:'E2E PR #7 (regressions)',status:'in_progress',selection:regress,jobList:[...common,job('Cloud onboard (docker)','failed'),job('Hermes E2E (docker)','passed'),job('Network policy (docker)','running')]},
+  {id:61,name:'E2E PR #7 (native)',status:'completed',conclusion:'failure',selection:{jobs:['inference-native'],targets:[]},jobList:[...common,job('Inference: proves native lifecycle (docker) / x','failed'),job('Inference: rejects unsafe routes (docker) / x','passed')]},
+  {id:60,name:'E2E PR #7 (staging)',status:'completed',conclusion:'success',jobList:[job('package-openshell-sdk','passed'),job('generate-matrix','passed'),job('Exact staging Brev Launchable','passed')]},
+  {id:50,name:'E2E PR #7 (old regressions)',status:'completed',conclusion:'failure',earlier:true,selection:{jobs:regress.jobs.slice(0,3),targets:[]},jobList:[job('package-openshell-sdk','passed'),job('generate-matrix','failed'),job('Relevant E2E','failed')]}]);
+ assert.deepEqual(out.map(r=>r.label),['Selected E2E: cloud-onboard, full-e2e +2','Inference: proves native lifecycle','Exact staging Brev Launchable','Selected E2E: cloud-onboard, full-e2e +2']);
+ const members=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:out}});
+ assert.deepEqual(members.map(m=>[m.name,m.state]),[['Selected E2E: cloud-onboard, full-e2e +2','running'],['Inference: proves native lifecycle','failed'],['Exact staging Brev Launchable','passed']],'three sets, three lanes, no earlier-head lane left');
 });
 
 test('a run whose setup failed is named by what its dispatch selected, read from the setup log',()=>{

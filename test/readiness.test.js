@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readiness} from '../public/readiness.js';
-import {readyWorkflows,branchRules,readinessFacts,rabbitFinding} from '../lib/readiness-facts.js';
+import {readyWorkflows,branchRules,readinessFacts,rabbitFinding,reviewThreads} from '../lib/readiness-facts.js';
 
 const H='a'.repeat(40);
 const run=(name,conclusion='SUCCESS',extra={})=>({__typename:'CheckRun',name,workflowName:extra.workflow||'CI',status:conclusion==='RUNNING'?'IN_PROGRESS':'COMPLETED',conclusion:conclusion==='RUNNING'?null:conclusion,startedAt:extra.at||'2026-10-01T10:00:00Z',detailsUrl:`https://ci/${name}`});
@@ -196,6 +196,26 @@ test('open CodeRabbit threads carry where each finding is into the findings row'
  const x=readiness(basePR(),{...facts(),threads:{unresolved:2,bots:2,humans:0,rabbit:1,rabbitItems:items,url:'f'}});
  assert.deepEqual(row(x,'findings').rabbitItems,items);
  assert.equal(row(readiness(basePR(),facts()),'findings').rabbitItems,undefined);
+});
+
+test('review threads past the first hundred are read, so newer open threads count',async()=>{
+ const t=(open,who='coderabbitai')=>({isResolved:!open,isOutdated:false,path:'a.ts',line:1,comments:{nodes:[{author:{login:who},url:'u',body:'**Fix it.**'}]}});
+ const pages=[{nodes:Array.from({length:100},()=>t(false)),pageInfo:{hasNextPage:true,endCursor:'c1'}},{nodes:[t(true),t(true,'rsliter')],pageInfo:{hasNextPage:false,endCursor:'c2'}}];
+ const seen=[];
+ const gh=async args=>{seen.push(args.includes('after=c1'));return JSON.stringify({data:{repository:{pullRequest:{url:'p',reviewThreads:pages[seen.length-1]}}}});};
+ const x=await reviewThreads(gh,'o/r',1);
+ assert.deepEqual(seen,[false,true]);
+ assert.equal(x.unresolved,2);assert.equal(x.rabbit,1);assert.equal(x.humans,1);
+});
+
+test('open CodeRabbit threads it rates minor are advice, so they never become the blocking gate',()=>{
+ const minor=[{title:'Limit the 404 rule',severity:'Minor',path:'docs/a.mdx',line:3,url:'u'}];
+ const x=readiness(basePR(),{...facts(),threads:{unresolved:1,bots:1,humans:0,rabbit:1,rabbitItems:minor,url:'f'}});
+ assert.equal(row(x,'findings').state,'advisory');assert.equal(row(x,'findings').owner,null);
+ assert.ok(x.summary);assert.notEqual(x.summary.gate,'findings');assert.doesNotMatch(x.summary.detail,/Open inline threads/,'nothing waits on advice');
+ const major=[{...minor[0],severity:'Major'}];
+ assert.equal(row(readiness(basePR(),{...facts(),threads:{unresolved:1,bots:1,humans:0,rabbit:1,rabbitItems:major,url:'f'}}),'findings').state,'failed');
+ assert.equal(row(readiness(basePR(),{...facts(),threads:{unresolved:2,bots:1,humans:1,rabbit:1,rabbitItems:minor,url:'f'}}),'findings').state,'failed','a person\'s open thread still blocks');
 });
 
 test('an empty CodeRabbit review on the head is a thread reply, so a pending review reads running, not passed',()=>{

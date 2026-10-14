@@ -3,7 +3,7 @@ import {modelGroups} from './model-catalog.js';
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,dispatchMembers} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
@@ -2631,6 +2631,8 @@ const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.na
 const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
+// A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
+const lanesRunning=cats=>Boolean(cats?.some(c=>c.state==="run")&&!cats.some(c=>c.state==="fail"));
 const stationLabel=(cur,i)=>{const el=cur.querySelectorAll(".jl-station")[i];return {el,sub:el?.querySelector(".jl-label small")};};
 function islandLabel(cur,st,final=false){
  const {el,sub}=stationLabel(cur,st.station);if(!sub)return;
@@ -2677,7 +2679,7 @@ function jlIslandPaint(root){
   isl.querySelector(".jl-island-lanes").innerHTML=islandLanes(st);isl.querySelector(".jl-island-dots").innerHTML=islandDots(st);
  }
  const sx=islandX(st);
- isl.style.left=sx;isl.classList.toggle("flip",st.flip);
+ isl.style.left=sx;isl.classList.toggle("flip",st.flip);isl.classList.toggle("tone-amethyst",lanesRunning(st.cats));
  for(const el of [isl,track]){el.style.setProperty("--n",st.cats.length);el.style.setProperty("--tw",`${st.tw}px`);}
  if(track.classList.contains("island-restore"))requestAnimationFrame(()=>requestAnimationFrame(()=>cur.querySelector(".jl-track")?.classList.remove("island-restore")));
  track.classList.toggle("island-open",st.phase!=="closed");
@@ -2697,8 +2699,12 @@ function jlIslandClose(root){
  isl.classList.remove("open","ready","split","racing");delete isl.dataset.num;cur.querySelector(".jl-track")?.classList.remove("island-open");
 }
 const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&st.num===num&&st.phase!=="closed");};
+// Lanes that ran come first (failed, then passed, then still running); skipped and not-run lanes sink to the bottom.
+const LANE_ORDER={fail:0,pass:1,warn:2,run:3,skip:4};
+const laneRank=c=>c.stale?5:LANE_ORDER[c.state]??4;
 function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  jlIslandClose(root);
+ cats=cats&&[...cats].sort((a,b)=>laneRank(a)-laneRank(b));
  // One lane only repeats its station, so lanes open when there are several or when each is a finding worth reading.
  if(!root.querySelector(".jl-island")||!(cats?.length>1||cats?.some(c=>c.finding))||reducedMotion())return 0;
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
@@ -3195,7 +3201,7 @@ function hostedLanes(pr,images,now=Date.now()){
 }
 /* Readiness gates that are not CI check categories, as island lanes on the station they belong to. */
 const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message',human:'user',promotion:'zap',dispatch:'rocket',protection:'layers'};
-const GATE_STATE={passed:'pass',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
+const GATE_STATE={passed:'pass',advisory:'warn',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
 // Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
 // Who approved and who asked for changes, from each person's latest review. Bots do not count, and a repository that
 // does not require approval leaves reviewDecision empty, so the reviews themselves decide.
@@ -3221,8 +3227,10 @@ function rabbitThreads(rows){
  const f=rows.find(x=>x.id==='findings'),t=f?.tally,n=t?.rabbit??(f?.state==='passed'?0:null);
  if(n==null)return rows;
  const check=rows.find(x=>x.id==='coderabbit'),busy=['running','pending'].includes(check?.state);
+ // Threads CodeRabbit itself rates minor or below are advice: they warn rather than fail the station.
+ const items=f?.rabbitItems||[],minor=n&&items.length===n&&items.every(it=>MINOR_SEVERITY.test(String(it.severity||'')));
  const own={...(check||f),id:'coderabbit',name:'Actionable findings',kind:'review-tool',
-  ...(busy?{}:n?{state:'failed',owner:'You',tally:{open:n},items:f?.rabbitItems||[],reason:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
+  ...(busy?{}:n?{state:minor?'advisory':'failed',owner:'You',tally:{open:n},items,reason:minor?`${n} minor CodeRabbit ${n===1?'thread':'threads'} still open on this head. Advice, not a blocker, unless the branch rules require resolved conversations.`:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
    :check?.state==='failed'?{}:{state:'passed',owner:null,tally:{open:0},reason:'No open CodeRabbit threads on this head.'})};
  const others=t?.others||0,rest=others?{...f,tally:{open:others},reason:`${others} open inline ${others===1?'thread':'threads'} from people or other bots.`}:null;
  return rows.flatMap(x=>x.id==='coderabbit'?[own]:x.id==='findings'?[...(!check&&n?[own]:[]),...(rest?[rest]:[])]:[x]);
@@ -3263,7 +3271,7 @@ function gateRun(pr,x){
 }
 function gateLanes(pr,station,{jobs=true}={}){
  return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
-  if(x.id==='coderabbit'&&bad&&x.items?.length)return x.items.map(findingLane);
+  if(x.id==='coderabbit'&&(bad||x.state==='advisory')&&x.items?.length)return x.items.map(findingLane);
   if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run);
   if(run){const spec=run.specialists?.total?run.specialists:null,j=spec||run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
    const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
@@ -3968,7 +3976,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const flight=replay||lane.peek?0:jlFly(root,from,node,back);
  if(!flight&&!replay)jlSetLit(root,node/JL_SPAN);
  // A later station already known to fail or pass (changes requested at Approval while E2E runs) shows its verdict too.
- const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review)&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
+ const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
  const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
@@ -3987,9 +3995,11 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
-  const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:null;
+  // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
+  const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
+  const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;
   el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
-  el.classList.toggle('ahead-fail',ahead==='fail');
+  el.classList.toggle('ahead-fail',ahead==='fail');el.classList.toggle('tone-amethyst',isLive&&i===node&&lanesRunning(f.islands?.[i]));
   const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
   caption(el,i===JS.change&&f.localWork&&i!==node&&!f.round?'repairing':fact(i),i);
   el.title=[f.stationTitles?.[i]||'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
@@ -4125,7 +4135,6 @@ function jlDiff(root,d,key){
  const motion=!reducedMotion();
  const [addEl,delEl]=el.querySelectorAll('b'),label=el.querySelector('small');
  const count=(node,sign,from,to)=>{
-  node.title=`${sign}${to.toLocaleString()} lines`;
   if(!motion||from===to){node.textContent=sign+jlCount(to);return;}
   node.textContent=sign+jlCount(from);
   node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');
@@ -4140,7 +4149,6 @@ function jlDiff(root,d,key){
  const before=jlDiffBlocks(prev),after=jlDiffBlocks(d);
  el.querySelectorAll('.jl-diffbar i').forEach((b,i)=>{b.className=after[i];if(motion&&after[i]&&after[i]!==before[i]){b.style.animationDelay=`${i*60}ms`;b.classList.add('pop');}});
  label.textContent=d.label;
- el.title=`${plural(d.additions,'addition')} and ${plural(d.deletions,'deletion')}${d.label==='PR total'?' across the whole PR':d.label==='this repair'?' made by this repair':d.label?` in ${d.label}, not yet pushed`:''}`;
 }
 function journeyRerender(){
  const root=document.getElementById('journey-live');if(!root)return;

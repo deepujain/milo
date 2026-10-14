@@ -160,13 +160,16 @@ function signatureRow(facts){
   draft:gate,after:gate,state:c.unverified?'failed':'passed',owner:c.unverified?'You':null,reason:c.unverified?`${c.unverified} of ${c.total} commits are not verified.`:c.total===1?'The commit is verified.':`All ${c.total} commits verified.`};
 }
 
+export const MINOR_SEVERITY=/^(minor|trivial|nitpick|nit|info|informational)$/i;
 function findingsRow(pr,facts){
  const t=facts.threads,changes=reviewDisposition(pr)==='actionable';
  if(changes)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'failed',owner:'You',reason:'A reviewer requested changes on this head.'};
  if(!t)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
  const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
- return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:t.unresolved?'failed':'passed',owner:t.unresolved?'You':null,
-  reason:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||'',
+ // Open threads that are all CodeRabbit's and that it rates minor or below are advice, not a blocker.
+ const minor=t.unresolved>0&&t.rabbit===t.unresolved&&t.rabbitItems?.length===t.unresolved&&t.rabbitItems.every(it=>MINOR_SEVERITY.test(String(it.severity||'')));
+ return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:minor?'advisory':t.unresolved?'failed':'passed',owner:t.unresolved&&!minor?'You':null,
+  reason:minor?`${t.unresolved} minor CodeRabbit ${t.unresolved===1?'thread':'threads'} still open. Advice, not a blocker, unless the branch rules require resolved conversations.`:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||'',
   ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{}),...(t.rabbitItems?.length?{rabbitItems:t.rabbitItems}:{})};
 }
 
@@ -261,7 +264,8 @@ export function readiness(pr,facts={}){
  const gating=k=>applicable.filter(r=>['required','assumed','qualification'].includes(r[k]));
  const draftGate=gating('draft'),afterGate=gating('after');
  // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
- const done=r=>r.state==='passed'||r.kind==='checks'&&r.state==='skipped';
+ // An advisory row is advice the author may leave open, so nothing waits on it.
+ const done=r=>r.state==='passed'||r.state==='advisory'||r.kind==='checks'&&r.state==='skipped';
  const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
  const waiting=draftGate.filter(r=>WAIT.includes(r.state));
  const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'||r.draft==='advisory'&&r.after==='qualification'):[];

@@ -283,7 +283,9 @@ export function watchReport(pr){
  const gate=(test)=>(evidence?.linked||[]).filter(test).map(w=>({name:/^Advisor\b/.test(w.name||'')?'PR Review Advisor':String(w.name||'Gate').replace(/ PR #\d+ head .*$/,''),url:w.url||`${pr.url}/checks`}));
  // Dispatched E2E is not in the checks list, so a green list alone would read as all clear.
  const runs=(evidence?.dispatched||[]).filter(w=>!w.earlier),e2e=test=>runs.filter(test).map(w=>({name:/\bE2E\b/i.test(w.label||'')?w.label:`E2E: ${w.label||w.name}`,url:w.url||`${pr.url}/checks`}));
- const e2eFailed=e2e(w=>w.status==='completed'&&['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),e2eRunning=e2e(w=>w.status!=='completed');
+ // A run still going with jobs already failed has failed; the rest of it cannot make it pass.
+ const e2eBad=w=>w.status==='completed'?['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion):w.jobs?.failed>0;
+ const e2eFailed=e2e(e2eBad),e2eRunning=e2e(w=>w.status!=='completed'&&!e2eBad(w));
  const failing=[...named(c=>FAILED.includes(c.conclusion||c.state)&&(c.conclusion||c.state)!=='ACTION_REQUIRED'),...gate(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)),...e2eFailed];
  const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed'),...e2eRunning];
  const counted=ci.total-ci.skipped;
