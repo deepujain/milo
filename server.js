@@ -55,6 +55,7 @@ import { homedir } from 'node:os';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
 import { discoverProjects } from './lib/projects.js';
+import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
 const exec = promisify(execFile);
@@ -226,7 +227,7 @@ function noticeOpenedPR(run,text){
   const found=[...String(text).matchAll(re)].map(m=>Number(m[1])).filter(n=>!(run.openedPRs||[]).includes(n));
   if(!found.length)return;
   run.openedPRs=[...(run.openedPRs||[]),...found];
-  const project=store.state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase());
+  const project=repoProject(repo);
   const mine=()=>store.state.prs.filter(p=>p.repo.toLowerCase()===repo.toLowerCase()&&found.includes(p.number));
   if(project&&mine().length<found.length)syncProject(project).then(()=>Promise.all(mine().map(pr=>liveReadiness(pr,false)))).catch(()=>{});
 }
@@ -234,7 +235,7 @@ async function refresh() {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
   try {
-    const projects=store.state.projects.filter(p=>p.provider==='github'&&p.observedAt);
+    const projects=store.state.projects.filter(p=>p.provider==='github'&&p.observedAt&&!p.branchOf);
     const projectRepos=new Set(projects.map(p=>p.repo.toLowerCase()));
     const queue=[...projects];
     async function syncQueue(){while(queue.length){if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())break;await syncProject(queue.shift());}}
@@ -301,11 +302,14 @@ async function maintainerRole(repo){
  let role='';try{const p=JSON.parse(await gh(['api',`repos/${repo}`,'--jq','.permissions']));role=p.admin?'admin':p.maintain?'maintain':'';}catch{}
  maintainerCache.set(repo,{role,at:Date.now()});return role;
 }
+const repoProject=repo=>projectLines.repoProject(repo,store.state.projects);
+const prProject=pr=>projectLines.projectOf(pr,store.state.projects,store.state.prs);
+const inProject=(pr,project)=>projectLines.inProject(pr,project,store.state.projects,store.state.prs);
 // One map build per repository at a time; a second tab asking while it builds waits for the same result.
 const mapBuilds=new Map(),prFiles=new Map();
 function codemap(project,fresh=false){
-  const key=project.repo.toLowerCase();
-  if(!mapBuilds.has(key))mapBuilds.set(key,readCodeMap(project.repo,dataDir,{fresh}).finally(()=>mapBuilds.delete(key)));
+  const key=`${project.repo.toLowerCase()}@${project.branch||''}`;
+  if(!mapBuilds.has(key))mapBuilds.set(key,readCodeMap(project.repo,dataDir,{fresh,branch:project.branch}).finally(()=>mapBuilds.delete(key)));
   return mapBuilds.get(key);
 }
 // GitHub's full list of a PR's changed files with how each changed. The PR record Pulsar keeps stops at 100 files.
@@ -322,7 +326,7 @@ const LANDED_CAP=60;
 /* Your PRs in the project with every file each one changes, placed against today's main: open PRs by head commit,
    landed PRs merged within the chosen number of days, newest first. */
 async function codemapPRs(project,{set='open',days=30,id=''}={}){
-  const repo=project.repo,same=p=>String(p.repo).toLowerCase()===repo.toLowerCase();
+  const repo=project.repo,same=p=>inProject(p,project);
   let map=await codemap(project);
   const since=Date.now()-days*864e5,merged=p=>p.state==='MERGED';
   const all=set==='pr'?store.state.prs.filter(p=>same(p)&&p.id===id):set==='landed'?store.state.prs.filter(p=>same(p)&&merged(p)&&p.mergedAt).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt))):store.state.prs.filter(p=>same(p)&&p.state==='OPEN');
@@ -331,7 +335,7 @@ async function codemapPRs(project,{set='open',days=30,id=''}={}){
   // A PR that landed after the map's commit is not in it yet, so the branch is read again first.
   const latest=all.find(p=>merged(p)&&!elsewhere(p));
   if(latest&&Date.parse(latest.mergedAt)>Date.parse(map.commitAt||0))map=await codemap(project,true);
-  const tree=await readCodeTree(repo,dataDir),newer=pr=>merged(pr)&&Date.parse(pr.mergedAt)>Date.parse(map.commitAt||0);
+  const tree=await readCodeTree(repo,dataDir,{branch:project.branch}),newer=pr=>merged(pr)&&Date.parse(pr.mergedAt)>Date.parse(map.commitAt||0);
   const ctx={ids:new Set(map.nodes.map(n=>n.id)),tree:new Set(tree?.paths||[]),large:new Set(map.large||[])};
   const mine=set==='landed'?all.filter(p=>Date.parse(p.mergedAt)>=since).slice(0,LANDED_CAP):all;
   const disk=mine.some(merged)?await landedStore(repo):null;let wrote=false;
@@ -359,6 +363,7 @@ async function discover() {
     const skip=new Set(store.state.profile?.skip||[]);
     const found = store.state.setup?.needed?[]:(await discoverProjects(pulsarRoot)).filter(p=>!skip.has(p.id));
     store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project}));
+    for(const p of store.state.projects)if(!p.branchOf&&p.observedAt)splitCounts(p);
     store.state.catalog = { root: pulsarRoot, observedAt: new Date().toISOString(), error: null };
   } catch { store.state.catalog = { root: pulsarRoot, error:'Could not read the Pulsar skill library.' }; }
   store.save(); broadcast();
@@ -372,11 +377,27 @@ async function refreshCredit(project,login) {
   for(const row of rows)enriched.push({...row,acceptance:await acceptanceCredit(project.repo,row,gh)});
   const observedAt=new Date().toISOString();
   for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'loop',observedAt,error:null,summary:summarizePR(row)};if(old)store.state.prs[store.state.prs.indexOf(old)]=pr;else store.state.prs.push(pr);}
-  project.mergedCount=enriched.filter(p=>p.mergedAt||p.acceptance).length;
+  project.mergedCount=enriched.filter(p=>p.mergedAt||p.acceptance).length;delete project.linesMerged;
   project.creditedCount=enriched.filter(p=>p.acceptance).length;
   project.historyObservedAt=observedAt;project.historyIncomplete=false;
 }
+/* A branch project has no GitHub read of its own: its repository's project reads every PR once, and each card then counts
+   the PRs on its own branch. The merged count GitHub reports covers the whole repository, so the branch projects' merged
+   PRs come off it; linesMerged remembers how many did, so a later sync does not take them off twice. */
+function splitCounts(main){
+  const branches=store.state.projects.filter(b=>b.branchOf===main.id);if(!branches.length)return;
+  const done=pr=>pr.state==='MERGED'||pr.acceptance;let merged=0;
+  for(const b of branches){
+    const mine=store.state.prs.filter(pr=>inProject(pr,b));
+    b.openCount=mine.filter(pr=>pr.state==='OPEN').length;b.mergedCount=mine.filter(done).length;
+    Object.assign(b,{observedAt:main.observedAt,author:main.author,error:main.error,mergedError:main.mergedError,mergedObservedAt:main.mergedObservedAt});
+    merged+=b.mergedCount;
+  }
+  main.openCount=store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,main)).length;
+  if(Number.isInteger(main.mergedCount)){main.mergedCount=Math.max(0,main.mergedCount+(main.linesMerged||0)-merged);main.linesMerged=merged;}
+}
 async function syncProject(project) {
+  if(project.branchOf){const main=store.state.projects.find(p=>p.id===project.branchOf);if(!main)return {...project,error:'Its repository project is not tracked.'};await syncProject(main);return project;}
   if(project.provider!=='github')throw new Error('This project uses GitLab. Its adapter is discovered, but live GitLab tracking is not connected.');
   if(syncingProjects.has(project.id))return project;
   if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())return {...project,error:store.state.syncStatus.message};
@@ -420,15 +441,16 @@ async function syncProject(project) {
         const before=project.mergedCount;
         const result=JSON.parse(await gh(['api','search/issues','-X','GET','-f',`q=repo:${project.repo} is:pr is:merged author:${login}`,'-f','per_page=1']));
         if(result.incomplete_results || !Number.isInteger(result.total_count)) throw new Error('Merged count is incomplete');
-        if(creditRepos.has(project.repo.toLowerCase()))await refreshCredit(project,login);else project.mergedCount=result.total_count;project.mergedObservedAt=observedAt;delete project.mergedError;
+        if(creditRepos.has(project.repo.toLowerCase()))await refreshCredit(project,login);else{project.mergedCount=result.total_count;delete project.linesMerged;}project.mergedObservedAt=observedAt;delete project.mergedError;
         if(!project.mergedPending||project.mergedCount!==before||Date.now()-Date.parse(project.mergedPendingAt||observedAt)>600000){delete project.mergedPending;delete project.mergedPendingAt;}else project.mergedPendingAt||=observedAt;
       } catch(e) { project.mergedError=e.message; }
     }
     // The branch the project tracks. PRs into another long-lived branch belong to a different line of work.
     if(!project.defaultBranch)try{project.defaultBranch=(await defaultBranchMemo(project.repo,async()=>(await gh(['api',`repos/${project.repo}`,'--jq','.default_branch'])).trim()))||undefined;}catch{}
     if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
-    const changed=!project.observedAt||project.openCount!==rows.length;
-    project.observedAt=observedAt;project.author=login;project.openCount=rows.length;project.incomplete=rows.length>=1000;
+    const changed=!project.observedAt||(project.openRead??project.openCount)!==rows.length;
+    project.observedAt=observedAt;project.author=login;project.openCount=rows.length;project.openRead=rows.length;project.incomplete=rows.length>=1000;
+    splitCounts(project);
     if(changed)event('sync',`${project.name}: read ${rows.length} open PRs authored by ${login} from GitHub.`);
   } catch(e) { project.error=store.state.syncStatus?.kind==='rate-limit'?store.state.syncStatus.message:'GitHub could not load this project. Saved data is retained. '+String(e.stderr||e.message).slice(0,250); }
   finally{project.syncing=false;syncingProjects.delete(project.id);store.save();broadcast();}
@@ -558,7 +580,7 @@ async function startRun(pr, action) {
       run.workspace = work;
       const diff = await gh(['pr','diff',String(pr.number),'-R',pr.repo]);
       if (shuttingDown) throw new Error('Pulsar stopped during preparation.');
-      const projectSkill=store.state.projects.find(p=>p.repo.toLowerCase()===pr.repo.toLowerCase())?.adapter;
+      const projectSkill=prProject(pr)?.adapter;
       const skillPaths=[join(root,'library/pulsar/SKILL.md'),projectSkill].filter(Boolean);
       const baseSha=latest.baseRefOid;
       const base=baseSha?await exec('git',['-C',directory,'fetch','--no-tags',checkout.remote,baseSha],{timeout:120000}).then(()=>({sha:baseSha,read:async rel=>(await exec('git',['-C',directory,'show',`${baseSha}:${rel}`])).stdout}),()=>null):null;
@@ -686,7 +708,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,scope:spec.scope.map(p=>p.repo),prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -695,7 +717,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  (async()=>{let timer;try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
     if(batchId)for(const p of spec.scope){const synced=await syncProject(p);if(synced.error)throw new Error(synced.error);}
-    const targets=store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
+    const targets=store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q))&&p.state==='OPEN');
     run.prIds=targets.map(p=>p.id);run.prResults=[];
     for(const pr of targets){
      if(run.status==='stopped'||shuttingDown)return;
@@ -741,13 +763,13 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.command==='loop'&&spec.prs.length===1)prompt+=LOOP_FIRST;
    if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);prompt+=selfImprovePrompt(await writePRRecord(pr,{dataDir,projects:store.state.projects}),pr,root);}
    if(['status','repair','loop'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
-    const repos=new Set(spec.scope.map(p=>p.repo.toLowerCase())),urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
-    prompt+=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
+    const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
+    prompt+=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
    }
    if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
-   const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase()))).map(p=>p.headRefName).filter(Boolean));
+   const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    for(const d of dirs){
     try{gitDirs.push((await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim());}catch{}
@@ -775,7 +797,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const looping=spec.command==='loop'&&spec.prs.length===1;
    if(!looping)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
-   if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo))throw new Error('The project was not added: no adapter for it was found afterwards. Open the agent log for the blocker.');}
+   if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. Open the agent log for the blocker.`);}
    if(spec.decide){
     run.decision=parseDecision(run.output,spec.prs[0].url);
     if(!run.decision)throw new Error('The agent did not return a decision. Open the report for details.');
@@ -789,7 +811,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     store.save();broadcast();return;
    }
    // Refresh the same scoped PRs after the agent finishes; prose reports are not status data.
-   const scoped=spec.issueTask?[]:store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>q.repo.toLowerCase()===p.repo.toLowerCase())&&p.state==='OPEN');
+   const scoped=spec.issueTask?[]:store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q))&&p.state==='OPEN');
    const refreshScoped=async()=>{
    run.prResults=[];
    const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
@@ -886,7 +908,7 @@ async function liveActivity(){
     liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:async repo=>{
       const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
       if(saved)return saved;
-      const project=store.state.projects.find(p=>p.repo===repo);
+      const project=repoProject(repo);
       const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
       return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,exec:noClone,you}).catch(()=>null))?.directory;
     }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
@@ -970,7 +992,7 @@ const server = http.createServer(async(req,res)=>{
       if(!project)return json(res,404,{error:'Project not found.'});
       if(project.provider!=='github')return json(res,400,{error:'The code map reads GitHub repositories only.'});
       const set=['landed','pr'].includes(url.searchParams.get('set'))?url.searchParams.get('set'):'open',id=url.searchParams.get('id')||'',days=[7,30,90,180].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
-      try{return json(res,200,mapMatch[2]==='prs'?await codemapPRs(project,{set,days,id}):mapMatch[2]==='churn'?await readChurn(project.repo,dataDir,{days:[30,90,180].includes(days)?days:90}):await codemap(project,url.searchParams.get('fresh')==='1'));}
+      try{return json(res,200,mapMatch[2]==='prs'?await codemapPRs(project,{set,days,id}):mapMatch[2]==='churn'?await readChurn(project.repo,dataDir,{days:[30,90,180].includes(days)?days:90,branch:project.branch}):await codemap(project,url.searchParams.get('fresh')==='1'));}
       catch(e){return json(res,502,{error:`Could not read ${project.repo}: ${String(e.stderr||e.message).trim().split('\n').pop()}`});}
     }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
@@ -1226,7 +1248,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/merged' && req.method==='GET'){
       const scope=url.searchParams.get('project')||'all';
-      const projects=scope==='all'?store.state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false):store.state.projects.filter(p=>p.id===scope);
+      const projects=scope==='all'?store.state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false&&!p.branchOf):store.state.projects.filter(p=>p.id===scope);
       if(scope!=='all'&&!projects.length)return json(res,404,{error:'Project not found.'});
       if(projects.some(p=>p.provider!=='github'))return json(res,400,{error:'Receipts need a GitHub project. GitLab tracking is not connected.'});
       const login=await githubIdentity();
@@ -1285,7 +1307,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/issues/assigned'&&req.method==='GET'){
       const id=url.searchParams.get('project')||'all',fresh=url.searchParams.get('fresh')==='1';
-      const projects=store.state.projects.filter(p=>p.provider==='github'&&(id==='all'?p.queueTracked!==false:p.id===id));
+      const projects=store.state.projects.filter(p=>p.provider==='github'&&(id==='all'?p.queueTracked!==false&&!p.branchOf:p.id===id));
       if(!projects.length)return json(res,id==='all'?200:404,id==='all'?{total:0,items:[],at:new Date().toISOString()}:{error:'Project not found.'});
       try{return json(res,200,await assignedIssues(projects.map(p=>p.repo),fresh));}
       catch(e){return json(res,502,{error:`GitHub could not list your assigned issues. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
@@ -1361,7 +1383,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
     const path=join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
@@ -1496,7 +1518,7 @@ async function syncReviewRequests(){
   if(reviewRequestsSyncing||Date.parse(store.state.syncStatus?.retryAt)>Date.now())return;
   reviewRequestsSyncing=true;
   try{
-    const tracked=new Map(store.state.projects.filter(p=>p.provider==='github').map(p=>[p.repo.toLowerCase(),p]));
+    const tracked=new Map(store.state.projects.filter(p=>p.provider==='github'&&!p.branchOf).map(p=>[p.repo.toLowerCase(),p]));
     if(!tracked.size)return;
     const me=await githubIdentity().catch(()=>'');
     const search=q=>gh(['search','prs',...q,'--state','open','--limit','100','--json','repository,number,title,url,author,updatedAt,isDraft']).then(JSON.parse);
@@ -1547,7 +1569,7 @@ function requestersFor(prs){
 const REVIEW_MODES=['off','copilot','autopilot'];
 // Each PR's review level: the project's choice, or under Auto, Principal when the PR's files or size are risky.
 async function reviewLevels(spec){
-  const project=store.state.projects.find(p=>p.repo.toLowerCase()===spec.scope[0].repo.toLowerCase()),choice=LEVEL_CHOICES.includes(project?.reviewLevel)?project.reviewLevel:'auto';
+  const project=store.state.projects.find(p=>p.id===spec.scope[0].id)||repoProject(spec.scope[0].repo),choice=LEVEL_CHOICES.includes(project?.reviewLevel)?project.reviewLevel:'auto';
   return Object.fromEntries(await Promise.all(spec.prs.map(async p=>{
     let pr=null;
     if(choice==='auto')try{pr=JSON.parse(await gh(['pr','view',String(p.number),'-R',p.repo,'--json','files,additions,deletions']));}catch{}

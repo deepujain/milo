@@ -34,7 +34,7 @@ console.log('[]');
   for(let i=0;i<100&&!output.includes('Pulsar is ready');i++)await sleep(20);
   await fetch(base+'/api/projects/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   const state=(await get('/api/state')).data;
-  const tracked=state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false);
+  const tracked=state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false&&!p.branchOf);
   assert.ok(tracked.length>0,'library has queue-tracked GitHub projects');
   const since=new Date(Date.now()-3600e3).toISOString();
   const all=await get('/api/merged?project=all&since='+encodeURIComponent(since));

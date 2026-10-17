@@ -7,11 +7,11 @@ description: Orchestrate contributions to NVIDIA/NemoClaw's v1 Rust and OpenTofu
 
 Canonical repository: https://github.com/NVIDIA/NemoClaw
 Target branch: `v1`
-Pulsar discovery: chat-only branch adapter
+Pulsar discovery: branch project
 
-This is a distinct branch adapter for chat orchestration. The repository-keyed
-dashboard retains the existing main adapter; it does not expose a separate v1
-project card. Do not claim that a web project selection is branch-scoped.
+This is a distinct branch project. The dashboard shows it as its own NemoClaw
+v1 card, scoped to PRs whose base is `v1`; the NemoClaw card keeps PRs into the
+default branch. A run started from this card is scoped to v1.
 
 ## Orchestration and scope
 

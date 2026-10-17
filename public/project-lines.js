@@ -1,0 +1,28 @@
+/* A repository can carry more than one project: its main project for the default branch, and a branch project for each
+   long-lived branch that has its own adapter. A PR belongs to the project for the branch it lands on. */
+export const sameRepo=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
+
+// A stacked PR lands where the PR at the bottom of its stack lands.
+export function rootBase(pr,prs){
+ let b=pr?.baseRefName;const seen=new Set();
+ for(;;){const up=b&&!seen.has(b)&&prs.find(o=>o!==pr&&sameRepo(o.repo,pr.repo)&&o.headRefName===b);if(!up)return b;seen.add(b);b=up.baseRefName;}
+}
+
+// The repository's own project, not one of its branch projects.
+export const repoProject=(repo,projects)=>projects.find(p=>!p.branchOf&&sameRepo(p.repo,repo))||projects.find(p=>sameRepo(p.repo,repo));
+
+/* The branch a project tracks. Before the first sync records the default branch, the main project takes the most common
+   base among its PRs, leaving out branches that have their own project. */
+export function lineOf(project,projects,prs){
+ if(!project)return '';if(project.branch)return project.branch;if(project.defaultBranch)return project.defaultBranch;
+ const taken=new Set(projects.filter(o=>o.branch&&sameRepo(o.repo,project.repo)).map(o=>o.branch)),n=new Map();
+ for(const x of prs)if(x.baseRefName&&!taken.has(x.baseRefName)&&sameRepo(x.repo,project.repo))n.set(x.baseRefName,(n.get(x.baseRefName)||0)+1);
+ return [...n].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+}
+
+export const offLine=(pr,project,projects,prs)=>{const line=lineOf(project,projects,prs),b=rootBase(pr,prs);return Boolean(line&&b&&b!==line);};
+export const inProject=(pr,project,projects,prs)=>Boolean(pr&&project&&sameRepo(pr.repo,project.repo)&&!offLine(pr,project,projects,prs));
+export function projectOf(pr,projects,prs){
+ if(!pr)return undefined;const base=rootBase(pr,prs);
+ return projects.find(p=>p.branch&&sameRepo(p.repo,pr.repo)&&p.branch===base)||repoProject(pr.repo,projects);
+}

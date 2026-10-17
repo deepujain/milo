@@ -15,6 +15,23 @@ test('a chat-only branch adapter cannot replace the dashboard repository adapter
  assert.equal(projects[0].adapter,join(root,'projects/nemoclaw/SKILL.md'));
  }finally{await rm(root,{recursive:true,force:true});}
 });
+test('a branch project adapter becomes its own project next to the repository project',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-branch-project-'));
+ try{
+ await mkdir(join(root,'references'),{recursive:true});
+ await writeFile(join(root,'references/project-contribution-limits.md'),'| Widget | acme/widget | 4 | Unknown | Evidence |');
+ for(const [slug,content] of [['widget','Canonical repository: https://github.com/acme/widget'],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nPulsar discovery: branch project'],['orphan-next','Canonical repository: https://github.com/acme/orphan\nTarget branch: `next`\nPulsar discovery: branch project']]){
+  const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
+ }
+ const projects=await discoverProjects(root);
+ assert.deepEqual(projects.map(p=>p.id),['acme--widget','acme--widget--next']);
+ const [main,next]=projects;
+ assert.equal(main.adapter,join(root,'projects/widget/SKILL.md'));assert.equal(main.branchOf,undefined);
+ assert.equal(next.name,'Widget next');assert.equal(next.branch,'next');assert.equal(next.branchOf,'acme--widget');
+ assert.equal(next.contributionLimit,4);assert.equal(next.url,'https://github.com/acme/widget/tree/next');
+ assert.equal(next.adapter,join(root,'projects/widget-next/SKILL.md'));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
 test('project discovery joins registry and nested adapters, deduplicates, and preserves provider/scope',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pulsar-catalog-'));
  try{
