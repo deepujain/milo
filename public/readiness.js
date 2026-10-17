@@ -213,7 +213,7 @@ function dispatchMember(w){
    .map(([rt,l])=>{const k=st=>l.filter(x=>x.state===st).length;return {runtime:rt,passed:k('passed'),failed:k('failed'),running:k('running')+k('pending'),total:l.length};});
   const byRuntime=runtimes.length?` ${runtimes.map(r=>`${r.runtime}: ${[[r.passed,'passed'],[r.failed,'failed'],[r.running,'running']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`).join(' ')}`:'';
   const where=w.bound==='time'?` Ran from ${w.ref||'the default branch'}; matched to this head by PR number and start time.`:'';
-  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
+  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,attempt:w.attempt||1,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
 }
 function dispatchRow(pr,facts={}){
  if(pr.evidence?.head!==pr.headRefOid)return null;

@@ -175,7 +175,7 @@ const READINESS_STEPS={
   if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
   return null;},
 };
-export const READINESS_STATION={'pull-ref':'push',merge:'push',signatures:'commit',findings:'review',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
+export const READINESS_STATION={'pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
 // A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
 // everything else is current only while CI, review and mergeability are as they were when it was read.
 const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
@@ -243,6 +243,8 @@ export function journeyTrouble(pr){
  // Open threads that are all CodeRabbit's are its findings, so the problem sits at CodeRabbit rather than Review.
  const threads=(pr.readiness?.rows||[]).find(r=>r.id==='findings')?.tally;
  if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&threads?.rabbit&&!threads.others&&!prSignals(pr).ci.failed)return 'rabbit';
+ // Open threads from people are review conversations, which the merge rules gate at Approval, not Advisor findings.
+ if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&!prSignals(pr).ci.failed)return 'queue';
  return prSignals(pr).ci.failed?'ci':'review';
 }
 export function currentPRStatus(pr){

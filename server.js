@@ -48,13 +48,14 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
 import { projectSkillPath } from './lib/issue-skills.js';
-import { readFile, mkdir, realpath, access, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, realpath, access, rm, stat } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
 import { discoverProjects } from './lib/projects.js';
+import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.PULSAR_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
@@ -299,6 +300,58 @@ async function maintainerRole(repo){
  const hit=maintainerCache.get(repo);if(hit&&Date.now()-hit.at<600000)return hit.role;
  let role='';try{const p=JSON.parse(await gh(['api',`repos/${repo}`,'--jq','.permissions']));role=p.admin?'admin':p.maintain?'maintain':'';}catch{}
  maintainerCache.set(repo,{role,at:Date.now()});return role;
+}
+// One map build per repository at a time; a second tab asking while it builds waits for the same result.
+const mapBuilds=new Map(),prFiles=new Map();
+function codemap(project,fresh=false){
+  const key=project.repo.toLowerCase();
+  if(!mapBuilds.has(key))mapBuilds.set(key,readCodeMap(project.repo,dataDir,{fresh}).finally(()=>mapBuilds.delete(key)));
+  return mapBuilds.get(key);
+}
+// GitHub's full list of a PR's changed files with how each changed. The PR record Pulsar keeps stops at 100 files.
+const readPRFiles=(repo,number)=>gh(['api','--paginate',`repos/${repo}/pulls/${number}/files?per_page=100`,'--jq','.[]|[.filename,.status,(.previous_filename//"")]|@tsv'])
+  .then(out=>out.split('\n').filter(Boolean).map(l=>{const [path,status,prev]=l.split('\t');return {path,status,...(prev?{prev}:{})};}));
+// A landed PR's files never change, so they are kept on disk and read from GitHub once.
+const landedFiles=new Map();
+async function landedStore(repo){
+  const file=join(dataDir,'codemap',`${repo.toLowerCase().replace('/','--')}.landed-files.json`);
+  if(!landedFiles.has(file)){let data={};try{data=JSON.parse(await readFile(file,'utf8'));}catch{}landedFiles.set(file,{file,data});}
+  return landedFiles.get(file);
+}
+const LANDED_CAP=60;
+/* Your PRs in the project with every file each one changes, placed against today's main: open PRs by head commit,
+   landed PRs merged within the chosen number of days, newest first. */
+async function codemapPRs(project,{set='open',days=30,id=''}={}){
+  const repo=project.repo,same=p=>String(p.repo).toLowerCase()===repo.toLowerCase();
+  let map=await codemap(project);
+  const since=Date.now()-days*864e5,merged=p=>p.state==='MERGED';
+  const all=set==='pr'?store.state.prs.filter(p=>same(p)&&p.id===id):set==='landed'?store.state.prs.filter(p=>same(p)&&merged(p)&&p.mergedAt).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt))):store.state.prs.filter(p=>same(p)&&p.state==='OPEN');
+  // The map reads one branch; a PR into another branch (a release line, say) has no place on it.
+  const elsewhere=pr=>!!(map.branch&&pr.baseRefName&&pr.baseRefName!==map.branch);
+  // A PR that landed after the map's commit is not in it yet, so the branch is read again first.
+  const latest=all.find(p=>merged(p)&&!elsewhere(p));
+  if(latest&&Date.parse(latest.mergedAt)>Date.parse(map.commitAt||0))map=await codemap(project,true);
+  const tree=await readCodeTree(repo,dataDir),newer=pr=>merged(pr)&&Date.parse(pr.mergedAt)>Date.parse(map.commitAt||0);
+  const ctx={ids:new Set(map.nodes.map(n=>n.id)),tree:new Set(tree?.paths||[]),large:new Set(map.large||[])};
+  const mine=set==='landed'?all.filter(p=>Date.parse(p.mergedAt)>=since).slice(0,LANDED_CAP):all;
+  const disk=mine.some(merged)?await landedStore(repo):null;let wrote=false;
+  // A merged PR's files never change and are kept on disk; an open or closed PR's are read again when its head moves.
+  const files=async pr=>{
+    if(merged(pr)){if(!disk.data[pr.number]){disk.data[pr.number]=await readPRFiles(repo,pr.number);wrote=true;}return disk.data[pr.number];}
+    const key=`${pr.id}:${pr.headRefOid}`;
+    if(!prFiles.has(key))prFiles.set(key,readPRFiles(repo,pr.number).catch(e=>{prFiles.delete(key);throw e;}));
+    return prFiles.get(key);
+  };
+  const out=[];
+  // Two at a time, so a first look at a month of landed PRs does not burst GitHub's rate limit.
+  for(let i=0;i<mine.length;i+=2)out.push(...await Promise.all(mine.slice(i,i+2).map(async pr=>{
+    let list=[],error='';try{list=await files(pr);}catch(e){error=String(e.message||e).split('\n')[0];}
+    return {id:pr.id,number:pr.number,title:pr.title,url:pr.url,state:pr.state,isDraft:!!pr.isDraft,mergedAt:pr.mergedAt||null,head:pr.headRefOid,
+      changedFiles:pr.changedFiles??null,additions:pr.additions??null,deletions:pr.deletions??null,
+      base:pr.baseRefName||'',files:list.map(f=>classifyFile(f,{...ctx,open:!merged(pr),after:newer(pr),otherBase:elsewhere(pr)})),...(error?{error}:{})};
+  })));
+  if(wrote)await writeFile(disk.file,JSON.stringify(disk.data)).catch(()=>{});
+  return {set,days,sha:map.sha,branch:map.branch,commitAt:map.commitAt,total:all.length,prs:out};
 }
 async function discover() {
   const pulsarRoot = join(root,'library');
@@ -909,6 +962,15 @@ const server = http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'application/json',...head});return res.end(body.text);
     }
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
+    const mapMatch=/^\/api\/projects\/([\w.-]+)\/codemap(?:\/(prs|churn))?$/.exec(url.pathname);
+    if(mapMatch&&req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===mapMatch[1]);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(project.provider!=='github')return json(res,400,{error:'The code map reads GitHub repositories only.'});
+      const set=['landed','pr'].includes(url.searchParams.get('set'))?url.searchParams.get('set'):'open',id=url.searchParams.get('id')||'',days=[7,30,90,180].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
+      try{return json(res,200,mapMatch[2]==='prs'?await codemapPRs(project,{set,days,id}):mapMatch[2]==='churn'?await readChurn(project.repo,dataDir,{days:[30,90,180].includes(days)?days:90}):await codemap(project,url.searchParams.get('fresh')==='1'));}
+      catch(e){return json(res,502,{error:`Could not read ${project.repo}: ${String(e.stderr||e.message).trim().split('\n').pop()}`});}
+    }
     const historyMatch=/^\/api\/projects\/([\w.-]+)\/history$/.exec(url.pathname);
     if(historyMatch && req.method==='POST') {
       const want=await body(req);const project=store.state.projects.find(p=>p.id===historyMatch[1]);
@@ -1297,7 +1359,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
     const path=join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;

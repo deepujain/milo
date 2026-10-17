@@ -17,6 +17,7 @@ import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.
 import {startCrayon,CRAYON_SKY,CRAYON_TOGGLE,PLANE_SVG,LADYBUG_SVG} from './crayon.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
+import {mountCodeMap,indexMap,prView,overlapView,heatView,heatColor,chainOf,seedsOf,kindsOf,testReach,coverageView,testsFor,churnView,AREA_COLORS,PR_COLORS,HEAT,CHURN,CHURN_BADGE,CHANGED,REACHED,TESTED,E2E_ONLY,UNTESTED,TEST_FILE,RADIUS_HOPS} from './codemap.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
 
@@ -376,7 +377,7 @@ function readRoute(){
  ui.projectId=repo?repo.toLowerCase().replaceAll('/','--'):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','receipt'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
 }
@@ -416,7 +417,7 @@ function render(){
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
- journeyMount();receiptMount();rjMount();
+ journeyMount();receiptMount();rjMount();codemapMount();
  if(state.setup?.needed&&!setupState.opened&&!modal.open)openSetup();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
@@ -472,6 +473,40 @@ function closeProjectMenu(focus=false){
  const id=ui.projectMenu;if(!id)return false;
  ui.projectMenu=null;render();if(focus)document.getElementById(id)?.focus();return true;
 }
+/* Pulsar's own dropdown in place of the browser's: a button showing the choice and a themed list. The value lives in a
+   hidden input, so forms read it and data-change handlers run as they did for a select. It works the same inside dialogs,
+   which are not re-rendered, and on pages, which are: the open menu is remembered by id across renders. */
+let pickOpen=null;
+function themedPick({id,name='',change='',label,value,options,small=false,wide=false}){
+ const cur=options.find(o=>String(o.value)===String(value))||options[0],open=pickOpen===id;let group=null;
+ const items=options.map(o=>{const head=o.group&&o.group!==group?`<div class="pick-group" role="presentation">${esc(o.group)}</div>`:'';group=o.group;
+  return `${head}<button type="button" role="option" class="pick-option" data-pick-value="${esc(o.value)}" aria-selected="${o===cur}"${o.disabled?' disabled':''}>${icon('check','pick-check')}<span>${esc(o.label)}</span></button>`;}).join('');
+ return `<div class="select-pill tpick${small?' small':''}${wide?' wide':''}${open?' is-open':''}" data-tpick="${esc(id)}"><input type="hidden" id="${esc(id)}"${name?` name="${esc(name)}"`:''}${change?` data-change="${esc(change)}"`:''} value="${esc(cur?.value??'')}"><button type="button" class="pick-button" id="${esc(id)}-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="${esc(label)}: ${esc(cur?.label||'')}"><span class="pick-label">${esc(cur?.label||'')}</span>${icon('down','select-caret')}</button><div class="pick-menu" role="listbox" aria-label="${esc(label)}"${open?'':' hidden'}>${items}</div></div>`;
+}
+function tpickSet(box,open){
+ const menu=box.querySelector('.pick-menu'),btn=box.querySelector('[data-tpick-toggle]');
+ menu.hidden=!open;box.classList.toggle('is-open',open);btn.setAttribute('aria-expanded',String(open));pickOpen=open?box.dataset.tpick:null;
+ if(open)(menu.querySelector('[aria-selected="true"]:not(:disabled)')||menu.querySelector('.pick-option:not(:disabled)'))?.focus();
+}
+document.addEventListener('click',e=>{
+ const box=e.target.closest?.('[data-tpick]');
+ for(const other of document.querySelectorAll('[data-tpick].is-open'))if(other!==box)tpickSet(other,false);
+ if(!box)return;
+ if(e.target.closest('[data-tpick-toggle]')){tpickSet(box,box.querySelector('.pick-menu').hidden);return;}
+ const opt=e.target.closest('[data-pick-value]');if(!opt||opt.disabled)return;
+ const input=box.querySelector('input[type="hidden"]');
+ for(const o of box.querySelectorAll('[data-pick-value]'))o.setAttribute('aria-selected',String(o===opt));
+ box.querySelector('.pick-label').textContent=opt.textContent;
+ tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();
+ if(input.value!==opt.dataset.pickValue){input.value=opt.dataset.pickValue;input.dispatchEvent(new Event('change',{bubbles:true}));}
+},true);
+document.addEventListener('keydown',e=>{
+ const box=e.target.closest?.('[data-tpick]');if(!box)return;
+ const menu=box.querySelector('.pick-menu'),opts=[...box.querySelectorAll('.pick-option:not(:disabled)')];
+ if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();return;}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(menu.hidden){tpickSet(box,true);return;}const k=opts.indexOf(document.activeElement);opts[(k+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
+ if(e.key==='Tab'&&!menu.hidden)tpickSet(box,false);
+},true);
 function segmented(name,options,value){
  return `<div class="segmented" role="group">${options.map(([key,label,count])=>`<button type="button" data-do="${name}" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${count!=null&&count!==''?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
 }
@@ -652,7 +687,7 @@ function onboardingPanel(){
    ${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}
    <pre class="log">${esc(run.output||'Reading repository guidance…')}</pre>
    <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="openProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
-   ${runs.length>1?`<label class="select-pill small"><select id="onboarding-history" data-change="onboardingRun" aria-label="Recent onboarding">${runs.map(r=>`<option value="${esc(r.id)}" ${r.id===run.id?'selected':''}>${esc(runScopeName(r))} · ${esc(runStatus(r.status)[0])}</option>`).join('')}</select>${icon('down','select-caret')}</label>`:''}</div>
+   ${runs.length>1?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:`${runScopeName(r)} · ${runStatus(r.status)[0]}`}))}):''}</div>
   </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
  </section>`;
 }
@@ -679,6 +714,7 @@ function workspaceTabs(prCount,p=null){
  const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],p?['issues','book','Research',launchNow]:['issues','rocket','Launch',launchNow]];
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  tabs.push(['prs','pr','Pull requests',prCount]);
+ if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
@@ -785,6 +821,206 @@ function receiptMount(){
  if(ui.tab==='receipt'||state.syncStatus?.kind!=='rate-limit')receiptUI.load('week');
  if(ui.tab==='receipt'&&ui.receiptRange!=='week')receiptUI.load(ui.receiptRange);
 }
+const codemaps=new Map();
+const MAP_DAYS=[['7','7 days'],['30','30 days'],['90','90 days']];
+const mapDays=()=>Number(ui.mapDays)||30;
+const CHURN_DAYS=[['30','30 days'],['90','90 days'],['180','180 days']];
+const churnDays=()=>Number(ui.churnDays)||90;
+// Every contributor's commits on the default branch, not only yours: read from history, kept for an hour on the server.
+function loadChurn(p,days){
+ const cm=mapEntry(p);cm.churn=cm.churn||{};
+ if(cm.churn[days])return cm.churn[days];
+ const next={loading:true};cm.churn[days]=next;
+ api(`/api/projects/${encodeURIComponent(p.id)}/codemap/churn?days=${days}`).then(r=>{next.data=r;}).catch(e=>{next.error=e.message;}).finally(()=>{next.loading=false;render();});
+ return next;
+}
+const mapEntry=p=>{if(!codemaps.has(p.id))codemaps.set(p.id,{sets:{}});return codemaps.get(p.id);};
+function loadCodemap(p,fresh=false){
+ const cm=mapEntry(p);if(cm.loading)return;
+ cm.loading=true;cm.error='';
+ api(`/api/projects/${encodeURIComponent(p.id)}/codemap${fresh?'?fresh=1':''}`)
+  .then(map=>{if(cm.map?.sha!==map.sha||cm.map?.version!==map.version){for(const [k,v] of Object.entries(cm.sets))if(v.sha!==map.sha)delete cm.sets[k];cm.map=map;cm.ix=indexMap(map);}})
+  .catch(e=>{cm.error=e.message;}).finally(()=>{cm.loading=false;render();});
+}
+// Your PRs with every file each one changes, placed on today's main by the server. Landed PRs load only when asked for.
+function loadMapPRs(p,set,days,id=''){
+ const cm=mapEntry(p),key=set==='landed'?`landed:${days}`:set==='pr'?`pr:${id}`:'open';
+ if(cm.sets[key])return cm.sets[key];
+ const next={loading:true};cm.sets[key]=next;
+ api(`/api/projects/${encodeURIComponent(p.id)}/codemap/prs?set=${set}${set==='landed'?`&days=${days}`:''}${set==='pr'?`&id=${encodeURIComponent(id)}`:''}`)
+  .then(r=>{next.prs=r.prs;next.total=r.total;next.sha=r.sha;if(r.sha!==cm.map?.sha){cm.loading=false;loadCodemap(p);}}).catch(e=>{next.error=e.message;}).finally(()=>{next.loading=false;render();});
+ return next;
+}
+const sameRepo=(x,p)=>String(x.repo||'').toLowerCase()===p.repo.toLowerCase();
+const mapOpenPRs=p=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='OPEN');
+const mapLandedPRs=(p,days)=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='MERGED'&&x.mergedAt&&Date.parse(x.mergedAt)>=Date.now()-days*864e5).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt)));
+// What the cloud shows right now, and the PR records with their files that it needs.
+function mapState(p,cm){
+ const days=mapDays(),open=loadMapPRs(p,'open'),view=ui.mapView||'main';
+ const landed=view==='landed'?loadMapPRs(p,'landed',days):cm.sets[`landed:${days}`]||null;
+ if(view==='tests')return {view,prs:[]};
+ if(view==='churn'){const c=loadChurn(p,churnDays());return {view,churn:c,prs:[]};}
+ if(view==='open')return {view,set:open,prs:open.prs||[]};
+ if(view==='landed')return {view,set:landed,prs:landed?.prs||[]};
+ if(view==='pr'){
+  // A PR already read with its set is used as is; any other one Live lists (a closed PR, an older landing) is read alone.
+  let set=[open,landed].find(x=>x?.prs?.some(y=>y.id===ui.mapPR))||null;
+  if(!set&&ui.mapPR&&!open.loading)set=loadMapPRs(p,'pr',0,ui.mapPR);
+  const pr=set?.prs?.find(x=>x.id===ui.mapPR)||null;return {view:pr?'pr':'main',want:'pr',pr,set:set||open,prs:pr?[pr]:[]};}
+ return {view:'main',prs:open.prs||[]};
+}
+function codemapMount(){
+ const host=document.getElementById('codemap-host'),p=project(),cm=p&&codemaps.get(p.id);
+ if(!host||!cm?.map)return;
+ const v=mapState(p,cm);
+ mountCodeMap(host,{map:cm.map,ix:cm.ix,prs:v.prs,view:v.view,pr:v.pr,radius:ui.mapRadius!==false,churn:v.churn?.data||null,pick:ui.mapPick&&cm.ix.at.has(ui.mapPick)?ui.mapPick:null,onPick:id=>{ui.mapPick=id;render();}});
+}
+const ghPath=path=>path.split('/').map(encodeURIComponent).join('/');
+const mapLink=(map,path,line,label)=>`<a class="codemap-gh" href="https://github.com/${esc(map.repo)}/${map.grain==='folder'&&!line?'tree':'blob'}/${esc(map.sha)}/${esc(ghPath(path))}${line?`#L${line}`:''}" target="_blank" rel="noreferrer">${label||`<code>${esc(path)}</code>`}${icon('external')}</a>`;
+// A file as its name with the folder after it, dimmed, on one line; the full path is in the tooltip.
+const mapNode=(id,extra='',note='')=>{const k=id.lastIndexOf('/'),name=id.slice(k+1),dir=k>0?id.slice(0,k):'';
+ return `<button type="button" class="codemap-node" data-do="mapPick" data-id="${esc(id)}" title="${esc(id)}">${extra}<span class="codemap-name">${esc(name)}</span>${dir?`<span class="codemap-dir">${esc(dir)}</span>`:''}${note?`<small class="codemap-note">${note}</small>`:''}</button>`;};
+const mapBadge=(n,color)=>`<i class="codemap-hop"${color?` style="--hop:${color}"`:''}>${n}</i>`;
+// A short list of files with the rest one click away.
+function mapRows(key,xs,row,first=6){
+ if(!xs.length)return '';
+ const head=`<div class="codemap-rows">${xs.slice(0,first).map(row).join('')}</div>`;
+ return xs.length>first?head+mapDisc(key,`${xs.length-first} more`,`<div class="codemap-rows">${xs.slice(first,first+200).map(row).join('')}${xs.length>first+200?`<p class="muted">and ${xs.length-first-200} more</p>`:''}</div>`):head;
+}
+const mapDisc=(key,label,body,open=ui.mapDisc?.has(key))=>`<div class="codemap-disc${open?' open':''}"><button type="button" class="codemap-disc-head" data-do="mapDisc" data-key="${esc(key)}" aria-expanded="${!!open}">${icon('right')}<span>${label}</span></button>${open?`<div class="codemap-disc-body">${body}</div>`:''}</div>`;
+const KIND_SHORT={'other-base':'on another branch','new':'not on main yet',removed:'deleted',gone:'no longer on main','not-source':'not code',vendored:'vendored','too-large':'over 1 MB',after:'landed after this map was read',missing:'not found on main'};
+const KIND_LABEL={'other-base':'Targets another branch, not the one this map reads',after:'Landed after this map\'s main was read. Refresh the map',map:'On the map','new':'Added by this PR, not on main yet','not-source':'Not code: docs, config, workflows, data',vendored:'Vendored code or type declarations','too-large':'Over 1 MB, so not read',removed:'Deleted by this PR',gone:'No longer on main',missing:'Not found on main'};
+const KIND_ORDER=['other-base','after','map','new','removed','gone','not-source','vendored','too-large','missing'];
+function mapFiles(map,pr,kinds,key){
+ const prFiles=`${pr.url}/files`;
+ return KIND_ORDER.filter(k=>kinds[k]?.length).map(k=>mapDisc(`${key}:${k}`,`${esc(KIND_LABEL[k])} <em>${kinds[k].length}</em>`,
+  `<ul class="codemap-list">${kinds[k].slice(0,60).map(f=>`<li>${k==='map'?mapNode(f.node,f.removing?'<i class="codemap-tag">deletes</i>':''):`<a class="codemap-gh" href="${esc(prFiles)}" target="_blank" rel="noreferrer"><code>${esc(f.path)}</code>${icon('external')}</a>`}${f.prev?`<small class="muted">was ${esc(f.prev)}</small>`:''}</li>`).join('')}${kinds[k].length>60?`<li class="muted">and ${kinds[k].length-60} more</li>`:''}</ul>`)).join('');
+}
+function mapCheck(map){
+ const c=map.coverage;if(!c)return '';
+ const pct=c.local?(100*c.followed/c.local).toFixed(1):'100';
+ const body=`<p>Read <b>${map.sourceFiles.toLocaleString()}</b> source files at main <a class="codemap-gh" href="https://github.com/${esc(map.repo)}/tree/${esc(map.sha)}" target="_blank" rel="noreferrer"><code>${esc(map.sha.slice(0,10))}</code>${icon('external')}</a>. Left out: ${map.vendored||0} vendored files or type declarations${map.large?.length?`, ${map.large.length} over 1 MB`:''}.</p>
+  <p>Imports inside the repository: <b>${c.followed.toLocaleString()}</b> of <b>${c.local.toLocaleString()}</b> followed (${pct}%).${c.build?` ${c.build} of them name build output such as <code>dist/</code> and are drawn to the source file it is built from.`:''}${c.data?` ${c.data} point at data files such as JSON, which are not drawn.`:''}</p>
+  ${c.missed?`<p><b>${c.missed}</b> could not be followed, most often a path written in a string that a script runs from another folder:</p><ul class="codemap-list">${c.missed_samples.slice(0,25).map(([f,l,s])=>`<li>${mapLink(map,f,l,`<code>${esc(f)}:${l}</code>`)}<small class="muted">${esc(s)}</small></li>`).join('')}${c.missed>25?`<li class="muted">and ${c.missed-25} more</li>`:''}</ul>`:''}
+  <p>${c.external.toLocaleString()} imports of packages and the standard library are not drawn.</p>
+  <p>Comments and code inside template strings are not read as imports. Click any dot to check a line yourself: each import links to the line it was read from on GitHub, at this commit.</p>`;
+ return mapDisc('check',`${icon('shield')}How this map was checked <em>${pct}% of imports followed</em>`,body);
+}
+function mapPickPanel(map,ix,id,view){
+ const i=ix.at.get(id),d=map.nodes[i],L=(a,b)=>ix.line.get(`${a}>${b}`);
+ const list=(title,xs,line)=>`<h5>${title} (${xs.length})</h5>${xs.length?`<ul class="codemap-list">${xs.slice(0,12).map(j=>`<li>${mapNode(map.nodes[j].id)}${line(j)?mapLink(map,line(j)[0],line(j)[1],`line ${line(j)[1]}`):''}</li>`).join('')}${xs.length>12?`<li class="muted">and ${xs.length-12} more</li>`:''}</ul>`:'<p class="muted">None</p>'}`;
+ let why='';
+ if(view?.hop?.get(i)>0){const ch=chainOf(view,i);why=`<h5>Why it is in the blast radius</h5><ol class="codemap-chain">${ch.slice(0,-1).map((a,k)=>`<li>${mapNode(map.nodes[a].id)} imports ${mapNode(map.nodes[ch[k+1]].id)}${L(a,ch[k+1])?mapLink(map,map.nodes[a].id,L(a,ch[k+1]),`line ${L(a,ch[k+1])}`):''}</li>`).join('')}</ol><p class="muted">The last file is one this PR changes.</p>`;}
+ return `<div class="codemap-pick"><div class="codemap-pick-head"><h4><code>${esc(d.id)}</code></h4><button type="button" class="icon-button" data-do="mapPick" data-id="" aria-label="Clear selection">${icon('x')}</button></div>
+  <p class="muted">${esc(d.area)} · ${d.files>1?`${d.files} files · `:''}${d.lines.toLocaleString()} lines · ${mapLink(map,d.id,0,'Open on GitHub')}</p>${why}
+  ${list('Imports',ix.uses[i],j=>L(i,j)&&[d.id,L(i,j)])}${list('Imported by',ix.usedBy[i],j=>L(j,i)&&[map.nodes[j].id,L(j,i)])}</div>`;
+}
+/* The blast radius as how far it spreads, then the two lists a reviewer acts on: the tests worth running for the
+   change, and the code that leans on it, most imported first. */
+function mapRadiusBlock(map,ix,view,tr,grain){
+ if(!view.reached)return `<p class="muted">Nothing on ${esc(map.branch||'main')} imports the changed ${grain}.</p>`;
+ const r=testReach(map,ix),byHop=[1,2,3].slice(0,RADIUS_HOPS).map(h=>[...view.hop.values()].filter(x=>x===h).length),most=Math.max(...byHop,1);
+ const code=[...view.hop].filter(([i,h])=>h>0&&!r.test[i]).map(([i])=>i).sort((a,b)=>ix.usedBy[b].length-ix.usedBy[a].length||view.hop.get(a)-view.hop.get(b));
+ const hopNote=i=>`${view.hop.get(i)===1?'imports a changed file':`${view.hop.get(i)} steps away`}`;
+ return `<div class="codemap-hops" role="list">${byHop.map((n,k)=>`<div role="listitem"><b>${n.toLocaleString()}</b><span class="codemap-bar"><i style="width:${Math.max(n?4:0,100*n/most)}%"></i></span><small>${k===0?'import a changed file':`${k+1} steps away`}</small></div>`).join('')}</div>
+  <h5 class="codemap-h">${icon('check')}Tests that reach it <em>${tr.tests.length.toLocaleString()}</em>${tr.e2e?`<small>${tr.e2e.toLocaleString()} end to end</small>`:''}</h5>
+  ${tr.tests.length?mapRows(`tests:${view.seeds.join(',')}`,tr.tests,i=>mapNode(map.nodes[i].id,mapBadge(view.hop.get(i),r.test[i]===2?E2E_ONLY:TESTED),[view.hop.get(i)===0?'changed by this PR':'',r.test[i]===2?'end to end':''].filter(Boolean).join(' · ')),5):`<p class="muted">No test imports a changed file within ${RADIUS_HOPS} steps.</p>`}
+  <h5 class="codemap-h">${icon('layers')}Code that depends on it <em>${code.length.toLocaleString()}</em></h5>
+  ${code.length?mapRows(`code:${view.seeds.join(',')}`,code,i=>mapNode(map.nodes[i].id,mapBadge(view.hop.get(i)),`${hopNote(i)} · imported by ${ix.usedBy[i].length}`),5):'<p class="muted">Only tests import the changed files.</p>'}
+  <p class="muted">The number on each file is how many import steps it sits from a change. Click one to see the chain, line by line.</p>
+  ${view.areas.length>1?`<table class="codemap-areas"><thead><tr><th>Area</th><th>Changed</th><th>Reached</th></tr></thead><tbody>${view.areas.slice(0,8).map(a=>`<tr><td>${esc(a.name)}</td><td>${a.changed||''}</td><td>${a.reached||''}</td></tr>`).join('')}</tbody></table>`:''}`;
+}
+const REACH_NOTE='This follows imports, not which lines run. A test that starts the program as a separate process, loads a file only by its path, or swaps it for a mock does not count as reaching it, so some files shown as not reached are still exercised. Tests are found by folder and name: <code>test/</code>, <code>tests/</code>, <code>__tests__/</code>, <code>e2e/</code>, <code>*.test.*</code>, <code>*.spec.*</code>, <code>*_test.go</code>, <code>test_*.py</code>.';
+function mapTestsPanel(map,ix,grain){
+ const c=coverageView(map,ix),pct=c.source?Math.round(100*c.reached/c.source):100;
+ return `<h4>Test reach</h4>
+  <p><b>${c.reached.toLocaleString()}</b> of <b>${c.source.toLocaleString()}</b> source ${grain} (${pct}%) are imported by a test, directly or through other ${grain}. <b>${c.gaps.length.toLocaleString()}</b> are not.</p>
+  <div class="codemap-key codemap-heat"><span><i style="background:${TESTED}"></i>Unit or integration <em>${c.unit.toLocaleString()}</em></span><span><i style="background:${E2E_ONLY}"></i>End to end only <em>${c.e2eOnly.toLocaleString()}</em></span><span><i style="background:${UNTESTED}"></i>No test <em>${c.gaps.length.toLocaleString()}</em></span><span><i style="background:${TEST_FILE}"></i>Test ${grain} <em>${c.tests.toLocaleString()}</em></span></div>
+  ${c.gaps.length?`<h5 class="codemap-h">${icon('alert')}No test reaches these <em>${c.gaps.length.toLocaleString()}</em></h5><p class="muted">The most imported first: a break there spreads furthest.</p>
+  ${mapRows('gaps',c.gaps,i=>mapNode(map.nodes[i].id,mapBadge(ix.usedBy[i].length,UNTESTED),`imported by ${ix.usedBy[i].length} · ${map.nodes[i].lines.toLocaleString()} lines`),8)}`:''}
+  ${c.areas.length?`<table class="codemap-areas"><thead><tr><th>Area</th><th>${grain==='files'?'Files':'Folders'}</th><th>No test</th></tr></thead><tbody>${c.areas.slice(0,10).map(a=>`<tr><td>${esc(a.name)}</td><td>${a.files}</td><td>${a.untested}</td></tr>`).join('')}</tbody></table>`:''}
+  <p class="muted">${REACH_NOTE}</p>`;
+}
+function mapChurnPanel(map,ix,set,days,grain){
+ if(!set||set.loading)return `<p class="codemap-loading"><span class="spinner" aria-hidden="true"></span>Reading ${days} days of commits on ${esc(map.branch||'main')}. Only commits and folder listings are fetched, not file contents.</p>`;
+ if(set.error)return `<p class="codemap-error">${icon('alert')}Could not read the history: ${esc(set.error)}</p>`;
+ const h=set.data,v=churnView(map,ix,h),r=testReach(map,ix);
+ const note=([i,c])=>`${map.grain==='folder'?'at least ':''}${c[1]} ${c[1]===1?'person':'people'} · imported by ${ix.usedBy[i].length}${r.test[i]?' · test':''}`;
+ const row=([i,c])=>mapNode(map.nodes[i].id,mapBadge(c[0],CHURN_BADGE[v.level(c[0])]),note([i,c]));
+ const labels=[`fewer than ${v.cut[2]}`,`${v.cut[2]} or more`,`${v.cut[1]} or more`,`${v.cut[0]} or more`];
+ return `<h4>Churn in the last ${days} days</h4>
+  <p><b>${h.commits.toLocaleString()}</b> commits by <b>${h.people}</b> ${h.people===1?'person':'people'} on <code>${esc(map.branch||'main')}</code> since ${esc(h.since)} changed <b>${v.touched.toLocaleString()}</b> ${grain} on the map. The hotter the dot, the more commits changed it.</p>
+  <div class="codemap-key codemap-heat">${labels.map((l,k)=>`<span><i style="background:${CHURN[k]}"></i>${esc(l)} commits</span>`).join('')}</div>
+  ${v.top.length?`<h5 class="codemap-h">${icon('flame')}Changed most</h5>${mapRows('churn:top',v.top,row,8)}`:''}
+  ${v.risky.length?`<h5 class="codemap-h">${icon('alert')}Changing often, no test reaches them</h5><p class="muted">Where a quiet break is most likely to land unnoticed.</p>${mapRows('churn:risky',v.risky,row,6)}`:''}
+  ${v.elsewhere.length?`<h5 class="codemap-h">${icon('file')}Changed most outside the code</h5><div class="codemap-rows">${v.elsewhere.map(([path,c])=>`<a class="codemap-node" href="https://github.com/${esc(map.repo)}/commits/${esc(map.branch||'main')}/${esc(ghPath(path))}" target="_blank" rel="noreferrer" title="${esc(path)}">${mapBadge(c[0],CHURN_BADGE[v.level(c[0])])}<span class="codemap-name">${esc(path.split('/').pop())}</span><span class="codemap-dir">${esc(path.split('/').slice(0,-1).join('/'))}</span><small class="codemap-note">${c[1]} ${c[1]===1?'person':'people'}</small></a>`).join('')}</div>`:''}
+  ${v.areas.length?`<table class="codemap-areas"><thead><tr><th>Area</th><th>${grain==='files'?'Files':'Folders'}</th><th>Commits</th></tr></thead><tbody>${v.areas.slice(0,8).map(a=>`<tr><td>${esc(a.name)}</td><td>${a.files}</td><td>${a.commits.toLocaleString()}</td></tr>`).join('')}</tbody></table>`:''}
+  <p class="muted">Counts every non-merge commit on ${esc(map.branch||'main')}, by anyone. A file that was renamed counts only under its current name, and only from the rename on. A commit that touches a file once counts once, however many lines it changed.</p>`;
+}
+function mapWorkspace(p){
+ if(!p)return emptyState('compass','Pick a project','The map draws one project\'s code at a time.');
+ const cm=mapEntry(p);
+ if(!cm.map&&!cm.error){if(!cm.loading)loadCodemap(p);return loadingBlock(`Reading ${p.repo} main and tracing its imports. The first map takes about a minute.`);}
+ if(!cm.map)return emptyState('alert','Could not draw the map',esc(cm.error),`<button type="button" class="button ghost" data-do="mapRefresh">${icon('refresh')}Try again</button>`);
+ const {map,ix}=cm,v=mapState(p,cm),days=mapDays(),grain=map.grain==='folder'?'folders':'files';
+ const openList=mapOpenPRs(p),landedList=mapLandedPRs(p,days);
+ const shown=ui.mapView||'main';
+ const head=`<div class="codemap-head"><div><h3>${esc(p.repo)} ${esc(map.branch||'main')}</h3><p class="muted">${map.nodes.length.toLocaleString()} ${grain} · ${map.edges.length.toLocaleString()} imports · <code>${esc(map.sha.slice(0,10))}</code> · checked ${relative(map.checkedAt)}</p></div>
+  ${segmented('mapView',[['main','Main'],['pr','One PR'],['open','All open',openList.length],['landed','Landed',landedList.length],['tests','Tests'],['churn','Churn']],shown)}${shown==='landed'?segmented('mapDays',MAP_DAYS,String(days)):shown==='churn'?segmented('churnDays',CHURN_DAYS,String(churnDays())):''}
+  <button type="button" class="button ghost compact" data-do="mapRefresh"${cm.loading?' disabled':''}>${icon('refresh')}${cm.loading?'Refreshing':'Refresh'}</button></div>`;
+ const live=liveEntries(p,{all:true}),liveIds=new Set(live.map(e=>e.pr.id));
+ const older=landedList.filter(x=>!liveIds.has(x.id)).map(x=>({pr:x,frame:{...liveFrame(x,null,null,null),status:'landed'}}));
+ const extra=ui.mapLandedAll?older:older.slice(0,8);
+ const pickAttrs=e=>`data-do="mapPR" data-value="${esc(e.pr.id)}"`;
+ const chips=`<div class="jl-picker codemap-chips" role="group" aria-label="PRs">${[...live,...extra].map(e=>livePick(e,shown==='pr'&&ui.mapPR===e.pr.id,pickAttrs(e))).join('')}${older.length>extra.length?`<button type="button" class="link-button" data-do="mapLandedAll">${older.length-extra.length} more landed in ${days} days</button>`:''}</div>`;
+ let side='',loading=v.set?.loading?`<p class="codemap-loading"><span class="spinner" aria-hidden="true"></span>Reading each PR's files from GitHub. Landed PRs are read once and kept.</p>`:'';
+ const err=v.set?.error?`<p class="codemap-error">${icon('alert')}Could not read the PRs: ${esc(v.set.error)}</p>`:'';
+ const radius=ui.mapRadius!==false;
+ if(v.view==='pr'){
+  const pr=v.pr,view=prView(map,ix,pr.files,{radius}),landed=pr.state==='MERGED';
+  const read=pr.files.length,listed=pr.changedFiles;
+  const tr=testsFor(map,ix,view);
+  side=`<h4><a href="${esc(pr.url)}" target="_blank" rel="noreferrer">#${pr.number}</a> ${esc(pr.title)}</h4>
+  <p class="muted">${map.branch&&pr.base&&pr.base!==map.branch?`${landed?`Landed on <code>${esc(pr.base)}</code> ${relative(pr.mergedAt)}`:`Targets <code>${esc(pr.base)}</code>`}. This map reads <code>${esc(map.branch)}</code>, so its files are listed but not placed.`:landed?`Landed ${relative(pr.mergedAt)}. Drawn on today's ${esc(map.branch||'main')}, which may have moved since it merged.`:`${pr.state==='CLOSED'?'Closed without merging':pr.isDraft?'Draft':'Open'} at <code>${esc(String(pr.head||'').slice(0,10))}</code>, drawn on today's ${esc(map.branch||'main')}.`}</p>
+  <p class="codemap-count">${listed!=null?`GitHub lists <b>${listed}</b> changed ${listed===1?'file':'files'}; Pulsar read <b>${read}</b>.${listed!==read?` <span class="codemap-warn">${icon('alert')}The counts differ, so this view may be missing files.</span>`:''}`:`Pulsar read <b>${read}</b> changed files from GitHub.`}${pr.error?` <span class="codemap-warn">${esc(pr.error)}</span>`:''}</p>
+  <div class="codemap-key"><span><i style="background:${CHANGED}"></i><b>${view.changed}</b> changed ${view.changed===1?grain.slice(0,-1):grain} on the map</span></div>
+  ${tr.sourceSeeds.length?(tr.untested.length?`<p class="codemap-warn">${icon('alert')}No test imports ${tr.untested.length===tr.sourceSeeds.length?(tr.untested.length===1?'the changed file':`any of the ${tr.untested.length} changed files`):`${tr.untested.length} of the ${tr.sourceSeeds.length} changed files`}, directly or through other files.</p>${mapRows(`untested:${pr.id}`,tr.untested,i=>mapNode(map.nodes[i].id,mapBadge('!',UNTESTED)),4)}`:`<p class="codemap-ok">${icon('check')}Tests import every changed source file, directly or through other files.</p>`):''}
+  ${mapFiles(map,pr,view.kinds,`pr:${pr.id}`)}
+  <label class="switch-row codemap-switch"><input type="checkbox" data-change="mapRadius"${radius?' checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Blast radius</strong><small>Files that import a changed file, up to ${RADIUS_HOPS} steps away</small></span></label>
+  ${radius?mapRadiusBlock(map,ix,view,tr,grain):''}`;
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick,view);
+ }else if(v.want==='pr'){
+  side=loading||err||'<p class="muted">Pick a PR above.</p>';
+ }else if(v.view==='open'){
+  const prs=v.prs,o=overlapView(map,ix,prs);
+  side=loading||err||(prs.length?`<h4>${prs.length} open ${prs.length===1?'PR':'PRs'}</h4><p>Each PR in its own color. White dots are ${grain} two or more of them change: whichever lands second has to rebase over the first.</p>
+  <ul class="codemap-list">${prs.map((x,k)=>`<li class="codemap-legend-row"><i style="background:${PR_COLORS[k%PR_COLORS.length]}"></i><b>#${x.number}</b> ${seedsOf(ix,x.files).length} on the map, ${x.files.length} changed</li>`).join('')}</ul>
+  ${o.pairs.length?`<h5>Overlaps</h5><ul class="codemap-list">${o.pairs.slice(0,8).map(r=>`<li><b>#${prs[r.prs[0]].number} and #${prs[r.prs[1]].number}</b> both change ${r.nodes.slice(0,3).map(i=>mapNode(map.nodes[i].id)).join('')}${r.nodes.length>3?`<small class="muted">and ${r.nodes.length-3} more</small>`:''}</li>`).join('')}</ul>`:'<p class="muted">No two open PRs change the same file.</p>'}`:`<p class="muted">You have no open PRs in ${esc(p.repo)}.</p>`);
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
+ }else if(v.view==='landed'){
+  const prs=v.prs,h=heatView(map,ix,prs),all=prs.flatMap(x=>x.files),kinds=kindsOf(all);
+  const away=prs.filter(x=>map.branch&&x.base&&x.base!==map.branch),bases=[...new Set(away.map(x=>x.base))];
+  side=loading||err||(prs.length?`<h4>${prs.length} landed ${prs.length===1?'PR':'PRs'} in ${days} days</h4>${away.length?`<p class="muted">${away.length} of them landed on ${bases.map(b=>`<code>${esc(b)}</code>`).join(', ')}, not <code>${esc(map.branch)}</code>, so they are not drawn here.</p>`:''}
+  <p>Together they changed <b>${h.files.toLocaleString()}</b> ${grain} still on main. The hotter the dot, the more of your PRs landed in it.</p>
+  <div class="codemap-key codemap-heat">${['1 PR','2 PRs','3 to 4','5 or more'].map((l,k)=>`<span><i style="background:${HEAT[k]}"></i>${l}</span>`).join('')}</div>
+  ${KIND_ORDER.filter(k=>k!=='map'&&kinds[k]?.length).length?`<p class="muted">Also changed but not on the map: ${KIND_ORDER.filter(k=>k!=='map'&&kinds[k]?.length).map(k=>`${kinds[k].length} ${esc(KIND_SHORT[k])}`).join('; ')}.</p>`:''}
+  ${h.top.length?`<h5>Changed most often</h5><ul class="codemap-list">${h.top.map(([i,ks])=>`<li>${mapNode(map.nodes[i].id,`<i class="codemap-hop" style="--hop:${heatColor(ks.length)}">${ks.length}</i>`)}<small class="muted">${ks.slice(0,4).map(k=>`#${prs[k].number}`).join(', ')}${ks.length>4?' …':''}</small></li>`).join('')}</ul>`:''}
+  ${h.areas.length?`<table class="codemap-areas"><thead><tr><th>Area</th><th>Files</th><th>Changes</th></tr></thead><tbody>${h.areas.slice(0,8).map(a=>`<tr><td>${esc(a.name)}</td><td>${a.files}</td><td>${a.changes}</td></tr>`).join('')}</tbody></table>`:''}`:`<p class="muted">No PRs of yours landed in ${esc(p.repo)} in the last ${days} days.</p>`);
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
+ }else if(v.view==='tests'){
+  side=mapTestsPanel(map,ix,grain);
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
+ }else if(v.view==='churn'){
+  side=mapChurnPanel(map,ix,v.churn,churnDays(),grain);
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
+ }else{
+  side=`<h4>How to read it</h4><p>Each dot is a source ${grain==='files'?'file':'folder'} on main, colored by area. Lines are imports. Files near the bottom import nothing from this repo; the higher a file sits, the more layers it builds on. Bigger dots are imported by more files.</p>
+  <p class="muted">Drag to turn, Ctrl+scroll to zoom, click a dot to see what it imports and what imports it, double-click to reset.</p>
+  <div class="codemap-legend">${map.areas.slice(0,AREA_COLORS.length).map((a,k)=>`<span><i style="background:${AREA_COLORS[k]}"></i>${esc(a.name)} <em>${a.count}</em></span>`).join('')}${map.areas.length>AREA_COLORS.length?`<span><i style="background:#6b7390"></i>${map.areas.length-AREA_COLORS.length} smaller areas</span>`:''}</div>`;
+  if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
+ }
+ return `<section class="codemap">${head}<div class="codemap-body"><div class="codemap-main"><div id="codemap-host" class="codemap-stage"></div>${chips}</div><aside class="codemap-side">${side}${mapCheck(map)}</aside></div></section>`;
+}
 function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
  if(receiptMissing)return emptyState('receipt','The receipt machine could not load','Restart the local server, then reload this page.');
@@ -805,7 +1041,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
@@ -938,8 +1174,8 @@ function standingChoices(p,action){
 function standingSection(action,p,picked){
  if(!['repair','loop','autopilot','status'].includes(action)||!state.capabilities?.standing)return '';
  const choices=standingChoices(p,action),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
- return `<section class="dialog-section"><label class="field-label" for="action-standing">Standing instructions</label>
-  <select class="field" id="action-standing" name="standing" data-change="standingPick">${choices.map(s=>`<option value="${esc(s.id)}" ${s.id===value?'selected':''}>${esc(s.label)}</option>`).join('')}<option value="none" ${value==='none'?'selected':''}>None</option></select>
+ return `<section class="dialog-section"><label class="field-label" for="action-standing-button">Standing instructions</label>
+  ${themedPick({id:'action-standing',name:'standing',change:'standingPick',label:'Standing instructions',value,wide:true,options:[...choices.map(c=>({value:c.id,label:c.label})),{value:'none',label:'None'}]})}
   <p class="hint">${action==='status'?'Every Reload asks for this report. It stays read-only and never resumes stopped work.':'The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the run’s permissions.'}</p>
   <details class="advanced standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
 }
@@ -2133,6 +2369,15 @@ function closeQuietDialog(){
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('x')}Close ${plural(chosen.length,'PR')}</button></footer></form>`,{label:'dialog-title'});
 }
+// A PR the queue could not start says why in plain words, with the one action that fixes it.
+const NOT_PROJECT=/^(.+?) (?:is|are) not a Pulsar project yet\./;
+function missedRow(i){
+ const missing=NOT_PROJECT.exec(i.reason||'')?.[1],what=ACTIONS[i.command]?.label||i.command||'Run';
+ const action=missing?`<button class="button ghost small" data-do="discoverAdd" data-url="https://github.com/${esc(missing.split(', ')[0])}">${icon('plus')}Add ${esc(missing.split(', ')[0])}</button>`
+  :`<button class="button ghost small" data-do="queueRetry" data-pr="${esc(i.prId)}" data-command="${esc(i.command||'')}" data-publish="${i.publish?'1':''}" data-full="${i.fullAccess?'1':''}">${icon('refresh')}Run ${esc(what)} again</button>`;
+ const why=/^Bootstrap each PR repository first\.?$/.test(i.reason||'')?'Pulsar did not match this PR to its project. Fixed; run it again.':i.reason||'It did not start.';
+ return `<li><strong>${esc(projectNameByRepo(i.repo)||i.repo||'')} #${i.number}</strong> <span>${esc(what)}: ${esc(why)}</span> ${action}</li>`;
+}
 function prQueueStrip(){
  const q=state.prQueue,items=q?.items||[],waiting=items.filter(i=>i.status==='queued');
  const started=items.filter(i=>i.status==='started'&&state.runs.find(r=>r.id===i.runId)?.status==='running');
@@ -2142,8 +2387,9 @@ function prQueueStrip(){
  const head=q.serial?`One agent in sequence${started.length?` · on ${list(started)}`:''}`:started.length?`${plural(started.length,'agent')} running`:'Queue';
  return `<div class="queue-strip panel" role="status">
   ${icon(busy?'loop':'check',busy?'spin':'')}
-  <span><strong>${esc(head)}</strong>${waiting.length?` · ${waiting.length} ${q.serial?'next':'waiting for a free agent'}: ${esc(list(waiting))}`:''}${posted.length?` · commented on ${esc(list(posted))}`:''}${missed.length?` · <span class="error-text">${missed.length} not done: ${esc(missed.map(i=>`#${i.number} ${i.reason||''}`).join('; '))}</span>`:''}</span>
+  <span><strong>${esc(head)}</strong>${waiting.length?` · ${waiting.length} ${q.serial?'next':'waiting for a free agent'}: ${esc(list(waiting))}`:''}${posted.length?` · commented on ${esc(list(posted))}`:''}${missed.length?` · <span class="error-text">${missed.length} not done</span>`:''}</span>
   <span class="toolbar-spacer"></span>
+  ${missed.length?`<ul class="queue-missed">${missed.map(missedRow).join('')}</ul>`:''}
   ${waiting.length?`<button class="button ghost small" data-do="bulkStopQueue">${icon('stop')}Stop waiting</button>`:busy?'':`<button class="button ghost small" data-do="bulkDismiss">Dismiss</button>`}
  </div>`;
 }
@@ -2155,8 +2401,8 @@ function bulkStanding(fix){
  const everywhere=sets.filter(s=>repos.every(r=>!s.repos||s.repos.includes(r)));
  const defaults=[...new Set(repos.map(r=>sets.find(s=>!s.repos||s.repos.includes(r))?.label).filter(Boolean))];
  const dflt=defaults.length===1?`Project default (${defaults[0]})`:`Each project's default (${defaults.join(', ')})`;
- return `<section class="dialog-section"><label class="field-label" for="bulk-standing">Standing instructions</label>
-  <select class="field" id="bulk-standing" name="standing"><option value="">${esc(dflt)}</option>${everywhere.map(s=>`<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}<option value="none">None</option></select>
+ return `<section class="dialog-section"><label class="field-label" for="bulk-standing-button">Standing instructions</label>
+  ${themedPick({id:'bulk-standing',name:'standing',label:'Standing instructions',value:'',wide:true,options:[{value:'',label:dflt},...everywhere.map(c=>({value:c.id,label:c.label})),{value:'none',label:'None'}]})}
   <p class="hint">Every ${esc(ACTIONS[ui.bulkFix].label)} in this batch follows it, inside the run's permissions.</p></section>`;
 }
 function bulkDialog(){
@@ -2599,7 +2845,18 @@ const laneAside=cats=>{const idle=cats.filter(c=>c.gate&&c.state==='skip'&&!['no
 const laneSummary=cats=>{const {passed,total}=laneTally(cats);return `${passed}/${total} passed`;};
 // Counts the way laneSize does: a gate or a run counted in jobs is one, a check category is its checks.
 const laneCount=(cats,state,key)=>cats.reduce((t,c)=>t+(c.state==='skip'||state==='run'&&c.waiting?0:c.gate||c.unit?(c.state===state?1:0):(c[key]||0)),0);
-const laneCaption=cats=>{if(cats.length&&cats.every(c=>c.finding))return `${cats.length} ${cats.length===1?'finding':'findings'}`;
+// CodeRabbit's lanes are its open findings, plus one saying when it has not fully reviewed this head.
+const rabbitOnly=cats=>cats.some(c=>c.finding)&&cats.every(c=>c.finding||c.coverage);
+const e2eFailedEarlier=cats=>(cats||[]).filter(c=>c.stale&&c.lastState==='failed').length;
+const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c=>c.finding).length,minor=cats.every(c=>c.coverage||c.state==='warn');
+  return `${n} ${minor?'minor':n===1?'finding':'findings'}${cats.some(c=>c.coverage)?' · coverage incomplete':''}`;}
+ // Dispatched E2E add up their tests across sets, so the station reads like the sets' own summaries.
+ const sets=cats.filter(c=>String(c.id).startsWith('dispatch-')&&!c.stale&&c.unit==='tests');
+ // A set whose last run failed on an earlier head has no newer result, so the station says so rather than going blank.
+ const earlier=e2eFailedEarlier(cats);
+ if(earlier&&cats.every(c=>String(c.id).startsWith('dispatch-'))){const live=cats.filter(c=>!c.stale),n=st=>live.filter(c=>c.state===st).length;
+  return [`${earlier} failed earlier`,n('fail')&&`${n('fail')} failed`,n('run')&&`${n('run')} running`,n('pass')&&`${n('pass')} passed`].filter(Boolean).join(' · ');}
+ if(sets.length&&cats.every(c=>String(c.id).startsWith('dispatch-'))){const sum=k=>sets.reduce((t,c)=>t+(c[k]||0),0);return `${sum('passed')} passed · ${sum('failed')} failed · ${sum('running')} running`;}
  const {passed,total}=laneTally(cats),aside=laneAside(cats);
  if(cats.length===1&&/^\d+ open$/.test(cats[0].word||''))return cats[0].word;
  // One failed gate names what failed rather than counting it.
@@ -2620,7 +2877,7 @@ const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')?'pass':'warn';};
 const parLine=cats=>{if(!cats?.length)return ['not started','none'];
  const tone=cats.some(c=>c.state==='run')?'run':laneTone(cats)||'run';
- if(cats.every(c=>c.finding))return [laneCaption(cats),tone];
+ if(rabbitOnly(cats))return [laneCaption(cats),tone];
  if(cats.length===1&&cats[0].gate)return [String(cats[0].word||cats[0].state).replace(/^./,c=>c.toUpperCase()),tone];
  const {passed,total}=laneTally(cats),running=laneCount(cats,'run','running'),failed=laneCount(cats,'fail','failed');
  const parts=total?[[`${passed}/${total} passed`,'pass'],failed&&[`${failed} failed`,'fail'],running&&[`${running} running`,'run']].filter(Boolean):[[laneCaption(cats),tone]];
@@ -3214,6 +3471,8 @@ function humanVerdict(pr){
 }
 // Without a readiness pass on this head (merged PRs, or one not read yet), the Review station still shows what GitHub
 // recorded: CodeRabbit's review and the human verdict.
+// A PR a maintainer landed another way is closed on GitHub; the recorded credit says how it landed.
+const creditNote=pr=>`${pr.acceptance?.reason?String(pr.acceptance.reason).replace(/\.?$/,'.'):'Landed upstream.'} The original PR is closed on GitHub.`;
 function reviewFallback(pr,v){
  const rabbit=(pr.reviews||[]).filter(r=>/^coderabbit(?:ai)?(?:\[bot\])?$/i.test(r.author?.login||'')).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||'')))[0];
  const asked=requestedReviewers(pr);
@@ -3229,8 +3488,10 @@ function rabbitThreads(rows){
  const check=rows.find(x=>x.id==='coderabbit'),busy=['running','pending'].includes(check?.state);
  // Threads CodeRabbit itself rates minor or below are advice: they warn rather than fail the station.
  const items=f?.rabbitItems||[],minor=n&&items.length===n&&items.every(it=>MINOR_SEVERITY.test(String(it.severity||'')));
- const own={...(check||f),id:'coderabbit',name:'Actionable findings',kind:'review-tool',
-  ...(busy?{}:n?{state:minor?'advisory':'failed',owner:'You',tally:{open:n},items,reason:minor?`${n} minor CodeRabbit ${n===1?'thread':'threads'} still open on this head. Advice, not a blocker, unless the branch rules require resolved conversations.`:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
+ // A paused or partial review of this head stays a gate of its own: the open threads do not cover what it never read.
+ const coverage=check?.state==='stale'?{reason:check.reason}:null;
+ const own={...(check||f),id:'coderabbit',name:'Actionable findings',kind:'review-tool',...(coverage?{coverage}:{}),
+  ...(busy?{}:n?{state:coverage?'stale':minor?'advisory':'failed',owner:'You',tally:{open:n},items,reason:minor?`${n} minor CodeRabbit ${n===1?'thread':'threads'} still open on this head. Advice, not a blocker, unless the branch rules require resolved conversations.`:`${n} open CodeRabbit ${n===1?'thread':'threads'} on this head. Resolve each, or push a fix that outdates it.`}
    :check?.state==='failed'?{}:{state:'passed',owner:null,tally:{open:0},reason:'No open CodeRabbit threads on this head.'})};
  const others=t?.others||0,rest=others?{...f,tally:{open:others},reason:`${others} open inline ${others===1?'thread':'threads'} from people or other bots.`}:null;
  return rows.flatMap(x=>x.id==='coderabbit'?[own]:x.id==='findings'?[...(!check&&n?[own]:[]),...(rest?[rest]:[])]:[x]);
@@ -3271,7 +3532,8 @@ function gateRun(pr,x){
 }
 function gateLanes(pr,station,{jobs=true}={}){
  return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
-  if(x.id==='coderabbit'&&(bad||x.state==='advisory')&&x.items?.length)return x.items.map(findingLane);
+  if(x.id==='coderabbit'&&(bad||['advisory','stale'].includes(x.state))&&x.items?.length)return [...x.items.map(findingLane),
+   ...(x.coverage?[{...plainLane('coderabbit:coverage','Review of this head','scan','warn','incomplete',x.coverage.reason||'CodeRabbit has not fully reviewed this head.'),coverage:true,...at}]:[])];
   if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run);
   if(run){const spec=run.specialists?.total?run.specialists:null,j=spec||run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
    const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
@@ -3287,16 +3549,18 @@ const PHASE_WHERE={runtime:'tests failed','image build':'image build failed',cle
 function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
  if(!members.length)return row?[plainLane('dispatch-none','Dispatched E2E','rocket','warn',row.state==='needs-assessment'?'activity unknown':'not run yet',row.reason)]:[];
- return members.map(m=>{const state=GATE_STATE[m.state]||'run',j=m.jobs||{},good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
+ return members.map(m=>{const state=GATE_STATE[m.state]||'run',all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
+  const plumb=unit==='tests'?(all.passed||0)+(all.failed||0)+(all.running||0)-total:0,attempt=m.attempt>1?` Attempt ${m.attempt}.`:'';
+  const note=[m.note||'',plumb?`Plus ${plural(plumb,'setup or summary job')} (${all.passed||0}/${(all.passed||0)+(all.failed||0)+(all.running||0)} jobs passed in all).`:'',attempt.trim()].filter(Boolean).join(' ');
   const a=Date.parse(m.startedAt),b=state==='run'?Date.now():Date.parse(m.updatedAt);
   // A run on an earlier head says nothing about this one: it is not dispatched here yet, and its old result is history.
   if(m.state==='stale')return {...plainLane(`dispatch-${m.id}`,m.name,'rocket','skip','not dispatched',[`Not dispatched on this head yet.`,total?`Last run on an earlier head: ${good}/${total} jobs passed${fail?`, ${fail} failed`:''}.`:'',m.note||''].filter(Boolean).join('\n')),
-   gate:false,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,stale:true,where:'earlier head',whereNote:'Its last run was on an earlier head.'};
-  return {id:`dispatch-${m.id}`,name:m.name,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,icon:'rocket',state,unit:'jobs',reason:m.note,waiting:m.state==='pending'&&!good&&!fail,
+   gate:false,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,stale:true,lastState:m.ranState,where:'earlier head',whereNote:'Its last run was on an earlier head.'};
+  return {id:`dispatch-${m.id}`,name:m.name,label:m.name.length>36?`${m.name.slice(0,35)}…`:m.name,icon:'rocket',state,unit,reason:note,waiting:m.state==='pending'&&!good&&!fail,
    stale:m.state==='stale',where:m.state==='stale'?'earlier head':m.setup?'setup failed':m.phases?.length===1&&PHASE_WHERE[m.phases[0]]?PHASE_WHERE[m.phases[0]]:m.bound==='time'?'from main':'',whereNote:m.bound==='time'?'Ran from the default branch; matched to this head by PR number and start time.':'',
    passed:good,failed:fail,running:busy,skipped:j.skipped||0,ran:total,ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,total)),fticks:Array.from({length:fail},(_,i)=>(good+i+1)/Math.max(1,total)),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};});
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:dispatchLanes(pr)});
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
@@ -3407,7 +3671,7 @@ function relatedLane(pr){
  return [{...plainLane('related','Related work','link','warn',list,`${who} pointed to ${list}. Check whether either must land first, and say so in the PR or cover both orders with a test.`),info:true}];
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
-const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.kind==='checks'||r.id==='promotion'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
+const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.kind==='checks'||r.id==='promotion'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection','findings'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
 /* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
    workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
 const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push; its findings are its open threads in the PR Files tab.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
@@ -3473,12 +3737,18 @@ function liveFrame(pr,run,local,worktree=local){
  const locals=localLanes(last,pr).filter(l=>l.word!=='no record');
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
- for(const [i,cats] of Object.entries(base.islands))if(cats?.length){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
+ // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
+ for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
+ // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
+ if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
+ // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
+ const spec=gateRun(pr,readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review)||{})?.specialists;
+ if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles. E2E that ran on this head and an approval stay. */
  const ahead=own.pending>0||(base.islands[JS.images]||[]).some(c=>c.state==='run')||readyRows(pr).some(x=>STATION_OF(x)===JS.review&&x.id!=='human'&&['running','pending'].includes(x.state));
  if(ahead&&!pr.isDraft){
-  if(!(base.islands[JS.e2e]||[]).some(c=>!c.stale&&['pass','fail','run'].includes(c.state))){delete subs[JS.e2e];delete subTones[JS.e2e];}
+  if(!e2eFailedEarlier(base.islands[JS.e2e])&&!(base.islands[JS.e2e]||[]).some(c=>!c.stale&&['pass','fail','run'].includes(c.state))){delete subs[JS.e2e];delete subTones[JS.e2e];}
   if(subTones[JS.queue]!=='pass'){delete subs[JS.queue];delete subTones[JS.queue];}
  }
  if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
@@ -3749,6 +4019,8 @@ function selfImproveDialog(pr){
  openModal(draw(),{label:'dialog-title',render:draw});
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
+// One PR chip as Live draws it; the Map tab draws the same chips.
+function livePick(e,on,attrs){return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 function journeyLive({compact=false,project=null}={}){
  const live=compact?liveEntries(project,{all:true}):journeyResolve(),isLive=compact||jl.mode==='live',moving=live.filter(e=>e.motion).length;
  if(compact&&!live.length)return '';
@@ -3763,7 +4035,7 @@ function journeyLive({compact=false,project=null}={}){
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
  // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
  const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>`<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${e.pr.id===jl.livePr?'on':''}" data-do="jlLivePick" data-id="${esc(e.pr.id)}" aria-pressed="${e.pr.id===jl.livePr}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`).join('')}</div>
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>livePick(e,e.pr.id===jl.livePr,`data-do="jlLivePick" data-id="${esc(e.pr.id)}"`)).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
@@ -3976,7 +4248,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const flight=replay||lane.peek?0:jlFly(root,from,node,back);
  if(!flight&&!replay)jlSetLit(root,node/JL_SPAN);
  // A later station already known to fail or pass (changes requested at Approval while E2E runs) shows its verdict too.
- const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
+ // Dispatched E2E run on the head on their own, so a set that finished shows its result while the orb waits earlier.
+ const e2eDone=i=>isLive&&i>node&&i===JS.e2e&&(e2eFailedEarlier(f.islands?.[i])||(f.islands?.[i]||[]).some(c=>!c.stale&&['pass','fail'].includes(c.state))&&!(f.islands[i]).some(c=>c.state==='run'));
+ const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||e2eDone(i)||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
  const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
@@ -3997,7 +4271,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
   const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
-  const ahead=isLive&&!before&&i>node&&i===JS.review?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;
+  const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;
   el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
   el.classList.toggle('ahead-fail',ahead==='fail');el.classList.toggle('tone-amethyst',isLive&&i===node&&lanesRunning(f.islands?.[i]));
   const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
@@ -4239,10 +4513,8 @@ function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,
 function modelOptions(){
  const model=state.settings?.model||'',all=cursorModels(),groups=modelGroups(all,{query:ui.modelFilter||''});
  const auto=!model||model==='auto',shown=groups.flatMap(([,list])=>list).some(m=>m.id===model);
- const opt=m=>`<option value="${esc(m.id)}" ${m.id===model?'selected':''}>${esc(String(m.label).replace(/\s+/g,' '))}</option>`;
- const current=!auto&&!shown?`<option value="${esc(model)}" selected disabled>Current: ${esc(modelLabel(model))} (outside this list)</option>`:'';
- const body=groups.filter(([,list])=>list.length).map(([name,list])=>`<optgroup label="${name}">${list.map(opt).join('')}</optgroup>`).join('');
- return `<option value="" ${auto?'selected':''}>Auto (Cursor default)</option>`+current+body;
+ const current=!auto&&!shown?[{value:model,label:`Current: ${modelLabel(model)} (outside this list)`,disabled:true}]:[];
+ return [{value:'',label:'Auto (Cursor default)'},...current,...groups.filter(([,list])=>list.length).flatMap(([name,list])=>list.map(m=>({value:m.id,label:String(m.label).replace(/\s+/g,' '),group:name})))];
 }
 function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
@@ -4254,9 +4526,9 @@ function agentSetupSteps(id,c){
 function agentModelRow(id,c){
  if(id==='codex')return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">Codex default</span><small>Codex uses the default model from your Codex sign-in.</small></div>`;
  const note=!c?'Checking models…':c.modelSource==='cli'?'High or medium recommendations, plus other releases from the last six months. Unverified release dates are hidden.':'Cursor could not list models, so a default list is shown.';
- return `<div class="agent-model"><label class="agent-model-label" for="agent-model">Model</label>
+ return `<div class="agent-model"><label class="agent-model-label" for="agent-model-button">Model</label>
   ${modelGroups(cursorModels()).flatMap(([,list])=>list).length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
-  <label class="select-pill agent-model-select"><select id="agent-model" data-change="agentModel" aria-label="Cursor model">${modelOptions()}</select>${icon('down','select-caret')}</label>
+  ${themedPick({id:'agent-model',change:'agentModel',label:'Cursor model',value:state.settings?.model&&state.settings.model!=='auto'?state.settings.model:'',options:modelOptions()})}
   <small>${esc(note)}</small></div>`;
 }
 function agentCard(id,c){
@@ -4443,6 +4715,14 @@ const actions={
   if(ui.page==='projects'&&ui.batch.ids.size&&p?.queueTracked!==false){ui.batch.ids.has(id)?ui.batch.ids.delete(id):ui.batch.ids.add(id);render();return;}
   setProject(id);ui.tab='prs';go('workspace');
  },
+ mapView:t=>{ui.mapView=t.dataset.value;if(ui.mapView==='pr'&&!ui.mapPR){const p=project();ui.mapPR=p?(liveEntries(p,{all:true})[0]?.pr||mapLandedPRs(p,mapDays())[0])?.id||null:null;}render();},
+ mapPR:t=>{ui.mapPR=t.dataset.value;ui.mapView='pr';render();},
+ mapDays:t=>{ui.mapDays=Number(t.dataset.value);ui.mapLandedAll=false;render();},
+ churnDays:t=>{ui.churnDays=Number(t.dataset.value);render();},
+ mapLandedAll:()=>{ui.mapLandedAll=true;render();},
+ mapPick:t=>{ui.mapPick=t.dataset.id||null;render();},
+ mapDisc:t=>{const k=t.dataset.key;ui.mapDisc=ui.mapDisc||new Set();ui.mapDisc.has(k)?ui.mapDisc.delete(k):ui.mapDisc.add(k);render();},
+ mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('pulsar-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
@@ -4557,6 +4837,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  bulkFix:t=>{ui.bulkFix=t.dataset.value==='repair'?'repair':'loop';render();},
  bulkMode:t=>{ui.bulkMode=t.dataset.value==='serial'?'serial':'parallel';render();},
  bulkDismiss:()=>{ui.queueSeen=state.prQueue?.id||'';render();},
+ queueRetry:async t=>{try{const q=await api('/api/pr-queue',{items:[{prId:t.dataset.pr,command:t.dataset.command}],serial:true,publish:t.dataset.publish==='1',fullAccess:t.dataset.full==='1'});
+  const it=q.items.findLast(x=>x.prId===t.dataset.pr);if(it?.status==='skipped')throw new Error(`#${it.number}: ${it.reason}`);toast(`#${it?.number||''} queued.`);await load();}catch(e){toast(e.message,'error');}},
  bulkClear:()=>{ui.bulkPRs=[];render();},
  bulkStart:()=>bulkDialog(),
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
@@ -4771,6 +5053,7 @@ const changes={
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
+ mapRadius:t=>{ui.mapRadius=t.checked;render();},
  agentModel:t=>saveAgent({model:t.value}),
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };

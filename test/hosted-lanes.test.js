@@ -113,5 +113,5 @@ test('open CodeRabbit threads show at CodeRabbit and put the trouble there; othe
   const {journeyTrouble}=await import('../public/pr-status.js');
   const pr={headRefOid:'h',statusCheckRollup:[],readiness:{head:'h',state:'blocked',gate:'findings',rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:0}}]}};
   assert.equal(journeyTrouble(pr),'rabbit');
-  assert.equal(journeyTrouble({...pr,readiness:{...pr.readiness,rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:1}}]}}),'review');
+  assert.equal(journeyTrouble({...pr,readiness:{...pr.readiness,rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:1}}]}}),'queue','threads from people sit at Approval, not at the Advisor');
 });

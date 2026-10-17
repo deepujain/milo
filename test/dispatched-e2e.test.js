@@ -217,3 +217,14 @@ test('a watched PR has a one-line Live caption: blockers first, then counts',()=
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,mergeable:'CONFLICTING',statusCheckRollup:[check('unit')],evidence:{head:H,dispatched:old}};
  assert.equal(watchReport(pr).short,'Merge conflict with base · 2 selected E2E not rerun.');
 });
+
+test('a set counts its tests apart from the setup, image and summary jobs every set repeats',()=>{
+ const plumbing=[job('generate-matrix','passed'),job('package-openshell-sdk','passed'),job('base-image-publication','passed')];
+ const [r]=dispatchJobs([{id:1,name:'E2E PR #7',status:'completed',conclusion:'failure',jobList:[...plumbing,
+  job('Onboarding: resumes interrupted setup from recorded progress (docker) / no provider credential','passed'),
+  job('Protected managed-image startup (linux/amd64)','passed'),job('Protected managed-image GPU and local inference','failed'),
+  job('Cloud onboard (docker)','failed'),job('Relevant E2E','failed')]}]);
+ assert.equal(jobPhase('Onboarding: resumes interrupted setup from recorded progress (docker) / no provider credential'),'runtime','a matrix test is a test, even with setup in its title');
+ assert.deepEqual([r.jobs.passed,r.jobs.failed,r.jobs.total],[5,3,8],'job counts still match GitHub');
+ assert.deepEqual(r.jobs.tests,{total:4,passed:2,failed:2,running:0});
+});

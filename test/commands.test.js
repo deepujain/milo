@@ -142,3 +142,11 @@ test('standing instructions name the run by PR number',async()=>{
   assert.equal(standingTarget([{number:7},{number:8},{number:9}]),'PRs #7, #8 and #9');
   assert.equal(standingTarget([]),"this run's PR");
 });
+
+test('a PR from a renamed repository runs under its project, and an unknown repository says to add it',()=>{
+ const projects=[{id:'o--old',name:'Old',repo:'o/old'}];
+ const pr={id:'p1',number:7,repo:'o/old',state:'OPEN',url:'https://github.com/o/new-name/pull/7'};
+ const spec=commandSpec({command:'loop',target:'o--old',prIds:['p1']},projects,'',[pr]);
+ assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
+ assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Pulsar project yet\. Add it with Add project/);
+});

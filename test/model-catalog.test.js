@@ -30,9 +30,12 @@ test('existing hidden selection remains selected instead of silently switching t
  const fn=source.slice(source.indexOf('function modelOptions(){'),source.indexOf('function agentSetupSteps'));
  const context={state:{settings:{model:'gpt-5.2'}},ui:{},cursorModels:()=>models,modelGroups:m=>modelGroups(m,{now}),modelLabel:id=>id,esc:s=>s};
  vm.createContext(context);vm.runInContext(fn,context);
- const html=vm.runInContext('modelOptions()',context);
- assert.match(html,/<option value="gpt-5.2" selected disabled>/);
- assert.equal((html.match(/ selected/g)||[]).length,1);
+ const opts=vm.runInContext('modelOptions()',context);
+ const hidden=opts.find(o=>o.value==='gpt-5.2');
+ assert.ok(hidden?.disabled,'the hidden current model stays listed, as the choice, and cannot be picked again');
+ assert.equal(opts.filter(o=>o.value==='gpt-5.2').length,1);
  context.state.settings.model='gpt-5.6-sol-high';
- assert.match(vm.runInContext('modelOptions()',context),/<option value="gpt-5.6-sol-high" selected>/);
+ const shown=vm.runInContext('modelOptions()',context);
+ assert.ok(shown.some(o=>o.value==='gpt-5.6-sol-high'&&!o.disabled&&o.group));
+ assert.ok(!shown.some(o=>o.disabled));
 });
