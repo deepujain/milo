@@ -424,6 +424,8 @@ async function syncProject(project) {
         if(!project.mergedPending||project.mergedCount!==before||Date.now()-Date.parse(project.mergedPendingAt||observedAt)>600000){delete project.mergedPending;delete project.mergedPendingAt;}else project.mergedPendingAt||=observedAt;
       } catch(e) { project.mergedError=e.message; }
     }
+    // The branch the project tracks. PRs into another long-lived branch belong to a different line of work.
+    if(!project.defaultBranch)try{project.defaultBranch=(await defaultBranchMemo(project.repo,async()=>(await gh(['api',`repos/${project.repo}`,'--jq','.default_branch'])).trim()))||undefined;}catch{}
     if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
     const changed=!project.observedAt||project.openCount!==rows.length;
     project.observedAt=observedAt;project.author=login;project.openCount=rows.length;project.incomplete=rows.length>=1000;

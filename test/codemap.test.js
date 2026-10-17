@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 import {parseImports,resolveImport,buildMap,layoutMap,areaOf,isSource,codeOnly,tsOutDirs,classifyFile} from '../lib/codemap.js';
-import {indexMap,prView,chainOf,overlapView,heatView,seedsOf,isTest,isE2E,testReach,coverageView,testsFor,churnView} from '../public/codemap.js';
+import {indexMap,prView,chainOf,overlapView,heatView,seedsOf,isTest,isE2E,testReach,coverageView,testsFor,churnView,folderTree,findFolder,squarify,layoutTree} from '../public/codemap.js';
 
 const specs=(path,text)=>parseImports(path,text).map(x=>x.spec);
 
@@ -183,6 +183,22 @@ test('churn counts commits per file on the map, ranks hot files, and lists the u
  const folders=layoutMap(buildMap(tested,{maxNodes:4})),fv=churnView(folders,indexMap(folders),{days:90,files});
  assert.equal(fv.elsewhere.length,1,'on a folder map each file counts toward its folder');
  assert.equal([...fv.by.values()].reduce((n,c)=>n+c[0],0),14);
+});
+
+test('the folder tree joins single-folder chains, and every box keeps its share of the area inside its parent',()=>{
+ const map={nodes:[{id:'a/b/c/x.ts',lines:300},{id:'a/b/c/y.ts',lines:100},{id:'a/z.ts',lines:100},{id:'top.ts',lines:500}]};
+ const t=folderTree(map),a=t.kids.get('a');
+ assert.equal(t.size,1000);assert.equal(t.files,4);
+ const bc=[...a.kids.values()].find(c=>c.leaf==null);
+ assert.deepEqual([bc.name,bc.path],['b/c','a/b/c'],'a/b/c has one folder per level, shown as one box');
+ assert.equal(findFolder(t,'a/b/c'),bc);
+ const items=[{size:6},{size:3},{size:2},{size:1}],r=squarify(items,0,0,120,80);
+ r.forEach((b,k)=>assert.ok(Math.abs(b.w*b.h-120*80*items[k].size/12)<1e-6,'area matches size'));
+ for(const b of r){assert.ok(b.x>=-1e-9&&b.y>=-1e-9&&b.x+b.w<=120+1e-9&&b.y+b.h<=80+1e-9);}
+ for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const p=r[i],q=r[j];assert.ok(p.x+p.w<=q.x+1e-9||q.x+q.w<=p.x+1e-9||p.y+p.h<=q.y+1e-9||q.y+q.h<=p.y+1e-9,'no overlap');}
+ const boxes=layoutTree(t,0,0,400,300),leaves=boxes.filter(b=>b.t.leaf!=null);
+ assert.equal(leaves.length,4);
+ assert.ok(boxes.find(b=>b.t===a).head>0,'a top folder big enough gets a name strip');
 });
 
 test('the page draws no browser dropdowns',async()=>{

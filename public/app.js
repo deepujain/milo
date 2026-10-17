@@ -17,7 +17,7 @@ import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.
 import {startCrayon,CRAYON_SKY,CRAYON_TOGGLE,PLANE_SVG,LADYBUG_SVG} from './crayon.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
-import {mountCodeMap,indexMap,prView,overlapView,heatView,heatColor,chainOf,seedsOf,kindsOf,testReach,coverageView,testsFor,churnView,AREA_COLORS,PR_COLORS,HEAT,CHURN,CHURN_BADGE,CHANGED,REACHED,TESTED,E2E_ONLY,UNTESTED,TEST_FILE,RADIUS_HOPS} from './codemap.js';
+import {mountCodeMap,focusCodeMap,indexMap,prView,overlapView,heatView,heatColor,chainOf,seedsOf,kindsOf,testReach,coverageView,testsFor,churnView,REACH_TEST,REACH_E2E,AREA_COLORS,PR_COLORS,HEAT,CHURN,CHURN_BADGE,CHANGED,REACHED,TESTED,E2E_ONLY,UNTESTED,TEST_FILE,RADIUS_HOPS} from './codemap.js';
 // Loaded lazily so an older local server that cannot serve it still renders every other page.
 /* ───────────────────────── Primitives ───────────────────────── */
 
@@ -488,6 +488,11 @@ function tpickSet(box,open){
  menu.hidden=!open;box.classList.toggle('is-open',open);btn.setAttribute('aria-expanded',String(open));pickOpen=open?box.dataset.tpick:null;
  if(open)(menu.querySelector('[aria-selected="true"]:not(:disabled)')||menu.querySelector('.pick-option:not(:disabled)'))?.focus();
 }
+// The map's legend colors light their files while pointed at or focused, without re-rendering the page.
+for(const [on,off] of [['pointerover','pointerout'],['focusin','focusout']]){
+ document.addEventListener(on,e=>{const b=e.target.closest?.('[data-map-focus]');if(b)focusCodeMap(b.dataset.mapFocus);});
+ document.addEventListener(off,e=>{const b=e.target.closest?.('[data-map-focus]');if(b&&!b.contains(e.relatedTarget))focusCodeMap(null);});
+}
 document.addEventListener('click',e=>{
  const box=e.target.closest?.('[data-tpick]');
  for(const other of document.querySelectorAll('[data-tpick].is-open'))if(other!==box)tpickSet(other,false);
@@ -712,7 +717,7 @@ function workspaceTabs(prCount,p=null){
  if(!p||p.provider==='github')loadAssigned(receiptScope(p));
  const mine=assigned.get(receiptScope(p))?.data;
  const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],p?['issues','book','Research',launchNow]:['issues','rocket','Launch',launchNow]];
- if(shown.length||ui.tab==='live')tabs.push(['live','activity','Live',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','PR Journey',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
@@ -852,16 +857,17 @@ function loadMapPRs(p,set,days,id=''){
  return next;
 }
 const sameRepo=(x,p)=>String(x.repo||'').toLowerCase()===p.repo.toLowerCase();
-const mapOpenPRs=p=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='OPEN');
-const mapLandedPRs=(p,days)=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='MERGED'&&x.mergedAt&&Date.parse(x.mergedAt)>=Date.now()-days*864e5).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt)));
+const mapOpenPRs=p=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='OPEN'&&!offLine(x,p));
+const mapLandedPRs=(p,days)=>state.prs.filter(x=>sameRepo(x,p)&&!offLine(x,p)&&x.state==='MERGED'&&x.mergedAt&&Date.parse(x.mergedAt)>=Date.now()-days*864e5).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt)));
 // What the cloud shows right now, and the PR records with their files that it needs.
 function mapState(p,cm){
  const days=mapDays(),open=loadMapPRs(p,'open'),view=ui.mapView||'main';
  const landed=view==='landed'?loadMapPRs(p,'landed',days):cm.sets[`landed:${days}`]||null;
  if(view==='tests')return {view,prs:[]};
  if(view==='churn'){const c=loadChurn(p,churnDays());return {view,churn:c,prs:[]};}
- if(view==='open')return {view,set:open,prs:open.prs||[]};
- if(view==='landed')return {view,set:landed,prs:landed?.prs||[]};
+ const onLine=xs=>(xs||[]).filter(x=>!offLine(state.prs.find(y=>y.id===x.id)||{baseRefName:x.base,repo:p.repo},p));
+ if(view==='open')return {view,set:open,prs:onLine(open.prs)};
+ if(view==='landed')return {view,set:landed,prs:onLine(landed?.prs)};
  if(view==='pr'){
   // A PR already read with its set is used as is; any other one Live lists (a closed PR, an older landing) is read alone.
   let set=[open,landed].find(x=>x?.prs?.some(y=>y.id===ui.mapPR))||null;
@@ -873,13 +879,15 @@ function codemapMount(){
  const host=document.getElementById('codemap-host'),p=project(),cm=p&&codemaps.get(p.id);
  if(!host||!cm?.map)return;
  const v=mapState(p,cm);
- mountCodeMap(host,{map:cm.map,ix:cm.ix,prs:v.prs,view:v.view,pr:v.pr,radius:ui.mapRadius!==false,churn:v.churn?.data||null,pick:ui.mapPick&&cm.ix.at.has(ui.mapPick)?ui.mapPick:null,onPick:id=>{ui.mapPick=id;render();}});
+ mountCodeMap(host,{map:cm.map,ix:cm.ix,prs:v.prs,view:v.view,pr:v.pr,radius:ui.mapRadius!==false,churn:v.churn?.data||null,focus:ui.mapFocus||null,pick:ui.mapPick&&cm.ix.at.has(ui.mapPick)?ui.mapPick:null,onPick:id=>{ui.mapPick=id;render();}});
 }
 const ghPath=path=>path.split('/').map(encodeURIComponent).join('/');
 const mapLink=(map,path,line,label)=>`<a class="codemap-gh" href="https://github.com/${esc(map.repo)}/${map.grain==='folder'&&!line?'tree':'blob'}/${esc(map.sha)}/${esc(ghPath(path))}${line?`#L${line}`:''}" target="_blank" rel="noreferrer">${label||`<code>${esc(path)}</code>`}${icon('external')}</a>`;
 // A file as its name with the folder after it, dimmed, on one line; the full path is in the tooltip.
 const mapNode=(id,extra='',note='')=>{const k=id.lastIndexOf('/'),name=id.slice(k+1),dir=k>0?id.slice(0,k):'';
  return `<button type="button" class="codemap-node" data-do="mapPick" data-id="${esc(id)}" title="${esc(id)}">${extra}<span class="codemap-name">${esc(name)}</span>${dir?`<span class="codemap-dir">${esc(dir)}</span>`:''}${note?`<small class="codemap-note">${note}</small>`:''}</button>`;};
+// Each view opens with the question it answers, the answer in one line, and what the colors mean.
+const mapAsk=(q,answer,keys)=>`<div class="codemap-ask"><small>${q}</small><strong>${answer}</strong>${keys?.length?`<div class="codemap-swatches" role="group" aria-label="Light up on the map">${keys.map(([c,l])=>`<button type="button" class="codemap-swatch${ui.mapFocus===c?' on':''}" data-do="mapFocus" data-value="${c}" data-map-focus="${c}" aria-pressed="${ui.mapFocus===c}"><i style="background:${c};--c:${c}"></i><span>${l}</span></button>`).join('')}</div><p class="codemap-hint">Point at a color to light up just those files; click to keep it lit.</p>`:''}</div>`;
 const mapBadge=(n,color)=>`<i class="codemap-hop"${color?` style="--hop:${color}"`:''}>${n}</i>`;
 // A short list of files with the rest one click away.
 function mapRows(key,xs,row,first=6){
@@ -903,7 +911,7 @@ function mapCheck(map){
   <p>Imports inside the repository: <b>${c.followed.toLocaleString()}</b> of <b>${c.local.toLocaleString()}</b> followed (${pct}%).${c.build?` ${c.build} of them name build output such as <code>dist/</code> and are drawn to the source file it is built from.`:''}${c.data?` ${c.data} point at data files such as JSON, which are not drawn.`:''}</p>
   ${c.missed?`<p><b>${c.missed}</b> could not be followed, most often a path written in a string that a script runs from another folder:</p><ul class="codemap-list">${c.missed_samples.slice(0,25).map(([f,l,s])=>`<li>${mapLink(map,f,l,`<code>${esc(f)}:${l}</code>`)}<small class="muted">${esc(s)}</small></li>`).join('')}${c.missed>25?`<li class="muted">and ${c.missed-25} more</li>`:''}</ul>`:''}
   <p>${c.external.toLocaleString()} imports of packages and the standard library are not drawn.</p>
-  <p>Comments and code inside template strings are not read as imports. Click any dot to check a line yourself: each import links to the line it was read from on GitHub, at this commit.</p>`;
+  <p>Comments and code inside template strings are not read as imports. Click any file to check a line yourself: each import links to the line it was read from on GitHub, at this commit.</p>`;
  return mapDisc('check',`${icon('shield')}How this map was checked <em>${pct}% of imports followed</em>`,body);
 }
 function mapPickPanel(map,ix,id,view){
@@ -924,7 +932,7 @@ function mapRadiusBlock(map,ix,view,tr,grain){
  const hopNote=i=>`${view.hop.get(i)===1?'imports a changed file':`${view.hop.get(i)} steps away`}`;
  return `<div class="codemap-hops" role="list">${byHop.map((n,k)=>`<div role="listitem"><b>${n.toLocaleString()}</b><span class="codemap-bar"><i style="width:${Math.max(n?4:0,100*n/most)}%"></i></span><small>${k===0?'import a changed file':`${k+1} steps away`}</small></div>`).join('')}</div>
   <h5 class="codemap-h">${icon('check')}Tests that reach it <em>${tr.tests.length.toLocaleString()}</em>${tr.e2e?`<small>${tr.e2e.toLocaleString()} end to end</small>`:''}</h5>
-  ${tr.tests.length?mapRows(`tests:${view.seeds.join(',')}`,tr.tests,i=>mapNode(map.nodes[i].id,mapBadge(view.hop.get(i),r.test[i]===2?E2E_ONLY:TESTED),[view.hop.get(i)===0?'changed by this PR':'',r.test[i]===2?'end to end':''].filter(Boolean).join(' · ')),5):`<p class="muted">No test imports a changed file within ${RADIUS_HOPS} steps.</p>`}
+  ${tr.tests.length?mapRows(`tests:${view.seeds.join(',')}`,tr.tests,i=>mapNode(map.nodes[i].id,mapBadge(view.hop.get(i),testReach(map,ix).test[i]===2?REACH_E2E:REACH_TEST),[view.hop.get(i)===0?'changed by this PR':'',r.test[i]===2?'end to end':''].filter(Boolean).join(' · ')),5):`<p class="muted">No test imports a changed file within ${RADIUS_HOPS} steps.</p>`}
   <h5 class="codemap-h">${icon('layers')}Code that depends on it <em>${code.length.toLocaleString()}</em></h5>
   ${code.length?mapRows(`code:${view.seeds.join(',')}`,code,i=>mapNode(map.nodes[i].id,mapBadge(view.hop.get(i)),`${hopNote(i)} · imported by ${ix.usedBy[i].length}`),5):'<p class="muted">Only tests import the changed files.</p>'}
   <p class="muted">The number on each file is how many import steps it sits from a change. Click one to see the chain, line by line.</p>
@@ -933,7 +941,7 @@ function mapRadiusBlock(map,ix,view,tr,grain){
 const REACH_NOTE='This follows imports, not which lines run. A test that starts the program as a separate process, loads a file only by its path, or swaps it for a mock does not count as reaching it, so some files shown as not reached are still exercised. Tests are found by folder and name: <code>test/</code>, <code>tests/</code>, <code>__tests__/</code>, <code>e2e/</code>, <code>*.test.*</code>, <code>*.spec.*</code>, <code>*_test.go</code>, <code>test_*.py</code>.';
 function mapTestsPanel(map,ix,grain){
  const c=coverageView(map,ix),pct=c.source?Math.round(100*c.reached/c.source):100;
- return `<h4>Test reach</h4>
+ return `${mapAsk('Which code does no test touch?',`${c.gaps.length.toLocaleString()} of ${c.source.toLocaleString()} source ${grain} (${100-pct}%)`)}<h4>Test reach</h4>
   <p><b>${c.reached.toLocaleString()}</b> of <b>${c.source.toLocaleString()}</b> source ${grain} (${pct}%) are imported by a test, directly or through other ${grain}. <b>${c.gaps.length.toLocaleString()}</b> are not.</p>
   <div class="codemap-key codemap-heat"><span><i style="background:${TESTED}"></i>Unit or integration <em>${c.unit.toLocaleString()}</em></span><span><i style="background:${E2E_ONLY}"></i>End to end only <em>${c.e2eOnly.toLocaleString()}</em></span><span><i style="background:${UNTESTED}"></i>No test <em>${c.gaps.length.toLocaleString()}</em></span><span><i style="background:${TEST_FILE}"></i>Test ${grain} <em>${c.tests.toLocaleString()}</em></span></div>
   ${c.gaps.length?`<h5 class="codemap-h">${icon('alert')}No test reaches these <em>${c.gaps.length.toLocaleString()}</em></h5><p class="muted">The most imported first: a break there spreads furthest.</p>
@@ -948,8 +956,9 @@ function mapChurnPanel(map,ix,set,days,grain){
  const note=([i,c])=>`${map.grain==='folder'?'at least ':''}${c[1]} ${c[1]===1?'person':'people'} · imported by ${ix.usedBy[i].length}${r.test[i]?' · test':''}`;
  const row=([i,c])=>mapNode(map.nodes[i].id,mapBadge(c[0],CHURN_BADGE[v.level(c[0])]),note([i,c]));
  const labels=[`fewer than ${v.cut[2]}`,`${v.cut[2]} or more`,`${v.cut[1]} or more`,`${v.cut[0]} or more`];
- return `<h4>Churn in the last ${days} days</h4>
-  <p><b>${h.commits.toLocaleString()}</b> commits by <b>${h.people}</b> ${h.people===1?'person':'people'} on <code>${esc(map.branch||'main')}</code> since ${esc(h.since)} changed <b>${v.touched.toLocaleString()}</b> ${grain} on the map. The hotter the dot, the more commits changed it.</p>
+ const hot=v.top[0];
+ return `${mapAsk('What code changes the most?',hot?`<code>${esc(map.nodes[hot[0]].id.split('/').pop())}</code> changed ${hot[1][0]} times in ${days} days`:'Nothing changed in this window')}<h4>Churn in the last ${days} days</h4>
+  <p><b>${h.commits.toLocaleString()}</b> commits by <b>${h.people}</b> ${h.people===1?'person':'people'} on <code>${esc(map.branch||'main')}</code> since ${esc(h.since)} changed <b>${v.touched.toLocaleString()}</b> ${grain} on the map. The hotter the box, the more commits changed it.</p>
   <div class="codemap-key codemap-heat">${labels.map((l,k)=>`<span><i style="background:${CHURN[k]}"></i>${esc(l)} commits</span>`).join('')}</div>
   ${v.top.length?`<h5 class="codemap-h">${icon('flame')}Changed most</h5>${mapRows('churn:top',v.top,row,8)}`:''}
   ${v.risky.length?`<h5 class="codemap-h">${icon('alert')}Changing often, no test reaches them</h5><p class="muted">Where a quiet break is most likely to land unnoticed.</p>${mapRows('churn:risky',v.risky,row,6)}`:''}
@@ -957,6 +966,7 @@ function mapChurnPanel(map,ix,set,days,grain){
   ${v.areas.length?`<table class="codemap-areas"><thead><tr><th>Area</th><th>${grain==='files'?'Files':'Folders'}</th><th>Commits</th></tr></thead><tbody>${v.areas.slice(0,8).map(a=>`<tr><td>${esc(a.name)}</td><td>${a.files}</td><td>${a.commits.toLocaleString()}</td></tr>`).join('')}</tbody></table>`:''}
   <p class="muted">Counts every non-merge commit on ${esc(map.branch||'main')}, by anyone. A file that was renamed counts only under its current name, and only from the rename on. A commit that touches a file once counts once, however many lines it changed.</p>`;
 }
+const mapTopFolders=map=>new Set(map.nodes.map(d=>d.id.includes('/')?d.id.split('/')[0]:'(root)'));
 function mapWorkspace(p){
  if(!p)return emptyState('compass','Pick a project','The map draws one project\'s code at a time.');
  const cm=mapEntry(p);
@@ -966,13 +976,11 @@ function mapWorkspace(p){
  const openList=mapOpenPRs(p),landedList=mapLandedPRs(p,days);
  const shown=ui.mapView||'main';
  const head=`<div class="codemap-head"><div><h3>${esc(p.repo)} ${esc(map.branch||'main')}</h3><p class="muted">${map.nodes.length.toLocaleString()} ${grain} · ${map.edges.length.toLocaleString()} imports · <code>${esc(map.sha.slice(0,10))}</code> · checked ${relative(map.checkedAt)}</p></div>
-  ${segmented('mapView',[['main','Main'],['pr','One PR'],['open','All open',openList.length],['landed','Landed',landedList.length],['tests','Tests'],['churn','Churn']],shown)}${shown==='landed'?segmented('mapDays',MAP_DAYS,String(days)):shown==='churn'?segmented('churnDays',CHURN_DAYS,String(churnDays())):''}
+  ${segmented('mapView',[['main','Repo'],['pr','PR impact'],['open','Overlaps',openList.length],['landed','My landed',landedList.length],['tests','Untested'],['churn','Hotspots']],shown)}${shown==='landed'?segmented('mapDays',MAP_DAYS,String(days)):shown==='churn'?segmented('churnDays',CHURN_DAYS,String(churnDays())):''}
   <button type="button" class="button ghost compact" data-do="mapRefresh"${cm.loading?' disabled':''}>${icon('refresh')}${cm.loading?'Refreshing':'Refresh'}</button></div>`;
- const live=liveEntries(p,{all:true}),liveIds=new Set(live.map(e=>e.pr.id));
- const older=landedList.filter(x=>!liveIds.has(x.id)).map(x=>({pr:x,frame:{...liveFrame(x,null,null,null),status:'landed'}}));
- const extra=ui.mapLandedAll?older:older.slice(0,8);
+ const live=liveEntries(p,{all:true});
  const pickAttrs=e=>`data-do="mapPR" data-value="${esc(e.pr.id)}"`;
- const chips=`<div class="jl-picker codemap-chips" role="group" aria-label="PRs">${[...live,...extra].map(e=>livePick(e,shown==='pr'&&ui.mapPR===e.pr.id,pickAttrs(e))).join('')}${older.length>extra.length?`<button type="button" class="link-button" data-do="mapLandedAll">${older.length-extra.length} more landed in ${days} days</button>`:''}</div>`;
+ const chips=`<div class="jl-picker codemap-chips" role="group" aria-label="PRs">${live.map(e=>livePick(e,shown==='pr'&&ui.mapPR===e.pr.id,pickAttrs(e))).join('')}</div>`;
  let side='',loading=v.set?.loading?`<p class="codemap-loading"><span class="spinner" aria-hidden="true"></span>Reading each PR's files from GitHub. Landed PRs are read once and kept.</p>`:'';
  const err=v.set?.error?`<p class="codemap-error">${icon('alert')}Could not read the PRs: ${esc(v.set.error)}</p>`:'';
  const radius=ui.mapRadius!==false;
@@ -980,7 +988,7 @@ function mapWorkspace(p){
   const pr=v.pr,view=prView(map,ix,pr.files,{radius}),landed=pr.state==='MERGED';
   const read=pr.files.length,listed=pr.changedFiles;
   const tr=testsFor(map,ix,view);
-  side=`<h4><a href="${esc(pr.url)}" target="_blank" rel="noreferrer">#${pr.number}</a> ${esc(pr.title)}</h4>
+  side=`${mapAsk('What could this PR break?',!view.changed?'Nothing on the map: it changes no source file here':radius?(view.reached?`${(view.reached-tr.tests.length).toLocaleString()} ${grain} of code and ${tr.tests.length.toLocaleString()} ${tr.tests.length===1?'test':'tests'} depend on its changes`:'Nothing imports the files it changes'):`${view.changed} ${view.changed===1?grain.slice(0,-1):grain} changed`,[[CHANGED,`changed by the PR <em>${view.changed}</em>`],...(radius?[[REACHED,`code that imports a change <em>${(view.reached-tr.tests.length).toLocaleString()}</em>`],[REACH_TEST,`unit or integration test <em>${(tr.tests.length-tr.e2e).toLocaleString()}</em>`],...(tr.e2e?[[REACH_E2E,`end-to-end test <em>${tr.e2e.toLocaleString()}</em>`]]:[])]:[])])}<h4><a href="${esc(pr.url)}" target="_blank" rel="noreferrer">#${pr.number}</a> ${esc(pr.title)}</h4>
   <p class="muted">${map.branch&&pr.base&&pr.base!==map.branch?`${landed?`Landed on <code>${esc(pr.base)}</code> ${relative(pr.mergedAt)}`:`Targets <code>${esc(pr.base)}</code>`}. This map reads <code>${esc(map.branch)}</code>, so its files are listed but not placed.`:landed?`Landed ${relative(pr.mergedAt)}. Drawn on today's ${esc(map.branch||'main')}, which may have moved since it merged.`:`${pr.state==='CLOSED'?'Closed without merging':pr.isDraft?'Draft':'Open'} at <code>${esc(String(pr.head||'').slice(0,10))}</code>, drawn on today's ${esc(map.branch||'main')}.`}</p>
   <p class="codemap-count">${listed!=null?`GitHub lists <b>${listed}</b> changed ${listed===1?'file':'files'}; Pulsar read <b>${read}</b>.${listed!==read?` <span class="codemap-warn">${icon('alert')}The counts differ, so this view may be missing files.</span>`:''}`:`Pulsar read <b>${read}</b> changed files from GitHub.`}${pr.error?` <span class="codemap-warn">${esc(pr.error)}</span>`:''}</p>
   <div class="codemap-key"><span><i style="background:${CHANGED}"></i><b>${view.changed}</b> changed ${view.changed===1?grain.slice(0,-1):grain} on the map</span></div>
@@ -993,15 +1001,15 @@ function mapWorkspace(p){
   side=loading||err||'<p class="muted">Pick a PR above.</p>';
  }else if(v.view==='open'){
   const prs=v.prs,o=overlapView(map,ix,prs);
-  side=loading||err||(prs.length?`<h4>${prs.length} open ${prs.length===1?'PR':'PRs'}</h4><p>Each PR in its own color. White dots are ${grain} two or more of them change: whichever lands second has to rebase over the first.</p>
+  side=loading||err||(prs.length?`${mapAsk('Do my open PRs change the same files?',o.shared?`Yes: ${o.shared.toLocaleString()} ${o.shared===1?grain.slice(0,-1):grain} changed by two or more`:prs.length>1?'No, none of them share a file':'Only one PR is open')}<h4>${prs.length} open ${prs.length===1?'PR':'PRs'}</h4><p>Each PR in its own color. White boxes are ${grain} two or more of them change: whichever lands second has to rebase over the first.</p>
   <ul class="codemap-list">${prs.map((x,k)=>`<li class="codemap-legend-row"><i style="background:${PR_COLORS[k%PR_COLORS.length]}"></i><b>#${x.number}</b> ${seedsOf(ix,x.files).length} on the map, ${x.files.length} changed</li>`).join('')}</ul>
   ${o.pairs.length?`<h5>Overlaps</h5><ul class="codemap-list">${o.pairs.slice(0,8).map(r=>`<li><b>#${prs[r.prs[0]].number} and #${prs[r.prs[1]].number}</b> both change ${r.nodes.slice(0,3).map(i=>mapNode(map.nodes[i].id)).join('')}${r.nodes.length>3?`<small class="muted">and ${r.nodes.length-3} more</small>`:''}</li>`).join('')}</ul>`:'<p class="muted">No two open PRs change the same file.</p>'}`:`<p class="muted">You have no open PRs in ${esc(p.repo)}.</p>`);
   if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
  }else if(v.view==='landed'){
   const prs=v.prs,h=heatView(map,ix,prs),all=prs.flatMap(x=>x.files),kinds=kindsOf(all);
   const away=prs.filter(x=>map.branch&&x.base&&x.base!==map.branch),bases=[...new Set(away.map(x=>x.base))];
-  side=loading||err||(prs.length?`<h4>${prs.length} landed ${prs.length===1?'PR':'PRs'} in ${days} days</h4>${away.length?`<p class="muted">${away.length} of them landed on ${bases.map(b=>`<code>${esc(b)}</code>`).join(', ')}, not <code>${esc(map.branch)}</code>, so they are not drawn here.</p>`:''}
-  <p>Together they changed <b>${h.files.toLocaleString()}</b> ${grain} still on main. The hotter the dot, the more of your PRs landed in it.</p>
+  side=loading||err||(prs.length?`${mapAsk('Where did my landed work go?',`${h.files.toLocaleString()} ${grain} in ${h.areas.length} ${h.areas.length===1?'area':'areas'}${h.areas[0]?`, most in ${esc(h.areas[0].name)}`:''}`)}<h4>${prs.length} landed ${prs.length===1?'PR':'PRs'} in ${days} days</h4>${away.length?`<p class="muted">${away.length} of them landed on ${bases.map(b=>`<code>${esc(b)}</code>`).join(', ')}, not <code>${esc(map.branch)}</code>, so they are not drawn here.</p>`:''}
+  <p>Together they changed <b>${h.files.toLocaleString()}</b> ${grain} still on main. The hotter the box, the more of your PRs landed in it.</p>
   <div class="codemap-key codemap-heat">${['1 PR','2 PRs','3 to 4','5 or more'].map((l,k)=>`<span><i style="background:${HEAT[k]}"></i>${l}</span>`).join('')}</div>
   ${KIND_ORDER.filter(k=>k!=='map'&&kinds[k]?.length).length?`<p class="muted">Also changed but not on the map: ${KIND_ORDER.filter(k=>k!=='map'&&kinds[k]?.length).map(k=>`${kinds[k].length} ${esc(KIND_SHORT[k])}`).join('; ')}.</p>`:''}
   ${h.top.length?`<h5>Changed most often</h5><ul class="codemap-list">${h.top.map(([i,ks])=>`<li>${mapNode(map.nodes[i].id,`<i class="codemap-hop" style="--hop:${heatColor(ks.length)}">${ks.length}</i>`)}<small class="muted">${ks.slice(0,4).map(k=>`#${prs[k].number}`).join(', ')}${ks.length>4?' …':''}</small></li>`).join('')}</ul>`:''}
@@ -1014,12 +1022,14 @@ function mapWorkspace(p){
   side=mapChurnPanel(map,ix,v.churn,churnDays(),grain);
   if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
  }else{
-  side=`<h4>How to read it</h4><p>Each dot is a source ${grain==='files'?'file':'folder'} on main, colored by area. Lines are imports. Files near the bottom import nothing from this repo; the higher a file sits, the more layers it builds on. Bigger dots are imported by more files.</p>
-  <p class="muted">Drag to turn, Ctrl+scroll to zoom, click a dot to see what it imports and what imports it, double-click to reset.</p>
+  const tops=[...mapTopFolders(map)];
+  side=`${mapAsk('What is in this repository?',`${map.nodes.length.toLocaleString()} source ${grain} in ${tops.length} top folders`)}
+  <p>Each box is a source ${grain==='files'?'file':'folder'} on ${esc(map.branch||'main')}, sized by its lines and placed inside its folder. Colors mark the main areas.</p>
+  <p class="muted">Click a folder name to open it; the path above the map steps back out, and so does a right-click. Click a file to see what it imports and what imports it.</p>
   <div class="codemap-legend">${map.areas.slice(0,AREA_COLORS.length).map((a,k)=>`<span><i style="background:${AREA_COLORS[k]}"></i>${esc(a.name)} <em>${a.count}</em></span>`).join('')}${map.areas.length>AREA_COLORS.length?`<span><i style="background:#6b7390"></i>${map.areas.length-AREA_COLORS.length} smaller areas</span>`:''}</div>`;
   if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
  }
- return `<section class="codemap">${head}<div class="codemap-body"><div class="codemap-main"><div id="codemap-host" class="codemap-stage"></div>${chips}</div><aside class="codemap-side">${side}${mapCheck(map)}</aside></div></section>`;
+ return `<section class="codemap">${head}<div class="codemap-body"><div class="codemap-main"><div id="codemap-host" class="codemap-stage"></div></div><aside class="codemap-side">${side}${mapCheck(map)}</aside></div>${chips}</section>`;
 }
 function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
@@ -2861,6 +2871,8 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
  if(cats.length===1&&/^\d+ open$/.test(cats[0].word||''))return cats[0].word;
  // One failed gate names what failed rather than counting it.
  const gone=cats.filter(c=>c.state==='fail');if(gone.length===1&&gone[0].gate&&gone[0].word&&!cats.some(c=>c.state==='run'))return gone[0].word;
+ // A station whose only check is a warning says what it found; "0/1 passed" reads as a failure.
+ const counted=cats.filter(c=>!c.info);if(counted.length===1&&counted[0].gate&&counted[0].state==='warn'&&counted[0].word)return counted[0].word;
  if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Pulsar evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running'),waiting=cats.filter(c=>c.state==='run'&&c.waiting).length;
@@ -3158,11 +3170,19 @@ function liveEntries(p,{all=false}={}){
  if(!liveMemo.map.has(key))liveMemo.map.set(key,liveList(p,all));
  return [...liveMemo.map.get(key)];
 }
+/* A project tracks its repository's default branch. A PR into another long-lived branch (a next-version line, say) is a
+   different line of work and stays out of this project's lists; a PR stacked on one of your own PR branches stays in. */
+// Until a sync records the default branch, the branch most of your PRs in the repository target stands in for it.
+const lineOf=proj=>{if(!proj)return '';if(proj.defaultBranch)return proj.defaultBranch;const n=new Map();
+ for(const x of state.prs)if(x.baseRefName&&String(x.repo).toLowerCase()===proj.repo.toLowerCase())n.set(x.baseRefName,(n.get(x.baseRefName)||0)+1);
+ return [...n].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';};
+const offLine=(pr,proj)=>{const line=lineOf(proj);return Boolean(line&&pr.baseRefName&&pr.baseRefName!==line&&!state.prs.some(o=>o!==pr&&o.repo===pr.repo&&o.headRefName===pr.baseRefName));};
 function liveList(p,all){
  const out=[];
  for(const pr of state.prs){
   const owner=projectByRepo(pr.repo);
   if(p?pr.repo.toLowerCase()!==p.repo.toLowerCase():!owner)continue;
+  if(offLine(pr,p||owner))continue;
   const run=prRun(pr);
   const local=liveLocal.items.filter(i=>i.prId===pr.id).sort((a,b)=>Date.parse(b.lastActivityAt)-Date.parse(a.lastActivityAt))[0];
   if(landedThisWeek(pr)){if(all||run){const frame={...liveFrame(pr,run,null,local),status:'landed'};out.push({pr,run,local:null,frame,motion:false,landing:true,running:false,at:landedAt(pr)});}continue;}
@@ -3574,7 +3594,7 @@ const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||
 function issueLanes(pr){
  const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id));
  const issues=pr.closingIssuesReferences||[],rollup=pr.statusCheckRollup||[];
- const out=[plainLane('issue','Linked issue','inbox',issues.length?'pass':policy.has('issue-first')?'fail':'warn',issues.length?issues.map(i=>`#${i.number}`).join(', '):'none linked',issues.length?'The PR closes it on merge.':policy.has('issue-first')?'This project asks for an issue discussed before the PR.':'No issue is linked with Fixes or Closes.')];
+ const out=[plainLane('issue','Linked issue','inbox',issues.length?'pass':policy.has('issue-first')?'fail':'warn',issues.length?issues.map(i=>`#${i.number}`).join(', '):'no issue linked',issues.length?'The PR closes it on merge.':policy.has('issue-first')?'This project asks for an issue discussed before the PR.':'No issue is linked with Fixes or Closes.')];
  if(policy.has('ai-disclosure')){const ok=AI_MENTION.test(pr.body||'');out.push(plainLane('ai-disclosure','AI disclosure','sparkles',ok?'pass':'fail',ok?'in description':'not found',ok?'The PR description says how AI helped, as this project requires.':'This project requires the PR description to say how AI helped; none was found.'));}
  if(policy.has('cla'))out.push(policyLane(rollup,'cla',/\bcla\b/i,'CLA'));
  return out;
@@ -4042,7 +4062,7 @@ function journeyLive({compact=false,project=null}={}){
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Live journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP};--par-x:${JS.images*JL_STEP}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
@@ -4715,11 +4735,11 @@ const actions={
   if(ui.page==='projects'&&ui.batch.ids.size&&p?.queueTracked!==false){ui.batch.ids.has(id)?ui.batch.ids.delete(id):ui.batch.ids.add(id);render();return;}
   setProject(id);ui.tab='prs';go('workspace');
  },
- mapView:t=>{ui.mapView=t.dataset.value;if(ui.mapView==='pr'&&!ui.mapPR){const p=project();ui.mapPR=p?(liveEntries(p,{all:true})[0]?.pr||mapLandedPRs(p,mapDays())[0])?.id||null:null;}render();},
- mapPR:t=>{ui.mapPR=t.dataset.value;ui.mapView='pr';render();},
- mapDays:t=>{ui.mapDays=Number(t.dataset.value);ui.mapLandedAll=false;render();},
+ mapView:t=>{ui.mapView=t.dataset.value;ui.mapFocus=null;if(ui.mapView==='pr'&&!ui.mapPR){const p=project();ui.mapPR=p?(liveEntries(p,{all:true})[0]?.pr||mapLandedPRs(p,mapDays())[0])?.id||null:null;}render();},
+ mapPR:t=>{ui.mapPR=t.dataset.value;ui.mapView='pr';ui.mapFocus=null;render();},
+ mapFocus:t=>{ui.mapFocus=ui.mapFocus===t.dataset.value?null:t.dataset.value;render();},
+ mapDays:t=>{ui.mapDays=Number(t.dataset.value);render();},
  churnDays:t=>{ui.churnDays=Number(t.dataset.value);render();},
- mapLandedAll:()=>{ui.mapLandedAll=true;render();},
  mapPick:t=>{ui.mapPick=t.dataset.id||null;render();},
  mapDisc:t=>{const k=t.dataset.key;ui.mapDisc=ui.mapDisc||new Set();ui.mapDisc.has(k)?ui.mapDisc.delete(k):ui.mapDisc.add(k);render();},
  mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
