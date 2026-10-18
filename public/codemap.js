@@ -284,13 +284,12 @@ function createStage(map,ix){
  canvas.addEventListener('contextmenu',e=>{if(st.root===tree)return;e.preventDefault();zoomOut(parentOf(st.root)||tree);});
  st.draw=()=>draw();
  st.hideTip=()=>{tip.hidden=true;if(st.hover){st.hover=null;draw();}};
- // The tip follows the pointer only while it is over the map; a re-render or a fast exit can skip pointerleave.
+ // The tip shows only while the pointer is over the map; a fast exit can skip pointerleave.
  document.addEventListener('pointermove',e=>{if(e.target!==canvas&&!tip.hidden)st.hideTip();},{passive:true});
  document.addEventListener('scroll',()=>{if(!tip.hidden)st.hideTip();},{passive:true,capture:true});
  document.addEventListener('pointerdown',e=>{if(e.target!==canvas)st.hideTip();},{capture:true});
  // Leaving the window, switching tabs or apps, and a pointer that stops reporting all count as leaving the map.
  for(const [el,ev] of [[canvas,'pointerout'],[wrap,'pointerleave'],[document.documentElement,'pointerleave'],[document,'visibilitychange'],[window,'blur']])el.addEventListener(ev,()=>st.hideTip());
- setInterval(()=>{if(!tip.hidden&&(!canvas.matches(':hover')||!wrap.isConnected))st.hideTip();},300);
  st.home=()=>{st.root=tree;st.relayout();crumbsDraw();};
  new ResizeObserver(()=>st.resize()).observe(wrap);
  crumbsDraw();

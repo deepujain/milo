@@ -358,7 +358,6 @@ p{margin:0}
 .tabs [role="tab"][aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#a78bfa,var(--amethyst))}
 .tabs [role="tab"][aria-selected="true"] .icon{color:var(--amethyst)}
 .tabs .live-ws-tab .jl-live-dot{margin:0 2px 0 1px}
-.tabs .live-ws-tab .count{background:var(--emerald-soft);color:var(--emerald)}
 .tabs .launch-ws-tab.is-running{color:var(--emerald)}
 .tabs .launch-ws-tab.is-running .count{background:var(--emerald-soft);color:var(--emerald)}
 .rocket-fly{position:relative;display:inline-grid;place-items:center}
@@ -932,7 +931,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-arrow.used{border-top-color:color-mix(in srgb,var(--amethyst) 55%,var(--line-strong))}
 .jl-arrow.live{border-top-color:var(--tone);filter:drop-shadow(0 0 3px var(--tone))}
 .jl-stations{list-style:none;margin:0;padding:0}
-.jl-station{position:absolute;width:0;height:0;z-index:2}
+.jl-station{position:absolute;width:0;height:0;z-index:2}.jl-station[hidden]{display:none}
 .jl-gem{position:absolute;left:0;top:0;display:grid;place-items:center;width:38px;height:38px;border-radius:8px;transform:translate(-50%,-50%) rotate(45deg);border:1.5px solid var(--line-strong);background:var(--surface-2);color:var(--muted);transition:border-color .3s,color .3s,background .3s,box-shadow .3s,transform .35s var(--ease)}
 .jl-gem::before{content:"";position:absolute;inset:8px;border-radius:3px;border:1px solid transparent;transition:border-color .3s}
 .jl-gem .icon{width:17px;height:17px;transform:rotate(-45deg)}
@@ -1835,6 +1834,7 @@ a.dock-action{text-decoration:none}
 .codemap-stage{position:relative;border-radius:var(--radius);background:radial-gradient(ellipse at 50% 42%,#13102a,#05060c 72%);border:1px solid #221d3d;overflow:hidden;min-height:420px;box-shadow:inset 0 0 80px #7c3aed14}
 .codemap-canvas{position:relative}.codemap-canvas canvas{display:block;width:100%;cursor:grab;touch-action:none}.codemap-canvas canvas:active{cursor:grabbing}
 .codemap-tip{position:absolute;pointer-events:none;display:grid;gap:2px;max-width:300px;padding:8px 10px;border-radius:9px;background:#0b0a18f0;border:1px solid #3b2f6b;box-shadow:0 0 18px #bf5af233;color:#eef0f8;font-size:12px;line-height:1.35}
+.codemap-tip[hidden]{display:none}
 .codemap-tip b{font-family:var(--mono,ui-monospace,monospace);font-weight:600;word-break:break-all}.codemap-tip span{color:#a5abc0}
 .codemap-side{display:grid;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font-size:13px;line-height:1.5;max-height:calc(100vh - 140px);overflow:auto}
 .codemap-side h4{margin:0;font-size:14px}.codemap-side h4 a{color:var(--amethyst-ink)}.codemap-side h5{margin:4px 0 0;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.codemap-side p{margin:0}
@@ -1880,6 +1880,10 @@ p.codemap-warn{display:flex;font-size:12.5px;margin:6px 0 2px}
 .agent-model-select.tpick,.tpick{max-width:100%}
 .codemap-legend i,.codemap-key i,.codemap-legend-row i{box-shadow:inset 0 0 0 1px #0000002e}
 .codemap-node code{border:0;box-shadow:none;background:none;padding:0}
+.codemap-langs{display:grid;gap:5px;font-size:12.5px}.codemap-langs h5{margin:0}
+.codemap-langs-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--surface-2);margin:2px 0 3px}.codemap-langs-bar i{display:block;height:100%;min-width:2px}
+.codemap-langs span{display:flex;align-items:center;gap:7px}.codemap-langs span i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0000002e}
+.codemap-langs b{font-weight:600}.codemap-langs em{font-style:normal;color:var(--muted);margin-left:auto}.codemap-langs p{font-size:11.5px}
 .codemap-ask{display:grid;gap:5px;padding:12px 13px;margin-bottom:12px;border-radius:12px;background:linear-gradient(135deg,var(--amethyst-soft),var(--surface-2));border:1px solid var(--line)}
 .codemap-ask small{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--amethyst-ink)}
 .codemap-ask strong{font-size:15px;line-height:1.35;color:var(--ink)}.codemap-ask strong code{font-size:13.5px}

@@ -60,7 +60,8 @@ test('a merge conflict reads as a conflict on the card, the Push chip and its la
 test('Related work at Issue skips other repositories and the epic, and is not counted as a check', async () => {
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=[app.slice(app.indexOf('const plainLane=')).split('\n')[0],app.slice(app.indexOf('const BOT=l=>')).split('\n')[0],/function relatedLane[\s\S]*?\n}\n/.exec(app)[0]].join('\n');
-  const related=new Function('nameList',src+';return relatedLane;')(xs=>xs.join(', '));
+  const {linkedIssues}=await import('../public/pr-status.js');
+  const related=new Function('nameList','linkedIssues',src+';return relatedLane;')(xs=>xs.join(', '),linkedIssues);
   const pr={number:12889,repo:'NVIDIA/NemoClaw',author:{login:'me'},epic:{number:12558},closingIssuesReferences:[{number:12636}],comments:[],reviews:[
     {author:{login:'rev'},body:'stopped at [brevdev/nemoclaw-image #205](https://github.com/brevdev/nemoclaw-image/pull/205); scope in #12636 and epic #12558'},
     {author:{login:'rev2'},body:'Read the merged #12895 dependency.'}]};

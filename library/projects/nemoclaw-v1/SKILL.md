@@ -13,6 +13,15 @@ This is a distinct branch project. The dashboard shows it as its own NemoClaw
 v1 card, scoped to PRs whose base is `v1`; the NemoClaw card keeps PRs into the
 default branch. A run started from this card is scoped to v1.
 
+Pulsar E2E checks: Lifecycle, Live / Docker, Live / Kind
+Pulsar E2E selection: Rust desired-state / plan / Select checks
+
+v1 has no Advisor gate and no dispatched E2E. Its E2E runs inside CI: on PR
+open, reopen and push, `plan / Select checks` picks the suites from the changed
+files, then the Lifecycle suites and the Live Docker and Kind tests run on each
+platform the plan selects. A change that needs no suite, such as docs only,
+skips them all; that is not applicable, not missing.
+
 ## Orchestration and scope
 
 Read the live [Pulsar entrypoint](../../pulsar/SKILL.md),

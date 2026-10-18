@@ -3,8 +3,8 @@ import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY} from './readiness.js';
+import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
+import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE2E} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
@@ -372,6 +372,7 @@ async function load(background=false){
   next.batches||=[];
   notifyErrors(next);
   state=next;loaded=true;
+  if(state.projects?.some(p=>p.e2e))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
   else render();
   if(modal.open&&modalRender)refreshModal();
@@ -732,13 +733,14 @@ function workspaceTabs(prCount,p=null){
  if(!p||p.provider==='github')loadAssigned(receiptScope(p));
  const mine=assigned.get(receiptScope(p))?.data;
  const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],p?['issues','book','Research',launchNow]:['issues','rocket','Launch',launchNow]];
- if(shown.length||ui.tab==='live')tabs.push(['live','activity','PR Journey',[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ')]);
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','PR Journey',shown.length||'']);
+ const liveNote=[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ');
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&live?`title="${plural(live,'open PR')} in motion" aria-label="Live, ${plural(live,'open PR')} in motion"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 /* Issues: open issues assigned to you, with the PR that addresses each and where it stands now. A PR Pulsar already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
@@ -1039,12 +1041,25 @@ function mapWorkspace(p){
  }else{
   const tops=[...mapTopFolders(map)];
   side=`${mapAsk('What is in this repository?',`${map.nodes.length.toLocaleString()} source ${grain} in ${tops.length} top folders`)}
+  ${mapLanguages(map)}
   <p>Each box is a source ${grain==='files'?'file':'folder'} on ${esc(map.branch||'main')}, sized by its lines and placed inside its folder. Colors mark the main areas.</p>
   <p class="muted">Click a folder name to open it; the path above the map steps back out, and so does a right-click. Click a file to see what it imports and what imports it.</p>
   <div class="codemap-legend">${map.areas.slice(0,AREA_COLORS.length).map((a,k)=>`<span><i style="background:${AREA_COLORS[k]}"></i>${esc(a.name)} <em>${a.count}</em></span>`).join('')}${map.areas.length>AREA_COLORS.length?`<span><i style="background:#6b7390"></i>${map.areas.length-AREA_COLORS.length} smaller areas</span>`:''}</div>`;
   if(ui.mapPick&&ix.at.has(ui.mapPick))side+=mapPickPanel(map,ix,ui.mapPick);
  }
  return `<section class="codemap">${head}<div class="codemap-body"><div class="codemap-main"><div id="codemap-host" class="codemap-stage"></div></div><aside class="codemap-side">${side}${mapCheck(map)}</aside></div>${chips}</section>`;
+}
+const LANGS={ts:['TypeScript','#3178c6'],js:['JavaScript','#f1e05a'],py:['Python','#3572a5'],rs:['Rust','#dea584'],go:['Go','#00add8'],sh:['Shell','#89e051']};
+// A file's own extension tells TypeScript from JavaScript; the map's parser reads both as one language.
+const nodeLang=n=>/\.[cm]?jsx?$/i.test(n.id)?'js':/\.[cm]?tsx?$/i.test(n.id)?'ts':n.lang;
+function mapLanguages(map){
+ const by=new Map();for(const n of map.nodes){const k=nodeLang(n),x=by.get(k)||{files:0,lines:0};x.files+=n.files||1;x.lines+=n.lines||0;by.set(k,x);}
+ const total=[...by.values()].reduce((t,x)=>t+x.lines,0)||1,rows=[...by].sort((a,b)=>b[1].lines-a[1].lines);
+ const pct=x=>{const v=x.lines/total*100;return v>=1?Math.round(v):v>0?'<1':0;};
+ return `<div class="codemap-langs"><h5>Languages</h5>
+  <div class="codemap-langs-bar" role="img" aria-label="${esc(rows.map(([k,x])=>`${LANGS[k]?.[0]||k} ${pct(x)}%`).join(', '))}">${rows.map(([k,x])=>`<i style="width:${x.lines/total*100}%;background:${LANGS[k]?.[1]||'#6b7390'}"></i>`).join('')}</div>
+  ${rows.map(([k,x])=>`<span><i style="background:${LANGS[k]?.[1]||'#6b7390'}"></i>${esc(LANGS[k]?.[0]||k)} <b>${pct(x)}%</b><em>${x.files.toLocaleString()} ${x.files===1?'file':'files'}</em></span>`).join('')}
+  <p class="muted">Share of source lines on ${esc(map.branch||'main')}.</p></div>`;
 }
 function receiptWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('receipt','This store only takes GitHub','Receipts read merged PRs from GitHub. GitLab tracking is not connected for this project.');
@@ -1126,7 +1141,7 @@ function ciBadge(pr){
 const epicTag=e=>e?`<a class="epic-tag" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(`Part of epic #${e.number}: ${e.title}`)}">${icon('layers')}Epic #${esc(e.number)}</a>`:'';
 function workspaceRow(pr){
  const st=currentPRStatus(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
- const issues=(pr.closingIssuesReferences||[]).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||'Linked issue')}">fixes #${esc(i.number)}</a>`).join(' ');
+ const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>`).join(' ');
  const mine=next.owner==='You';
  return `<div class="pr-row ${chosen?'selected':''}" role="listitem">
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
@@ -1474,7 +1489,7 @@ function ijFrames(url,runs,p){
  const stop=launchStop(entry(launch)?.reason,url.split('/').pop());
  return [...f,[IJ_PR,stop.caption,stop.text,stop.claim?'claim it':'blocked',stop.claim?'topaz':'ruby']];
 }
-const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&(x.closingIssuesReferences||[]).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
+const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&linkedIssues(x).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
 // Issues Triage handed over that nothing has started yet wait at Research, so the tab shows what comes next.
 function handedEntries(p,skip){
  const unsure=new Set(researchableIssues(p).map(i=>i.url));
@@ -1635,7 +1650,7 @@ function issueRunTable(runs,p,{key,title,first}){
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
 function issueLaunchState(i,plan,p){
- const pr=state.prs.find(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(x.closingIssuesReferences||[]).some(c=>Number(c.number)===Number(i.number)));
+ const pr=state.prs.find(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&linkedIssues(x).some(c=>Number(c.number)===Number(i.number)));
  if(pr)return {badge:`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(landed(pr)?'Merged':pr.state==='OPEN'?`PR #${pr.number} open`:'PR closed',pr.state==='CLOSED'&&!landed(pr)?'muted':'green')}</a>`};
  const run=state.runs.filter(r=>r.issueTask==='implement'&&r.issueUrls?.includes(i.url)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
  const blocked=i.status==='blocked'?'Research found a blocker. Resolve it on GitHub, then research again.':'';
@@ -2557,7 +2572,7 @@ function prOutcome(body){
 const HANDOFF_SAYS={coderabbit:'CodeRabbit',signatures:'all commits are verified',findings:'no review threads are open'};
 function handoffComment(pr,x,{focus=''}={}){
  const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>!['passed','skipped','n/a'].includes(r.state));
- const ok=r=>['passed','skipped'].includes(r.state),issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
+ const ok=r=>['passed','skipped'].includes(r.state),issues=linkedIssues(pr).map(i=>`#${i.number}`);
  const lines=[`Ready for review at \`${x.head.slice(0,7)}\`${issues.length?`, fixing ${issues.join(', ')}`:''}.`];
  const what=prOutcome(pr.body);if(what)lines.push('',what);
  const checks=rows.filter(r=>r.kind==='checks'),green=[checks.length&&checks.every(ok)?'CI':'',...rows.filter(r=>ok(r)&&/^gate:/i.test(r.id)).map(r=>`the ${r.name.replace(/\s+after ci$/i,'')}`),rows.find(r=>r.id==='coderabbit'&&ok(r))?HANDOFF_SAYS.coderabbit:''].filter(Boolean);
@@ -2815,6 +2830,17 @@ const JOURNEY_MODES={
 const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['scan','CodeRabbit','full review'],['eye','PR Advisor','after CI'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,rabbit:6,review:7,e2e:8,queue:9,main:10},PARALLEL=[JS.ci,JS.images,JS.rabbit];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
+/* A station a project does not use (no Advisor on its branch, say) is left off its journey, and the others spread over
+   the track. Positions are station numbers, fractional while the orb flies; jlFrac turns one into a share of the track. */
+let jlHidden=new Set();
+const parShown=()=>PARALLEL.filter(i=>!jlHidden.has(i));
+function jlFrac(u){
+ if(!jlHidden.size)return u/JL_SPAN;
+ const shown=[...Array(JL_SPAN+1).keys()].filter(i=>!jlHidden.has(i)),last=shown.length-1;
+ if(jlHidden.has(u))u=shown.find(i=>i>u)??JL_SPAN;
+ const k=shown.findIndex((v,i)=>u<=v||i===last);if(k<=0)return 0;
+ const a=shown[k-1],b=shown[k];return (k-1+Math.min(1,(u-a)/(b-a)))/last;
+}
 const JOURNEY_BEAT=2600,JOURNEY_HOLD=3600;
 /* Constellation geometry: stations sit on one horizontal line at JL_Y. Orbit arcs are laid out in pixels (jlLayout) so they
    leave from the upper-left facet of the source gem and arrive, with an arrowhead, at the top tip of the destination gem. */
@@ -2852,8 +2878,8 @@ const islandTimes=(s=1,gates=false)=>{const t={drop:460,fan:900,race:1350,raceMs
  for(const k in t)t[k]=Math.round(t[k]*s);return t;};
 const islandMsFor=(cats,s=1)=>cats?.length?islandTimes(s,cats.every(c=>c.gate)).total:0;
 const SPLIT=['fan','race','gather'],LANES_SHOWN=['drop','fan','race','gather','merge'];
-const stationX=i=>`${i*JL_STEP}%`;
-const islandX=st=>`${st.station*st.step}%`;
+const stationX=i=>`${jlFrac(i)*100}%`;
+const islandX=st=>`${st.step===JL_STEP?jlFrac(st.station)*100:st.station*st.step}%`;
 function islandOrb(st){return {x:0,y:["open","home","closing"].includes(st.phase)?JL_Y:JL_Y+ISLAND.top+ISLAND.fork};}
 /* Every station with lanes counts the same way: each lane counts its checks, a gate counts once, and a workflow run
    counted in jobs (a review gate, a dispatched E2E run) counts once as a run. Skipped checks and lanes that did not run
@@ -2886,8 +2912,8 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
  if(cats.length===1&&/^\d+ open$/.test(cats[0].word||''))return cats[0].word;
  // One failed gate names what failed rather than counting it.
  const gone=cats.filter(c=>c.state==='fail');if(gone.length===1&&gone[0].gate&&gone[0].word&&!cats.some(c=>c.state==='run'))return gone[0].word;
- // A station whose only check is a warning says what it found; "0/1 passed" reads as a failure.
- const counted=cats.filter(c=>!c.info);if(counted.length===1&&counted[0].gate&&counted[0].state==='warn'&&counted[0].word)return counted[0].word;
+ // A station whose only check is a warning says what it found, since "0/1 passed" reads as a failure; the issue station names its issue.
+ const counted=cats.filter(c=>!c.info);if(counted.length===1&&counted[0].gate&&(counted[0].state==='warn'||counted[0].id==='issue')&&counted[0].word)return counted[0].word;
  if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Pulsar evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running'),waiting=cats.filter(c=>c.state==='run'&&c.waiting).length;
@@ -3021,7 +3047,7 @@ function jlGeom(root){
  return {W:inner?.clientWidth||1000,r:gem?gem.offsetWidth*Math.SQRT1_2+1:27,Y:JL_Y,H:JL_H,k:1};
 }
 function jlArcControl(a,b,idx,{W,r,Y=JL_Y,k=1}){
- const tip=Y-r,d=r*.62,xa=a/JL_SPAN*W,xb=b/JL_SPAN*W;
+ const tip=Y-r,d=r*.62,xa=jlFrac(a)*W,xb=jlFrac(b)*W;
  return {x0:xb-d,y0:tip+d,x3:xa,y3:tip-JL_ARROW,peak:tip-(18+Math.abs(b-a)*5+idx*12)*k};
 }
 function jlArcPath(a,b,idx,g){const c=jlArcControl(a,b,idx,g);return `M${c.x0} ${c.y0} C${c.x0} ${c.peak} ${c.x3} ${c.peak} ${c.x3} ${c.y3}`;}
@@ -3110,7 +3136,7 @@ function jlPeek(root,from,to,home,{cats=null,num=''}={}){
 /* A push starts CI, Images and CodeRabbit together: as the orb leaves Push, sparks fan out and reach all three at once. */
 function jlFork(root,ms){
  const inner=root.querySelector('.jl-inner');if(!inner||reducedMotion())return;
- const W=inner.clientWidth,x=i=>i/JL_SPAN*W,from=x(JS.push);
+ const W=inner.clientWidth,x=i=>jlFrac(i)*W,from=x(JS.push);
  PARALLEL.forEach((to,k)=>{
   const el=document.createElement('i');el.className='jl-spark';el.setAttribute('aria-hidden','true');el.style.left=`${from}px`;el.style.top=`${JL_Y}px`;inner.append(el);
   const h=k*16,frames=Array.from({length:13},(_,n)=>{const t=n/12;return {translate:`${(x(to)-from)*t}px ${-h*Math.sin(Math.PI*t)}px`,opacity:t>.9?(1-t)*10:1};});
@@ -3125,20 +3151,20 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  let E=els(root);
  const place=p=>{E.rider?.style.setProperty('--x',p.x);if(E.pin)E.pin.style.left=p.x+'%';if(E.orb&&!lane.island){E.orb.style.left=p.x+'%';E.orb.style.top=p.y+'px';E.orb.style.opacity=p.o??'';}};
  const hist=[];let G=null;
- const end=()=>{lane.flight=null;glideEnd(E,hist);place({x:to*JL_STEP,y:E.g.Y});if(mark)jlSetLit(E.r,to/JL_SPAN);E.orb?.classList.remove('flying');E.trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(E.r,to);};
+ const end=()=>{lane.flight=null;glideEnd(E,hist);place({x:jlFrac(to)*100,y:E.g.Y});if(mark)jlSetLit(E.r,jlFrac(to));E.orb?.classList.remove('flying');E.trailBox?.classList.remove('flying');lane.orbAt=to;jlPing(E.r,to);};
  if(from===to||reducedMotion()||!E.rider){end();return 0;}
  const dur=(viaOrbit?1350:Math.min(1600,560+Math.abs(to-from)*300))*speed;
  /* The orb emerges from the gem centre, leaves along the rail (or from the gem's left point onto the orbit arc) and merges back into the destination gem. */
  const point=t=>{
   const g=E.g,Y=g.Y,u=(from+(to-from)*t)/JL_SPAN;
-  if(!viaOrbit)return {x:u*100,y:Y,u,o:t>.94?(1-t)/.06:1};
+  if(!viaOrbit)return {x:jlFrac(u*JL_SPAN)*100,y:Y,u,o:t>.94?(1-t)/.06:1};
   const pct=px=>px/g.W*100,idx=Number(E.r.querySelector(`.jl-orbit[data-arc="${to}-${from}"]`)?.dataset.idx||0),c=jlArcControl(to,from,idx,g);
-  const P=[[from/JL_SPAN*g.W-g.r,Y],[from/JL_SPAN*g.W-g.r,c.peak],[c.x3,c.peak],[c.x3,c.y3]];
+  const P=[[jlFrac(from)*g.W-g.r,Y],[jlFrac(from)*g.W-g.r,c.peak],[c.x3,c.peak],[c.x3,c.y3]];
   const bez=k=>{const m=1-k,w=[m*m*m,3*m*m*k,3*m*k*k,k*k*k];return {x:pct(w.reduce((s,v,i)=>s+v*P[i][0],0)),y:w.reduce((s,v,i)=>s+v*P[i][1],0)};};
   const lerp=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});
-  if(t<.1)return {...lerp({x:from*JL_STEP,y:Y},bez(0),t/.1),u};
+  if(t<.1)return {...lerp({x:jlFrac(from)*100,y:Y},bez(0),t/.1),u};
   if(t<.88)return {...bez((t-.1)/.78),u};
-  return {...lerp(bez(1),{x:to*JL_STEP,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
+  return {...lerp(bez(1),{x:jlFrac(to)*100,y:Y},(t-.88)/.12),u,o:1-(t-.88)/.12};
  };
  E.orb?.classList.add('flying');E.orb?.classList.toggle('rev',to<from);E.trailBox?.classList.add('flying');
  const fl=lane.flight={root,to,dur,t0:performance.now()};
@@ -3150,7 +3176,7 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
   const raw=Math.min(1,Math.max(0,now-fl.t0)/dur),t=raw<.5?4*raw**3:1-(-2*raw+2)**3/2,p=point(t);
   hist.unshift(p);hist.length=Math.min(hist.length,E.trail.length*2);
   if(!forked&&p.u*JL_SPAN>=JS.push){forked=true;jlFork(E.r,Math.min(900,dur*.55));}
-  glideMove(E,G,p,raw,!lane.island,hist);if(mark)jlSetLit(E.r,p.u);fl.at=p.u*JL_SPAN;
+  glideMove(E,G,p,raw,!lane.island,hist);if(mark)jlSetLit(E.r,jlFrac(p.u*JL_SPAN));fl.at=p.u*JL_SPAN;
   if(mark&&!viaOrbit&&to>from){const k=Math.floor(p.u*JL_SPAN+1e-6),sts=E.r.querySelectorAll('.jl-station');while(passed<Math.min(k,to-1)){passed++;jlPing(E.r,passed);if(!sts[passed].classList.contains('off'))sts[passed].classList.add('done');}}
   if(raw<1)lane.raf=requestAnimationFrame(frame);else end();
  };
@@ -3441,9 +3467,10 @@ function siblingLabels(names){
   return [n,pick||jobLabel(n)];}));
 }
 function hostedJobs(pr,now){
- const {own,at}=checkTimes(pr,now),ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null,keyOf=x=>jobKey(x.c.workflowName,x.c.name||x.c.context);
+ // A project's own E2E checks are the E2E station's lanes, not CI's or Images'.
+ const {own:all,at}=checkTimes(pr,now),own=all.filter(x=>!x.c.e2e),ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null,keyOf=x=>jobKey(x.c.workflowName,x.c.name||x.c.context);
  // A matrix job that did not expand on the earlier run ("tests") is the shards this head runs ("tests (1)" and on).
- const seen=new Set([...own.map(keyOf),...own.filter(x=>shardOf(x.c.name||'')).map(x=>jobKey(x.c.workflowName,shardOf(x.c.name)))]),busy=own.some(x=>['running','pending'].includes(x.s));
+ const seen=new Set([...all.map(keyOf),...all.filter(x=>shardOf(x.c.name||'')).map(x=>jobKey(x.c.workflowName,shardOf(x.c.name)))]),busy=own.some(x=>['running','pending'].includes(x.s));
  const gated=new Set((ev?.workflows||[]).filter(w=>w.conclusion==='action_required').map(w=>w.name));
  const earlier=pr.ciShape?.head&&pr.ciShape.head!==pr.headRefOid?pr.ciShape.jobs:[],order=[],ghosts=[];
  for(const [w,n] of [...(ev?.expected||[]),...earlier]){const k=jobKey(w,n);order.push(k);if(seen.has(k))continue;seen.add(k);
@@ -3588,7 +3615,25 @@ function dispatchLanes(pr){
    stale:m.state==='stale',where:m.state==='stale'?'earlier head':m.setup?'setup failed':m.phases?.length===1&&PHASE_WHERE[m.phases[0]]?PHASE_WHERE[m.phases[0]]:m.bound==='time'?'from main':'',whereNote:m.bound==='time'?'Ran from the default branch; matched to this head by PR number and start time.':'',
    passed:good,failed:fail,running:busy,skipped:j.skipped||0,ran:total,ticks:Array.from({length:good},(_,i)=>(i+1)/Math.max(1,total)),fticks:Array.from({length:fail},(_,i)=>(good+i+1)/Math.max(1,total)),end:1,mins:Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):''};});
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
+/* E2E a project runs inside CI, as its adapter names it: a Selected lane for the job that picks the suites from the
+   change, then one Results lane per suite that ran. A change that needs none of them has nothing to run. */
+function e2eLanes(pr,now=Date.now()){
+ const rules=projectOf(pr)?.e2e;if(!rules)return null;
+ const {own,at}=checkTimes(pr,now),sel=own.filter(x=>x.c.e2e==='select');
+ const suites=rules.suites.map(name=>[name,own.filter(x=>x.c.e2e===name)]).filter(([,l])=>l.length);
+ if(!sel.length&&!suites.length)return [];
+ const picked=suites.filter(([,l])=>l.some(x=>x.s!=='skipped')),names=l=>l.map(([n])=>n).join(', ');
+ const st=sel.some(x=>['failed','blocked'].includes(x.s))?'fail':sel.some(x=>['running','pending'].includes(x.s))||!sel.length&&!picked.length?'run':'pass';
+ const word=st==='fail'?'selection failed':st==='run'?'selecting':picked.length?`${picked.length} of ${suites.length} suites`:'none needed';
+ const why=st==='fail'?`The job that picks the E2E suites failed: ${sel.filter(x=>['failed','blocked'].includes(x.s)).map(x=>x.c.name||x.c.context).join(', ')}.`
+  :st==='run'?'The E2E suites for this change are being selected.'
+  :picked.length?`Selected for this change: ${names(picked)}.${picked.length<suites.length?` Not needed: ${names(suites.filter(e=>!picked.includes(e)))}.`:''}`
+  :`This change needs none of the E2E suites (${names(suites)}), so none ran.`;
+ const b=Math.max(...sel.map(x=>x.b).filter(Number.isFinite)),done=st!=='run'&&Number.isFinite(b);
+ const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
+ return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
+}
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
@@ -3601,8 +3646,12 @@ const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM
 const policyCheck=c=>!c?null:/^(SUCCESS|NEUTRAL)$/i.test(c.conclusion||c.state||'')?'pass':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED)$/i.test(c.conclusion||c.state||'')?'fail':'run';
 function issueLanes(pr){
  const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id));
- const issues=pr.closingIssuesReferences||[],rollup=pr.statusCheckRollup||[];
- const out=[plainLane('issue','Linked issue','inbox',issues.length?'pass':policy.has('issue-first')?'fail':'warn',issues.length?issues.map(i=>`#${i.number}`).join(', '):'no issue linked',issues.length?'The PR closes it on merge.':policy.has('issue-first')?'This project asks for an issue discussed before the PR.':'No issue is linked with Fixes or Closes.')];
+ const issues=linkedIssues(pr),rollup=pr.statusCheckRollup||[],home=projectByRepo(pr.repo)?.defaultBranch;
+ const says=k=>issues.filter(i=>i.kind===k).map(i=>`#${i.number}`).join(', ');
+ const why=issues.length&&[issues.some(i=>i.kind==='closes'&&!i.fromBody)&&'The PR closes it on merge.',
+  says('closes')&&issues[0].fromBody&&`The description says it fixes ${says('closes')}. GitHub closes an issue on merge only from a PR into ${home||'the default branch'}, so it stays open until closed by hand.`,
+  says('advances')&&`The description says it advances ${says('advances')}, which stays open after merge.`].filter(Boolean).join(' ');
+ const out=[plainLane('issue','Linked issue','inbox',issues.length?'pass':policy.has('issue-first')?'fail':'warn',issues.length?issues.map(i=>`#${i.number}`).join(', '):'no issue linked',issues.length?why:policy.has('issue-first')?'This project asks for an issue discussed before the PR.':'No issue is linked with Fixes or Closes.')];
  if(policy.has('ai-disclosure')){const ok=AI_MENTION.test(pr.body||'');out.push(plainLane('ai-disclosure','AI disclosure','sparkles',ok?'pass':'fail',ok?'in description':'not found',ok?'The PR description says how AI helped, as this project requires.':'This project requires the PR description to say how AI helped; none was found.'));}
  if(policy.has('cla'))out.push(policyLane(rollup,'cla',/\bcla\b/i,'CLA'));
  return out;
@@ -3686,7 +3735,7 @@ function proofLanes(run,pr){
 }
 // Other issues and PRs that reviewers point to: their merge order or overlap can matter, as with a fix that depends on another.
 function relatedLane(pr){
- const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,pr.epic?.number,...(pr.closingIssuesReferences||[]).map(i=>i.number)].filter(Boolean)),seen=new Map();
+ const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,pr.epic?.number,...linkedIssues(pr).map(i=>i.number)].filter(Boolean)),seen=new Map();
  const repo=String(pr.repo||'').toLowerCase().replace('/','\\/');
  // "owner/repo #205" names another repository's #205, not this one's.
  const elsewhere=(text,m)=>/[\w.-]+\/[\w.-]+\s?$/.test(text.slice(0,m.index+(m[0].startsWith('#')?0:1)));
@@ -3722,7 +3771,9 @@ function readinessStations(pr,subs){
  else if(busy)subs[JS.review]=`${word(busy)} running`;
  else if(review.length&&!pr.isDraft&&review.every(x=>['passed','skipped'].includes(x.state))){subs[JS.review]='gates clear';tones[JS.review]='pass';}
  const fresh=pr.evidence?.head===pr.headRefOid,unrun=row('dispatch');
- if(!dispatchMembers(pr).length){subs[JS.e2e]=unrun?(unrun.state==='needs-assessment'?'activity unknown':'not run yet'):fresh?'none dispatched':'dispatched';if(unrun)tones[JS.e2e]='warn';}
+ const inCI=projectOf(pr)?.e2e?e2eLanes(pr):null;
+ if(inCI?.[0]?.word==='none needed')subs[JS.e2e]='not needed';
+ else if(!inCI&&!dispatchMembers(pr).length){subs[JS.e2e]=unrun?(unrun.state==='needs-assessment'?'activity unknown':'not run yet'):fresh?'none dispatched':'dispatched';if(unrun)tones[JS.e2e]='warn';}
  // E2E that runs inside CI qualifies the change as much as a dispatched run, so its failure turns this station red too.
  const ciE2E=row('checks:e2e');
  if(ciE2E&&READY_BAD.includes(ciE2E.state)){tones[JS.e2e]='fail';if(!dispatchMembers(pr).length)subs[JS.e2e]='CI E2E failed';}
@@ -3734,7 +3785,7 @@ function readinessStations(pr,subs){
 }
 // The issue whose Pulsar launch opened this PR, the point where the Research tab's issue journey handed it to Live.
 function launchedFrom(pr){
- const urls=(pr.closingIssuesReferences||[]).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
+ const urls=linkedIssues(pr).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
  const url=urls.find(u=>state.runs.some(r=>r.issueTask==='implement'&&r.issueUrls?.includes(u)));
  return url?{url,number:Number(url.split('/').pop())}:null;
 }
@@ -3766,7 +3817,7 @@ function liveFrame(pr,run,local,worktree=local){
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
- for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
+ for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
@@ -3780,7 +3831,7 @@ function liveFrame(pr,run,local,worktree=local){
   if(subTones[JS.queue]!=='pass'){delete subs[JS.queue];delete subTones[JS.queue];}
  }
  if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
- if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.acceptance&&pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
+ if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
@@ -4007,19 +4058,19 @@ function jlTrack({key,arcs,at,chain=false}){
  const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
   return `<div class="jl-track ${io?"island-open island-restore":""}" ${io?`style="--n:${ist.cats.length}"`:""}><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${at/JL_SPAN*1000}"/></clipPath>
-    <mask id="${clip}-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="${H}"><rect x="0" y="0" width="1000" height="${H}" fill="#fff"/>${PARALLEL.map(i=>`<rect class="jl-lit-gap" data-i="${i}" x="${(i-.5)/JL_SPAN*1000}" y="0" width="0" height="${H}" fill="#000"/>`).join('')}</mask>
-    <path class="jl-wave" d="${wave}"/><g mask="url(#${clip}-gaps)"><path class="jl-wave lit" d="${wave}" clip-path="url(#${clip})"/></g>${PARALLEL.map(i=>`<path class="jl-wave jl-wave-run" data-i="${i}" d="M${(i-.5)/JL_SPAN*1000} ${Y} H${(i+.5)/JL_SPAN*1000}" hidden/>`).join('')}
+    <clipPath id="${clip}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="${jlFrac(at)*1000}"/></clipPath>
+    <mask id="${clip}-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="${H}"><rect x="0" y="0" width="1000" height="${H}" fill="#fff"/>${PARALLEL.map(i=>`<rect class="jl-lit-gap" data-i="${i}" x="${jlFrac(i-.5)*1000}" y="0" width="0" height="${H}" fill="#000"/>`).join('')}</mask>
+    <path class="jl-wave" d="${wave}"/><g mask="url(#${clip}-gaps)"><path class="jl-wave lit" d="${wave}" clip-path="url(#${clip})"/></g>${PARALLEL.map(i=>`<path class="jl-wave jl-wave-run" data-i="${i}" d="M${jlFrac(i-.5)*1000} ${Y} H${jlFrac(i+.5)*1000}" hidden/>`).join('')}
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
-   ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${a*JL_STEP}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <i class="jl-par" style="left:calc(${stationX(PARALLEL[0])} - 54px);width:calc(${(PARALLEL.length-1)*JL_STEP}% + 108px);top:${Y-44}px" title="A push starts CI, Images and CodeRabbit at the same time." aria-hidden="true"><b>run together</b></i>
-   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px" data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
+   ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${jlFrac(a)*100}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
+   <i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>
+   <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
    <i class="jl-pin" style="left:${stationX(at)}" aria-hidden="true"></i>
-   <div class="jl-rider" style="--x:${at*JL_STEP}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
+   <div class="jl-rider" style="--x:${jlFrac(at)*100}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
 }
 /* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become at most three
@@ -4049,11 +4100,26 @@ function selfImproveDialog(pr){
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
 // One PR chip as Live draws it; the Map tab draws the same chips.
 function livePick(e,on,attrs){return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+// A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
+/* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
+   none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Pulsar could not assess
+   keeps its station, and the station returns once a PR shows the activity. */
+const RABBIT=/^coderabbit(?:ai)?(?:\[bot\])?$/i;
+const rabbitSeen=pr=>(pr.readiness?.rows||[]).some(r=>r.id==='coderabbit'||r.id==='findings'&&r.tally?.rabbit>0)
+ ||(pr.statusCheckRollup||[]).some(c=>/coderabbit/i.test(c.name||c.context||''))||(pr.reviews||[]).some(r=>RABBIT.test(r.author?.login||''));
+function stationsUnused(p){
+ const read=p?projectPRs(p).filter(x=>x.readiness?.rows?.length):[],out=new Set();
+ if(!read.length)return out;
+ if(!read.some(x=>x.readiness.rows.some(r=>STATION_OF(r)===JS.review&&r.id!=='human')))out.add(JS.review);
+ if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
+ return out;
+}
 function journeyLive({compact=false,project=null}={}){
+ jlHidden=compact?stationsUnused(project):new Set();
  const live=compact?liveEntries(project,{all:true}):journeyResolve(),isLive=compact||jl.mode==='live',moving=live.filter(e=>e.motion).length;
  if(compact&&!live.length)return '';
  // A launch that opened its PR hands the selection to that PR; anything else gone falls back to the first entry.
- if(isLive&&!live.some(e=>e.pr.id===jl.livePr)){const was=jl.livePr.startsWith('issue:')&&jl.livePr.slice(6),pr=was&&live.find(e=>!e.issue&&(e.pr.closingIssuesReferences||[]).some(c=>c.url===was||`https://github.com/${e.pr.repo}/issues/${c.number}`===was));jl.livePr=(pr||live[0])?.pr.id||'';}
+ if(isLive&&!live.some(e=>e.pr.id===jl.livePr)){const was=jl.livePr.startsWith('issue:')&&jl.livePr.slice(6),pr=was&&live.find(e=>!e.issue&&linkedIssues(e.pr).some(c=>c.url===was||`https://github.com/${e.pr.repo}/issues/${c.number}`===was));jl.livePr=(pr||live[0])?.pr.id||'';}
  const entry=live.find(e=>e.pr.id===jl.livePr);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
  const arcs=isLive?[]:m.arcs;
@@ -4072,7 +4138,7 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${at*JL_STEP};--par-x:${JS.images*JL_STEP}"><span class="jl-glow" aria-hidden="true"><i></i></span>
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -4159,7 +4225,7 @@ function explainMessage(pr,x){
  const base=x.base.ref,names=list=>list.map(c=>c.name).join(', '),verb=(list,one,many)=>list.length===1?one:many;
  const by=s=>x.checks.filter(c=>c.main===s),failingMain=by('failing'),passingMain=by('passing');
  const kind=/^\w+(?:\([^)]*\))?!?(?=:)/.exec(pr.title||'')?.[0]||pr.title;
- const issues=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`);
+ const issues=linkedIssues(pr).map(i=>`#${i.number}`);
  const cause=x.agent?.sameHead&&x.agent.reason?x.agent.reason.replace(/\s+/g,' ').trim().split(/(?<=\.)\s/)[0]:'';
  const gates=by('gate');
  const state=gates.length===x.checks.length&&gates.length?`is blocked by ${names(gates)} findings on head ${x.head.slice(0,7)}; CI itself passed.`
@@ -4271,10 +4337,10 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  stage.dataset.tone=f.tone;
  const far=f.loop??node,litTo=Math.max(node,far),lapArc=f.loop!=null?`${JS.change}-${f.loop}`:'';
  clearTimeout(lane.replayTimer);clearTimeout(lane.markTimer);stage.classList.remove('replaying','diff-on');
- root.dataset.litMin=replay?0:litTo/JL_SPAN;root.dataset.litFrom=replay?0:(f.before||0)/JL_SPAN;
+ root.dataset.litMin=replay?0:jlFrac(litTo);root.dataset.litFrom=replay?0:jlFrac(f.before||0);
  if(animate||replay){clearTimeout(lane.peekTimer);lane.peek=false;}
  const flight=replay||lane.peek?0:jlFly(root,from,node,back);
- if(!flight&&!replay)jlSetLit(root,node/JL_SPAN);
+ if(!flight&&!replay)jlSetLit(root,jlFrac(node));
  // A later station already known to fail or pass (changes requested at Approval while E2E runs) shows its verdict too.
  // Dispatched E2E run on the head on their own, so a set that finished shows its result while the orb waits earlier.
  const e2eDone=i=>isLive&&i>node&&i===JS.e2e&&(e2eFailedEarlier(f.islands?.[i])||(f.islands?.[i]||[]).some(c=>!c.stale&&['pass','fail'].includes(c.state))&&!(f.islands[i]).some(c=>c.state==='run'));
@@ -4287,14 +4353,14 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // Another agent's unpushed repair runs alongside them too, so Repair glows while the orb stays on the pushed head.
  const busy=i=>i===JS.change?Boolean(f.localWork)&&!(f.round&&node!==JS.change):PARALLEL.includes(i)&&(f.islands?.[i]||[]).some(c=>c.state==='run');
  // Around one still running behind the orb the line shows it running, so it does not read as passed.
- const gaps=r=>{r.querySelectorAll('.jl-lit-gap').forEach(g=>{const i=Number(g.dataset.i);g.setAttribute('width',i<node&&busy(i)?1000/JL_SPAN:0);});
+ const gaps=r=>{r.querySelectorAll('.jl-lit-gap').forEach(g=>{const i=Number(g.dataset.i);g.setAttribute('width',i<node&&busy(i)?(jlFrac(i+.5)-jlFrac(i-.5))*1000:0);});
   r.querySelectorAll('.jl-wave-run').forEach(g=>{g.hidden=!(Number(g.dataset.i)<node&&busy(Number(g.dataset.i)));});};
  // While any of the three is running, the ticket rides the group box and reports each one, and all three glow alike.
  const par=isLive&&PARALLEL.includes(node)&&PARALLEL.some(busy);
  // The ticket leaves the group box whenever the orb moves; mark puts it back once the orb lands on one of the three.
  const unpar=(r=root)=>{r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
-  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?PARALLEL.map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
@@ -4334,7 +4400,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=litTo/JL_SPAN;mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
+  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=jlFrac(litTo);mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
   const legs=[];
   if(commits?.length){
    // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
@@ -4351,7 +4417,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
    rp.at=b;rp.done.add(b);const el=stations()[b],sha=c.oid.slice(0,7),[t,word]=COMMIT_CI[c.ci]||['','CI not reported'];
    if(next){
     for(let i=JS.change+1;i<=JL_LAST;i++){rp.done.delete(i);rp.caps.delete(i);const s=stations()[i];if(s){s.classList.remove('done');caption(s,'',i);}}
-    rp.lit=0;R().dataset.litMin=0;jlSetLit(R(),JS.change/JL_SPAN);
+    rp.lit=0;R().dataset.litMin=0;jlSetLit(R(),jlFrac(JS.change));
     rp.caps.set(JS.change,`pushed ${next.oid.slice(0,7)}`);tone('amethyst');shaOn(next.j);say(`new push ${next.oid.slice(0,7)}`);
    }else if(b===JS.ci){
     const w=c.ci?word.replace(/^CI /,''):'no CI result',last=b===c.stop;
@@ -4368,7 +4434,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const next=()=>{
    if(lane.replay!==rp)return;
    const [a,b,orbit,lap]=legs[k++],last=k===legs.length,arc=orbit?[...R().querySelectorAll(`[data-arc="${b}-${a}"]`)]:[];
-   if(orbit){rp.lit=(legs[k-1][4]?.c?.stop??far)/JL_SPAN;R().dataset.litMin=rp.lit;}
+   if(orbit){rp.lit=jlFrac(legs[k-1][4]?.c?.stop??far);R().dataset.litMin=rp.lit;}
    rp.arc=orbit?`${b}-${a}`:'';arc.forEach(el=>el.classList.add('live'));
    const meta=legs[k-1][4],hist=meta&&!lap,quick=hist||!lap&&!orbit&&f.loop!=null,d=jlFly(R(),a,b,orbit,quick?QUICK:.8);
    if(meta&&lap&&rp.sha!==meta.j)shaOn(meta.j);

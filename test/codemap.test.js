@@ -205,3 +205,9 @@ test('the page draws no browser dropdowns',async()=>{
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/<select\b/,'dropdowns use themedPick');
 });
+
+test('a hidden map tooltip is not displayed, though its own rule sets a display',async()=>{
+ const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+ assert.match(css,/\.codemap-tip\{[^}]*display:grid/);
+ assert.match(css,/\.codemap-tip\[hidden\]\{display:none\}/);
+});

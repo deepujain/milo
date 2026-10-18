@@ -19,7 +19,15 @@ const CATEGORIES=[
 ];
 const QUALIFY=new Set(['e2e','images']);
 export const CHECK_CATEGORIES=CATEGORIES.map(([id,name])=>[id,name]);
-export const category=c=>CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
+const E2E_CATEGORY=CATEGORIES.find(([id])=>id==='e2e');
+export const category=c=>c.e2e?E2E_CATEGORY:CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
+/* Marks the checks a project's adapter names as its E2E: e2e is the suite a check belongs to, or "select" for the job
+   that picks the suites. Returns new check objects; checks of a project without such lines come back unmarked. */
+export function tagE2E(checks,project){
+ const rules=project?.e2e,has=(c,x)=>`${c.workflowName||''} / ${c.name||c.context||''}`.toLowerCase().includes(x.toLowerCase());
+ return (checks||[]).map(c=>{const {e2e,...rest}=c;if(!rules)return e2e?rest:c;
+  const tag=rules.select.some(x=>has(c,x))?'select':rules.suites.find(x=>has(c,x));return tag?{...rest,e2e:tag}:e2e?rest:c;});
+}
 
 export function checkState(c){
  const s=String(c.conclusion||c.state||'').toUpperCase(),st=String(c.status||'').toUpperCase();

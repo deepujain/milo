@@ -18,7 +18,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary} from './public/pr-status.js';
+import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
 import {resolveProfile,profileNote,validProfile,fillProfile} from './lib/profile.js';
@@ -30,7 +30,7 @@ import {issuePool,withBlank,blankText,SCREEN_MAX} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
-import { readiness, expectedGates } from './public/readiness.js';
+import { readiness, expectedGates, tagE2E } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -419,7 +419,7 @@ async function syncProject(project) {
     }
     try{
       const open=store.state.prs.filter(p=>seen.has(p.url));
-      const parents=await issueParents(gh,project.repo,open.flatMap(p=>(p.closingIssuesReferences||[]).map(i=>i.number)));
+      const parents=await issueParents(gh,project.repo,open.flatMap(p=>linkedIssues(p).map(i=>i.number)));
       for(const p of open){const e=prEpic(p,parents);if(e)p.epic=e;else delete p.epic;}
     }catch{}
     // Missing from the open queue is not proof of a merge. Refresh those PRs explicitly.
@@ -1435,7 +1435,8 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
   const defaultBranch=await branch;
-  const view={...latest,...fresh,evidence},stacked=stackedParent(view).catch(()=>null);
+  const view={...latest,...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));
+  const stacked=stackedParent(view).catch(()=>null);
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
   const facts=part?(part.moved||only.facts?await loadFacts():await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts)):cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
@@ -1451,7 +1452,8 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   return {pr:{...latest},readiness:r};
 }
 // A repository whose other PRs run dispatched E2E expects it here too, so a head with none reads as unrun, not as clear.
-const dispatchElsewhere=pr=>store.state.prs.some(p=>p.repo===pr.repo&&p.id!==pr.id&&p.evidence?.dispatched?.length);
+// Dispatched E2E elsewhere in the same project, not the repository: another branch's project can test a different way.
+const dispatchElsewhere=pr=>{const home=prProject(pr);return store.state.prs.some(p=>p.id!==pr.id&&(home?inProject(p,home):p.repo===pr.repo)&&p.evidence?.dispatched?.length);};
 // GitHub can list a reviewer request a moment after it is made; keep the ones just requested so no view offers it again.
 function withAsked(pr,asked){
   const have=new Set((pr.reviewRequests||[]).map(r=>String(r.login||'').toLowerCase()));
@@ -1484,7 +1486,7 @@ async function peerReadiness(repo,number){
   return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
     const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
     const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))})]);
-    const view={...fresh,evidence},r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
+    const view={...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
     const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,hooks:facts.hooks??null,at:new Date().toISOString()}};
   });
