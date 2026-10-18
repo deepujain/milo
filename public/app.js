@@ -8,7 +8,7 @@ import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
-import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes} from './review-journey.js';
+import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
@@ -742,7 +742,7 @@ function workspaceTabs(prCount,p=null){
  const apart=p?'review':'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
-/* Issues: open issues assigned to you, with the PR that addresses each and where it stands now. A PR Pulsar already
+/* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Pulsar already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
 const assigned=new Map();
 function loadAssigned(scope,fresh=false){
@@ -763,15 +763,15 @@ function assignedRow(issue,all){
  return `<div class="pr-row assigned-row" role="listitem">
   <div class="pr-main">
    <a class="pr-title" href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">${esc(issue.title)}</a>
-   <div class="pr-meta"><span>#${issue.number}</span>${all?`<span>${esc(projectNameByRepo(issue.repo))}</span>`:''}${issue.labels.slice(0,3).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}<span>updated ${relative(issue.updatedAt)}</span>${others.length?`<span title="${esc(others.map(x=>`#${x.number} ${x.state.toLowerCase()}`).join(', '))}">+${plural(others.length,'other PR')}</span>`:''}</div>
+   <div class="pr-meta"><span>#${issue.number}</span>${issue.assigned===false?'<span class="tag tone-muted" title="Not assigned to you. Your PR closes or mentions it.">From your PR</span>':''}${all?`<span>${esc(projectNameByRepo(issue.repo))}</span>`:''}${issue.labels.slice(0,3).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}<span>updated ${relative(issue.updatedAt)}</span>${others.length?`<span title="${esc(others.map(x=>`#${x.number} ${x.state.toLowerCase()}`).join(', '))}">+${plural(others.length,'other PR')}</span>`:''}</div>
   </div>
   <div class="pr-signals">${prLink}${badge(s.label,s.tone)}${s.tracked?`<button class="link-button" data-do="prDetail" data-id="${esc(s.tracked.id)}">Details</button>`:''}</div>
  </div>`;
 }
 function assignedWorkspace(p=null){
- if(p&&p.provider!=='github')return emptyState('inbox','GitHub only','Assigned issues are read from GitHub. GitLab tracking is not connected for this project.');
+ if(p&&p.provider!=='github')return emptyState('inbox','GitHub only','Your issues are read from GitHub. GitLab tracking is not connected for this project.');
  const scope=receiptScope(p),cur=assigned.get(scope);loadAssigned(scope);
- if(!cur?.data)return cur?.error?emptyState('alert','Could not load your issues',esc(cur.error),'<button class="button ghost" data-do="assignedRefresh">'+icon('refresh')+'Try again</button>'):loadingBlock('Reading your assigned issues from GitHub…');
+ if(!cur?.data)return cur?.error?emptyState('alert','Could not load your issues',esc(cur.error),'<button class="button ghost" data-do="assignedRefresh">'+icon('refresh')+'Try again</button>'):loadingBlock('Reading your issues from GitHub…');
  const items=cur.data.items,withPR=items.filter(i=>mainPR(i)),without=items.filter(i=>!mainPR(i));
  const rows=ui.assignedFilter==='no-pr'?without:ui.assignedFilter==='pr'?withPR:items;
  const more=cur.data.total>items.length?`<p class="hint pad">Showing the ${items.length} most recently updated of ${cur.data.total}.</p>`:'';
@@ -783,7 +783,7 @@ function assignedWorkspace(p=null){
    <button class="button ghost small" data-do="assignedRefresh" ${cur.loading?'disabled':''}>${icon('refresh',cur.loading?'spin':'')}Refresh</button>
   </div>
   ${cur.error?`<p class="error-text pad">${esc(cur.error)}</p>`:''}
-  <div class="pr-list" role="list">${rows.map(i=>assignedRow(i,!p)).join('')||emptyState('inbox',items.length?'Nothing in this view':'No open issues assigned to you',items.length?'Try another filter.':`GitHub shows no open issues assigned to you${p?` in ${esc(p.name)}`:' in your projects'}.`)}</div>
+  <div class="pr-list" role="list">${rows.map(i=>assignedRow(i,!p)).join('')||emptyState('inbox',items.length?'Nothing in this view':'No open issues for you',items.length?'Try another filter.':`GitHub shows no open issues assigned to you or addressed by your PRs${p?` in ${esc(p.name)}`:' in your projects'}.`)}</div>
   ${more}
  </section>`;
 }
@@ -832,7 +832,7 @@ function mergedWeekCount(p){
  if(hit!=null)return hit;
  const now=new Date(),since=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6).getTime(),login=connections.github?.login;
  const repos=new Set((p?[p]:state.projects.filter(x=>x.queueTracked!==false)).map(x=>x.repo.toLowerCase()));
- return state.prs.filter(pr=>Date.parse(landedAt(pr))>=since&&repos.has(pr.repo.toLowerCase())&&(!login||!pr.author?.login||pr.author.login===login)).length;
+ return state.prs.filter(pr=>Date.parse(landedAt(pr))>=since&&(p?inProject(pr,p):repos.has(pr.repo.toLowerCase()))&&(!login||!pr.author?.login||pr.author.login===login)).length;
 }
 function receiptMount(){
  if(ui.page!=='workspace'||!loaded)return;
@@ -1084,7 +1084,7 @@ function projectWorkspace(p){
  <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
-function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&r.scope?.includes(p.repo));}
+function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&runInProject(r,p));}
 const PR_GROUP_TONE={you:'amber',motion:'purple',watching:'blue',waiting:'muted'};
 const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',motion:'A Pulsar run or CI is working on it',watching:'Another agent owns these. Pulsar only reports their checks',waiting:'A reviewer, maintainer or upstream PR has it, longest wait first'};
 function prWorkspace(p){
@@ -1377,7 +1377,7 @@ function runCard(run,{heading='Latest run'}={}){
 }
 
 /* Launch */
-function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&r.scope?.includes(p.repo)&&(r.issueTask||['launch','train'].includes(r.action)));}
+function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&runInProject(r,p)&&(r.issueTask||['launch','train'].includes(r.action)));}
 function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Triage still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
 // The latest triage and the triage runs it continues: their available issues stay pickable while Research or Launch
 // runs come and go.
@@ -1388,7 +1388,7 @@ function laterVerdicts(p){const head=issueRuns(p).find(r=>r.issueTask==='discove
  return out;}
 // A candidate leaves Triage once research or a launch has started on it, or a PR already closes it.
 const droppedIssue=url=>Boolean(state.droppedIssues?.[url]);
-const handedOff=(p,url)=>state.runs.some(r=>['assess','implement'].includes(r.issueTask)&&r.scope?.includes(p.repo)&&r.issueUrls?.includes(url))||Boolean(issuePR(url,p.repo));
+const handedOff=(p,url)=>state.runs.some(r=>['assess','implement'].includes(r.issueTask)&&runInProject(r,p)&&r.issueUrls?.includes(url))||Boolean(issuePR(url,p.repo));
 function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
@@ -1435,7 +1435,7 @@ function triageDock(p,last,ready,unsure,more){
   <button class="link-button dock-close" data-do="dismissTriageDock" data-id="${esc(last.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
-/* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it hands to Research ── */
+/* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it shortlists ── */
 const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
 const TJ_SHOWN=6;
 function triageJourney(triage,p){
@@ -1490,13 +1490,13 @@ function ijFrames(url,runs,p){
  return [...f,[IJ_PR,stop.caption,stop.text,stop.claim?'claim it':'blocked',stop.claim?'topaz':'ruby']];
 }
 const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&linkedIssues(x).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
-// Issues Triage handed over that nothing has started yet wait at Research, so the tab shows what comes next.
+// Issues Triage shortlisted that nothing has started yet wait at Research, so the tab shows what comes next.
 function handedEntries(p,skip){
  const unsure=new Set(researchableIssues(p).map(i=>i.url));
  return pickableIssues(p).filter(i=>!skip.has(i.url)).map(i=>{const research=unsure.has(i.url);
   return {id:`issue:${i.url}`,url:i.url,act:{kind:'start',research},num:i.number,at:null,title:i.title||'',chip:research?'to research':'ready',tone:research?'topaz':'emerald',running:false,checks:[],
    frames:[[0,research?'Waiting for research':'Ready to start',research?`Triage could not confirm it: ${i.reason||'it needs a look on current main'}. Research rechecks it, then waits for you.`:'Triage found it ready. Research first is on by default, then you approve the build.',research?'to research':'ready',research?'topaz':'emerald',i.url]],
-   foot:'',source:'Handed over by Triage'};});
+   foot:'',source:'Shortlisted by Triage'};});
 }
 function issueJourney(runs,p){
  const urls=[...new Set(runs.filter(r=>['assess','implement'].includes(r.issueTask)).flatMap(r=>r.issueUrls||[]))].filter(u=>!droppedIssue(u)).slice(0,IJ_SHOWN);
@@ -1660,22 +1660,36 @@ function issueLaunchState(i,plan,p){
  const result=(run.issueShortlist?.issues||[]).find(x=>x.url===i.url);
  return {badge:badge(run.status==='completed'?'Launch blocked':'Launch failed','amber'),note:result?.reason||run.error||blocked};
 }
+// Same counts as the triage journey: this run's shortlisted and ruled-out issues; ready ones carried from earlier triage apart.
+function issueGroups(issues){
+ const own=issues.filter(i=>!i.carried),handed=own.filter(i=>i.status!=='blocked').sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
+ return [['Shortlisted',handed],['Ruled out',own.filter(i=>i.status==='blocked')],['Ready from earlier triage',issues.filter(i=>i.carried)]].filter(([,l])=>l.length);
+}
+// The seven triage gates for one issue: pass, fail or unsure each, failures first. Older triage runs did not record them.
+const GATE_MARK={pass:['✓','green','passed'],fail:['✗','red','failed'],unsure:['?','amber','unsure']};
+function gateChecks(i){
+ if(!i.gates)return '<span class="muted gate-none">Not recorded</span>';
+ const order={fail:0,unsure:1,pass:2};
+ return `<ul class="gate-list">${TRIAGE_GATES.filter(([k])=>i.gates[k]).sort((a,b)=>order[i.gates[a[0]]]-order[i.gates[b[0]]]).map(([k,label])=>{const [m,tone,word]=GATE_MARK[i.gates[k]];return `<li class="gate tone-${tone}" title="${esc(label)}: ${word}"><b aria-hidden="true">${m}</b>${esc(label)}<span class="sr-only"> ${word}</span></li>`;}).join('')}</ul>`;
+}
 function issueRunDetails(run,p){
  const selected=new Set(issueSelections.get(p.id)||[]),latest=currentIssueRuns(p).some(r=>r.id===run.id),block=issueLaunchBlock(p);
  const own=run.issueShortlist?.issues||[],ownUrls=new Set(own.map(i=>i.url));
  const chain=new Set(run.triageChain||[]),carried=state.runs.filter(r=>chain.has(r.id)).flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&!ownUrls.has(i.url)&&ownUrls.add(i.url)).map(i=>({...i,carried:true}));
  const issues=[...carried,...own].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
- const STATUS={ready:['Available','green'],blocked:['Blocked','amber']};
+ const discover=run.issueTask==='discover';
+ // A triage table uses the journey's words: shortlisted, either ready or to research first, or ruled out and why.
+ const STATUS=discover?{ready:['Ready to start','green'],'needs-assessment':['To research','amber']}:{ready:['Available','green'],blocked:['Blocked','amber']};
  const unsure=new Set(researchableIssues(p).map(i=>i.url)),launchRun=run.issueTask==='implement',research=launchRun||run.issueTask==='assess'&&run.status==='completed';
  const bare=s=>String(s).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,'');
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
- const row=i=>{const handed=run.issueTask==='discover'&&handedOff(p,i.url),pickable=!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(issuePR(i.url,p.repo)?[`PR #${issuePR(i.url,p.repo).number} · in Live`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:STATUS[i.status]||['Needs assessment','muted'];
+ const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const key=`irow-${run.id}-${i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
-  const more=open?`<tr class="issue-row-more"><td colspan="5"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td><td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="icon-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="${open?'Hide details':'Why, brief and checklist'}">${icon(open?'up':'down')}</button></td></tr>${more}`;};
+  const more=open?`<tr class="issue-row-more"><td colspan="${discover?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="icon-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="${open?'Hide details':'Why, brief and checklist'}">${icon(open?'up':'down')}</button></td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
- const results=run.issueShortlist?`${access}<p class="issue-result-summary clamp" title="${esc(run.issueShortlist.summary)}">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th><th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
+ const results=run.issueShortlist?`${access}<p class="issue-result-summary clamp" title="${esc(run.issueShortlist.summary)}">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${discover?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${discover?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
  const running=run.status==='running',out=run.output||'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
  const criteria=issueHarness(run,p);
@@ -1688,7 +1702,7 @@ function issueRunDetails(run,p){
 }
 
 /* Review: PR links pasted from chat */
-function reviewRuns(p){return state.runs.filter(r=>r.kind==='review'&&r.scope?.includes(p.repo));}
+function reviewRuns(p){return state.runs.filter(r=>r.kind==='review'&&runInProject(r,p));}
 function reviewLinks(text,p){
  const urlPattern=/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\S*/g,raw=String(text||'');
  const found=[...raw.matchAll(urlPattern)].map(m=>({repo:`${m[1]}/${m[2]}`,number:Number(m[3]),url:`https://github.com/${m[1]}/${m[2]}/pull/${m[3]}`}));

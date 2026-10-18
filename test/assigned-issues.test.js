@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {assignedQuery,normalizeAssigned,mainPR,assignedStatus} from '../public/assigned-issues.js';
+import {assignedQuery,normalizeAssigned,mainPR,assignedStatus,mentionedRefs,refsQuery,onLine,refIssues} from '../public/assigned-issues.js';
 
 const pr=(number,o={})=>({number,title:`PR ${number}`,url:`https://github.com/o/r/pull/${number}`,state:'OPEN',isDraft:false,mergedAt:null,updatedAt:'2026-10-05T00:00:00Z',author:{login:'me'},reviewDecision:null,repository:{nameWithOwner:'o/r'},commits:{nodes:[{commit:{statusCheckRollup:{state:'SUCCESS'}}}]},...o});
 const issue=(number,prs=[])=>({number,title:`Issue ${number}`,url:`https://github.com/o/r/issues/${number}`,updatedAt:'2026-10-06T00:00:00Z',repository:{nameWithOwner:'o/r'},labels:{nodes:[{name:'bug'}]},closedByPullRequestsReferences:{nodes:prs}});
@@ -50,4 +50,43 @@ test('your PRs that only mention an issue count, and a PR shared by sibling issu
  assert.ok(!slice3.prs.some(p=>p.number===12700),'another author mentioning the issue is not your PR for it');
  assert.equal(assignedStatus(slice2).label,'Draft PR');
  assert.equal(normalizeAssigned({search:{nodes:[I(1,[P(2)])]}}).items[0].prs.length,0,'without a login no mention counts');
+});
+
+test('your PRs in the same line are read with the assigned issues',()=>{
+ const q=assignedQuery(['o/r'],'me','label:v1','base:v1');
+ assert.match(q,/repo:o\/r label:v1 is:issue is:open assignee:me/);
+ assert.match(q,/mine:search\(query:"repo:o\/r base:v1 is:pr author:me sort:updated-desc"/);
+ assert.match(q,/closingIssuesReferences\(first:6\)/);
+ assert.match(q,/mine:search[^]*PullRequest\{number title url state/,'each PR comes with what its row shows');
+});
+
+test('issues your open or merged PRs close or mention, in scope and not already listed',()=>{
+ const mine={nodes:[
+  {state:'MERGED',mergedAt:'x',repository:{nameWithOwner:'o/r'},body:'Part of #12. See https://github.com/o/r/issues/13 and https://github.com/x/y/issues/14. Ref &#15; a/b#16',closingIssuesReferences:{nodes:[{number:11,repository:{nameWithOwner:'o/r'}}]}},
+  {state:'OPEN',repository:{nameWithOwner:'o/r'},body:'Follows #12 and #17',closingIssuesReferences:{nodes:[]}},
+  {state:'CLOSED',mergedAt:null,repository:{nameWithOwner:'o/r'},body:'#18',closingIssuesReferences:{nodes:[]}},
+ ]};
+ assert.deepEqual(mentionedRefs({mine},['O/R'],['https://github.com/o/r/issues/17']).map(r=>r.number),[11,12,13]);
+ const q=refsQuery([{repo:'o/r',number:12},{repo:'o/r',number:13}]);
+ assert.match(q,/r0:repository\(owner:"o",name:"r"\)\{i12:issueOrPullRequest\(number:12\)\{\.\.\. on Issue\{number/);
+ assert.match(q,/i13:issueOrPullRequest\(number:13\)/);
+});
+
+test('mentioned issues follow the project line labels and must be open',()=>{
+ assert.equal(onLine(['v1','docs'],'label:v1'),true);
+ assert.equal(onLine(['docs'],'label:v1'),false);
+ assert.equal(onLine(['V1'],'-label:v1'),false);
+ assert.equal(onLine(['docs'],'-label:v1 -label:"v 2"'),true);
+ assert.equal(onLine(['v 2'],'-label:"v 2"'),false);
+ const I=(n,state,labels)=>({number:n,state,url:`https://github.com/o/r/issues/${n}`,labels:{nodes:labels.map(name=>({name}))}});
+ const kept=refIssues({r0:{i1:I(1,'OPEN',['v1']),i2:I(2,'CLOSED',['v1']),i3:I(3,'OPEN',[]),i4:{},i5:null}},'label:v1',[{repo:'O/R',number:1,via:{number:9}}]);
+ assert.deepEqual(kept.map(i=>[i.number,i.via?.number]),[[1,9]]);
+});
+
+test('issues from your PRs join the list after assigned ones and say they are not assigned',()=>{
+ const {items,total}=normalizeAssigned({search:{issueCount:1,nodes:[issue(1)]}},{login:'me',extra:[issue(1),issue(2,[pr(3,{state:'MERGED',mergedAt:'x'})]),{...issue(4),via:pr(5)}]});
+ assert.deepEqual(items.map(i=>[i.number,i.assigned]),[[1,undefined],[2,false],[4,false]]);
+ assert.equal(total,3);
+ assert.equal(mainPR(items[1]).number,3);
+ assert.deepEqual(items[2].prs.map(p=>[p.number,p.mentioned]),[[5,true]],'the PR that named it shows even when its history is too long to reach');
 });

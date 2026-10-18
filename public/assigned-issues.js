@@ -1,31 +1,66 @@
-/* Open issues assigned to you, each with the PR that addresses it and where that PR stands. GitHub links a PR to an
+/* Open issues assigned to you or addressed by your PRs, each with the PR that addresses it and where that PR stands. GitHub links a PR to an
    issue through a closing keyword or the Development sidebar; both appear as closedByPullRequestsReferences. A PR that
    only mentions the issue ("Part of #12589") is not linked, so your own PRs that mention it count too, marked as
    mentions. Shared by the server, which reads GitHub, and the page, which prefers its own richer status for PRs it
    already tracks. */
 export const ASSIGNED_LIMIT=100;
 const PR_FIELDS='number title url state isDraft mergedAt updatedAt author{login} reviewDecision repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}';
-export function assignedQuery(repos,login){
+const ISSUE_FIELDS=`number title url state updatedAt createdAt repository{nameWithOwner} labels(first:6){nodes{name}} closedByPullRequestsReferences(first:6,includeClosedPrs:true){nodes{${PR_FIELDS}}} timelineItems(last:25,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{... on PullRequest{${PR_FIELDS}}}}}}`;
+export const MINE_PRS=50;
+// Your open issues and your latest PRs in one call: an issue your PR closes or mentions is yours too, assigned or not.
+export function assignedQuery(repos,login,only='',prOnly=''){
  const scope=repos.map(r=>`repo:${r}`).join(' ');
- return `query{search(query:${JSON.stringify(`${scope} is:issue is:open assignee:${login} sort:updated-desc`)},type:ISSUE,first:${ASSIGNED_LIMIT}){issueCount nodes{... on Issue{number title url updatedAt createdAt repository{nameWithOwner} labels(first:6){nodes{name}} closedByPullRequestsReferences(first:6,includeClosedPrs:true){nodes{${PR_FIELDS}}} timelineItems(last:25,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{... on PullRequest{${PR_FIELDS}}}}}}}}}}`;
+ const issues=`${scope}${only?` ${only}`:''} is:issue is:open assignee:${login} sort:updated-desc`,prs=`${scope}${prOnly?` ${prOnly}`:''} is:pr author:${login} sort:updated-desc`;
+ return `query{search(query:${JSON.stringify(issues)},type:ISSUE,first:${ASSIGNED_LIMIT}){issueCount nodes{... on Issue{${ISSUE_FIELDS}}}} mine:search(query:${JSON.stringify(prs)},type:ISSUE,first:${MINE_PRS}){nodes{... on PullRequest{${PR_FIELDS} body closingIssuesReferences(first:6){nodes{number repository{nameWithOwner}}}}}}}`;
+}
+
+/* Issues your open or merged PRs close or mention, in the scoped repositories, not already listed. A bare #N points at
+   the PR's own repository; a full link names its own. A PR closed without merging addresses nothing. */
+const REF=/(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|(?<![\w/&])#)(\d{1,7})\b/g;
+export function mentionedRefs(data,repos,skip=[]){
+ const inScope=new Map(repos.map(r=>[r.toLowerCase(),r])),seen=new Set(skip.map(u=>u.toLowerCase())),out=[];
+ for(const pr of data?.mine?.nodes||[]){
+  if(!pr?.repository||(pr.state==='CLOSED'&&!pr.mergedAt))continue;
+  const home=pr.repository.nameWithOwner;
+  const refs=[...(pr.closingIssuesReferences?.nodes||[]).map(i=>[i.repository?.nameWithOwner||home,i.number]),...[...String(pr.body||'').matchAll(REF)].map(m=>[m[1]||home,Number(m[2])])];
+  for(const [r,n] of refs){const repo=inScope.get(String(r).toLowerCase()),url=repo&&`https://github.com/${repo}/issues/${n}`.toLowerCase();
+   if(repo&&n>0&&!seen.has(url)){seen.add(url);out.push({repo,number:n,via:pr});}}
+ }
+ return out.slice(0,ASSIGNED_LIMIT);
+}
+export function refsQuery(refs){
+ const byRepo=new Map();for(const r of refs)byRepo.set(r.repo,[...(byRepo.get(r.repo)||[]),r.number]);
+ return `query{${[...byRepo].map(([repo,ns],i)=>{const [owner,name]=repo.split('/');return `r${i}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){${ns.map(n=>`i${n}:issueOrPullRequest(number:${n}){... on Issue{${ISSUE_FIELDS}}}`).join(' ')}}`;}).join(' ')}}`;
+}
+// The open issues a refsQuery returned that belong to this project line: label:x requires the label, -label:x excludes it.
+export function onLine(labels,only=''){
+ const has=new Set(labels.map(l=>l.toLowerCase()));
+ return [...String(only).matchAll(/(-?)label:(?:"([^"]+)"|(\S+))/g)].every(([,neg,q,b])=>has.has((q||b).toLowerCase())!==Boolean(neg));
+}
+// Each keeps the PR that named it, since a busy issue's recent history may no longer show that PR.
+export function refIssues(data,only='',refs=[]){
+ const via=new Map(refs.map(r=>[`https://github.com/${r.repo}/issues/${r.number}`.toLowerCase(),r.via]));
+ return Object.values(data||{}).flatMap(r=>Object.values(r||{})).filter(i=>i?.number&&i.url&&i.state==='OPEN'&&onLine((i.labels?.nodes||[]).map(l=>l.name),only))
+  .map(i=>({...i,via:via.get(i.url.toLowerCase())}));
 }
 
 const ci=p=>String(p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state||'').toUpperCase()||null;
 const pr=(p,mentioned)=>({number:p.number,title:String(p.title||''),url:p.url,repo:p.repository?.nameWithOwner||'',
  state:p.mergedAt?'MERGED':String(p.state||'').toUpperCase(),draft:Boolean(p.isDraft),author:p.author?.login||null,review:p.reviewDecision||null,ci:ci(p),updatedAt:p.updatedAt||null,
  ...(mentioned?{mentioned:true}:{})});
-export function normalizeAssigned(data,{login}={}){
- const s=data?.search||{},me=String(login||'').toLowerCase();
- const items=(s.nodes||[]).filter(i=>i&&i.number&&i.url).map(i=>{
+export function normalizeAssigned(data,{login,extra=[]}={}){
+ const s=data?.search||{},me=String(login||'').toLowerCase(),assignedUrls=new Set((s.nodes||[]).map(i=>i?.url));
+ const fromPRs=extra.filter(i=>i?.url&&!assignedUrls.has(i.url));
+ const items=[...(s.nodes||[]),...fromPRs].filter(i=>i&&i.number&&i.url).map(i=>{
   const linked=(i.closedByPullRequestsReferences?.nodes||[]).filter(p=>p&&p.url).map(p=>pr(p,false)),seen=new Set(linked.map(p=>p.url));
-  const mentioned=me?(i.timelineItems?.nodes||[]).map(n=>n?.source).filter(p=>p?.url&&String(p.author?.login||'').toLowerCase()===me&&!seen.has(p.url)&&seen.add(p.url)).map(p=>pr(p,true)):[];
+  const mentioned=me?[...(i.timelineItems?.nodes||[]).map(n=>n?.source),i.via].filter(p=>p?.url&&String(p.author?.login||'').toLowerCase()===me&&!seen.has(p.url)&&seen.add(p.url)).map(p=>pr(p,true)):[];
   return {repo:i.repository?.nameWithOwner||'',number:i.number,title:String(i.title||''),url:i.url,updatedAt:i.updatedAt||null,createdAt:i.createdAt||null,
-   labels:(i.labels?.nodes||[]).map(l=>l.name).filter(Boolean),prs:[...linked,...mentioned]};
+   labels:(i.labels?.nodes||[]).map(l=>l.name).filter(Boolean),prs:[...linked,...mentioned],...(assignedUrls.has(i.url)?{}:{assigned:false})};
  });
  // One PR often mentions several sibling issues ("Slice 3, follows #12589"). It belongs most to the issue it alone mentions.
  const reach=new Map();for(const i of items)for(const p of i.prs)if(p.mentioned)reach.set(p.url,(reach.get(p.url)||0)+1);
  for(const i of items)for(const p of i.prs)if(p.mentioned)p.reach=reach.get(p.url);
- return {total:Number(s.issueCount)||items.length,items};
+ return {total:(Number(s.issueCount)||0)+fromPRs.length||items.length,items};
 }
 
 /* The PR that says most about the issue: a linked one before one that only mentions it, then open before merged before

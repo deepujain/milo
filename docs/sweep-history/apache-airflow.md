@@ -395,7 +395,7 @@ Dated sweep-state records moved from `library/projects/apache/airflow/references
   the rebased head — the documented triggerer mock-monotonic watchdog
   flake), #72658 `5fc4379d`, #72652 `f81b91cf`, #72402 `401176b8`
   (integration preserving the remote CI-retry commit), #71430 `8f1d8e1b`.
-  No Skippy-executed repairs needed (author performed all maintenance).
+  No pulsar-executed repairs needed (author performed all maintenance).
 - **Maintain:** 0 failed/cancelled/timed_out conclusions anywhere. Four PRs
   fully green on fresh heads (#72658: 68 SUCCESS / 38 SKIPPED / 1 NEUTRAL;
   #72652: 43 / 34 / 1; #72402: 43 / 34 / 1; #71430: 69 / 37 / 1). #73396:

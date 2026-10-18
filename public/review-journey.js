@@ -317,19 +317,24 @@ export function rjMatrix(entry,stations){
  });
 }
 
-/* ── Triage journey: one triage run from the issue list to the candidates it hands to Research ── */
-export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['book','Research','to the Research tab']];
+/* ── Triage journey: one triage run from the issue list to its shortlist; nothing starts until you pick from it ── */
+export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['book','Shortlisted','for you to pick']];
 export const TJ_RULED=2;
+// The issue-triage skill's seven readiness gates, in its order, with the key each triage reports per issue.
+export const TRIAGE_GATES=[['ownership','Ownership'],['competing','No competing work'],['accepted','Accepted direction'],['design','Not a design proposal'],['fixed','Not already fixed'],['fits','Fits guide and PR limit'],['test','A test can prove it']];
+export const GATE_RESULTS=['pass','fail','unsure'];
 // Why an issue was ruled out, from the triage reason. The first match wins, so a claim that also has a PR counts as claimed.
 export const TRIAGE_REASONS=[
  {id:'blank',label:'No details',icon:'file',test:/^No details:|\b(empty|no) (body|description)\b|title only|only the title/i},
  {id:'claimed',label:'Claimed',icon:'user',test:/\b(claimed|assigned to|assignee|self-assigned|is working on)\b/i},
  {id:'overlap',label:'Competing PR',icon:'pr',test:/\b(open|draft|active|competing)\b[^.]{0,30}\bPR\b|\bPR #\d+\b[^.]{0,40}\b(implements|fixes|addresses|covers)\b|competing work/i},
- {id:'fixed',label:'Already fixed',icon:'check',test:/already (fixed|resolved|implemented|merged)|no longer reproduc|fixed on main|not reproducible|works on current main/i},
- {id:'decision',label:'Needs a decision',icon:'message',test:/maintainer (agreement|decision|input|approval|direction)|design decision|needs (triage|discussion|design|agreement)|unresolved|acceptance|not accepted|RFC/i},
+ {id:'fixed',label:'Already fixed',icon:'check',test:/already (?:\w+ )?(fixed|resolved|implemented|merged|delivered)|delivered by merged|no longer reproduc|fixed on main|not reproducible|works on current main/i},
+ {id:'decision',label:'Needs a decision',icon:'message',test:/maintainer (agreement|decision|input|approval|direction)|design decision|needs (triage|discussion|design|agreement)|requires coordinat|unresolved|acceptance|not accepted|RFC/i},
+ {id:'upstream',label:'Waiting upstream',icon:'clock',test:/\bupstream\b|depends? on (?:interfaces|an?|the) |leaves its fix to|ownership to|\black(?:s|ing) (?:native|support)/i},
  {id:'scope',label:'Out of scope',icon:'shield',test:/out of scope|policy|not a (good )?fit|too (large|broad)|requires? (access|hardware|credentials|internal)|internal only|security disclosure/i},
 ];
 export function triageReason(text){return TRIAGE_REASONS.find(r=>r.test.test(String(text||'')))?.id||'other';}
+export function triageReasonLabel(text){const id=triageReason(text);return TRIAGE_REASONS.find(r=>r.id===id)?.label||'Other';}
 const num=(text,re)=>{const m=re.exec(String(text||''));return m?Number(m[1]):null;};
 // Each ruled-out reason becomes a lane at Ruled out, counting its issues, with the issue numbers on hover.
 export function triageLanes(issues){
@@ -353,7 +358,7 @@ export function triageFrames(run,{brief=t=>t}={}){
  // Triage ends by handing issues to the Research tab; research itself runs there, not here.
  const nums=l=>l.slice(0,4).map(i=>`#${i.number}`).join(', ')+(l.length>4?'…':'');
  const chip=[ready.length&&`${ready.length} ready`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
- f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} handed to Research`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
+ f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} shortlisted`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
   :[3,'Nothing to hand over',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
  return f;
 }

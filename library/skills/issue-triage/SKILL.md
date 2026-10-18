@@ -46,6 +46,11 @@ An issue is ready only when every gate passes:
 6. Fits the contributing guide and the project's open-PR limit.
 7. A test can prove the fix: name it.
 
+Report each gate as pass, fail or unsure. Any failed gate rules the issue out.
+needs-assessment means no gate failed and Research can settle the unsure ones by
+reading code or reproducing. An issue that still needs a design, policy, release
+or cross-team agreement fails gate 3 or 4: Research cannot make that decision.
+
 A maintainer of the repository can accept a bug fix or small compatible
 improvement that only lacks acceptance: mark it ready and begin the reason with
 "Accept before starting:". Features, API or behavior changes and designs still

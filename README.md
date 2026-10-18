@@ -65,8 +65,9 @@ Pick a project, or **All projects**, from the scope picker. The header shows the
 repository, last sync, slot usage, **Refresh**, **Skills** and the project's
 policy chips. The tabs are:
 
-- **Issues:** issues assigned to you, filtered **All**, **With a PR** or
-  **No PR yet**, each with its PR and that PR's state.
+- **Issues:** open issues assigned to you or that your PRs close or mention,
+  filtered **All**, **With a PR** or **No PR yet**, each with its PR and that
+  PR's state.
 
   ![Workspace Issues tab](docs/screenshots/workspace-issues.png)
 - **Triage:** screens open issues read-only and ranks them. Its journey
@@ -77,7 +78,7 @@ policy chips. The tabs are:
   ![Workspace Triage tab](docs/screenshots/workspace-triage.png)
 - **Research:** research and launch issue work. **Pick an issue** looks up an
   issue by number or URL. Each issue follows a journey (Research, You, Launch);
-  issues Triage handed over wait at Research. Research writes a brief, you
+  issues Triage shortlisted wait at Research. Research writes a brief, you
   **Move forward**, and Launch builds and tests it in a worktree and opens the
   PR, which continues in Live and Pull requests. The launch dialog can assign
   the issue to you and, where the project allows it, post a claim comment you

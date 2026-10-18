@@ -11,8 +11,11 @@ Pulsar discovery: branch project
 
 This is a distinct branch project. The dashboard shows it as its own NemoClaw
 v1 card, scoped to PRs whose base is `v1`; the NemoClaw card keeps PRs into the
-default branch. A run started from this card is scoped to v1.
+default branch. A run started from this card is scoped to v1. Its Issues tab
+lists issues labeled `v1`, its Review tab review requests on PRs into `v1`, and
+its Receipts PRs merged into `v1`; the NemoClaw card leaves all three out.
 
+Pulsar issue label: v1
 Pulsar E2E checks: Lifecycle, Live / Docker, Live / Kind
 Pulsar E2E selection: Rust desired-state / plan / Select checks
 

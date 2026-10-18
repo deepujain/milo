@@ -4,7 +4,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-24T03:32:00Z (20:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (16 open PRs listed via pulls/list, none authored by deepujain).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -45,7 +45,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-24T02:35:00Z (19:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (16 open PRs listed via pulls/list, none authored by deepujain).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -88,7 +88,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-24T01:31:00Z (18:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (16 open PRs listed via `gh pr list`, none authored by deepujain; `gh api search/issues` returned its known transient 404, so the list endpoint covered the screen with no gap).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -147,7 +147,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-24T00:35:00Z (17:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (16 open PRs listed via pulls/list, none authored by deepujain; `gh search prs` with repo scoping returned a transient invalid-query 404, so the list endpoint covered the screen with no gap).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -199,7 +199,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T23:38:00Z (16:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0, re-verified).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -244,7 +244,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T21:34:31Z (14:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -286,7 +286,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 - `gh` OAuth session (deepujain, scopes gist/read:org/repo) healthy;
   authenticated REST and GraphQL calls succeed; core rate limit 5000/5000.
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -318,7 +318,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T19:33:00Z (12:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -349,7 +349,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T18:33:00Z (11:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -387,7 +387,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T17:33:30Z (10:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -428,7 +428,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T16:31:00Z (09:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -458,7 +458,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T15:31:12Z (08:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -487,7 +487,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T14:35:00Z (07:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -515,7 +515,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T13:35:00Z (06:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -545,7 +545,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T12:33:00Z (05:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -582,7 +582,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T11:31:00Z (04:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (16 open PRs on
   the repo, none authored by deepujain; the search/issues endpoint returned
@@ -615,7 +615,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T10:32:28Z (03:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -652,7 +652,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T09:32:00Z (02:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0; one transient search/issues 404 retried clean).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -682,7 +682,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T08:31:00Z (01:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -718,7 +718,7 @@ Dated sweep-state records moved from `library/projects/skillevaluator/references
 
 ## Snapshot: 2026-09-23T05:33:09Z (22:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -2018,7 +2018,7 @@ changes and at least once per replenishment run.
 
 ## Snapshot: 2026-09-23T06:32:04Z (23:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search API count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -2045,7 +2045,7 @@ changes and at least once per replenishment run.
 
 ## Snapshot: 2026-09-23T07:31:11Z (00:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (live REST pull list filtered by user.login).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
@@ -2074,7 +2074,7 @@ changes and at least once per replenishment run.
 
 ## Snapshot: 2026-09-23T22:35:00Z (15:30 PDT run)
 
-- Target healthy open contributions: 5 (Skippy default).
+- Target healthy open contributions: 5 (pulsar default).
 - Repository or contributor maximum: no numeric limit found; live value unknown.
 - Current authored queue: 0 open and 0 healthy for `deepujain` (search count 0).
 - Repair: no open authored PRs, no contributor-owned repairs possible.
