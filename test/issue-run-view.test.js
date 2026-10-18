@@ -29,3 +29,11 @@ test('issue results render only inside each run as a table',()=>{
  assert.doesNotMatch(source,/rows\.length\+' available to pick'/);
  assert.doesNotMatch(source,/<th>Issue discussed<\/th><th>Why it cannot be picked<\/th>/);
 });
+
+test('finished triage runs can be deleted one at a time or all at once after a confirmation',()=>{
+ assert.match(source,/const canDelete=r=>r\.issueTask==='discover'&&r\.status!=='running'/);
+ assert.match(source,/data-do="deleteTriage" data-ids="\$\{esc\(deletable\.join\(' '\)\)\}">\$\{icon\('trash'\)\}Delete all<\/button>/);
+ assert.match(source,/\$\{canDelete\(r\)\?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="\$\{esc\(r\.id\)\}">Delete<\/button>`:''\}/);
+ assert.match(source,/<form id="triage-delete-form"[\s\S]*?Nothing on GitHub changes\./);
+ assert.match(source,/'triage-delete-form':form=>submitForm\(form,async\(\)=>\{.*?api\('\/api\/runs\/delete',\{ids\}\)/);
+});

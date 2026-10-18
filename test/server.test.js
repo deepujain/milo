@@ -44,6 +44,7 @@ if(name==='gh') {
  for(const name of ['gh','git','codex','cursor-agent'])await writeFile(join(bin,name),tool,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
+ await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({runs:[{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
  const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),PULSAR_SETUP:'off',PULSAR_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
@@ -77,6 +78,9 @@ if(name==='gh') {
  const done=(await request('/api/state')).data.runs[0];
  assert.ok(Array.isArray((await request(`/api/runs/${done.id}/progress`)).data.progress),'a run serves its full progress');
  assert.equal((await request('/api/runs/missing/progress')).status,404);
+ assert.equal((await request('/api/runs/delete',{ids:[done.id]})).status,400,'only triage runs can be deleted');
+ assert.equal((await request('/api/runs/delete',{ids:['triage-old',done.id]})).data.deleted,1);
+ const left=(await request('/api/state')).data.runs;assert.ok(!left.some(r=>r.id==='triage-old'));assert.ok(left.some(r=>r.id===done.id));
  assert.equal((await request('/api/settings',{agent:'other'})).status,400);
  assert.equal((await request('/api/settings',{model:'bad model; rm'})).status,400);
  const saved=(await request('/api/settings',{agent:'cursor',model:'claude-opus-5.5'})).data;assert.equal(saved.agent,'cursor');assert.equal(saved.model,'claude-opus-5.5');

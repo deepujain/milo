@@ -1385,6 +1385,14 @@ const server = http.createServer(async(req,res)=>{
     }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
     if(match && req.method==='POST') {const pr=store.state.prs.find(p=>p.id===match[1]);if(!pr) return json(res,404,{error:'PR not found.'});const data=await body(req);return json(res,202,await startRun(pr,data.action));}
+    // Finished triage runs can be deleted so a project can start triage fresh; nothing on GitHub changes.
+    if(url.pathname==='/api/runs/delete'&&req.method==='POST'){
+      const ids=new Set((await body(req)).ids||[]);
+      const gone=store.state.runs.filter(r=>ids.has(r.id)&&r.issueTask==='discover'&&!processes.has(r.id)&&r.status!=='running');
+      if(!gone.length)return json(res,400,{error:'Only finished triage runs can be deleted.'});
+      const drop=new Set(gone.map(r=>r.id));store.state.runs=store.state.runs.filter(r=>!drop.has(r.id));
+      store.save();broadcast();return json(res,200,{deleted:gone.length});
+    }
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
