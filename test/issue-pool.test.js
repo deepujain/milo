@@ -12,7 +12,7 @@ test('triage skips issues assigned to others and screens the rest, keeping linke
     {number:3,assignees:[],closedByPullRequestsReferences:[{number:9,repository:repo},{number:7,repository:{owner:{login:'fork'},name:'gateway-api'}}]},
     {number:4,assignees:[]}];
   const pool=issuePool(list,'deepujain','kubernetes-sigs/gateway-api');
-  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}],blank:[]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}],blank:[],skipped:[{number:1,title:'',why:'assigned',who:['mikemorris']}]});
   const text=poolPrompt(pool);
   assert.match(text,/listed 4 open issues/);assert.match(text,/1 are assigned to other contributors: skip them/);
   assert.match(text,/#4, #3 \(linked PR #9\), #2/);assert.doesNotMatch(text,/#1\b/);
@@ -40,7 +40,7 @@ test('every project triage applies the same gates; a maintainer may accept needs
 test('triage more leaves out every issue earlier runs checked and says so',()=>{
   const list=[1,2,3,4].map(number=>({number,assignees:number===4?[{login:'x'}]:[]}));
   const pool=issuePool(list,'me','o/r',[1,3]);
-  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:2,candidates:[{number:2,linked:[]}],blank:[]});
+  assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:2,candidates:[{number:2,linked:[]}],blank:[],skipped:[{number:4,title:'',why:'assigned',who:['x']}]});
   assert.match(poolPrompt(pool),/2 more were checked in earlier triage runs and are left out/);
   assert.doesNotMatch(poolPrompt(issuePool(list,'me','o/r')),/earlier triage runs/);
 });

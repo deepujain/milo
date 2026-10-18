@@ -1,6 +1,6 @@
 ---
 name: issue-triage
-description: Find open issues a contributor can take now. Skips claimed work, applies seven readiness gates, ranks by maintainer signals and cites evidence for every verdict. Read-only.
+description: Find open issues a contributor can take now. Skips claimed work, applies eight readiness gates, ranks by maintainer signals and cites evidence for every verdict. Read-only.
 ---
 # Issue triage
 
@@ -43,8 +43,13 @@ An issue is ready only when every gate passes:
    it does not run it. When only a live reproduction could settle it, the issue
    is still ready: begin the reason with "Reproduce first:" and name what to run.
    Research runs it before any code changes.
-6. Fits the contributing guide and the project's open-PR limit.
+6. Fits the contributing guide: the project's scope, area ownership and
+   contribution rules. The open-PR limit is about the contributor, not the
+   issue, and Launch checks it.
 7. A test can prove the fix: name it.
+8. No external dependency: nothing in another project or another open issue
+   has to land first. When it fails, begin the reason with "External
+   dependency: <owner/repo or project name>" or "Waits on #<number>".
 
 Report each gate as pass, fail or unsure. Any failed gate rules the issue out.
 needs-assessment means no gate failed and Research can settle the unsure ones by

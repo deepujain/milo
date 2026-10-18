@@ -320,14 +320,55 @@ export function rjMatrix(entry,stations){
 /* ── Triage journey: one triage run from the issue list to its shortlist; nothing starts until you pick from it ── */
 export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['book','Shortlisted','for you to pick']];
 export const TJ_RULED=2;
-// The issue-triage skill's seven readiness gates, in its order, with the key each triage reports per issue.
-export const TRIAGE_GATES=[['ownership','Ownership'],['competing','No competing work'],['accepted','Accepted direction'],['design','Not a design proposal'],['fixed','Not already fixed'],['fits','Fits guide and PR limit'],['test','A test can prove it']];
+// The issue-triage skill's readiness gates, in its order, with the key each triage reports per issue. The open-PR limit
+// is not one: it is about the contributor, and Launch checks it.
+// Each gate reads as what is true of the issue: [key, gate, said when it passes, said when it fails].
+export const TRIAGE_GATES=[['ownership','Ownership','Unclaimed','Claimed by someone else'],['competing','No competing work','No competing PR','Competing PR'],['accepted','Maintainer go-ahead','Maintainer go-ahead','No maintainer go-ahead'],['design','Not a design proposal','Ready to build','Needs a design'],['fixed','Not already fixed','Still broken','Already fixed'],['fits','Fits contributing guide','Fits the guide','Outside the guide'],['test','A test can prove it','Testable','No test can prove it'],['upstream','No external dependency','No external dependency','External dependency']];
+/* Issues Pulsar skipped before screening, as ruled-out rows: assigned to someone else, or closed by another
+   contributor's open PR. Built from gh data, so only the gate it failed is known. */
+export function skippedEntries(skipped,repo){
+ return (skipped||[]).filter(s=>Number.isInteger(s?.number)).map(s=>{
+  const who=(s.who||[]).map(l=>'@'+l).join(', '),prs=(s.prs||[]).map(p=>`#${p.number}${p.author?` by @${p.author}`:''}`).join(', ');
+  return {url:`https://github.com/${repo}/issues/${s.number}`,number:s.number,title:String(s.title||`Issue #${s.number}`),status:'blocked',skipped:true,
+   ...(s.why==='pr'?{reason:`Competing PR: ${prs} already closes it. Skipped without screening.`,gates:{competing:'fail'}}:{reason:`Claimed by ${who||'another contributor'}. Skipped without screening.`,gates:{ownership:'fail'},who:s.who||[]})};
+ });
+}
+/* What an issue waits on, from its triage reason: another project (its owner/repo, or the name before "support"), or another
+   issue in this repository. Deterministic; empty when the reason names neither. */
+export function dependencyLabel(reason,repo=''){
+ const t=String(reason||''),own=String(repo).toLowerCase(),self=own.split('/')[1]||'';
+ const said=/External dependency:\s*([^.;\n]+)/i.exec(t)?.[1]?.trim();if(said)return `External dependency: ${said}`;
+ const other=[...t.matchAll(/\b([\w.-]+\/[\w.-]+)#\d+/g)].map(m=>m[1]).find(r=>r.toLowerCase()!==own);if(other)return `External dependency: ${other}`;
+ const named=[...t.matchAll(/\b([A-Z][\w-]+)(?:'s)? (?:#\d+|(?:adapter |status )?support)/g)].map(m=>m[1]).find(n=>n.toLowerCase()!==self&&!/^(?:Requires|Current|No|The|Merged|Linked|Closed|Open|Active|Issue|PR|See|Parent|Related|Sibling|Epic|Upstream|Maintainer)$/.test(n));
+ if(named)return `External dependency: ${named}`;
+ const waits=/(?:depends? on|blocked by|waits? on)\s+(#\d+)/i.exec(t)?.[1];return waits?`Waits on ${waits}`:'';
+}
 export const GATE_RESULTS=['pass','fail','unsure'];
+// Gate results decide the verdict: any failed gate rules the issue out, and an unsure gate means Research looks first.
+export function gatedVerdict(raw,status){
+ if(!raw||typeof raw!=='object')return {status};
+ const gates=Object.fromEntries(TRIAGE_GATES.map(([k])=>[k,GATE_RESULTS.includes(raw[k])?raw[k]:null]).filter(([,v])=>v));
+ if(!Object.keys(gates).length)return {status};
+ const v=Object.values(gates);
+ return {status:v.includes('fail')?'blocked':status==='ready'&&(v.includes('unsure')||v.length<TRIAGE_GATES.length)?'needs-assessment':status,gates};
+}
+// Issues the agent reported one by one while triage runs, each on a [PULSAR_ISSUE] line; the last report of an issue wins.
+export function liveIssues(output,repo){
+ const out=new Map(),home=`https://github.com/${String(repo||'').toLowerCase()}/issues/`;
+ for(const m of String(output||'').matchAll(/\[PULSAR_ISSUE\]\s*(\{[^\n]*\})/g)){
+  let i;try{i=JSON.parse(m[1]);}catch{continue;}
+  const url=String(i?.url||''),n=/^\d+$/.test(url.toLowerCase().slice(home.length))?Number(url.slice(home.length)):0;
+  if(!n||!url.toLowerCase().startsWith(home)||!['ready','blocked','needs-assessment'].includes(i.status))continue;
+  const g=gatedVerdict(i.gates,i.status);
+  out.set(n,{url,number:n,title:String(i.title||`Issue #${n}`).slice(0,240),status:g.status,reason:String(i.reason||'').slice(0,1000),...(g.gates?{gates:g.gates}:{})});
+ }
+ return [...out.values()];
+}
 // Why an issue was ruled out, from the triage reason. The first match wins, so a claim that also has a PR counts as claimed.
 export const TRIAGE_REASONS=[
  {id:'blank',label:'No details',icon:'file',test:/^No details:|\b(empty|no) (body|description)\b|title only|only the title/i},
  {id:'claimed',label:'Claimed',icon:'user',test:/\b(claimed|assigned to|assignee|self-assigned|is working on)\b/i},
- {id:'overlap',label:'Competing PR',icon:'pr',test:/\b(open|draft|active|competing)\b[^.]{0,30}\bPR\b|\bPR #\d+\b[^.]{0,40}\b(implements|fixes|addresses|covers)\b|competing work/i},
+ {id:'overlap',label:'Competing PR',icon:'pr',test:/(?<!\bno )\b(open|draft|active|competing)\b[^.]{0,30}\bPR\b|\bPR #\d+\b[^.]{0,40}\b(implements|fixes|addresses|covers)\b|competing work/i},
  {id:'fixed',label:'Already fixed',icon:'check',test:/already (?:\w+ )?(fixed|resolved|implemented|merged|delivered)|delivered by merged|no longer reproduc|fixed on main|not reproducible|works on current main/i},
  {id:'decision',label:'Needs a decision',icon:'message',test:/maintainer (agreement|decision|input|approval|direction)|design decision|needs (triage|discussion|design|agreement)|requires coordinat|unresolved|acceptance|not accepted|RFC/i},
  {id:'upstream',label:'Waiting upstream',icon:'clock',test:/\bupstream\b|depends? on (?:interfaces|an?|the) |leaves its fix to|ownership to|\black(?:s|ing) (?:native|support)/i},

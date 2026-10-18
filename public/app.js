@@ -8,7 +8,7 @@ import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
-import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES} from './review-journey.js';
+import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
@@ -1621,7 +1621,10 @@ function issueRunResult(run){
  if(run.issueTask==='assess')return issues.some(i=>i.brief)?`Brief ready · ${ready?'waiting for you':'blocked'}`:'Researched · no brief returned';
  if(run.issueTask==='implement'&&issues.length&&issues.every(i=>i.status==='blocked'))return `Blocked · ${plural(issues.length,'issue')}`;
  const pool=run.issuePool,rest=triageLeft(run);
- return [`${ready} available`,`${issues.length-ready} ruled out`,pool?.assigned&&`${pool.assigned} assigned, skipped`,pool?.hasPR&&`${pool.hasPR} with an open PR, skipped`,pool?.checkedBefore&&`${pool.checkedBefore} checked before`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
+ // Every listed issue is shortlisted or ruled out; issues assigned to others or covered by their PR count as ruled out.
+ // Runs before skipped issues were kept list them only as counts.
+ const short=issues.filter(i=>i.status!=='blocked').length,unlisted=issues.some(i=>i.skipped)?0:(pool?.assigned||0)+(pool?.hasPR||0),out=issues.length-short+unlisted;
+ return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} checked before`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
 }
 // The PRs a launch opened, found through the issues it worked on.
 const launchPRs=(run,p)=>[...new Set((run.issueUrls||[]).map(u=>issuePR(u,p.repo)).filter(Boolean))];
@@ -1645,7 +1648,7 @@ function issueRunTable(runs,p,{key,title,first}){
   const step=r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':r.issueTask==='implement'?'Launch':esc(ACTIONS[r.action]?.label||r.action);
   const what=launch?`<td class="issue-ref">${issueRef(r,p)}</td><td>${step}</td>`:`<td>${step}</td>`;
   const result=launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:esc(issueRunResult(r));
-  return `<tr><td>${esc(exactTime(r.startedAt))}</td>${what}<td>${result}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${r.status==='running'?`<button class="button amber compact" data-command-stop="${esc(r.id)}">Stop</button>`:''}<button class="link-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide':'Details'} ${icon(expanded?'down':'right')}</button></td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr><td>${esc(exactTime(r.startedAt))}</td>${what}<td>${result}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${r.status==='running'?`<button class="icon-button small stop" data-command-stop="${esc(r.id)}" title="Stop this run" aria-label="Stop this run">${icon('stop')}</button>`:''}<button class="button ghost small details-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide':'Details'}</button></td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -1665,16 +1668,23 @@ function issueGroups(issues){
  const own=issues.filter(i=>!i.carried),handed=own.filter(i=>i.status!=='blocked').sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
  return [['Shortlisted',handed],['Ruled out',own.filter(i=>i.status==='blocked')],['Ready from earlier triage',issues.filter(i=>i.carried)]].filter(([,l])=>l.length);
 }
-// The seven triage gates for one issue: pass, fail or unsure each, failures first. Older triage runs did not record them.
-const GATE_MARK={pass:['✓','green','passed'],fail:['✗','red','failed'],unsure:['?','amber','unsure']};
-function gateChecks(i){
+// A ruled-out issue is named by the first gate it failed, in the skill's order; older runs fall back to the reason text.
+const failedGate=(i,repo)=>{const g=i.gates&&TRIAGE_GATES.find(([k])=>i.gates[k]==='fail');return !g?'':g[0]==='fits'&&!i.gates.upstream?legacyFits(i,repo):g[0]==='upstream'?dependencyLabel(i.reason,repo)||g[3]:g[0]==='ownership'&&i.who?.length?claimedBy(i):g[3];};
+const claimedBy=i=>`Claimed by ${i.who.map(l=>'@'+l).join(', ')}`;
+// Runs before the upstream gate asked one combined gate 6 (guide and PR limit) and used it for upstream blockers too; the
+// agent's own reason says which. The PR limit is about the contributor, never the issue.
+const legacyFits=(i,repo)=>/\bupstream\b|support first|depends? on|blocked by #\d+|awaits? [^.]*support|until \w+ (?:supports|can)/i.test(i.reason||'')?dependencyLabel(i.reason,repo)||'External dependency':'Outside the guide';
+// The triage gates for one issue, each said as what is true of it: green for what is good, red for the problem, and a
+// question when triage could not tell. Failures first. Older triage runs did not record them.
+function gateChecks(i,repo){
  if(!i.gates)return '<span class="muted gate-none">Not recorded</span>';
- const order={fail:0,unsure:1,pass:2};
- return `<ul class="gate-list">${TRIAGE_GATES.filter(([k])=>i.gates[k]).sort((a,b)=>order[i.gates[a[0]]]-order[i.gates[b[0]]]).map(([k,label])=>{const [m,tone,word]=GATE_MARK[i.gates[k]];return `<li class="gate tone-${tone}" title="${esc(label)}: ${word}"><b aria-hidden="true">${m}</b>${esc(label)}<span class="sr-only"> ${word}</span></li>`;}).join('')}</ul>`;
+ const order={fail:0,unsure:1,pass:2},mark={pass:['✓','green'],fail:['✗','red'],unsure:['?','amber']};
+ return `<ul class="gate-list">${TRIAGE_GATES.filter(([k])=>i.gates[k]).sort((a,b)=>order[i.gates[a[0]]]-order[i.gates[b[0]]]).map(([k,gate,yes,no])=>{const r=i.gates[k],[m,tone]=mark[r],legacy=k==='fits'&&!i.gates.upstream,miss=legacy?legacyFits(i,repo):k==='upstream'?dependencyLabel(i.reason,repo)||no:k==='ownership'&&i.who?.length?claimedBy(i):no,text=r==='pass'?yes:r==='fail'?miss:`${miss}?`;return `<li class="gate tone-${tone}" title="${esc(`${gate}: ${r==='pass'?'passed':r==='fail'?'failed':'unsure'}`)}"><b aria-hidden="true">${m}</b>${esc(text)}</li>`;}).join('')}</ul>`;
 }
 function issueRunDetails(run,p){
  const selected=new Set(issueSelections.get(p.id)||[]),latest=currentIssueRuns(p).some(r=>r.id===run.id),block=issueLaunchBlock(p);
- const own=run.issueShortlist?.issues||[],ownUrls=new Set(own.map(i=>i.url));
+ const running=run.status==='running',out=run.output||'',live=running&&run.issueTask==='discover'&&!run.issueShortlist;
+ const own=run.issueShortlist?.issues||(live?[...liveIssues(out,p.repo),...skippedEntries(run.issuePool?.skipped,p.repo)]:[]),ownUrls=new Set(own.map(i=>i.url));
  const chain=new Set(run.triageChain||[]),carried=state.runs.filter(r=>chain.has(r.id)).flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&!ownUrls.has(i.url)&&ownUrls.add(i.url)).map(i=>({...i,carried:true}));
  const issues=[...carried,...own].sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
  const discover=run.issueTask==='discover';
@@ -1683,22 +1693,23 @@ function issueRunDetails(run,p){
  const unsure=new Set(researchableIssues(p).map(i=>i.url)),launchRun=run.issueTask==='implement',research=launchRun||run.issueTask==='assess'&&run.status==='completed';
  const bare=s=>String(s).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,'');
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
- const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
+ const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!live&&!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const key=`irow-${run.id}-${i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
   const more=open?`<tr class="issue-row-more"><td colspan="${discover?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="icon-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="${open?'Hide details':'Why, brief and checklist'}">${icon(open?'up':'down')}</button></td></tr>${more}`;};
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
- const results=run.issueShortlist?`${access}<p class="issue-result-summary clamp" title="${esc(run.issueShortlist.summary)}">${esc(run.issueShortlist.summary)}</p>${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${discover?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${discover?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
- const running=run.status==='running',out=run.output||'';
- const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
- const criteria=issueHarness(run,p);
- const report=running||!run.issueShortlist?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
+ const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${plural(issues.length,'issue')} so far</p>`:'';
+ const results=run.issueShortlist||live?`${access}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${discover?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${discover?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
+ const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[PULSAR_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+ // The results lead; the agent report and log stay folded until asked for.
+ const lastSaid=said.at(-1)||'';
+ const report=running||!run.issueShortlist?`<details class="report issue-fold" data-key="irep-${esc(run.id)}" ${isOpen('irep-'+run.id)?'open':''}><summary>Agent report${lastSaid?` <span class="muted clamp-1">· ${esc(lastSaid.slice(0,120))}</span>`:''}</summary><section class="issue-report">${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section></details>`:'';
  const log=out||running?`<details class="report issue-agent-log" data-key="ilog-${esc(run.id)}" ${isOpen('ilog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  const nothingStarted=run.issueShortlist?.issues?.length&&run.issueShortlist.issues.every(i=>i.status==='blocked')&&!run.savedWork;
  // Only a launch that ended without publishing can be resumed; once its PR is open, Live and Repair take it from there.
  const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'&&!nothingStarted&&!launchPRs(run,p).length?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Launched to Live':'Continue this contribution'}</strong><p>${run.savedWork?'Built and checked locally. Publishing continues in Live.':'Pulsar can resume this work and publish a PR once the required checks pass.'}</p>${run.savedWork?`<button class="button ghost small" data-do="followLive" data-id="${esc(`issue:${run.issueUrls?.[0]||''}`)}">${icon('activity')}Follow in Live</button>`:`<button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Publish PR</button>`}</div></div>`:'';
- return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error&&run.error!==run.issueShortlist?.summary?`<p class="error-text">${esc(run.error)}</p>`:''}${criteria}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
+ return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error&&run.error!==run.issueShortlist?.summary?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 
 /* Review: PR links pasted from chat */
@@ -4199,35 +4210,6 @@ function prHarness(pr){
   <div class="jl-h-step"><small>Pulsar</small>${!d?'<span class="muted">…</span>':pulsarPart||`<span class="muted">${none}</span>`}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
   <div class="jl-h-step inherited"><small>From ${esc(p.repo)}</small><div class="jl-h-chips">${!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`:repoChips||`<span class="muted">${none}</span>`}</div></div>
- </div>`;
-}
-const ISSUE_RUN_STAGE={discover:['triage','issue-triage','Triage'],assess:['research','issue-research','Research'],implement:['launch','issue-launch','Launch']};
-// An issue run's harness for its stage: the agent, Pulsar with the stage skill, the project adapter, then the
-// repository's own skills for that stage, each shown only once the run has read it.
-function issueHarness(run,p){
- const st=ISSUE_RUN_STAGE[run.issueTask];if(!st||!p)return '';
- const [stage,stageSkill,stageLabel]=st,h=harnessLoad(p.id),d=h.data,running=run.status==='running';
- const used=new Set([...runSkills(run),...(run.issueShortlist?.skills||[])].map(s=>String(s).toLowerCase()));
- const read=n=>used.has(n.toLowerCase());
- const agent=AGENT_NAMES[run.agent]||run.agent||'Agent',model=run.agentModel||(run.model&&modelLabel(run.model))||'';
- const skill=(name,{kind,label,tip,short=name})=>read(name)?`<button type="button" class="jl-h-chip" data-do="showSkill" data-name="${esc(name)}" title="${esc(`${tip}. Read in this run. Show the skill`)}">${skillSrc({kind,label})}${esc(short)}</button>`:'';
- const reads=runReads(run)||'',none=`<span class="muted">${running?'Nothing read yet.':'Nothing recorded.'}</span>`;
- const doc=(x,kind,extra='')=>x&&reads.includes(`library/${x.id}`)?`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description||''}\n\n${x.path}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(extra||kind)}</small></button>`:'';
- const mapped=p.issueSkills?.[stage]||[],short=n=>n.replace(/^nemoclaw-/,'');
- const own=mapped.map(s=>skill(s.name,{kind:'project',label:'Project',tip:`${p.repo} · ${s.use}`,short:short(s.name)})).join('');
- const known=new Set(['pulsar',stageSkill,...mapped.map(s=>s.name),d?.adapter?.name].filter(Boolean).map(s=>s.toLowerCase()));
- const extra=[...used].filter(s=>!known.has(s));
- const extraChips=extra.map(n=>{const o=skillOrigin(d,n)||{kind:'personal',label:'Other',tip:'Read by the agent'};return skill(n,{...o,tip:`${o.tip}. Not mapped to ${stageLabel}`,short:short(n)});}).join('');
- const section=stage==='triage'&&p.issueCriteria?.section?`Rules · ${p.issueCriteria.section}`:'Project adapter';
- const pulsarPart=d?doc(d.pulsar,'Pulsar skill')+(skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})?`<div class="jl-h-chips added">${skill(stageSkill,{kind:'pulsar',label:'Pulsar',tip:`Pulsar's ${stageLabel} method and gates`})}</div>`:''):'';
- const adapterPart=d?doc(d.adapter,'Project adapter',section):'';
- return `<div class="jl-harness issue-harness" data-project="${esc(p.id)}" ${d?'':`data-harness-wait="${esc(p.id)}"`} aria-label="Harness">
-  <span class="jl-h-kicker">${icon('layers')}Harness</span>
-  <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(model||stageLabel)}</small></div></div>
-  <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Pulsar</small>${!d?'<span class="muted">…</span>':pulsarPart+adapterPart||none}</div>
-  <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step inherited"><small>${esc(p.repo)} ${stageLabel} skills</small><div class="jl-h-chips">${own||none}</div>${extraChips?`<small>Also read</small><div class="jl-h-chips">${extraChips}</div>`:''}</div>
  </div>`;
 }
 // Explain is offered once CI has failed and no run is working on the PR.

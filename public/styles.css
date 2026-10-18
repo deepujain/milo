@@ -110,6 +110,16 @@ p{margin:0}
 .icon-button.small{width:28px;height:28px;border-radius:8px}
 .icon-button.small .icon{width:15px;height:15px}
 .icon-button:disabled{opacity:.35}
+.icon-button.stop{color:var(--ruby)}.icon-button.stop:hover:not(:disabled){background:color-mix(in srgb,var(--ruby) 12%,transparent);color:var(--ruby)}
+.issue-run-actions{white-space:nowrap;text-align:right}
+.issue-run-history>.table-scroll>.data-table>thead th:last-child{text-align:right}
+.issue-run-actions .details-button{margin-left:6px}
+.issue-run-actions .icon-button{width:34px;height:34px;margin-left:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.issue-run-actions .icon-button .icon{width:17px;height:17px}
+.issue-run-actions .icon-button:hover:not(:disabled){background:var(--surface-3)}
+.issue-run-actions .icon-button.stop{color:var(--ruby);border-color:color-mix(in srgb,var(--ruby) 35%,var(--line))}
+.issue-fold{margin-top:10px}.issue-fold>summary .muted{font-weight:400}
+.clamp-1{display:inline-block;max-width:60ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .link-button{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;color:var(--amethyst-ink);font-weight:550;font-size:13px}
 .link-button:hover{text-decoration:underline}
 .link-button .icon{width:14px;height:14px}
@@ -589,7 +599,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-result-table .issue-why{color:var(--muted);font-size:12.5px;line-height:1.45}
 .issue-result-summary.clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
 .issue-result-table .issue-act{text-align:right;white-space:nowrap}
-.issue-result-table .issue-more-toggle{width:36px;text-align:right}
+.issue-result-table .issue-more-toggle{width:104px;text-align:right}
+.details-button{min-width:76px;justify-content:center}
+.issue-run-expanded .issue-result-table{margin-right:-16px;width:calc(100% + 16px)}
+.issue-run-expanded .table-scroll:has(.issue-result-table){overflow:visible}
 .issue-result-table tr.issue-row-more>td{padding-top:0;background:var(--surface-2)}
 .issue-more{display:grid;gap:8px;padding:12px 4px 4px;font-size:13px;max-width:900px}
 .issue-more h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:4px}
@@ -1621,8 +1634,6 @@ dialog.drawer:has(.readiness){width:min(900px,100vw)}
 .jl-h-chip.agents{font-weight:600;color:var(--ink)}
 .jl-h-chip.unread{opacity:.55;border-style:dashed}
 .jl-h-chip svg{width:12px;height:12px;margin-left:4px;vertical-align:-2px;color:var(--emerald,#10b981)}
-.issue-harness{margin:0 0 14px}
-.issue-harness .jl-h-step.inherited>small+.jl-h-chips+small{margin-top:6px}
 .jl-h-more{font-size:12px;color:var(--muted);cursor:help}
 @media (max-width:760px){.jl-h-arrow{display:none}}
 .skill-dialog.harness-doc{width:100%}

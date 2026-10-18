@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {triageFrames,triageLanes,triageReason,triageReasonLabel,TJ_STATIONS,TJ_RULED} from '../public/review-journey.js';
+import {TRIAGE_GATES,dependencyLabel,skippedEntries,liveIssues,triageFrames,triageLanes,triageReason,triageReasonLabel,TJ_STATIONS,TJ_RULED} from '../public/review-journey.js';
 import {readFile as readSource} from 'node:fs/promises';
 import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandPrompt,maintainerDirection} from '../lib/commands.js';
@@ -53,20 +53,22 @@ test('the triage table groups issues the way the journey counts them, and says w
  assert.equal(triageReasonLabel('Needs maintainer decision on the design.'),'Needs a decision');
  assert.equal(triageReasonLabel('Waiting on Fabric v0.5.0.'),'Other');
  assert.equal(triageReasonLabel('Upstream NVIDIA/NeMo-Fabric#430 remains open.'),'Waiting upstream');
+ assert.notEqual(triageReasonLabel('Requires Fabric adapter support first; no competing restoration PR found.'),'Competing PR','a PR that does not exist is not competing work');
+ assert.equal(triageReasonLabel('Open PR #13427 by @cv explicitly closes this issue.'),'Competing PR');
  assert.equal(triageReasonLabel('The rehearsals depend on interfaces removed by merged #13369.'),'Waiting upstream');
  assert.equal(triageReasonLabel('Implementation is already substantially delivered by merged v1 PR #13369.'),'Already fixed');
  assert.equal(triageReasonLabel('The docs require coordinating the publisher first.'),'Other');
  assert.equal(triageReasonLabel('Current docs requires coordinating main first.'),'Needs a decision');
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/\['Shortlisted',handed\],\['Ruled out',own\.filter\(i=>i\.status==='blocked'\)\]/);
- assert.match(app,/`Ruled out · \$\{triageReasonLabel\(i\.reason\)\}`/);
+ assert.match(app,/`Ruled out · \$\{failedGate\(i,p\.repo\)\|\|triageReasonLabel\(i\.reason\)\}`/);
  assert.match(app,/'needs-assessment':\['To research','amber'\]/);
  assert.match(app,/handed=discover&&i\.status!=='blocked'&&handedOff/,'a ruled-out issue says why, even when a PR mentions it');
  assert.match(app,/linked\.state==='MERGED'\?'merged':'in Live'/);
 });
 
-test('triage reports all seven gates per issue, and a failed gate rules the issue out',()=>{
- const all=v=>({ownership:v,competing:v,accepted:v,design:v,fixed:v,test:v,fits:v});
+test('triage reports every gate per issue, and a failed gate rules the issue out',()=>{
+ const all=v=>({ownership:v,competing:v,accepted:v,design:v,fixed:v,test:v,fits:v,upstream:v});
  const out=(issues)=>'```pulsar-issues\n'+JSON.stringify({error:null,summary:'s',issues})+'\n```';
  const I=(n,status,gates)=>({url:`https://github.com/o/r/issues/${n}`,title:'t',status,reason:'r',gates});
  const r=parseShortlist(out([I(1,'needs-assessment',{...all('pass'),design:'fail'}),I(2,'ready',{...all('pass'),fixed:'unsure'}),I(3,'ready',all('pass')),I(4,'ready',{ownership:'pass'}),I(5,'blocked',undefined),I(6,'ready',{...all('pass'),fits:'maybe'})]),'o/r');
@@ -74,7 +76,8 @@ test('triage reports all seven gates per issue, and a failed gate rules the issu
  assert.equal(r.issues[0].gates.design,'fail');assert.equal(r.issues[4].gates,undefined);assert.equal(r.issues[5].gates.fits,undefined,'an unknown result is dropped');
  const spec={issueTask:'discover',scope:[{repo:'o/r'}],issueUrls:[],prs:[],excluded:[]};
  const prompt=commandPrompt(spec,'/root');
- assert.match(prompt,/"gates":\{"ownership":"pass\|fail\|unsure"/);
+ assert.match(prompt,/"gates":\{"ownership":"pass\|fail\|unsure"[^}]*"upstream":"\.\.\."\}/);
+ assert.match(prompt,/all eight gates/);
  assert.match(prompt,/fails gate 3 or 4 and is blocked, never needs-assessment/);
  assert.doesNotMatch(maintainerDirection(spec,'me','maintain'),/blocked or needs-assessment/);
 });
@@ -83,4 +86,68 @@ test('the triage table shows each issue\'s gate checks in the fourth column',asy
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/<th>Title<\/th>\$\{discover\?'<th>Checks<\/th>':''\}<th>Status<\/th>/);
  assert.match(app,/Not recorded/);
+ assert.match(app,/legacy=k==='fits'&&!i\.gates\.upstream/);
+ assert.match(app,/dependencyLabel\(i\.reason,repo\)\|\|'External dependency':'Outside the guide'/);
+ assert.doesNotMatch(app,/PR limit \(old check\)/);
+});
+
+test('while triage runs, each issue appears as the agent reports it, with its gates',async()=>{
+ const g={ownership:'pass',competing:'pass',accepted:'fail',design:'pass',fixed:'pass',fits:'pass',test:'pass'};
+ const out=['[PULSAR_STAGE:review] Screening.',
+  '[PULSAR_ISSUE] '+JSON.stringify({url:'https://github.com/O/R/issues/7',title:'Seven',status:'ready',reason:'r',gates:g}),
+  'noise [PULSAR_ISSUE] {bad json',
+  '[PULSAR_ISSUE] '+JSON.stringify({url:'https://github.com/x/y/issues/8',title:'Other repo',status:'ready'}),
+  '[PULSAR_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'needs-assessment',reason:'first'}),
+  '[PULSAR_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'blocked',reason:'second'})].join('\n');
+ const live=liveIssues(out,'o/r');
+ assert.deepEqual(live.map(i=>[i.number,i.status,i.reason]),[[7,'blocked','r'],[9,'blocked','second']]);
+ assert.equal(live[0].gates.accepted,'fail');
+ const {commandPrompt}=await import('../lib/commands.js');
+ assert.match(commandPrompt({issueTask:'discover',scope:[{repo:'o/r'}],issueUrls:[],prs:[],excluded:[]},'/root'),/\[PULSAR_ISSUE\] followed by that issue's entry as single-line JSON/);
+ const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/run\.issueShortlist\?\.issues\|\|\(live\?\[\.\.\.liveIssues\(out,p\.repo\),\.\.\.skippedEntries\(run\.issuePool\?\.skipped,p\.repo\)\]:\[\]\)/);
+ assert.match(app,/\$\{results\}\$\{report\}\$\{log\}/,'results first; report and log fold below, and the harness lives in its column');
+ assert.doesNotMatch(app,/issueHarness|data-key="iharn-/);assert.match(app,/data-key="irep-/);
+});
+
+test('a triage result reads in screening order: listed, screened, shortlisted, ruled out, skipped',async()=>{
+ const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/`\$\{short\} shortlisted`,`\$\{out\} ruled out`/);
+});
+
+test('the triage gates leave the open-PR limit to Launch and name upstream blockers on their own',()=>{
+ assert.deepEqual(TRIAGE_GATES.map(([k])=>k),['ownership','competing','accepted','design','fixed','fits','test','upstream']);
+ assert.ok(!TRIAGE_GATES.some(([,l])=>/limit/i.test(l)));
+ const fixed=TRIAGE_GATES.find(([k])=>k==='fixed');
+ assert.deepEqual(fixed.slice(2),['Still broken','Already fixed'],'each result is said plainly, never as a negated gate name');
+ assert.ok(TRIAGE_GATES.every(g=>g.length===4&&!/^Not /.test(g[3])));
+ assert.deepEqual(TRIAGE_GATES.find(([k])=>k==='accepted').slice(2),['Maintainer go-ahead','No maintainer go-ahead']);
+});
+
+test('a dependency names the project or issue it waits on',()=>{
+ const R='NVIDIA/NemoClaw';
+ assert.equal(dependencyLabel('Upstream dependency: Fabric #430 remains open.',R),'External dependency: Fabric');
+ assert.equal(dependencyLabel('Requires Fabric adapter support first.',R),'External dependency: Fabric');
+ assert.equal(dependencyLabel('Blocked on NVIDIA/NeMo-Fabric#430 and NVIDIA/NemoClaw#1.',R),'External dependency: NVIDIA/NeMo-Fabric');
+ assert.equal(dependencyLabel('External dependency: OpenShell gateway. More text.',R),'External dependency: OpenShell gateway');
+ assert.equal(dependencyLabel('needs: design remains, which also depend on #12638. Linked #12301 targets main.',R),'Waits on #12638');
+ assert.equal(dependencyLabel('NemoClaw support is missing.',R),'');
+ assert.equal(dependencyLabel('Needs agreement.',R),'');
+});
+
+test('issues skipped before screening still get a ruled-out row that says who has them',async()=>{
+ const {issuePool,withSkipped}=await import('../lib/issue-pool.js');
+ const list=[{number:1,title:'Mine',assignees:[{login:'me'}],createdAt:'2026-10-01'},{number:2,title:'Taken',assignees:[{login:'cv'},{login:'ax'}]},{number:3,title:'Has PR',assignees:[]},{number:4,title:'Free',assignees:[],body:'A long enough description of the bug.'}];
+ const prs=[{number:9,author:{login:'gaveezy'},closingIssuesReferences:[{number:3}]}];
+ const pool=issuePool(list,'me','o/r',[],prs);
+ assert.deepEqual(pool.skipped,[{number:2,title:'Taken',why:'assigned',who:['cv','ax']},{number:3,title:'Has PR',why:'pr',prs:[{number:9,author:'gaveezy'}]}]);
+ const rows=skippedEntries(pool.skipped,'o/r');
+ assert.deepEqual(rows.map(r=>[r.number,r.status,Object.keys(r.gates)[0]]),[[2,'blocked','ownership'],[3,'blocked','competing']]);
+ assert.match(rows[0].reason,/^Claimed by @cv, @ax\./);assert.match(rows[1].reason,/#9 by @gaveezy/);
+ const merged=withSkipped({summary:'',issues:[{number:4,url:'https://github.com/o/r/issues/4',status:'blocked'}]},pool.skipped,'o/r');
+ assert.deepEqual(merged.issues.map(i=>i.number),[4,2,3]);
+ const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/return \[pool\?\.listed&&`\$\{pool\.listed\} listed`,`\$\{short\} shortlisted`,`\$\{out\} ruled out`/);
+ const server=await readSource(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/withSkipped\(withBlank\(/);assert.match(server,/skipped:pool\.skipped/);
 });
