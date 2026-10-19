@@ -30,7 +30,10 @@ test('ruled-out lanes count the blocked issues by reason',()=>{
 
 test('a finished triage walks every station it reached and ends with its shortlist',()=>{
  const f=triageFrames(run);
- assert.deepEqual(f.map(x=>x[0]),[0,1,TJ_RULED,TJ_STATIONS.length-1]);
+ assert.deepEqual(TJ_STATIONS.map(x=>x[1]),['List','Screen','Shortlist'],'each station names the step, not its outcome');
+ assert.equal(TJ_RULED,1,'ruled-out reasons hang off Screen');
+ assert.deepEqual(f.map(x=>x[0]),[0,1,TJ_STATIONS.length-1]);
+ assert.equal(f[1][1],'4 screened, 2 ruled out');
  assert.equal(f[0][1],'50 open issues listed');
  assert.equal(f[1][3],'4 of 50');
  assert.match(f[1][2],/46 not reached/);
@@ -42,10 +45,26 @@ test('no candidates says what to do next, and a running triage shows where it is
  assert.equal(none.at(-1)[3],'1 to research');assert.match(none.at(-1)[2],/Research first: #3/);
  const live=triageFrames({status:'running',progress:[{kind:'message',text:'Checking #12'}]});
  assert.equal(live.at(-1)[1],'Screening…');assert.equal(live.at(-1)[2],'Checking #12');
+ const line=JSON.stringify({url:'https://github.com/o/r/issues/7',title:'Seven',status:'blocked',reason:'x'});
+ const counted=triageFrames({status:'running',scope:['o/r'],output:`[PULSAR_ISSUE] ${line}\n`,progress:[{kind:'message',text:`[PULSAR_ISSUE] ${line}`}]});
+ assert.equal(counted.at(-1)[2],'1 screened so far. Latest: #7 Seven','raw issue lines never show as the caption');
 });
 
 test('the ruled-out caption breaks the count down by reason',()=>{
- assert.equal(triageFrames(run)[2][2],'Claimed: 1 · Competing PR: 1');
+ assert.match(triageFrames(run)[1][2],/Failed: Claimed 1 · Competing PR 1\.$/);
+});
+
+test('with recorded gates the Screen island has one lane per gate, counting the issues that failed it',()=>{
+ const pass=Object.fromEntries(TRIAGE_GATES.map(([k])=>[k,'pass']));
+ const issues=[{number:1,title:'One',status:'blocked',gates:{...pass,upstream:'fail'}},{number:2,title:'Two',status:'blocked',gates:{...pass,upstream:'fail',fixed:'fail'}},{number:3,title:'Three',status:'needs-assessment',gates:{...pass,test:'unsure'}}];
+ const lanes=triageLanes(issues);
+ assert.deepEqual(lanes.map(l=>l.label),TRIAGE_GATES.map(g=>g[1]));
+ const at=k=>lanes.find(l=>l.id===`gate-${k}`);
+ assert.deepEqual([at('upstream').state,at('upstream').word],['fail','2 failed']);assert.match(at('upstream').reason,/#1 One\n#2 Two/);
+ assert.deepEqual([at('test').state,at('test').word],['warn','1 unsure']);
+ assert.deepEqual([at('ownership').state,at('ownership').word],['pass','3 passed']);
+ const f=triageFrames({status:'completed',issueShortlist:{summary:'3 open issues listed.',issues}});
+ assert.match(f[1][2],/Failed: External dependency 2 · Already fixed 1\.$/);
 });
 
 test('the triage table groups issues the way the journey counts them, and says why each was ruled out',async()=>{

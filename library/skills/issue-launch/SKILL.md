@@ -14,10 +14,18 @@ Recheck state, ownership, overlapping PRs, the project's open-PR limit and
 accepted direction. For a sub-issue, recheck the epic and prerequisites: stop
 when a prerequisite is no longer merged as expected or a sibling PR now overlaps.
 An issue assigned to the user is their own claimed work. Skip blocked issues and
-say why. The user's choice never waives a gate.
+say why. The user's choice never waives a gate. A stopped issue's reason starts
+with what stopped it, in one sentence; checks that passed, such as being open and
+unassigned, are left out so they never read as the cause.
 
 When an approved research brief exists, follow its checklist and recheck each
 fact it relied on before acting on it.
+
+A checklist step that needs an operating system, hardware or service this
+environment lacks (reproducing on another platform, a device, a cloud host) is
+not a reason to stop. Reproduce the cause with a failing test in code instead,
+make the fix, and list the platform check in the PR's validation as not run
+here. Stop only when no test in code can show the cause either.
 
 ## Implementing
 

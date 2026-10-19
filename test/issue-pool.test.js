@@ -82,3 +82,12 @@ test('a linked file that 404s in a readable repository is a stale link, not an a
   assert.match(text,/GitHub also answers 404 for private repositories/);
   assert.match(text,/Stale link: <url>/);
 });
+
+test('a fresh triage leaves out issues an earlier triage screened, unless they changed since',()=>{
+ const body='A detailed description of the problem with steps to reproduce it.';
+ const list=[{number:1,title:'Same',body,updatedAt:'2026-10-18T10:00:00Z'},{number:2,title:'Commented on',body,updatedAt:'2026-10-18T12:00:00Z'},{number:3,title:'New',body,updatedAt:'2026-10-18T12:00:00Z'}];
+ const pool=issuePool(list,'me','o/r',[{number:1,at:'2026-10-18T11:00:00Z'},{number:2,at:'2026-10-18T11:00:00Z'}]);
+ assert.deepEqual(pool.candidates.map(c=>c.number),[3,2],'a changed issue is screened again with the new ones');
+ assert.equal(pool.checkedBefore,1);
+ assert.deepEqual(issuePool(list,'me','o/r',[1,2]).candidates.map(c=>c.number),[3],'a continued triage never rescreens');
+});

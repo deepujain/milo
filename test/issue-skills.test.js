@@ -19,3 +19,33 @@ test('issue prompts name the stage skill and the project skills that fit it', ()
   assert.equal(projectSkillPath('pytorch/pytorch', 'scrub-issue'), '.claude/skills/scrub-issue/SKILL.md');
   assert.equal(projectSkillPath('pytorch/pytorch', 'nope'), null);
 });
+
+test('research never blocks on a platform this environment cannot run', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [skill, commands] = await Promise.all(['library/skills/issue-research/SKILL.md', 'lib/commands.js'].map(f => readFile(f, 'utf8')));
+  for (const text of [skill, commands.replace(/\s+/g, ' ')]) {
+    assert.match(text.replace(/\s+/g, ' '), /operating system, hardware or service this environment lacks is not a (blocker|gate)/);
+    assert.match(text.replace(/\s+/g, ' '), /only evidence that main already fixed the behavior blocks/i);
+  }
+});
+
+test('launch never stops on a platform step this environment cannot run', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [skill, commands] = await Promise.all(['library/skills/issue-launch/SKILL.md', 'lib/commands.js'].map(f => readFile(f, 'utf8')));
+  for (const text of [skill, commands]) {
+    const flat = text.replace(/\s+/g, ' ');
+    assert.match(flat, /needs an operating system, hardware or service this environment lacks (\([^)]*\) )?is not a reason to stop/);
+    assert.match(flat, /reproduce the cause with a failing test in code/i);
+    assert.match(flat, /not run here/);
+  }
+  const research = (await readFile('library/skills/issue-research/SKILL.md', 'utf8')).replace(/\s+/g, ' ');
+  assert.match(research, /starts with a failing test that reproduces the cause in code/);
+  assert.doesNotMatch(research, /make reproducing on that platform the first checklist step/);
+});
+
+test('a stopped launch leads with its cause, not the checks that passed', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['library/skills/issue-launch/SKILL.md', 'lib/commands.js']) {
+    assert.match((await readFile(f, 'utf8')).replace(/\s+/g, ' '), /reason starts with what stopped it, in one sentence/);
+  }
+});

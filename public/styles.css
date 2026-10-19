@@ -1075,7 +1075,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-rider .jl-ticket.hop-back{animation:jl-hop-back 1.35s cubic-bezier(.65,0,.35,1),jl-box-edge 1.6s ease-in-out infinite}
 @keyframes jl-hop{40%{transform:translateY(-5px) rotate(-1deg)}}
 @keyframes jl-hop-back{40%{transform:translateY(-12px) rotate(2deg)}75%{transform:translateY(2px)}}
-.jl-caption{min-width:0;min-height:44px;display:grid;align-content:center;justify-items:center;text-align:center;margin-top:20px}
+.jl-caption{min-width:0;min-height:44px;display:grid;align-content:center;justify-items:center;text-align:center;margin-top:36px}
 .jl-caption h3{max-width:100%;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-caption p{color:var(--muted);margin-top:2px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-caption h3 a{color:inherit;text-decoration:underline;text-decoration-color:var(--tone);text-underline-offset:3px}

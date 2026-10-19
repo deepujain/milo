@@ -35,9 +35,10 @@ test('review requests and review runs belong to the project of the PR, and recei
  assert.match(server,/lineQualifiers\(one,store\.state\.projects\)\.pr/);
  assert.match(server,/lineQualifiers\(projects\[0\],store\.state\.projects\);\n\s*try\{return json\(res,200,await assignedIssues\(projects\.map\(p=>p\.repo\),fresh,line\.issue,line\.pr\)\)/);
  assert.doesNotMatch(app,/r\.scope\?\.includes\(p\.repo\)/,'triage, research, launch and PR runs are per project, not per repository');
- assert.match(server,/triagePool\(spec\.scope\[0\]\.repo,\[\.\.\.checkedBefore,\.\.\.dropped\],lineQualifiers\(spec\.scope\[0\],store\.state\.projects\)\.issue\)/,'triage lists only the project line issues');
+ assert.match(server,/triagePool\(spec\.scope\[0\]\.repo,\[\.\.\.checkedBefore,\.\.\.earlier,\.\.\.dropped\],lineQualifiers\(spec\.scope\[0\],store\.state\.projects\)\.issue\)/,'triage lists only the project line issues');
+ assert.match(server,/const earlier=[^;]*sameLine\(r,spec\.scope\[0\]\)/,'a fresh triage skips only what this project line screened before');
  assert.match(server,/\.\.\.\(only\?\['--search',only\]:\[\]\)/);
- assert.equal((server.match(/sameLine\(r,spec\.scope\[0\]\)/g)||[]).length,2,'continued triage and research plans stay in their project');
+ assert.equal((server.match(/sameLine\(r,spec\.scope\[0\]\)/g)||[]).length,3,'continued triage, earlier triage and research plans stay in their project');
  assert.match(app,/function reviewRuns\(p\)\{return state\.runs\.filter\(r=>r\.kind==='review'&&runInProject\(r,p\)\);\}/);
  assert.match(app,/\(p\?inProject\(pr,p\):repos\.has\(pr\.repo\.toLowerCase\(\)\)\)/,'the landed count before receipts load is per project too');
 });

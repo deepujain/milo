@@ -1625,7 +1625,7 @@ function issueRunResult(run){
  // Every listed issue is shortlisted or ruled out; issues assigned to others or covered by their PR count as ruled out.
  // Runs before skipped issues were kept list them only as counts.
  const short=issues.filter(i=>i.status!=='blocked').length,unlisted=issues.some(i=>i.skipped)?0:(pool?.assigned||0)+(pool?.hasPR||0),out=issues.length-short+unlisted;
- return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} checked before`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
+ return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} unchanged since an earlier triage`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
 }
 // The PRs a launch opened, found through the issues it worked on.
 const launchPRs=(run,p)=>[...new Set((run.issueUrls||[]).map(u=>issuePR(u,p.repo)).filter(Boolean))];
@@ -3277,6 +3277,9 @@ function liveList(p,all){
  return orderLive(out);
 }
 const ownWordsRepo=repo=>(projectByRepo(repo)?.policy||[]).some(x=>x.id==='ai-no-replies');
+// What a running launch is doing, one plain line per stage. The agent's own narration stays in the run log: it repeats
+// repository wording (such as GitHub's triage labels) that reads as Pulsar's state.
+const ISSUE_SAY={prepare:n=>`Preparing the checkout for #${n}`,review:n=>`Rechecking #${n} before coding`,repair:n=>`Implementing #${n}`,checks:n=>`Testing #${n} locally`,delivery:n=>`Opening the PR for #${n}`,result:n=>`Wrapping up #${n}`};
 const ISSUE_STAGE={prepare:[JS.issue,'preparing'],review:[JS.issue,'reading the issue'],repair:[JS.change,'implementing'],checks:[JS.local,'testing locally'],delivery:[JS.push,'opening the PR'],result:[JS.push,'wrapping up']};
 function issueLiveEntry(run,url,repo){
  const number=Number(url.split('/').pop())||0,saved=run.status!=='running'&&run.savedWork;
@@ -3284,12 +3287,11 @@ function issueLiveEntry(run,url,repo){
  const title=known?.title||`Issue #${number}`;
  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare');
  const [station,verb]=saved?[JS.local,'saved locally']:ISSUE_STAGE[stage]||ISSUE_STAGE.review;
- const said=[...(run.progress||[])].reverse().find(l=>l.kind==='message'&&l.text)?.text||'';
- const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):stripStage(said).split(/(?<=[.!?])\s/)[0].slice(0,160)||STAGE_SENTENCE[stage]||'Preparing the checkout';
+ const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
  const before=`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Research tab.`;
  const frame={num:`#${number}`,epic:null,title,marks:[],note:saved?'saved locally':'',layers:0,at:run.finishedAt||run.lastActivityAt||run.startedAt,diff:null,sizes:null,
   subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:verb,tone:saved?'topaz':'amethyst',
-  caption,detail:saved?'':`Launch run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,fresh:!saved};
+  caption,detail:saved?'':`Started ${relative(run.startedAt)}`,fresh:!saved};
  const pr={id:`issue:${url}`,number,title,repo,url,state:'OPEN',issue:true,statusCheckRollup:[],headRefOid:''};
  return {pr,run,local:null,frame,motion:!saved,running:!saved,issue:true,saved:Boolean(saved),at:frame.at};
 }
@@ -3870,7 +3872,7 @@ function liveFrame(pr,run,local,worktree=local){
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:checks.failed?`${plural(checks.failed,'GitHub check')} failing`:'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
-  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · started ${relative(run.startedAt)} · last activity ${relative(run.lastActivityAt||run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';

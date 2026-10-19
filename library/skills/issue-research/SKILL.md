@@ -22,7 +22,15 @@ exist. Read-only: no edits, branches, pushes, comments, labels or assignments.
    (blocked-by, "depends on", earlier slices) and dependent work. An unmerged
    prerequisite is a blocker; name it.
 4. Confirm current main still shows the behavior, citing the code path. If merged
-   work already covers it, say which PR or commit.
+   work already covers it, say which PR or commit. Confirming means reading the
+   code: when the path that causes it is still on main, the not-already-fixed gate
+   passes. A runtime reproduction that needs an operating system, hardware or
+   service this environment lacks is not a blocker: say what could not be run.
+   The checklist then starts with a failing test that reproduces the cause in
+   code (the captured output, inputs or state the report describes), and running
+   on that platform becomes a validation step at the end, for the PR to report as
+   unverified when it cannot run here. Only evidence that main already fixed the
+   behavior blocks.
 5. Write the brief:
    - explain: under 120 plain words: the problem, who it affects, likely cause
      with file paths, and what is already fixed.

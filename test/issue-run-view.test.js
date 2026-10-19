@@ -37,3 +37,9 @@ test('finished triage runs can be deleted one at a time or all at once after a c
  assert.match(source,/<form id="triage-delete-form"[\s\S]*?Nothing on GitHub changes\./);
  assert.match(source,/'triage-delete-form':form=>submitForm\(form,async\(\)=>\{.*?api\('\/api\/runs\/delete',\{ids\}\)/);
 });
+
+test('a running launch says its stage in one plain line, not the agent narration',()=>{
+ assert.match(source,/repair:n=>`Implementing #\$\{n\}`/);
+ assert.match(source,/:\(ISSUE_SAY\[stage\]\|\|ISSUE_SAY\.review\)\(number\);/);
+ assert.doesNotMatch(source,/last activity \$\{relative/);
+});

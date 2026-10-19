@@ -318,8 +318,9 @@ export function rjMatrix(entry,stations){
 }
 
 /* ── Triage journey: one triage run from the issue list to its shortlist; nothing starts until you pick from it ── */
-export const TJ_STATIONS=[['inbox','Listed','open issues'],['search','Screened','ownership, overlap'],['layers','Ruled out','why not'],['book','Shortlisted','for you to pick']];
-export const TJ_RULED=2;
+// Each station is a step triage takes. Ruled-out issues hang off Screen, where they failed a check.
+export const TJ_STATIONS=[['inbox','List','open issues'],['search','Screen','eight checks each'],['book','Shortlist','for you to pick']];
+export const TJ_RULED=1;
 // The issue-triage skill's readiness gates, in its order, with the key each triage reports per issue. The open-PR limit
 // is not one: it is about the contributor, and Launch checks it.
 // Each gate reads as what is true of the issue: [key, gate, said when it passes, said when it fails].
@@ -378,11 +379,20 @@ export function triageReason(text){return TRIAGE_REASONS.find(r=>r.test.test(Str
 export function triageReasonLabel(text){const id=triageReason(text);return TRIAGE_REASONS.find(r=>r.id===id)?.label||'Other';}
 const num=(text,re)=>{const m=re.exec(String(text||''));return m?Number(m[1]):null;};
 // Each ruled-out reason becomes a lane at Ruled out, counting its issues, with the issue numbers on hover.
+const GATE_ICONS={ownership:'user',competing:'pr',accepted:'message',design:'bulb',fixed:'wrench',fits:'book',test:'scan',upstream:'link'};
+/* The Screen station's lanes: one per readiness gate, counting the issues that failed it or left it unsure. An issue can
+   fail more than one gate. Runs from before gates were recorded fall back to one lane per ruled-out reason. */
 export function triageLanes(issues){
+ const gated=issues.filter(i=>i.gates);
+ if(gated.length)return TRIAGE_GATES.map(([k,gate,,no])=>{
+  const by=r=>gated.filter(i=>i.gates[k]===r),fail=by('fail'),unsure=by('unsure'),pass=by('pass').length,hit=fail.length?fail:unsure;
+  return {id:`gate-${k}`,name:gate,label:gate,miss:no,count:fail.length,icon:GATE_ICONS[k],gate:true,state:fail.length?'fail':unsure.length?'warn':pass?'pass':'skip',
+   word:fail.length?`${fail.length} failed`:unsure.length?`${unsure.length} unsure`:pass?`${pass} passed`:'not recorded',
+   ran:0,passed:0,failed:0,running:0,skipped:0,ticks:[],fticks:[],end:1,reason:hit.slice(0,8).map(i=>`#${i.number} ${i.title||''}`.trim()).join('\n')};});
  const out=issues.filter(i=>i.status==='blocked'),groups=new Map();
  for(const i of out){const id=triageReason(i.reason);(groups.get(id)||groups.set(id,[]).get(id)).push(i);}
  return [...TRIAGE_REASONS,{id:'other',label:'Other',icon:'alert'}].filter(r=>groups.has(r.id)).map(r=>{const list=groups.get(r.id);
-  return {id:`triage-${r.id}`,name:r.label,label:r.label,icon:r.icon,gate:true,state:'warn',word:`${list.length} ${list.length===1?'issue':'issues'}`,
+  return {id:`triage-${r.id}`,name:r.label,label:r.label,miss:r.label,count:list.length,icon:r.icon,gate:true,state:'warn',word:`${list.length} ${list.length===1?'issue':'issues'}`,
    ran:0,passed:0,failed:0,running:0,skipped:0,ticks:[],fticks:[],end:1,reason:list.slice(0,8).map(i=>`#${i.number} ${i.title||''}`.trim()).join('\n')};});
 }
 // The run's frames: [station, title, detail, chip, tone]. Counts come from the shortlist and its summary; nothing is invented.
@@ -391,16 +401,19 @@ export function triageFrames(run,{brief=t=>t}={}){
  const listed=num(summary,/(\d+) open issues? listed/i),skipped=num(summary,/(\d+) skipped as assigned/i),unreached=num(summary,/(\d+) not reached/i);
  const ready=issues.filter(i=>i.status==='ready'),unsure=issues.filter(i=>i.status==='needs-assessment'),out=issues.filter(i=>i.status==='blocked');
  const said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
- if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',brief(said)||'Checking ownership, overlap and readiness','now','amethyst']];
+ // The agent's per-issue lines are data for the table; the caption counts them instead of printing them.
+ const seen=run.status==='running'?liveIssues(run.output,run.scope?.[0]):[],latest=seen.at(-1);
+ const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
+ if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',doing||'Checking each issue against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
  const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.',listed!=null?`${listed} listed`:'listed']];
- f.push([1,`${issues.length} screened`,unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
- if(out.length)f.push([2,`${out.length} ruled out`,triageLanes(issues).sort((x,y)=>parseInt(y.word)-parseInt(x.word)).map(l=>`${l.label}: ${parseInt(l.word)}`).join(' · '),`${out.length} ruled out`,'muted']);
+ const why=triageLanes(issues).filter(l=>l.count).sort((x,y)=>y.count-x.count).map(l=>`${l.miss} ${l.count}`).join(' · ');
+ f.push([1,`${issues.length} screened${out.length?`, ${out.length} ruled out`:''}`,[unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',why&&`Failed: ${why}.`].filter(Boolean).join(' '),listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
  // Triage ends by handing issues to the Research tab; research itself runs there, not here.
  const nums=l=>l.slice(0,4).map(i=>`#${i.number}`).join(', ')+(l.length>4?'…':'');
  const chip=[ready.length&&`${ready.length} ready`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
- f.push(ready.length||unsure.length?[3,`${ready.length+unsure.length} shortlisted`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
-  :[3,'Nothing to hand over',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
+ f.push(ready.length||unsure.length?[2,`${ready.length+unsure.length} shortlisted`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
+  :[2,'Nothing shortlisted',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
  return f;
 }
 
