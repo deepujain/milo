@@ -800,7 +800,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
    if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement')await noteSavedWork(run);}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
-   const looping=spec.command==='loop'&&spec.prs.length===1;
+   const launched=await launchedLoop(run,spec).catch(()=>null);
+   const looping=spec.command==='loop'&&spec.prs.length===1||Boolean(launched);
    if(!looping)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. Open the agent log for the blocker.`);}
@@ -829,7 +830,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    };
    await refreshScoped();
    if(looping){
-    await loopRounds({run,spec,worker,once,refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
+    await loopRounds({run,spec:launched?.spec||spec,worker,once,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
@@ -848,6 +849,24 @@ async function loopActivity(pr,since,me){
   ...inline.filter(c=>after(c.created_at)&&!mine(c.user)).map(c=>({kind:'comment',author:c.user?.login,body:c.body,path:c.path,line:c.line,url:c.html_url})),
   ...comments.filter(c=>after(c.created_at)&&!mine(c.user)&&c.user?.type!=='Bot').map(c=>({kind:'comment',author:c.user?.login,body:c.body,url:c.html_url})),
  ];
+}
+/* A Launch that published one PR carries it on as a Loop in the same conversation, so the PR moves on to ready for
+   review instead of waiting as a fresh draft. The run then holds that PR as well as its issue. */
+async function launchedLoop(run,spec){
+ if(spec.issueTask!=='implement'||!spec.publish||run.openedPRs?.length!==1||run.savedWork)return null;
+ const url=`https://github.com/${spec.scope[0].repo}/pull/${run.openedPRs[0]}`;
+ let pr=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase());
+ if(!pr){pr=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'loop'});store.state.prs.push(pr);}
+ const refresh=async(first=false)=>{
+  run.prNext={...run.prNext,...parsePrNext(run.output,[pr.number])};
+  try{const fresh=await fetchPR(pr);Object.assign(pr,fresh,{evidence:await fetchEvidence(fresh,gh)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(!first)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;}
+  store.save();broadcast();
+ };
+ run.prIds=[...new Set([...(run.prIds||[]),pr.id])];
+ // The launch reports in its issue shortlist, not a pulsar-prs block, so the PR it just opened starts by waiting on its checks.
+ run.prNext={[pr.number]:{next:'wait-review',owner:'reviewer',reason:`#${pr.number} was opened by this launch; its checks run next.`},...run.prNext};
+ await refresh(true);
+ return {spec:{...spec,prs:[{url:pr.url}],markReady:spec.scope.every(p=>p.draftExitOptIn)},refresh};
 }
 /* Rounds 2 and later of a Loop: wait on GitHub while only CI or reviewers remain, resume the same conversation when
    there is new work, and stop at RFR, a blocker someone else owns, the round cap, a repeated problem, or Stop. */

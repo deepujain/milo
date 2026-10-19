@@ -128,6 +128,14 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,['pr13444']),true,'a run scoped to no PR or issue holds the repository');
  assert.equal(runHolds(project,[],['u/1']),true);
  assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
+ assert.equal(runHolds({...launch,prIds:['pr13481']},['pr13481']),true,'a Launch carrying its PR on as a Loop holds that PR');
+});
+
+test('a Launch that published one PR carries it on as a Loop that may leave draft',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.openedPRs\?\.length!==1\|\|run\.savedWork\)return null;/);
+ assert.match(server,/markReady:spec\.scope\.every\(p=>p\.draftExitOptIn\)/);
+ assert.match(server,/spec:launched\?\.spec\|\|spec,worker,once,refreshScoped:launched\?\.refresh\|\|refreshScoped/);
 });
 
 test('the PR a Launch opened keeps that Launch, so its timeline starts with the local work',async()=>{

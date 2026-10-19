@@ -1240,8 +1240,8 @@ function actionDialog(action,prefs={}){
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
-    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
-   ${['repair','loop'].includes(action)&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
+    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches',`On: commits are pushed and PR descriptions updated. ${action==='loop'&&p.draftExitOptIn?'A draft leaves draft once everything it runs is green, and the Loop carries on to ready for review.':'Drafts stay drafts.'} Off: everything stays local.`)}
+   ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
    ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
@@ -1547,7 +1547,7 @@ function liveAct(entry){
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
  const main=a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
-  :a.kind==='ready'?`<button class="dock-action success" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready for review</span></button>`
+  :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Mark it ready for review, then carry it through CodeRabbit and E2E to ready for review">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>${esc(a.label)}</span></button><button class="dock-action" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
@@ -3885,11 +3885,9 @@ function liveFrame(pr,run,local,worktree=local){
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
- // Exit draft happens once: on the push that left draft. A PR out of draft before this push, or opened ready, passes it by.
+ // Leaving draft happens once, as an event on the line: when it happened, or that the PR is still a draft.
  const exit=draftExit(pr);
- if(['earlier','never'].includes(exit.state)){subs[JS.ready]=exit.state==='never'?'opened ready':`out of draft ${tlClock(exit.at)}`;delete subTones[JS.ready];base.skips=[JS.ready];}
- else if(exit.state==='exited'){subs[JS.ready]=`left draft ${tlClock(exit.at)}`;subTones[JS.ready]='pass';}
- else if(!base.islands[JS.ready]?.length){subs[JS.ready]=exit.state==='draft'?'still a draft':'out of draft';if(exit.state==='draft')delete subTones[JS.ready];else subTones[JS.ready]='pass';}
+ base.skips=[JS.ready];base.draftEvent=exit.state==='never'?'opened ready':exit.state==='draft'?'still a draft':exit.at?`left draft ${tlClock(exit.at)}`:pr.isDraft?'still a draft':'out of draft';
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
  const gate=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review),spec=gateRun(pr,gate||{})?.specialists,blocking=gate?.tally?.blocking||0;
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
@@ -3955,8 +3953,12 @@ function liveFrame(pr,run,local,worktree=local){
  if(checks.pending)return {...base,...lap,station:own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':'CI is green on the draft. Mark it ready for review so maintainers see it.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':`Everything a draft runs is green.${projectOf(pr)?.draftExitOptIn?' A Loop marks it ready for review and carries it on through CodeRabbit and E2E.':' Mark it ready for review so maintainers see it.'}`,detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
+ // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
+ const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
+ if(e2eRow?.state==='failed'){const jobs=/^\d+ failed$/.test(subs[JS.e2e]||'')?`: ${subs[JS.e2e]} jobs`:'',next=nextAction(pr);
+  return {...base,...lap,station:JS.e2e,status:'E2E failed',tone:'ruby',caption:`Dispatched E2E failed on the pushed head${jobs}. Next: ${next.label}.`,detail:since+finished,marks:['bad'],note:checkNote,fresh};}
  if(readyNow?.state==='review-running'){const rows=readyRows(pr),dispatch=rows.find(r=>r.id==='dispatch')?.state,e2e=['running','pending'].includes(dispatch)&&!rows.some(r=>STATION_OF(r)===JS.review&&['running','pending'].includes(r.state));
   // A pending dispatch row means the selected E2E have not started on this head, not that they are running.
   return {...base,...lap,station:e2e?JS.e2e:JS.review,status:e2e?(dispatch==='running'?'E2E running':'E2E not started'):'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}
@@ -4233,6 +4235,7 @@ function jlTrack({key,arcs,at,chain=false}){
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${jlFrac(a)*100}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
    <i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
+   <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
@@ -4284,7 +4287,8 @@ function stationsUnused(p){
  return out;
 }
 function journeyLive({compact=false,project=null}={}){
- jlHidden=compact?stationsUnused(project):new Set();
+ // Leaving draft is an event on the line, not a station the PR waits at.
+ jlHidden=new Set([JS.ready,...(compact?stationsUnused(project):[])]);
  const live=compact?liveEntries(project,{all:true}):journeyResolve(),isLive=compact||jl.mode==='live',moving=live.filter(e=>e.motion).length;
  if(compact&&!live.length)return '';
  // A launch that opened its PR hands the selection to that PR; anything else gone falls back to the first entry.
@@ -4488,6 +4492,8 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||e2eDone(i)||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
  const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
+ const ev=root.querySelector('.jl-event'),evText=isLive?f.draftEvent||'':'';
+ if(ev){ev.hidden=!evText;ev.className=`jl-event ${/^still/.test(evText)?'draft':'pass'}`;ev.querySelector('b').textContent=evText;ev.title=/^still/.test(evText)?'Still a draft. Pulsar marks it ready for review once everything a draft runs is green.':`Draft exit: ${evText}.`;}
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t,f.subTones?.[i])){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
  // A push starts CI, Images and CodeRabbit together, so each one still running glows, not only the one the orb is on.
@@ -4503,7 +4509,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
   const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
-  const before=i<(f.before||0);el.classList.toggle('before',before);el.classList.toggle('passed-by',Boolean(f.skips?.includes(i)));
+  const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
   const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
   const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;

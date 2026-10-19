@@ -198,7 +198,7 @@ test('Exit draft is passed by when the PR left draft before the current head, an
   assert.deepEqual(run({id:1,headRefOid:'new'},{draft:{events:[ready]},laps:laps()}),{state:'earlier',at:ready.at},'a repair pushed after it left draft');
   assert.equal(run({id:1,headRefOid:'new'},{draft:{events:[]},laps:laps()}).state,'never','opened ready for review');
   assert.equal(run({id:1,headRefOid:'new'},null).state,'unknown');
-  assert.match(app,/if\(\['earlier','never'\]\.includes\(exit\.state\)\)\{.*base\.skips=\[JS\.ready\];\}/);
+  assert.match(app,/base\.skips=\[JS\.ready\];base\.draftEvent=exit\.state==='never'\?'opened ready':exit\.state==='draft'\?'still a draft'/,'leaving draft is an event the orb flies past');
   assert.match(app,/for\(const i of f\.skips\|\|\[\]\)for\(let k=legs\.length-1;k>0;k--\)/,'the orb flies over a passed-by station');
 });
 

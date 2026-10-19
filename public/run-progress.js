@@ -110,12 +110,13 @@ const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.
 // and afterwards the PRs it refreshed, which its prResults record.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
 /* Whether a running write agent blocks new work in the same repository. Each PR repairs in its own worktree and each
-   issue Launch in its own, so a PR run clashes only on the same PR and a Launch only on the same issue; a run scoped to
+   issue Launch in its own, so a PR run clashes only on the same PR and a Launch only on its issue, or on the PR it opened
+   once it carries that PR on as a Loop; a run scoped to
    neither (project Repair) holds the whole repository. Pass no PRs and no issues to ask whether the repository is free. */
 export function runHolds(run,prIds=[],issueUrls=[]){
  const held=[run.prId,...(run.prIds||[])].filter(Boolean),launch=run.issueTask==='implement'&&run.issueUrls?.length>0;
  if(!prIds.length&&!issueUrls.length)return true;
- if(launch)return issueUrls.some(u=>run.issueUrls.includes(u));
+ if(launch)return issueUrls.some(u=>run.issueUrls.includes(u))||held.some(id=>prIds.includes(id));
  if(!held.length)return true;
  return held.some(id=>prIds.includes(id));
 }

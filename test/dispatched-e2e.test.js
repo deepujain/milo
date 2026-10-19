@@ -46,6 +46,15 @@ test('a failed dispatched run blocks after promotion even with every attached ch
  assert.notEqual(draft.summary.state,'blocked','a draft can still be marked ready');
 });
 
+test('an E2E rerun that failed after the agent said wait for review replaces that step',()=>{
+ const done=dispatchJobs([runs[1]]).map(w=>({...w,updatedAt:'2026-10-01T13:00:00Z'}));
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[],workflows:[],dispatched:done}};
+ const p=withReady(pr,readiness(pr,facts)),verdict=at=>({...p,agentNext:{outcome:'upstream',next:'wait-review',owner:'upstream',reason:'Hosted inference returned 503; one rerun queued.',head:H,key:agentStateKey(p),at}});
+ const after=nextAction(verdict('2026-10-01T12:00:00Z'));
+ assert.equal(after.label,'Fix dispatched E2E failures');assert.match(after.detail,/called these failures upstream: Hosted inference returned 503/);
+ assert.equal(nextAction(verdict('2026-10-01T14:00:00Z')).label,'Await required review','a verdict that saw the result stands');
+});
+
 test('setup failures alone are the workflow owner\'s, not a code repair',()=>{
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs([runs[2],{...runs[1],status:'completed',conclusion:'success',jobList:[job('generate-matrix','failed')]}])}};

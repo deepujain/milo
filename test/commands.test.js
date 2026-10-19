@@ -41,6 +41,9 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  const loop=commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
  assert.equal(loop.markReady,true);assert.match(commandPrompt(loop,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
  assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
+ // Leaving draft is part of a Loop wherever the project allows it, with no separate switch.
+ assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
+ assert.equal(commandSpec({command:'loop',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
 });
 test('chain and bootstrap validate explicit repository inputs; all modes route',()=>{
  assert.throws(()=>commandSpec({command:'chain',prUrls:'https://github.com/owner/a/pull/1'},projects),/two ordered/);

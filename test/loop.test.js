@@ -180,3 +180,16 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
  assert.match(LOOP_FIRST,/Do not dispatch E2E in this round/);
 });
+
+test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{
+ const now=Date.parse('2026-10-19T17:00:00Z'),green=pr([run('unit','SUCCESS')]),job=url=>({name:'deepagents',state:'failed',url});
+ const upstream={outcome:'upstream',next:'wait-review',owner:'upstream',reason:'Hosted inference returned 503.'};
+ const before=loopDecision({entry:ready,pr:green,round:2,now,e2e:{state:'failed',members:[job('https://x/attempts/1')]}});
+ const rounds=[{round:2,signature:before.signature,at:'2026-10-19T16:44:00Z',ended:'2026-10-19T16:51:00Z'}];
+ assert.match(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'running',members:[]}}).reason,/Waiting for the dispatched E2E/);
+ const same=loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job('https://x/attempts/2')]}});
+ assert.equal(same.stop,'blocked');assert.equal(same.owner,'upstream');assert.match(same.reason,/rerun failed the same way/);
+ assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
+ assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
+ assert.equal(loopDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Loop');
+});
