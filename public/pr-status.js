@@ -239,13 +239,15 @@ export function reviewActivity(pr){
 // Where a PR's open problem sits on the journey: a conflict on the PR, red CI, or review feedback.
 export function journeyTrouble(pr){
  if(pr.mergeable==='CONFLICTING')return 'push';
+ // A failed review gate after CI (the PR Advisor) is counted with the checks, but its trouble is at the Advisor, not CI.
+ const ci=prSignals(pr).ci,checksFailed=ci.failed-(ci.gates?.failed||0);
  if(currentReadiness(pr)?.state==='blocked'&&['dispatch','coderabbit'].includes(currentReadiness(pr).gate))return READINESS_STATION[currentReadiness(pr).gate];
  // Open threads that are all CodeRabbit's are its findings, so the problem sits at CodeRabbit rather than Review.
  const threads=(pr.readiness?.rows||[]).find(r=>r.id==='findings')?.tally;
- if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&threads?.rabbit&&!threads.others&&!prSignals(pr).ci.failed)return 'rabbit';
+ if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&threads?.rabbit&&!threads.others&&!checksFailed)return 'rabbit';
  // Open threads from people are review conversations, which the merge rules gate at Approval, not Advisor findings.
- if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&!prSignals(pr).ci.failed)return 'queue';
- return prSignals(pr).ci.failed?'ci':'review';
+ if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&!checksFailed)return 'queue';
+ return checksFailed?'ci':'review';
 }
 export function currentPRStatus(pr){
  if(landed(pr))return {label:pr.acceptance?'Merged upstream':'Merged',tone:'green'};

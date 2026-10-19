@@ -139,3 +139,11 @@ test('the status line counts failing checks without the review gate, which the n
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/const ci=prSignals\(pr\)\.ci,failed=ci\.failed-\(ci\.gates\?\.failed\|\|0\);/);
 });
+
+test('a failed Advisor alone puts the trouble at the PR Advisor, a failing check still at CI',async()=>{
+ const {journeyTrouble}=await import('../public/pr-status.js');
+ const pr={state:'OPEN',headRefOid:'h',statusCheckRollup:[{__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}],evidence:{head:'h',linked:[{name:'Advisor after CI PR #1 head h',status:'completed',conclusion:'failure'}]}};
+ assert.equal(journeyTrouble(pr),'review');
+ pr.statusCheckRollup.push({__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'FAILURE'});
+ assert.equal(journeyTrouble(pr),'ci');
+});
