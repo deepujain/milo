@@ -22,6 +22,13 @@ export function idleSince(pr,local){
   return at?new Date(at).toISOString():null;
 }
 
+// GitHub still working on the head (a check, a review gate or dispatched E2E) is activity, so the PR is not idle.
+export function hostedRunning(pr){
+  const ev=pr?.evidence,open=s=>s&&String(s).toLowerCase()!=='completed';
+  const checks=(pr?.statusCheckRollup||[]).some(c=>c.status?open(c.status):['PENDING','EXPECTED'].includes(String(c.state||'').toUpperCase()));
+  return checks||Boolean(ev&&ev.head===pr.headRefOid&&[...(ev.linked||[]),...(ev.dispatched||[])].some(w=>open(w.status)));
+}
+
 const FAILED=['FAILURE','ERROR','TIMED_OUT','ACTION_REQUIRED','CANCELLED','STARTUP_FAILURE'];
 const count=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
 // "A", "A and B", or "A and 2 more": at most two names, the rest counted.

@@ -191,7 +191,7 @@ test('when only dispatched E2E is still running, the next step counts the runs',
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],
   evidence:{head:H,dispatched:[{id:1,status:'in_progress'},{id:2,status:'completed',conclusion:'success'},{id:3,status:'in_progress',earlier:true}]}};
  const at=(rows)=>{const p={...pr,readiness:{state:'review-running',detail:'Waiting.',rows,head:H}};p.readiness.key=agentStateKey(p);return nextAction(p).label;};
- assert.equal(at([{id:'dispatch',state:'running'},{id:'human',state:'pending'},{id:'protection',state:'pending'}]),'1 E2E running');
+ assert.equal(at([{id:'dispatch',state:'running'},{id:'human',state:'pending'},{id:'protection',state:'pending'}]),'E2E running');
  assert.equal(at([{id:'dispatch',state:'running'},{id:'checks:static',state:'running'}]),'Wait for post-promotion checks','other checks still running keep the general step');
 });
 

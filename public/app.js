@@ -2,7 +2,7 @@ import {modelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE2E} from './readiness.js';
 import {publicOnly} from './public-text.js';
@@ -3320,13 +3320,13 @@ function liveStep(pr){
 }
 /* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
 function idleFrame(pr,local){
- const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=idleSpan(since);
+ const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=hostedRunning(pr)?'':idleSpan(since);
  const last=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
  // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
  if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
- return {...f,at:since,idle:true,idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
+ return {...f,at:since,idle:!hostedRunning(pr),idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
 }
 /* A PR at rest reads the same in Live as in its PR row: the row's next step, then its failing check count. Only a
    GitHub access block keeps its own words, since no next step can run until it is fixed. */
@@ -3340,7 +3340,9 @@ function rowStatus(frame,pr){
  if(!/GitHub access/.test(frame.status||''))frame.status=statusLine(pr);
  // The chip says how many E2E runs are still going; the ticket has room for how many of this head's runs passed.
  const ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null,runs=(ev?.dispatched||[]).filter(w=>!w.earlier);
- if(/^\d+ E2E running$/.test(frame.status)&&runs.length)frame.ticketStatus=`${runs.filter(w=>w.status==='completed'&&w.conclusion==='success').length}/${runs.length} E2E passed`;
+ // One run opens as a lane per test, so the ticket counts those tests, as the station does.
+ const tests=runs.length===1?dispatchLanes(pr).filter(l=>!l.stale):[];
+ if(frame.status==='E2E running'&&runs.length)frame.ticketStatus=tests.length>1?`${tests.filter(l=>l.state==='pass').length}/${tests.length} E2E tests passed`:`${runs.filter(w=>w.status==='completed'&&w.conclusion==='success').length}/${runs.length} E2E passed`;
  return frame;
 }
 // The next-step note under the caption already carries this sentence, so the caption keeps only the rest.
@@ -3657,6 +3659,10 @@ const PHASE_WHERE={runtime:'tests failed','image build':'image build failed',cle
 function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
  if(!members.length)return row?[plainLane('dispatch-none','Dispatched E2E','rocket','warn',row.state==='needs-assessment'?'activity unknown':'not run yet',row.reason)]:[];
+ // One run alone would only repeat the station, so it opens as one lane per test it runs, failed setup included.
+ const only=members.length===1&&members[0].state!=='stale'?members[0]:null,tests=(only?.list||[]).filter(j=>j.state!=='skipped'&&(j.phase==='runtime'||j.state==='failed'));
+ if(tests.length>1)return tests.map((j,k)=>{const state=GATE_STATE[j.state]||'warn',short=j.name.replace(/\s+\/\s+.*$/,'');
+  return {...plainLane(`dispatch-${only.id}:${k}`,j.name,'rocket',state,{pass:'passed',fail:'failed',run:j.state==='pending'?'queued':'running'}[state]||j.state,`${j.name}.\nPart of ${only.name}.`),gate:false,label:short.length>36?`${short.slice(0,35)}…`:short,waiting:j.state==='pending'};});
  return members.map(m=>{const state=GATE_STATE[m.state]||'run',all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
   const plumb=unit==='tests'?(all.passed||0)+(all.failed||0)+(all.running||0)-total:0,attempt=m.attempt>1?` Attempt ${m.attempt}.`:'';
   const note=[m.note||'',plumb?`Plus ${plural(plumb,'setup or summary job')} (${all.passed||0}/${(all.passed||0)+(all.failed||0)+(all.running||0)} jobs passed in all).`:'',attempt.trim()].filter(Boolean).join(' ');
@@ -4021,7 +4027,7 @@ function lapsFor(pr){
 function e2eNow(x){
  const tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
  if(!x)return `${tag('none','not run')}`;
- const of=`<span>${x.passed} of ${x.total} jobs passed</span>`;
+ const of=x.total?`<span>${x.passed} of ${x.total} jobs passed</span>`:'';
  return x.verdict==='passed'?`${tag('pass','passed')}<span>all ${x.total} jobs</span>`:x.verdict==='failed'?`${tag('fail','failed')}${of}`:x.verdict==='running'?`${tag('run','running')}${of}`:`${tag('none','partly run')}${of}`;
 }
 function e2eDay(e){
@@ -4435,12 +4441,15 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
   const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=jlFrac(litTo);mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
-  const legs=[];
+  const legs=[],onLap=f.loop!=null&&start>0&&start<=node&&!commits?.length;
   if(commits?.length){
    // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
    const head=commits.head;
    commits.forEach((c,j)=>{for(let i=j?JS.change+1:1;i<=c.stop;i++)legs.push([i-1,i,false,false,{c,j:c.k}]);const n=commits[j+1]||head;legs.push([c.stop,JS.change,true,false,{c,j:c.k,next:{oid:n.oid,j:n.k}}]);});
    for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true,{c:head,j:head.k}]);
+  }else if(onLap){
+   // A station the current head has reached plays forward from there on that head, without the earlier lap back to Repair.
+   for(let i=start+1;i<=node;i++)legs.push([i-1,i,false,true]);
   }else{
    for(let i=1;i<=far;i++)legs.push([i-1,i,false,false]);
    if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
@@ -4480,14 +4489,14 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
    if(lane.replay!==rp)return;
    rp.begun=true;
    if(commits?.length){shaOn(commits[0].k);say(`${commits[0].oid.slice(0,7)}: ${FIRST[0]}`);}
-   else for(let i=1;i<=start;i++)arrive(i,false);
+   else for(let i=1;i<=start;i++)arrive(i,onLap);
    if(!legs.length){finish();visit(R(),start);return;}
-   const lead=start&&f.loop==null&&!commits?.length?visit(R(),start):0;
+   const lead=start&&(f.loop==null||onLap)&&!commits?.length?visit(R(),start):0;
    lane.replayTimer=setTimeout(next,(swift?DWELL/3:DWELL/2)+lead);
   };
   setTimeout(()=>{if(lane.replay===rp)say(rp.statusText||FIRST[swift?start:0]);});
   if(swift)lane.replayTimer=setTimeout(begin,swift);else begin();
-  total=swift+DWELL/2+(start&&f.loop==null?visitMs(start):0)+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL)+(lap||f.loop==null?visitMs(b):0);},0);
+  total=swift+DWELL/2+(start&&(f.loop==null||onLap)?visitMs(start):0)+legs.reduce((t,[a,b,orbit,lap])=>{const quick=!lap&&!orbit&&f.loop!=null;return t+(orbit?1350*.8:(560+Math.abs(b-a)*300)*(quick?QUICK:.8))+(quick?QUICK_DWELL:DWELL)+(lap||f.loop==null?visitMs(b):0);},0);
  }
  else{
   const keep=jlIslandBusy(root,f.num);

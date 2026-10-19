@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {localInMotion,orderLive,idleSince,idleSpan,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
@@ -42,6 +42,12 @@ test('running, then in-motion, then idle PRs, each group in a stable PR-number o
 test('idle time is the later of the GitHub update and the last local change', ()=>{
   assert.equal(idleSince(pr(1,7*h),null),ago(7*h));
   assert.equal(idleSince(pr(1,7*h),{lastActivityAt:ago(3*h)}),ago(3*h));
+  // GitHub still running something on the head is activity.
+  const head={headRefOid:'h',statusCheckRollup:[{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}]};
+  assert.equal(hostedRunning(head),false);
+  assert.equal(hostedRunning({...head,evidence:{head:'h',linked:[],dispatched:[{status:'in_progress'}]}}),true,'dispatched E2E running');
+  assert.equal(hostedRunning({...head,evidence:{head:'old',dispatched:[{status:'in_progress'}]}}),false,'a run read for an earlier head');
+  assert.equal(hostedRunning({...head,statusCheckRollup:[{context:'CodeRabbit',state:'PENDING'}]}),true);
   assert.equal(idleSince({},null),null);
   assert.equal(idleSpan(ago(7*h+20*60e3),now),'7h');
   assert.equal(idleSpan(ago(45*60e3),now),'45m');
@@ -128,7 +134,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
-  assert.match(app,/if\(\/\^\\d\+ E2E running\$\/\.test\(frame\.status\)&&runs\.length\)frame\.ticketStatus=`\$\{runs\.filter\(w=>w\.status==='completed'&&w\.conclusion==='success'\)\.length\}\/\$\{runs\.length\} E2E passed`/,'the ticket counts passed E2E runs while the chip says how many run');
+  assert.match(app,/if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\.length>1\?`\$\{tests\.filter\(l=>l\.state==='pass'\)\.length\}\/\$\{tests\.length\} E2E tests passed`:`\$\{runs\.filter\(w=>w\.status==='completed'&&w\.conclusion==='success'\)\.length\}\/\$\{runs\.length\} E2E passed`/,'the ticket counts passed E2E runs, or the tests of a lone run as its lanes do, while the chip says how many run');
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|f\.status;/,'the ticket shows its own status');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');

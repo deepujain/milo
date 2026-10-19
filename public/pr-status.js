@@ -148,11 +148,11 @@ const AGENT_STEPS={
 const READINESS_STEPS={
  'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
- // When dispatched E2E is all that is left, the step names how many runs are still going.
+ // When dispatched E2E is all that is left, the step says it is running.
  // Review and merge rules wait on people, not checks, so they do not count as checks still running.
  'review-running':(r,pr)=>{const open=(r.rows||[]).filter(x=>x.applicability!=='n/a'&&!['human','protection'].includes(x.id)&&!['passed','skipped','n/a'].includes(x.state));
   const ev=pr?.evidence?.head===pr?.headRefOid?pr.evidence:null,n=open.length&&open.every(x=>x.id==='dispatch')?(ev?.dispatched||[]).filter(w=>!w.earlier&&w.status!=='completed').length:0;
-  return {owner:'CI',label:n?`${n} E2E running`:'Wait for post-promotion checks',detail:r.detail,action:null,...(r.asked?.length?{asked:r.asked}:{})};},
+  return {owner:'CI',label:n?'E2E running':'Wait for post-promotion checks',detail:r.detail,action:null,...(r.asked?.length?{asked:r.asked}:{})};},
  /* Until someone is asked, nobody is reviewing. A maintainer picks the reviewers. GitHub lets only people with triage
     access request them, so on a contributor's PR the reviewers hold it and the author can only post a handoff comment. */
  'handoff':(r,pr)=>pr?.reviewRequests?.length?{owner:'Reviewer / maintainer',label:'Await required review',detail:r.detail,action:null,asked:[...new Set(pr.reviewRequests.map(x=>x?.login||x?.name||x?.slug).filter(Boolean))]}

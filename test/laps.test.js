@@ -67,6 +67,23 @@ test('a push splits its checks into the CI, Images and CodeRabbit stations', () 
     {__typename:'StatusContext',context:'CodeRabbit',state:'PENDING'}]),{ci:'passed',images:'failed',rabbit:'running'});
   assert.deepEqual(lapStations([run('static-checks',null,'IN_PROGRESS'),run('lint','SKIPPED')]),{ci:'running',images:null,rabbit:null},'a station with no checks is not run');
   assert.deepEqual(lapStations([]),{ci:null,images:null,rabbit:null});
+  // A cancelled run that was rerun and passed has not failed the push.
+  assert.equal(lapStations([{...run('commit-lint','CANCELLED','COMPLETED','Governance'),startedAt:'2026-10-19T04:46:45Z'},{...run('commit-lint','SUCCESS','COMPLETED','Governance'),startedAt:'2026-10-19T04:47:23Z'}]).ci,'passed');
+  assert.equal(lapStations([{__typename:'StatusContext',context:'CodeRabbit',state:'SUCCESS',description:'Review skipped: draft pull request'}]).rabbit,null,'a skipped draft review is not run');
+});
+
+test('every page of a busy head\'s checks is read', async () => {
+  assert.match(lapChecksQuery('NVIDIA/NemoClaw',['a1','b2'],['','cur']),/c1:object\(oid:"b2"\)\{\.\.\. on Commit\{statusCheckRollup\{contexts\(first:100,after:"cur"\)\{pageInfo\{hasNextPage endCursor\}/);
+  const {fetchLaps}=await import('../lib/laps.js'),now=Date.parse('2026-10-19T08:00:00Z'),oid='f'.repeat(40);
+  const ctx=(name,conclusion)=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion,checkSuite:{workflowRun:{workflow:{name:'CI'}}}});
+  const gh=async args=>{const q=args.find(a=>String(a).startsWith('query='))||'';
+    if(/headRefOid commits/.test(q))return JSON.stringify({data:{repository:{pullRequest:{headRefOid:oid,commits:{nodes:[{commit:{oid,committedDate:'2026-10-19T07:00:00Z',parents:{totalCount:1},statusCheckRollup:{state:'SUCCESS'}}}]},reviews:{nodes:[]},reviewThreads:{nodes:[]}}}}});
+    if(/after:"p2"/.test(q))return JSON.stringify({data:{repository:{c0:{statusCheckRollup:{contexts:{pageInfo:{hasNextPage:false},nodes:[{__typename:'StatusContext',context:'CodeRabbit',state:'SUCCESS',description:'Review completed'}]}}}}}});
+    if(/statusCheckRollup\{contexts/.test(q))return JSON.stringify({data:{repository:{c0:{statusCheckRollup:{contexts:{pageInfo:{hasNextPage:true,endCursor:'p2'},nodes:[ctx('unit','SUCCESS')]}}}}}});
+    return JSON.stringify({workflow_runs:[{event:'workflow_dispatch',name:'E2E PR #9 (x)',display_title:'E2E PR #9 (x)',id:1,status:'in_progress',created_at:'2026-10-19T07:30:00Z'}],total_count:1});};
+  const d=await fetchLaps({repo:'NVIDIA/NemoClaw',number:9,evidence:{}},async args=>/\/jobs\?/.test(args[1]||'')?JSON.stringify({jobs:[]}):gh(args),now);
+  assert.equal(d.laps[0].stations.rabbit,'passed','CodeRabbit on the second page counts');
+  assert.equal(d.laps[0].e2e.verdict,'running','a dispatched run that has not reached its jobs is running');
 });
 
 test('each push names the author of the commit it ends at, for the yours, teammates and main split', async () => {
