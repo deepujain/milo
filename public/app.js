@@ -2951,7 +2951,8 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
  // Once every counted lane passed, lanes that did not run are left to the hover.
  // Dispatched E2E are runs, not checks, so they read as running.
  const busy=cats.every(c=>String(c.id).startsWith('dispatch-'))?'running':'checking';
- return `${passed}/${total} ${running?busy:'passed'}${aside&&passed<total?`, ${aside}`:''}`;};
+ // With a side note the count drops its verb so the caption fits one station label: "42/43 · 1 waiting".
+ return aside&&passed<total?`${passed}/${total} · ${aside}`:`${passed}/${total} ${running?busy:'passed'}`;};
 // A lane that was skipped or has no record ran nothing, so it neither passes nor holds back a station whose other lanes passed.
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  if(cats.length&&cats.every(c=>c.stale))return '';
