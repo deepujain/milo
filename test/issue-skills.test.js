@@ -49,3 +49,24 @@ test('a stopped launch leads with its cause, not the checks that passed', async 
     assert.match((await readFile(f, 'utf8')).replace(/\s+/g, ' '), /reason starts with what stopped it, in one sentence/);
   }
 });
+
+test('PR descriptions follow the adapter rules and explain the change, never a tiny one-liner', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { prWritingText } = await import('../lib/commands.js');
+  const text = prWritingText('/p');
+  assert.doesNotMatch(text, /tiny|one or two plain lines|no headings, before and after/);
+  assert.match(text, /PR description rules in the project adapter/);
+  assert.match(text, /lead with the problem and the outcome for users/);
+  assert.match(text, /explain-product-impact[\s\S]*humanizer/);
+  const adapter = await readFile('library/projects/nemoclaw/SKILL.md', 'utf8');
+  for (const rule of ['Write like a human', 'Lead with the problem and outcome', 'Explain the key decision', 'Report actual validation', 'Keep necessary context', 'Describe the final implementation', 'Scale the detail', 'Vary the structure', "Follow Classic's current conventions", 'Keep public prose clean', 'Keep readiness separate']) assert.match(adapter, new RegExp(`\\*\\*${rule}:\\*\\*`), rule);
+  assert.doesNotMatch(adapter, /Include Summary, Related Issue when applicable, Changes, Type of Change/);
+});
+
+test('runs never post decision records or other comments while the PR is unpublished or a draft', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = (await readFile('lib/commands.js', 'utf8')).replace(/\s+/g, ' ');
+  assert.doesNotMatch(src, /post one issue comment|one short PR comment from the user/);
+  assert.match(src, /Never post it as an issue or PR comment/);
+  assert.match(src, /still a draft, publishing means commits, pushes and the PR description only: post no comment on the issue or the PR/);
+});

@@ -2956,7 +2956,8 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
 const laneTone=cats=>{const ran=cats.filter(c=>c.state!=='skip'&&!c.info);
  if(cats.length&&cats.every(c=>c.stale))return '';
  return cats.some(c=>c.state==='fail')?'fail':cats.some(c=>c.state==='run')?'':ran.length&&ran.every(c=>c.state==='pass')?'pass':'warn';};
-const parLine=cats=>{if(!cats?.length)return ['not started','none'];
+// CodeRabbit skips drafts unless a repository opts in, so on a draft its empty row says what it waits for.
+const parLine=(cats,draftRabbit)=>{if(!cats?.length)return [draftRabbit?'waits for ready for review':'not started','none'];
  const tone=cats.some(c=>c.state==='run')?'run':laneTone(cats)||'run';
  if(rabbitOnly(cats))return [laneCaption(cats),tone];
  if(cats.length===1&&cats[0].gate)return [String(cats[0].word||cats[0].state).replace(/^./,c=>c.toUpperCase()),tone];
@@ -3409,9 +3410,16 @@ const LOCAL_CHECKS=[
 const HOOK_LANES=new Set(['l-commit','l-push']),NO_VERIFY=/\s(?:--no-verify|-n)(?:\s|$)/;
 // Segments that only read files or talk to git or GitHub, so a file name such as .pre-commit-config.yaml is not a run.
 const READ_ONLY=/^(?:cat|rg|grep|sed|awk|git|gh|ls|head|tail|nl|find|wc|jq|echo|printf|cd|test|diff|ps|command|which|ln|mkdir|mv|cp|rm|sleep|\[)\b/;
+// What runs before the command itself: variable assignments such as TMPDIR=… and wrappers such as env, so
+// `TMPDIR=x git commit` is still a commit.
+const LEAD=/^(?:(?:env|exec|command|time|nice)\s+|[A-Za-z_]\w*=\S*\s+)+/;
 const HOOKED=/^git\b(?:\s+-[cC]\s+\S+)*\s+(?:commit|push)\b/;
 const localSegments=cmd=>{const inner=/^\/bin\/\w+ -lc (['"])([\s\S]*)\1$/.exec(cmd)?.[2]??cmd.replace(/^(?:\/bin\/\w+ -lc|\$)\s*['"]?/,'');
- return inner.replace(/\\"/g,'"').replace(/'[^']*'|"[^"]*"/g,'Q').replace(/\S+\.(?:test|spec)\.\w+/g,'').split(/&&|\|\||;|\|/).map(s=>s.trim()).filter(s=>s&&(!READ_ONLY.test(s)||HOOKED.test(s)));};
+ const segs=inner.replace(/\\"/g,'"').replace(/'[^']*'|"[^"]*"/g,'Q').replace(/\S+\.(?:test|spec)\.\w+/g,'').split(/&&|\|\||;|\||\n/).map(s=>s.trim().replace(LEAD,'')).filter(s=>s&&(!READ_ONLY.test(s)||HOOKED.test(s)));
+ // A quoted -c value (user.name with a space, shell-escaped quotes) can leave quotes unbalanced and hide the verb above,
+ // so a git commit or push is also read from the raw text, keeping its --no-verify.
+ const raw=inner.split(/&&|\|\||;|\||\n/).map(s=>s.trim().replace(LEAD,'')).flatMap(s=>{const m=/^git\s+-[cC]\s[^\n]*?\s(commit|push)\b(.*)$/.exec(s);return m?[`git ${m[1]}${/--no-verify/.test(m[2])?' --no-verify':m[1]==='commit'&&NO_VERIFY.test(m[2])?' -n':''}`]:[];});
+ return raw.length&&!segs.some(s=>HOOKED.test(s))?[...segs,...raw]:segs;};
 const localKinds=cmd=>{const segs=localSegments(cmd);return LOCAL_CHECKS.filter(([,,,re])=>segs.some(s=>re.test(s)));};
 // A commit or push with --no-verify bypassed its hooks: it ran, but the hooks did not.
 const skippedHooks=cmd=>localSegments(cmd).some(s=>HOOKED.test(s)&&(/--no-verify/.test(s)||/\scommit\b/.test(s)&&NO_VERIFY.test(s)));
@@ -3884,7 +3892,9 @@ function liveFrame(pr,run,local,worktree=local){
   const held=currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?nextAction(pr):null;
   return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
  }
- if(local&&(local.ahead>0||local.dirty>0)){
+ // Uncommitted edits left after a run are not a step of the PR: with nothing running and nothing unpushed, the orb
+ // follows GitHub. A local commit not yet pushed, or a run still changing files, keeps it at Repair.
+ if(local&&(local.ahead>0||local.dirty>0&&fresh)){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
   const block=runBlock(run),judged=!fresh&&currentAgentNext(pr)&&nextAction(pr);
   if(judged)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:judged.label.toLowerCase(),tone:judged.owner==='You'?'ruby':'amethyst',caption:`${judged.label} · ${parts} saved locally, not pushed.`,detail:judged.detail,marks:['bad'],note:parts,fresh};
@@ -4361,7 +4371,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // The ticket leaves the group box whenever the orb moves; mark puts it back once the orb lands on one of the three.
  const unpar=(r=root)=>{r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
-  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i]);return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.

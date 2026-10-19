@@ -43,3 +43,12 @@ test('a running launch says its stage in one plain line, not the agent narration
  assert.match(source,/:\(ISSUE_SAY\[stage\]\|\|ISSUE_SAY\.review\)\(number\);/);
  assert.doesNotMatch(source,/last activity \$\{relative/);
 });
+
+test('uncommitted leftovers with nothing running do not pull the orb back to Repair',()=>{
+ assert.match(source,/if\(local&&\(local\.ahead>0\|\|local\.dirty>0&&fresh\)\)\{/);
+});
+
+test('on a draft, CodeRabbit says it waits for ready for review instead of not started',()=>{
+ assert.match(source,/const parLine=\(cats,draftRabbit\)=>\{if\(!cats\?\.length\)return \[draftRabbit\?'waits for ready for review':'not started','none'\];/);
+ assert.match(source,/parLine\(f\.islands\?\.\[i\],i===JS\.rabbit&&Boolean\(f\.draft\)\)/);
+});

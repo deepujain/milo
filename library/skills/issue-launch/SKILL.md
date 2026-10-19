@@ -38,7 +38,8 @@ documented checks. Keep the change inside the issue's scope.
 Publish only when the run allows it, within repository policy. Follow the PR
 template and link the issue.
 
-Write the description with the
+The project adapter's PR description rules come first, then the repository's
+current template. Write the description with the
 [explain-product-impact skill](../explain-product-impact/SKILL.md): inside the
 template's sections, the user problem, what changes, a concrete before and
 after, the validation run and what remains unverified, in plain words for a
