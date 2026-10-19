@@ -536,13 +536,14 @@ const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start thi
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
-function assertAgentSlot(repos,prIds=[],issueUrls=[]){
+function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
- const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls));
+ const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
+ if(clash.issueTask==='discover'&&issueTask==='discover')throw busyError(`Triage is already running in ${repo}. Start this when it finishes.`);
  if(clash.issueTask==='implement'&&clash.issueUrls?.length)throw busyError(issueUrls.length?'A launch for this issue is already running. Start this when it finishes.':`A launch is working in ${repo}, and this action needs the whole repository. Start this when it finishes.`);
  if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw busyError(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
  throw busyError(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
@@ -710,7 +711,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
- if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask==='implement'?spec.issueUrls||[]:[]);else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
  const run={id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';

@@ -61,9 +61,9 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
 test('agents run one per PR, up to three at once; runs without PRs hold the repository; read-only runs hold nothing',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/const MAX_AGENTS=3;/);assert.match(app,/const MAX_AGENTS=3;/,'the UI mirrors the server limit');
- assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask==='implement'\?spec\.issueUrls\|\|\[\]:\[\]\)/,'unresolved PRs fall back to a repository lock');
- assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls\)\);/,'only running write runs hold work, by the shared rule');
- assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\]\);/,'the UI uses the same rule');
+ assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask\?spec\.issueUrls\|\|\[\]:\[\],spec\.issueTask\|\|''\)/,'unresolved PRs fall back to a repository lock; issue work holds its issues');
+ assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
+ assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
  assert.match(server,/Parallel agents: other Pulsar agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
@@ -129,6 +129,14 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,[],['u/1']),true);
  assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
  assert.equal(runHolds({...launch,prIds:['pr13481']},['pr13481']),true,'a Launch carrying its PR on as a Loop holds that PR');
+ const loop={action:'loop',prIds:['pr13444']},triage={issueTask:'discover'},research={issueTask:'assess',issueUrls:['u/13470']};
+ assert.equal(runHolds(loop,[],[],'discover'),false,'a Loop on a PR does not block Triage');
+ assert.equal(runHolds(loop,[],['u/13470'],'assess'),false,'a Loop on a PR does not block Research');
+ assert.equal(runHolds(triage,['pr13444']),false,'Triage does not block a PR repair');
+ assert.equal(runHolds(research,['pr13444']),false,'Research does not block a PR repair');
+ assert.equal(runHolds(research,[],['u/13470']),true,'Research and a Launch on one issue clash');
+ assert.equal(runHolds(triage,[],[],'discover'),true,'one Triage per repository at a time');
+ assert.equal(runHolds(project,[],[],'discover'),true,'a repository-wide run still holds issue work');
 });
 
 test('a Launch that published one PR carries it on as a Loop that may leave draft',()=>{

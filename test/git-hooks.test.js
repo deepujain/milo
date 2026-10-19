@@ -90,3 +90,9 @@ test('the timeline key has no Exit draft chip', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/<span class="jl-tl-key">\$\{TL_ROWS\.filter\(\(\[,k\]\)=>k!=='ready'\)/);
 });
+
+test('a Loop round resumed on its last push is repairing, so Live does not show the stations ahead from that push', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/sent=runPushedPR\(run,pr\)&&!\(run\.loop\?\.state==='working'&&run\.loop\.rounds\?\.at\(-1\)\?\.head===pr\.headRefOid\)/);
+  assert.match(app,/if\(ahead&&!pr\.isDraft\)\{\n  if\(!\(base\.islands\[JS\.e2e\]\|\|\[\]\)\.some\(c=>!c\.stale/,'an E2E failure on an earlier head does not color E2E while this head still runs');
+});

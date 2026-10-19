@@ -260,9 +260,9 @@ const viewRepos=()=>{const p=project();return p?[p.repo]:null;};
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 /* Mirrors the server: one write agent per PR; a write run without selected PRs holds its whole repository.
    Without prIds the check asks whether the repository is fully free (Launch, project-wide actions). */
-function holdsWork(r,want,prIds,issueUrls){
+function holdsWork(r,want,prIds,issueUrls,issueTask){
  if(r.readOnly||want&&!runRepos(r).some(x=>want.has(x.toLowerCase())))return false;
- return runHolds(r,prIds||[],issueUrls||[]);
+ return runHolds(r,prIds||[],issueUrls||[],issueTask||'');
 }
 function agentBlocker(repos=viewRepos(),prIds){
  if(batchHolds(repos))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
@@ -290,11 +290,11 @@ function busyShort(repos,prIds){
 }
 const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
 // Issue Launches each work in their own worktree, so as on the server they clash only on the same issue.
-function issueBlocker(repo,url){
+function issueBlocker(repo,url,task='implement'){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns(),want=String(repo).toLowerCase();
  if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
- const r=runs.find(r=>holdsWork(r,new Set([want]),[],[url]));
+ const r=runs.find(r=>holdsWork(r,new Set([want]),[],url?[url]:[],task));
  if(!r)return '';
  return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
 }
@@ -1406,14 +1406,14 @@ function issueHeroLine(run,ready,selected,unsure=[]){
 }
 /* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
 function triageWorkspace(p){
- const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),ready=eligibleIssues(p),unsure=researchableIssues(p),busy=isBusy(),block=issueLaunchBlock(p);
+ const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),ready=eligibleIssues(p),unsure=researchableIssues(p),busy=issueBlocker(p.repo,'','discover'),block=issueLaunchBlock(p);
  const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null;
  const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url)||unsure.some(i=>i.url===url));issueSelections.set(p.id,selected);
  const researchOnly=selected.some(url=>unsure.some(i=>i.url===url));
  return `<div class="review-top issue-top solo"><section class="issue-hero panel">
   <header class="issue-hero-head"><p class="issue-hero-line">${issueHeroLine(lastTriage,ready,selected,researchOnly?selected:unsure)}</p></header>
   <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Check the next ${Math.min(TRIAGE_BATCH,triageLeft(more))} of the ${triageLeft(more)} issues the last triage did not reach">${icon('search')}Triage ${Math.min(TRIAGE_BATCH,triageLeft(more))} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
-  ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busyText())}</p>`:''}
+  ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
  </section></div>
  ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
  ${triageJourney(triage,p)}
@@ -1424,7 +1424,7 @@ function triageWorkspace(p){
 const triageDockDismissed=new Set();
 function triageDock(p,last,ready,unsure){
  if(!last||last.status!=='completed'||triageDockDismissed.has(last.id))return '';
- const busy=isBusy(),block=issueLaunchBlock(p),dis=busy||block?`disabled title="${esc(block||busyText())}"`:'',nums=l=>l.slice(0,3).map(i=>`#${i.number}`).join(', ')+(l.length>3?'…':'');
+ const busy=issueBlocker(p.repo,'','assess'),block=issueLaunchBlock(p),dis=busy||block?`disabled title="${esc(block||busy)}"`:'',nums=l=>l.slice(0,3).map(i=>`#${i.number}`).join(', ')+(l.length>3?'…':'');
  const acts=[];
  // Ticked candidates are the launch; with none ticked it launches every ready one.
  const ticked=ready.filter(i=>(issueSelections.get(p.id)||[]).includes(i.url)),go=ticked.length?ticked:ready;
@@ -1452,7 +1452,7 @@ function triageJourney(triage,p){
 /* Launch: research, your go-ahead and the launch itself, up to the PR. The PR's own journey then runs in Live and
    Pull requests. */
 function issueWorkspace(p){
- const runs=issueRuns(p),work=runs.filter(r=>r.issueTask!=='discover'),busy=isBusy(),block=issueLaunchBlock(p),pickOpen=issuePickOpen(p);
+ const runs=issueRuns(p),work=runs.filter(r=>r.issueTask!=='discover'),busy=issueBlocker(p.repo,'','assess'),block=issueLaunchBlock(p),pickOpen=issuePickOpen(p);
  return `<div class="review-top issue-top ${pickOpen?'':'solo'}"><section class="issue-hero panel">
   <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief and you move forward. Launch then builds and tests it and opens the PR, which continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
  </section>
@@ -1601,7 +1601,7 @@ function issuePickPanel(p,busy,block){
    <div class="issue-pick-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><strong>${esc(i.title)}</strong></div>
    <div class="issue-pick-meta">${i.state==='open'?'':badge('Closed','muted')}${owner}${epicTag(i.epic)}${i.gates.map(g=>badge(g,'amber')).join('')}${i.labels.filter(l=>!i.gates.includes(l)).slice(0,6).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}</div>
    ${why?`<p class="hint">${icon('alert')}${esc(why)}</p>`:`<p class="hint">Launch rechecks linked PRs, overlap and the project’s rules before any code changes, and stops with the reason if one fails.</p>`}
-   <div class="issue-pick-actions">${!i.mine&&!i.assignees.length&&i.state==='open'&&!block?`<button class="button ghost" data-do="assignIssue" data-number="${esc(i.number)}" ${pick.assigning?'disabled':''}>${icon('user')}${pick.assigning?'Assigning…':'Assign to me'}</button>`:''}<button class="button primary" data-do="launchIssues" data-url="${esc(i.url)}" ${why||busy?'disabled':''} title="${esc(busy?busyText():why||'')}">${icon('rocket')}Launch #${esc(i.number)}</button></div>
+   <div class="issue-pick-actions">${!i.mine&&!i.assignees.length&&i.state==='open'&&!block?`<button class="button ghost" data-do="assignIssue" data-number="${esc(i.number)}" ${pick.assigning?'disabled':''}>${icon('user')}${pick.assigning?'Assigning…':'Assign to me'}</button>`:''}<button class="button primary" data-do="launchIssues" data-url="${esc(i.url)}" ${why||busy||issueBlocker(p.repo,i.url)?'disabled':''} title="${esc(busy||issueBlocker(p.repo,i.url)||why||'')}">${icon('rocket')}Launch #${esc(i.number)}</button></div>
   </div>`:'';
  return `<aside class="panel issue-pick">
   <header class="panel-head"><h3>Pick an issue</h3><button type="button" class="icon-button issue-pick-close" data-do="toggleIssuePick" aria-expanded="true" aria-label="Hide Pick an issue" title="Hide">${icon('x')}</button></header>
@@ -3895,16 +3895,18 @@ function liveFrame(pr,run,local,worktree=local){
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
-    describe earlier heads, so the stations keep their plain subtitles. E2E that ran on this head and an approval stay. */
+    describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
+    ran on this head and an approval stay. */
  const ahead=own.pending>0||(base.islands[JS.images]||[]).some(c=>c.state==='run')||readyRows(pr).some(x=>STATION_OF(x)===JS.review&&x.id!=='human'&&['running','pending'].includes(x.state));
  if(ahead&&!pr.isDraft){
-  if(!e2eFailedEarlier(base.islands[JS.e2e])&&!(base.islands[JS.e2e]||[]).some(c=>!c.stale&&['pass','fail','run'].includes(c.state))){delete subs[JS.e2e];delete subTones[JS.e2e];}
+  if(!(base.islands[JS.e2e]||[]).some(c=>!c.stale&&['pass','fail','run'].includes(c.state))){delete subs[JS.e2e];delete subTones[JS.e2e];}
   if(subTones[JS.queue]!=='pass'){delete subs[JS.queue];delete subTones[JS.queue];}
  }
  if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
-  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr);
+  // A Loop round resumed on the head it last pushed is repairing again, not watching that push's checks.
+  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr)&&!(run.loop?.state==='working'&&run.loop.rounds?.at(-1)?.head===pr.headRefOid);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
   const reading={[JS.push]:'reading the conflict',[JS.ci]:'reading CI failures',[JS.images]:'reading image failures',[JS.rabbit]:'reading CodeRabbit feedback',[JS.review]:'reading review feedback',[JS.e2e]:'reading E2E failures'}[trouble];
   const verbs={prepare:'preparing',review:reading,repair:'repairing',checks:'testing locally',delivery:'pushing'};

@@ -113,10 +113,14 @@ const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).leng
    issue Launch in its own, so a PR run clashes only on the same PR and a Launch only on its issue, or on the PR it opened
    once it carries that PR on as a Loop; a run scoped to
    neither (project Repair) holds the whole repository. Pass no PRs and no issues to ask whether the repository is free. */
-export function runHolds(run,prIds=[],issueUrls=[]){
- const held=[run.prId,...(run.prIds||[])].filter(Boolean),launch=run.issueTask==='implement'&&run.issueUrls?.length>0;
- if(!prIds.length&&!issueUrls.length)return true;
- if(launch)return issueUrls.some(u=>run.issueUrls.includes(u))||held.some(id=>prIds.includes(id));
+/* Issue work (Triage, Research, Launch) runs in its own worktree or reads only, so it holds its issues and the PRs it
+   carries on, never the repository. issueTask names the issue work asked for; one Triage per repository at a time. */
+const ISSUE_TASKS=['discover','assess','implement'];
+export function runHolds(run,prIds=[],issueUrls=[],issueTask=''){
+ const held=[run.prId,...(run.prIds||[])].filter(Boolean),issueRun=ISSUE_TASKS.includes(run.issueTask);
+ if(!prIds.length&&!issueUrls.length&&!ISSUE_TASKS.includes(issueTask))return true;
+ if(issueTask==='discover'&&run.issueTask==='discover')return true;
+ if(issueRun)return issueUrls.some(u=>(run.issueUrls||[]).includes(u))||held.some(id=>prIds.includes(id));
  if(!held.length)return true;
  return held.some(id=>prIds.includes(id));
 }
