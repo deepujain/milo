@@ -3224,7 +3224,7 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  return dur;
 }
 const LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
-const jl={mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map()};
+const jl={agentTone:new Map(),mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map()};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Pulsar run, or a local worktree on the PR branch with recent git activity. With all, every
@@ -4018,11 +4018,16 @@ function jlRefresh(){
 /* Replays the timeline from round 1 to the last: each round gets an equal slot, so a long idle round does not drag,
    and with more rounds every slot shortens to keep the whole sweep within TL_PLAY_MAX. */
 const TL_PLAY_ROUND=2200,TL_PLAY_MAX=14000;
+// It changes the card in place rather than rebuilding it, so it runs alongside the stations replay.
+const tlCard=id=>[...document.querySelectorAll('#journey-live .jl-tl[data-tl-id]')].find(el=>el.dataset.tlId===id);
+function tlFit(el,on){el.classList.toggle('playing',on);const plot=el.querySelector('.jl-tl-plot'),view=el.querySelector('.jl-tl-view');
+ if(plot)plot.style.width=`${(on?1:tlZoomOf(el.dataset.tlId))*100}%`;if(!on)el.querySelectorAll('.reached').forEach(r=>r.classList.remove('reached'));if(view&&!on)tlMount();}
 function jlTimelinePlay(id){
- cancelAnimationFrame(jlTimelinePlay.raf);jl.tlPlay={id,start:performance.now()};journeyRerender();
- const tick=now=>{const el=document.querySelector('#journey-live .jl-tl.playing[data-play]');if(!el||jl.tlPlay?.id!==id){jl.tlPlay=null;return;}
+ cancelAnimationFrame(jlTimelinePlay.raf);jl.tlPlay={id,start:performance.now()};
+ const tick=now=>{const el=tlCard(id);if(!el||jl.tlPlay?.id!==id){jl.tlPlay=null;return;}
+  if(!el.classList.contains('playing'))tlFit(el,true);
   const spans=JSON.parse(el.dataset.play||'[]'),n=Math.max(1,spans.length),slot=Math.min(TL_PLAY_ROUND,TL_PLAY_MAX/n),t=(now-jl.tlPlay.start)/slot;
-  if(t>=n){jl.tlPlay=null;journeyRerender();return;}
+  if(t>=n){jl.tlPlay=null;tlFit(el,false);return;}
   const [a,b]=spans[Math.floor(t)]||[0,100],at=a+(b-a)*(t-Math.floor(t));el.style.setProperty('--tl-play',`${at}%`);
   el.querySelectorAll('[data-at]').forEach(r=>r.classList.toggle('reached',Number(r.dataset.at)<=at+.01));
   jlTimelinePlay.raf=requestAnimationFrame(tick);};
@@ -4234,7 +4239,9 @@ function jlTimeline(pr,run=null){
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
- return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes"${play?` data-play="${esc(JSON.stringify(rows.map(r=>[x(r.from),x(Math.min(r.to,now))])))}"`:''}>
+ // The orb takes the color of the agent on the latest round, in that round's shade.
+ const lastRound=[...rows].reverse().find(r=>r.round);jl.agentTone.set(pr.id,lastRound?{hue:hue(lastRound),k:Math.min(3,shade(lastRound))}:null);
+ return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify(rows.map(r=>[x(r.from),x(Math.min(r.to,now))])))}">
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
    <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
@@ -4257,7 +4264,7 @@ function jlTimeline(pr,run=null){
      </div>`;}).join('')}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
     <i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>
-    <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>${play?'<i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>':''}
+    <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i><i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>
    </div></div>
   </div>
  </section>`;
@@ -4425,15 +4432,16 @@ function journeyLive({compact=false,project=null}={}){
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
+ const tl=isLive&&entry?jlTimeline(entry.pr,entry.run):'',agentTone=isLive&&entry?jl.agentTone.get(entry.pr.id):null;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}"><span class="jl-glow" aria-hidden="true"><i></i></span>
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e))?`<div class="jl-ask" hidden><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
-  ${isLive&&entry?jlTimeline(entry.pr,entry.run):''}
+  ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;
@@ -5149,12 +5157,12 @@ const actions={
   const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
   recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=projectOf(x);return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>{jl.tlQueued=e?.pr.id||null;jlPlayCommits(n);},
    title:`${slug(projectOf(e?.pr)?.name||e?.pr.repo.split('/')[1])}-pr-${e?.pr.number||''}`,
-   ready:()=>{const rp=jlRoots.get('guide')?.replay;return !rp||Boolean(rp.begun);},
+   // The stations and the timeline replay together, from the moment the file begins.
+   ready:()=>{const rp=jlRoots.get('guide')?.replay,ok=!rp||Boolean(rp.begun);if(ok&&jl.tlQueued){const id=jl.tlQueued;jl.tlQueued=null;if(tlCard(id))jlTimelinePlay(id);}return ok;},
    audio:()=>{if(!music.on)return null;const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const d=ctx.createMediaStreamDestination();return {stream:d.stream,off:music.attach({context:ctx,destination:d})};},
-   // The stations replay first; once they settle the timeline replays its rounds, and the file ends after both.
-   done:()=>{const lane=jlRoots.get('guide'),still=!lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting();
-    if(still&&jl.tlQueued){const id=jl.tlQueued;jl.tlQueued=null;if(document.querySelector('#journey-live .jl-tl'))jlTimelinePlay(id);return false;}
-    return still&&!jl.tlPlay;},onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){jl.tlPlay=null;journeyRerender();}}jlRecUi();},onError:m=>toast(m,'error')});
+   // The file ends once both replays have finished.
+   done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting()&&!jl.tlPlay&&!jl.tlQueued;},
+   onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  startSelfImprove:async t=>{

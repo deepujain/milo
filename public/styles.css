@@ -1034,6 +1034,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-orb-ring.late{animation-delay:.7s}
 @keyframes jl-spin{to{transform:rotate(360deg)}}
 @keyframes jl-ring{from{transform:scale(.8);opacity:.9}to{transform:scale(2.6);opacity:0}}
+/* The orb, its trail and the ticket's gem take the latest round's agent color from the timeline, in that round's shade. */
+.jl-stage[style*="--agent-hue"] :is(.jl-orb,.jl-trail,.jl-ticket-gem){--tone:hsl(var(--agent-hue) 70% var(--agent-l,52%))}
 .jl-trail{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .4s}
 .jl-trail.flying{opacity:1}
 .jl-trail i{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tone);filter:blur(1px);will-change:translate}
@@ -1180,6 +1182,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-tl.playing{--tl-play:0%}
 .jl-tl.playing .jl-tl-commit,.jl-tl.playing .jl-tl-lane{transition:opacity .35s ease}
 .jl-tl.playing .jl-tl-commit:not(.reached),.jl-tl.playing .jl-tl-lane:not(.reached){opacity:.3}
+.jl-tl:not(.playing) .jl-tl-veil,.jl-tl:not(.playing) .jl-tl-playhead{display:none}
 .jl-tl-veil{position:absolute;top:0;bottom:16px;left:var(--tl-play);right:0;background:color-mix(in srgb,var(--surface) 82%,transparent);z-index:5;pointer-events:none}
 .jl-tl-playhead{position:absolute;top:0;bottom:16px;left:var(--tl-play);width:2px;margin-left:-1px;border-radius:2px;background:var(--amethyst);box-shadow:0 0 14px var(--amethyst);z-index:6;pointer-events:none}
 .jl-tl-lane{position:relative;border-radius:0 10px 10px 0;background:var(--tl-band);border:1px solid color-mix(in srgb,var(--tl-tint) 30%,var(--line));border-left:0;z-index:1}

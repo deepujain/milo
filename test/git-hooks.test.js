@@ -109,6 +109,15 @@ test('Record replays the stations, then the timeline from round 1 to the last, f
   assert.match(app,/const TL_PLAY_ROUND=2200,TL_PLAY_MAX=14000;/);
   assert.match(app,/slot=Math\.min\(TL_PLAY_ROUND,TL_PLAY_MAX\/n\)/,'each round gets an equal slot that shrinks with more rounds');
   assert.match(app,/play:\(\)=>\{jl\.tlQueued=e\?\.pr\.id\|\|null;jlPlayCommits\(n\);\}/,'Record queues the timeline replay');
-  assert.match(app,/if\(still&&jl\.tlQueued\)\{[^}]*jlTimelinePlay\(id\);return false;\}\n    return still&&!jl\.tlPlay;/,'the file ends after both replays');
+  assert.match(app,/ready:\(\)=>\{const rp=jlRoots\.get\('guide'\)\?\.replay,ok=!rp\|\|Boolean\(rp\.begun\);if\(ok&&jl\.tlQueued\)\{[^}]*jlTimelinePlay\(id\);\}return ok;\}/,'the timeline replays together with the stations, from the start of the file');
+  assert.match(app,/bursting\(\)&&!jl\.tlPlay&&!jl\.tlQueued;\}/,'the file ends after both replays');
+  assert.doesNotMatch(app,/function jlTimelinePlay\(id\)\{\n cancelAnimationFrame\(jlTimelinePlay\.raf\);jl\.tlPlay=\{id,start:performance\.now\(\)\};journeyRerender/,'the timeline replay does not rebuild the card under the stations replay');
   assert.match(app,/const play=jl\.tlPlay\?\.id===pr\.id,z=play\?1:tlZoomOf\(pr\.id\);/,'the replay fits every round in view');
+});
+
+test('the orb takes the color and shade of the latest round\'s agent on the timeline', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/jl\.agentTone\.set\(pr\.id,lastRound\?\{hue:hue\(lastRound\),k:Math\.min\(3,shade\(lastRound\)\)\}:null\);/);
+  assert.match(app,/--agent-hue:\$\{agentTone\.hue\};--agent-l:\$\{52\+agentTone\.k\*7\}%/);
+  assert.match(css,/\.jl-stage\[style\*="--agent-hue"\] :is\(\.jl-orb,\.jl-trail,\.jl-ticket-gem\)\{--tone:hsl\(var\(--agent-hue\) 70% var\(--agent-l,52%\)\)\}/);
 });

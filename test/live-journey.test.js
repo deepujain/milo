@@ -171,7 +171,8 @@ test('a journey rebuilt mid-animation restores its open lanes instead of replayi
 
 test('the live journey draws the commit timeline between the status and the controls, with the station rows', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/<div class="jl-ask"[\s\S]*?\$\{isLive&&entry\?jlTimeline\(entry\.pr,entry\.run\):''\}\n\s*<div class="jl-controls/);
+  assert.match(app,/const tl=isLive&&entry\?jlTimeline\(entry\.pr,entry\.run\):''/);
+  assert.match(app,/<div class="jl-ask"[\s\S]*?\$\{tl\}\n\s*<div class="jl-controls/);
   const rows=app.match(/const TL_ROWS=\[([\s\S]*?)\];/)[1];
   for(const k of ['agent','ci','images','advisor','ready','rabbit','e2e'])assert.match(rows,new RegExp(`'${k}'\]`),`${k} has a row`);
 });
