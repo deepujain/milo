@@ -863,7 +863,13 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[];
-  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr)});
+  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+   markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0});
+  if(d.promote){
+   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not mark the PR ready for review: ${String(e.message||e).split('\n')[0]}`};}
+   if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after marking it ready for review.'};
+   if(d.promote){run.loop.promotedAt=Date.now();run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar marked the PR ready for review. Waiting for CodeRabbit and the checks that start on ready for review.`);store.save();broadcast();continue;}
+  }
   if(d.wait){
    if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
    run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();

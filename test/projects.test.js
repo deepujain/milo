@@ -59,7 +59,8 @@ test('draft exit opt-in comes from the adapter, and the Megatron adapter declare
  }finally{await rm(root,{recursive:true,force:true});}
  const library=await discoverProjects(new URL('../library',import.meta.url).pathname);
  assert.equal(library.find(p=>p.repo==='NVIDIA/Megatron-LM')?.draftExitOptIn,true);
- assert.ok(library.filter(p=>p.draftExitOptIn).every(p=>p.repo!=='NVIDIA/NemoClaw'));
+ // NemoClaw opts in: the user asked the Loop to leave draft once everything a draft runs is green.
+ assert.equal(library.find(p=>p.repo==='NVIDIA/NemoClaw')?.draftExitOptIn,true);
 });
 test('a paused contribution project can remain visible on the dashboard',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pulsar-visible-'));

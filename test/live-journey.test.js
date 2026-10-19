@@ -113,9 +113,9 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
-  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local \+ checks'\],\['commit','Commit','local \+ hooks'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['scan','CodeRabbit','full review'\],\['eye','PR Advisor','after CI'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI, Images and CodeRabbit on each push, then the Advisor, then the E2E selected for the PR, approval last, and problems loop back to Repair');
+  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local \+ checks'\],\['commit','Commit','local \+ hooks'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['eye','PR Advisor','after CI'\],\['pr','Ready','leaves draft'\],\['scan','CodeRabbit','after ready'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI and Images on each push, then the Advisor, leaves draft, then CodeRabbit and the E2E selected for the PR, approval last, and problems loop back to Repair');
   assert.doesNotMatch(app,/JL_DROP|jlRowY|islandBase|jl-inner forked/,'the track stays one straight line');
-  assert.match(app,/PARALLEL=\[JS\.ci,JS\.images,JS\.rabbit\]/,'a push starts CI, Images and CodeRabbit together');
+  assert.match(app,/PARALLEL=\[JS\.ci,JS\.images\]/,'a push starts CI and Images together; CodeRabbit waits for ready for review');
   assert.match(app,/PARALLEL\.includes\(i\)&&\(f\.islands\?\.\[i\]\|\|\[\]\)\.some\(c=>c\.state==='run'\);/,'each of them still running glows, not only the one the orb is on');
   assert.match(app,/g\.setAttribute\('width',i<node&&busy\(i\)\?\(jlFrac\(i\+\.5\)-jlFrac\(i-\.5\)\)\*1000:0\)/,'the lit line does not run through one still running behind the orb');
   assert.match(app,/class="jl-wave jl-wave-run"/,'that stretch of line shows it running instead');

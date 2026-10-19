@@ -122,3 +122,20 @@ test('open CodeRabbit threads show at CodeRabbit and put the trouble there; othe
   assert.equal(journeyTrouble(pr),'rabbit');
   assert.equal(journeyTrouble({...pr,readiness:{...pr.readiness,rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:1}}]}}),'queue','threads from people sit at Approval, not at the Advisor');
 });
+
+test('a failed review gate after CI is captioned by its findings, not as a failing GitHub check',async()=>{
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/own\.failed\?`\$\{plural\(own\.failed,'GitHub check'\)\} failing`:checks\.failed\?gateCaption\(pr\)/);
+ assert.match(app,/const gateCaption=pr=>/);
+});
+
+test('closing a station\'s lanes restores the caption the frame gave it',async()=>{
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/prev:islandPrev\(root,station,cats,t\)/);
+ assert.match(app,/return \{text:own\|\|laneCaption\(cats\),where:true,cls\}/);
+});
+
+test('the status line counts failing checks without the review gate, which the next step already names',async()=>{
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/const ci=prSignals\(pr\)\.ci,failed=ci\.failed-\(ci\.gates\?\.failed\|\|0\);/);
+});

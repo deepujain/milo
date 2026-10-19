@@ -368,6 +368,18 @@ Gate B. A post-promotion pending review is not by itself a reason to toggle
 back to draft; keep/return to draft for candidate-owned repairs as upstream
 policy requires. Name a blocked gate and its owner without inventing a rerun or reviewer request.
 
+Draft exit: eligible for opt-in automation after a clean repair. When the run's
+"Mark clean drafts ready for review" switch is on, Pulsar leaves draft once Gate A
+passes on the unchanged head: `CI / Pull Request`, managed images, governance and
+security checks, Portable Profile E2E and the PR Review Advisor (`Require no
+Advisor blockers` successful) are all green. What runs on a draft: those, with the
+Advisor starting after `CI / Pull Request` completes. What waits for ready for
+review: CodeRabbit (`.coderabbit.yaml` sets `drafts: false`), self-hosted E2E
+qualification (`.github/copy-pr-bot.yaml` sets `auto_sync_draft: false`) and the
+governance workflows that list `ready_for_review`. Promotion also lets GitHub
+request the code owners. Collect those results for Gate B before calling the PR
+ready for human review.
+
 At the start of every repeated sweep, reconcile the previous/recent authored PR
 set with the current open set; a departed PR must never disappear from the
 report silently. Follow [departed-PR reconciliation](references/repair.md#departed-pr-reconciliation).

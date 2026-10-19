@@ -1241,7 +1241,7 @@ function actionDialog(action,prefs={}){
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
     :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}
-   ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
+   ${['repair','loop'].includes(action)&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
    ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
@@ -2817,11 +2817,11 @@ function markdown(src){
 
 /* ───────────────────────── Guide ───────────────────────── */
 
-/* Stations: 0 Issue, 1 Repair, 2 Commit, 3 Push, 4 CI, 5 Images, 6 CodeRabbit, 7 PR Advisor, 8 E2E, 9 Approval, 10 Land. */
+/* Stations: 0 Issue, 1 Repair, 2 Commit, 3 Push, 4 CI, 5 Images, 6 PR Advisor, 7 Ready, 8 CodeRabbit, 9 E2E, 10 Approval, 11 Land. */
 const journeyScenes={
- autopilot:[[0,'researching','Start from an issue.','Read the issue, the code and the project guidance.',0,0,0],[1,'changing','Make the change locally.','One focused patch, nothing beyond the issue.',0,1,0],[1,'testing locally','Run the project’s checks locally.','Only green work gets pushed.',0,1,0],[3,'draft','Open the PR as a draft.','Draft-first projects let CI settle before asking for review.',0,1,0],[4,'CI passed','GitHub CI runs on the draft.','Hosted checks cover what a local run cannot.',0,1,0],[7,'ready for review','Mark it ready. Review finds two issues.','Maintainers review the exact head that passed CI.',2,1,0],[1,'repairing','Back to Repair.','Both findings become one tested patch.',2,2,0],[1,'testing locally','Green again locally.','The repair is checked before it is pushed.',0,2,0],[3,'pushed','Push the repair.','The PR head moves to the repaired commit.',0,2,0],[4,'CI passed','CI is green on the new head.','Every pushed revision is checked again.',0,2,0],[8,'E2E passed','Dispatched E2E passes on the new head.','Live runtime tests run against the exact head under review.',0,2,0],[9,'approved','Approved. Into the merge queue.','Required approvals and branch rules still apply.',0,2,0],[10,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
- loop:[[0,'researching','Start from an issue.','Read the issue and the code.',0,0,0],[1,'changing','Make the change.','The work stays local until it is checked.',0,1,0],[1,'testing locally','Checks pass locally.','Ready-first projects open the PR only now.',0,1,0],[3,'ready for review','Open the PR ready for review.','No draft: maintainers can review it straight away.',0,1,0],[4,'CI passed','GitHub CI passes.','The pushed head matches what passed locally.',0,1,0],[7,'reviewing','Review finds two issues.','Findings go back to Repair.',2,1,0],[1,'repairing','Repair the change.','Then the local checks and a new push.',2,2,0],[4,'CI passed','Pushed. CI passes again.','A new revision means a fresh run of checks.',0,2,0],[7,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,2,0],[1,'repairing','Repair again.','The loop repeats until the review is clear.',1,3,0],[4,'CI passed','Pushed. CI passes.','Still green on the latest head.',0,3,0],[7,'all clear','All clear on the latest revision.','No actionable findings remain.',0,3,0],[9,'approved','Approved on the latest revision.','Branch rules are checked before landing.',0,3,0],[10,'merged','Landed. On to the next issue.','Preview: the PR lands on main.',0,3,1]],
- chain:[[0,'5 linked issues','Five changes. One connected journey.','Each change builds on the one beneath it.',0,0,0],[1,'changing','Make all five layers locally.','Keep the contracts between layers intact.',0,1,0],[1,'testing locally','Check every layer locally.','Each layer passes with the ones beneath it.',0,1,0],[3,'5 drafts','Open five draft PRs, in order.','Each PR depends on the one beneath it.',0,1,0],[4,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],[1,'repairing layer 3','Back to Repair for layer three.','Update the dependent layers after the repair.',0,2,2],[4,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],[7,'reviewing','Review every layer.','Check the changes and the contracts between them.',0,2,0],[9,'approved','Approved, layer by layer.','Parents land first, then the changes built on top.',0,2,0],[10,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],[10,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],[10,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
+ autopilot:[[0,'researching','Start from an issue.','Read the issue, the code and the project guidance.',0,0,0],[1,'changing','Make the change locally.','One focused patch, nothing beyond the issue.',0,1,0],[1,'testing locally','Run the project’s checks locally.','Only green work gets pushed.',0,1,0],[3,'draft','Open the PR as a draft.','Draft-first projects let CI settle before asking for review.',0,1,0],[4,'CI passed','GitHub CI runs on the draft.','Hosted checks cover what a local run cannot.',0,1,0],[6,'ready for review','Mark it ready. Review finds two issues.','Maintainers review the exact head that passed CI.',2,1,0],[1,'repairing','Back to Repair.','Both findings become one tested patch.',2,2,0],[1,'testing locally','Green again locally.','The repair is checked before it is pushed.',0,2,0],[3,'pushed','Push the repair.','The PR head moves to the repaired commit.',0,2,0],[4,'CI passed','CI is green on the new head.','Every pushed revision is checked again.',0,2,0],[9,'E2E passed','Dispatched E2E passes on the new head.','Live runtime tests run against the exact head under review.',0,2,0],[10,'approved','Approved. Into the merge queue.','Required approvals and branch rules still apply.',0,2,0],[11,'merged','A small change. A real milestone.','Preview: the PR lands on main.',0,2,1]],
+ loop:[[0,'researching','Start from an issue.','Read the issue and the code.',0,0,0],[1,'changing','Make the change.','The work stays local until it is checked.',0,1,0],[1,'testing locally','Checks pass locally.','Ready-first projects open the PR only now.',0,1,0],[3,'ready for review','Open the PR ready for review.','No draft: maintainers can review it straight away.',0,1,0],[4,'CI passed','GitHub CI passes.','The pushed head matches what passed locally.',0,1,0],[6,'reviewing','Review finds two issues.','Findings go back to Repair.',2,1,0],[1,'repairing','Repair the change.','Then the local checks and a new push.',2,2,0],[4,'CI passed','Pushed. CI passes again.','A new revision means a fresh run of checks.',0,2,0],[6,'re-review','Another pass. One issue left.','Every revision gets a fresh review.',1,2,0],[1,'repairing','Repair again.','The loop repeats until the review is clear.',1,3,0],[4,'CI passed','Pushed. CI passes.','Still green on the latest head.',0,3,0],[6,'all clear','All clear on the latest revision.','No actionable findings remain.',0,3,0],[10,'approved','Approved on the latest revision.','Branch rules are checked before landing.',0,3,0],[11,'merged','Landed. On to the next issue.','Preview: the PR lands on main.',0,3,1]],
+ chain:[[0,'5 linked issues','Five changes. One connected journey.','Each change builds on the one beneath it.',0,0,0],[1,'changing','Make all five layers locally.','Keep the contracts between layers intact.',0,1,0],[1,'testing locally','Check every layer locally.','Each layer passes with the ones beneath it.',0,1,0],[3,'5 drafts','Open five draft PRs, in order.','Each PR depends on the one beneath it.',0,1,0],[4,'layer 3 failed','Layer three fails CI.','Dependent layers wait. Nothing skips a failed check.',0,1,2],[1,'repairing layer 3','Back to Repair for layer three.','Update the dependent layers after the repair.',0,2,2],[4,'all checks passed','Green across all five layers.','Every dependent revision passes its checks.',0,2,5],[6,'reviewing','Review every layer.','Check the changes and the contracts between them.',0,2,0],[10,'approved','Approved, layer by layer.','Parents land first, then the changes built on top.',0,2,0],[11,'landing 1 / 5','The foundation lands.','Four dependent changes follow.',0,2,1],[11,'landing 3 / 5','The chain comes together.','Three landed. Two to go.',0,2,3],[11,'merged','All five landed on main.','Preview complete. One celebration for the whole chain.',0,2,5]]
 };
 function guidePage(){
  const card=(key,pushes)=>`<article class="guide-card"><span class="guide-icon">${icon(ACTIONS[key].icon)}</span><div><h3>${ACTIONS[key].label}</h3><p>${esc(ACTIONS[key].desc)}</p><small>${pushes}</small></div></article>`;
@@ -2848,15 +2848,16 @@ function guidePage(){
 }
 /* Journey: demo frames are [station, status, caption, detail, findings, commits, landed layers]. */
 const JOURNEY_MODES={
- autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Pulsar repairs and lands it'],arcs:[[1,7]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
- loop:{kicker:'Tight orbit',label:'Loop',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,7]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
- chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,7]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
+ autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Pulsar repairs and lands it'],arcs:[[1,6]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
+ loop:{kicker:'Tight orbit',label:'Loop',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,6]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
+ chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,6]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
 /* Issue, repair and the commit happen locally; the push (after its pre-push hooks), CI, automated review, dispatched E2E
    and approval on GitHub. Repairing and testing locally are one loop, so local checks are lanes at Repair, and the hooks
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['scan','CodeRabbit','full review'],['eye','PR Advisor','after CI'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
-const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,rabbit:6,review:7,e2e:8,queue:9,main:10},PARALLEL=[JS.ci,JS.images,JS.rabbit];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Ready','leaves draft'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
+// A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit and the qualification that waits for it.
+const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,queue:10,main:11},PARALLEL=[JS.ci,JS.images];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
 /* A station a project does not use (no Advisor on its branch, say) is left off its journey, and the others spread over
    the track. Positions are station numbers, fractional while the orb flies; jlFrac turns one into a share of the track. */
@@ -3042,6 +3043,12 @@ const jlIslandBusy=(root,num)=>{const st=jlRoot(root).island;return Boolean(st&&
 // Lanes that ran come first (failed, then passed, then still running); skipped and not-run lanes sink to the bottom.
 const LANE_ORDER={fail:0,pass:1,warn:2,run:3,skip:4};
 const laneRank=c=>c.stale?5:LANE_ORDER[c.state]??4;
+// Closing the lanes restores the caption the frame gave the station ("2 blocking findings"), not a recount of its lanes.
+function islandPrev(root,station,cats,t){
+ const sub=root.querySelector(`.jl-station[data-station="${station}"] small`),own=sub&&!sub.dataset.counting&&sub.textContent&&sub.textContent!==sub.dataset.sub?sub.textContent:'';
+ const cls=own?[...sub.classList].find(c=>/^jl-(pass|fail|warn)$/.test(c))||'':t?`jl-${t}`:"";
+ return {text:own||laneCaption(cats),where:true,cls};
+}
 function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  jlIslandClose(root);
  cats=cats&&[...cats].sort((a,b)=>laneRank(a)-laneRank(b));
@@ -3054,7 +3061,7 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  const tw=Math.round(Math.max(120,Math.min(320,flip?left:right)));
  const running=cats.some(c=>c.state==="run"),{total}=laneTally(cats),t=laneTone(cats);
  const st=lane.island={running,cats,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,total,key:`${root.dataset.key||"guide"}:${num}:${station}`,
-  prev:{text:laneCaption(cats),where:true,cls:t?`jl-${t}`:""}};
+  prev:islandPrev(root,station,cats,t)};
  const later=(ms,fn)=>timers.push(setTimeout(()=>{if(lane.island===st)fn();},ms));
  const phase=p=>()=>{st.phase=p;jlIslandPaint(root);};
  jlIslandPaint(root);
@@ -3324,8 +3331,9 @@ function idleFrame(pr,local){
 /* A PR at rest reads the same in Live as in its PR row: the row's next step, then its failing check count. Only a
    GitHub access block keeps its own words, since no next step can run until it is fixed. */
 function statusLine(pr){
- const failed=prSignals(pr).ci.failed;
- if(pr.watch&&pr.state==='OPEN')return failed?`${plural(failed,'check')} failing`:watchReport(pr).label;
+ // A failed review gate (the Advisor) is findings, which the next step names, not a failing check.
+ const ci=prSignals(pr).ci,failed=ci.failed-(ci.gates?.failed||0);
+ if(pr.watch&&pr.state==='OPEN')return failed?`${plural(failed,'check')} failing`:ci.gates?.failed?gateCaption(pr):watchReport(pr).label;
  return [nextAction(pr).label,failed&&`${plural(failed,'check')} failing`].filter(Boolean).join(' · ');
 }
 function rowStatus(frame,pr){
@@ -3678,7 +3686,7 @@ function e2eLanes(pr,now=Date.now()){
  const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
  return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
@@ -3793,11 +3801,14 @@ function relatedLane(pr){
  return [{...plainLane('related','Related work','link','warn',list,`${who} pointed to ${list}. Check whether either must land first, and say so in the PR or cover both orders with a test.`),info:true}];
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
-const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.kind==='checks'||r.id==='promotion'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection','findings'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
+const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.id==='promotion'?JS.ready:r.kind==='checks'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection','findings'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
 /* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
    workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
 const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push; its findings are its open threads in the PR Files tab.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
 const READY_BAD=['failed','blocked','missing','stale'];
+// A review gate after CI (the PR Advisor) is counted with the checks, but its failure is findings, not a broken check.
+const gateCaption=pr=>{const g=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review&&x.state==='failed'),n=g?.tally?.blocking;
+ return `${JOURNEY_STATIONS[JS.review][1]}: ${n?`${n} blocking ${n===1?'finding':'findings'}`:'failed'}`;};
 function readinessStations(pr,subs){
  const rows=readyRows(pr),tones={},titles={};
  // Station tooltips say how to use the station; its state is on the station and its lanes.
@@ -3865,6 +3876,7 @@ function liveFrame(pr,run,local,worktree=local){
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
+ if(!base.islands[JS.ready]?.length){subs[JS.ready]=pr.isDraft?'still a draft':'ready for review';if(pr.isDraft)delete subTones[JS.ready];else subTones[JS.ready]='pass';}
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
  const gate=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review),spec=gateRun(pr,gate||{})?.specialists,blocking=gate?.tally?.blocking||0;
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
@@ -3888,7 +3900,7 @@ function liveFrame(pr,run,local,worktree=local){
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
-  if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:checks.failed?`${plural(checks.failed,'GitHub check')} failing`:'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
@@ -4161,6 +4173,8 @@ function stationsUnused(p){
  if(!read.length)return out;
  if(!read.some(x=>x.readiness.rows.some(r=>STATION_OF(r)===JS.review&&r.id!=='human')))out.add(JS.review);
  if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
+ // A project whose PRs open ready for review never leaves draft.
+ if(!projectPRs(p).some(x=>x.isDraft||x.readiness?.rows?.some(r=>r.id==='promotion'&&r.applicability==='required')))out.add(JS.ready);
  return out;
 }
 function journeyLive({compact=false,project=null}={}){

@@ -142,3 +142,21 @@ test('each round repairs in one evidence-based batch and pushes once',()=>{
  assert.match(p,/reproduce each one this PR caused locally/);
  assert.match(p,/push once.*never push a partial fix/s);
 });
+
+test('a cancelled check that passed on its rerun is not a failure for the Loop',()=>{
+ const lint=(conclusion,startedAt)=>({...run('commit-lint',conclusion),workflowName:'Governance',startedAt});
+ assert.deepEqual(failedChecks(pr([lint('CANCELLED','2026-10-19T04:46:45Z'),lint('SUCCESS','2026-10-19T04:47:23Z')])),[]);
+ assert.deepEqual(failedChecks(pr([lint('CANCELLED','2026-10-19T04:46:45Z')])).map(f=>f.name),['commit-lint']);
+});
+
+test('a green draft leaves draft only with permission, then waits for what ready for review starts',()=>{
+ const green=pr([run('unit','SUCCESS')],{isDraft:true}),now=Date.parse('2026-10-19T06:00:00Z');
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
+ assert.match(loopDecision({entry:ready,pr:green,round:1,now}).reason,/Marking it ready for review is the next step/);
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
+ const promoted=pr([run('unit','SUCCESS')]);
+ assert.match(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for what ready for review starts/);
+ assert.equal(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
+ // A failing check on a draft is repaired first; promotion waits for green.
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
+});

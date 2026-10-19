@@ -37,7 +37,10 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
  assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Pulsar to mark drafts ready/);
- assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known).markReady,false);
+ // A Loop with draft exit leaves it to Pulsar, which marks the PR ready once everything a draft runs is green.
+ const loop=commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
+ assert.equal(loop.markReady,true);assert.match(commandPrompt(loop,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
+ assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
 });
 test('chain and bootstrap validate explicit repository inputs; all modes route',()=>{
  assert.throws(()=>commandSpec({command:'chain',prUrls:'https://github.com/owner/a/pull/1'},projects),/two ordered/);

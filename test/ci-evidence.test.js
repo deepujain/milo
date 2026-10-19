@@ -14,6 +14,15 @@ test('CodeRabbit uses latest timestamp and failed requests remain unknown',async
  });assert.equal(e.ciError,true);assert.equal(e.rabbit.state,'pending');assert.equal(e.rabbit.at,'2026-09-22');
 });
 
+test('CodeRabbit keeps its status text, so a green "Review skipped" status is not read as a review',async()=>{
+ const e=await fetchEvidence({repo:'a/b',headRefOid:'head'},async args=>{
+  if(args[1].includes('/actions/'))throw new Error('offline');
+  if(args[1].includes('/statuses'))return JSON.stringify([[{context:'CodeRabbit',state:'success',description:'Review skipped: draft pull request',created_at:'2026-10-19'}]]);
+  return JSON.stringify([{check_runs:[]}]);
+ });
+ assert.equal(e.rabbit.description,'Review skipped: draft pull request');
+});
+
 test('a failed gate run reports its blocker count and areas from the failing job annotation', ()=>{
   const msg='PR Review Advisor is blocked: 3 P0/P1 finding(s) (customer-value-behavior, delivery-flow, security-built-in-quality); 0 unresolved E2E recommendation(s) (none).';
   assert.deepEqual(gateBlockers([msg]),{count:3,areas:['customer-value-behavior','delivery-flow','security-built-in-quality'],message:msg});
