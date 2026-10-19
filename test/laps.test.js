@@ -137,4 +137,16 @@ test('E2E passes a push only when every job the PR needs passed on it', async ()
   assert.deepEqual(required,['Brev Launchable','Inference lifecycle (docker)','Inference lifecycle (podman)'],'setup, summary and skipped jobs are not required');
   assert.deepEqual(laps.map(l=>l.e2e?.verdict),['failed','partial','failed','passed'],'one passed set is partial; setup failing before tests is a failed attempt');
   assert.deepEqual(push,{passed:1,failed:2,running:0,partial:1});
+  // Jobs GitHub would not list: the run's own conclusion decides the push.
+  const one=[{oid:'a',at:'2026-10-13T01:00:00Z'}],unread=c=>{const l=structuredClone(one);e2eByPush(l,[{created_at:'2026-10-13T02:00:00Z',status:'completed',conclusion:c}]);return l[0].e2e?.verdict??null;};
+  assert.equal(unread('failure'),'failed');assert.equal(unread('success'),null,'a pass needs its jobs');
+});
+
+test('timeline rows are repair rounds with pushes and stops as events, and a new round shows nothing ahead of the orb', async () => {
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const stopOf=\(l,segs\)=>\{const k=\['ci','images','advisor','rabbit','e2e'\]\.find\(k=>\(k==='e2e'\?e2eOf\(l\):l\.stations\?\.\[k\]\)==='failed'\)/);
+  assert.match(app,/filter\(p=>\/\^Round \\d\+ of \\d\+: resumed\/\.test\(String\(p\.text\|\|''\)\)\)/,'a resumed Loop round starts a row');
+  assert.match(app,/for\(const l of laps\)\{const t=Date\.parse\(l\.at\),segs=hostedOf\(l\),stop=stopOf\(l,segs\);within\(t\)\?\.pushes\.push/,'a push is an event in the round that made it');
+  assert.match(app,/const ahead=station<trouble,keep=o=>ahead\?Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<=station\)\):o;/);
+  assert.match(app,/loop:ahead\?null:loop,\.\.\.\(ahead&&\{round:pr\.headRefOid\}\)/);
 });

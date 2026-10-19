@@ -43,6 +43,21 @@ test('a contributor-owned fix resumes right away, even while CI runs',()=>{
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);
 });
 
+test('E2E failing outside the PR waits for the base to pass again, reruns, and looks again if only the PR still fails',()=>{
+ const now=Date.parse('2026-10-19T21:00:00Z'),green=pr([run('unit','SUCCESS')],{baseRefName:'main'}),failed={state:'failed',members:[{name:'deepagents',state:'failed'}]};
+ const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'DNS pins and route health fail before the parser runs.'};
+ const rounds=[{round:2,signature:'dispatched E2E failed: deepagents',at:'2026-10-19T20:13:00Z',ended:'2026-10-19T20:18:00Z'}];
+ const red=loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'failed',at:'2026-10-19T18:35:00Z'}});
+ assert.equal(red.wait,true);assert.equal(red.long,true);assert.match(red.reason,/Waiting for E2E on main to pass again/);
+ assert.equal(loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T19:00:00Z'}}).wait,true,'a pass from before the diagnosis is not a recovery');
+ const back=loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z',url:'https://x/main'}});
+ assert.equal(back.resume,true);assert.match(back.message,/passed again \(https:\/\/x\/main\).*Rerun the failed jobs/s);
+ const reran=[...rounds,{round:3,signature:back.signature,at:'2026-10-19T20:41:00Z',ended:'2026-10-19T20:45:00Z'}];
+ const again=loopDecision({entry:{...handed,next:'wait-review'},pr:green,round:4,rounds:reran,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z'}});
+ assert.equal(again.resume,true);assert.match(again.message,/passes on main/);
+ assert.equal(loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed}).stop,'blocked','without a base run to watch, the handoff stands');
+});
+
 test('work someone else owns ends the Loop as blocked with the owner',()=>{
  for(const next of ['wait-maintainer','wait-upstream','comment','close']){
   const d=loopDecision({entry:{next,owner:'maintainer',reason:'needs a maintainer label'},pr:pr(),round:1});

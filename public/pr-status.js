@@ -138,7 +138,7 @@ const AGENT_STEPS={
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'close':a=>({owner:'You',label:a.by?`Close as duplicate of #${a.by}`:'Close this PR',detail:a.reason||'An equivalent change already landed.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
- 'wait-maintainer':(a,pr)=>pr?.maintainer?{owner:'You',label:'Act as maintainer',detail:`${a.reason||'Only a maintainer can take the next step.'} You maintain this repository, so this step is yours.`,action:null}
+ 'wait-maintainer':(a,pr)=>pr?.maintainer?{owner:'You',label:a.outcome==='upstream'?'Decide on failures outside this PR':'Act as maintainer',detail:`${a.reason||'Only a maintainer can take the next step.'} You maintain this repository, so this step is yours.`,action:null}
   :{owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null},
  'wait-review':a=>({owner:'Reviewer / maintainer',label:'Await required review',detail:a.reason||'Ready and waiting for review.',action:null}),
  'mark-ready':a=>({owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null}),

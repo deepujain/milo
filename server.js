@@ -7,7 +7,7 @@ import {archiveRun,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {loopDecision,pendingChecks,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
+import {loopDecision,pendingChecks,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_BASE_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -870,6 +870,15 @@ async function launchedLoop(run,spec){
 }
 /* Rounds 2 and later of a Loop: wait on GitHub while only CI or reviewers remain, resume the same conversation when
    there is new work, and stop at RFR, a blocker someone else owns, the round cap, a repeated problem, or Stop. */
+/* The latest finished run of the PR's dispatched E2E workflow on its base branch, from the base's own triggers (push or
+   schedule), not other PRs' dispatches that also run on the base ref. */
+async function baseE2ERun(pr){
+ const wf=(pr.evidence?.dispatched||[]).find(w=>w.workflow)?.workflow,base=pr.baseRefName;if(!wf||!base)return null;
+ const out=await gh(['api',`repos/${pr.repo}/actions/workflows/${encodeURIComponent(wf)}/runs?branch=${encodeURIComponent(base)}&status=completed&per_page=20`,
+  '--jq','[.workflow_runs[]|select(.event=="push" or .event=="schedule")][0]|{conclusion,updated_at,html_url}']);
+ const r=JSON.parse(String(out||'null').trim()||'null');if(!r?.conclusion)return null;
+ return {state:r.conclusion==='success'?'passed':'failed',at:r.updated_at,url:r.html_url};
+}
 async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs}){
  const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
@@ -882,10 +891,10 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   const activity=await loopActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
-  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[];
+  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
   let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0,
-   e2e:dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}),canDispatch:Boolean((await repoPermissions(pr.repo)).push)});
+   e2e,baseE2E:e2e?.state==='failed'&&run.prNext?.[pr.number]?.outcome==='upstream'?await baseE2ERun(pr).catch(()=>null):null,canDispatch:Boolean((await repoPermissions(pr.repo)).push)});
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not mark the PR ready for review: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after marking it ready for review.'};
@@ -894,8 +903,8 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   if(d.wait){
    if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
    run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
-   if(Date.now()-waitedFrom<LOOP_WAIT_MS){await nap(LOOP_POLL_MS);if(stopped())return;try{Object.assign(pr,await fetchPR(pr));}catch{}continue;}
-   d={stop:'blocked',reason:`${d.reason} for more than ${LOOP_WAIT_MS/3600000} hours.`};
+   if(Date.now()-waitedFrom<(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)){await nap(LOOP_POLL_MS);if(stopped())return;try{Object.assign(pr,await fetchPR(pr));}catch{}continue;}
+   d={stop:'blocked',reason:`${d.reason} for more than ${(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)/3600000} hours.`};
   }
   delete run.loop.waitingFor;
   if(d.stop){

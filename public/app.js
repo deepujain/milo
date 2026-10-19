@@ -36,7 +36,7 @@ const ICONS={
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
  type:'<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
- search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', plus:'<path d="M5 12h14"/><path d="M12 5v14"/>', minus:'<path d="M5 12h14"/>',
  trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -3912,7 +3912,9 @@ function liveFrame(pr,run,local,worktree=local){
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
-  return {...base,subs:runSubs,diff,station,loop,status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
+  const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
+  return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:ahead?'':base.draftEvent,diff,station,loop:ahead?null:loop,...(ahead&&{round:pr.headRefOid}),status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Pulsar'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
@@ -4081,6 +4083,33 @@ function tlAgent(pr,now){
   return out;});
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
+// Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
+const TL_ZOOM_MAX=48,TL_DEFAULT_SPAN=6*36e5,tlView=new Map();
+const tlZoomOf=id=>tlView.get(id)?.z||1;
+function tlZoomTo(view,z,anchorX){
+ const id=view.dataset.tl,plot=view.querySelector('.jl-tl-plot'),old=tlZoomOf(id);z=Math.max(1,Math.min(TL_ZOOM_MAX,z));if(z===old)return;
+ const ax=anchorX??view.clientWidth/2,at=(view.scrollLeft+ax)/view.scrollWidth;
+ plot.style.width=`${z*100}%`;view.scrollLeft=at*view.scrollWidth-ax;
+ tlView.set(id,{z,left:view.scrollLeft/view.scrollWidth});
+ clearTimeout(tlZoomTo.t);tlZoomTo.t=setTimeout(journeyRerender,160);
+}
+function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.left*v.scrollWidth;}}
+document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-tl-view[data-tl]'))tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth});},true);
+// The wheel zooms around the pointer; a sideways swipe moves along the day, and a double-click fits it again.
+document.addEventListener('wheel',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(!v||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+ const z=tlZoomOf(v.dataset.tl);if(e.deltaY>0?z<=1:z>=TL_ZOOM_MAX)return;
+ e.preventDefault();tlZoomTo(v,tlZoomOf(v.dataset.tl)*Math.exp(-e.deltaY*(e.ctrlKey&&!e.metaKey?0.01:0.002)),e.clientX-v.getBoundingClientRect().left);},{passive:false});
+document.addEventListener('dblclick',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(v)tlZoomTo(v,1);});
+document.addEventListener('pointerdown',e=>{const v=e.target.closest?.('.jl-tl-view.zoomed');if(!v||e.button!==0)return;
+ const x0=e.clientX,l0=v.scrollLeft;let moved=false;
+ const move=m=>{if(!moved&&Math.abs(m.clientX-x0)<4)return;moved=true;v.classList.add('grabbing');v.scrollLeft=l0-(m.clientX-x0);};
+ const up=()=>{v.classList.remove('grabbing');removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);};
+ addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);});
+document.addEventListener('keydown',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(!v||e.metaKey||e.ctrlKey||e.altKey)return;
+ const z=tlZoomOf(v.dataset.tl),pan={ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(e.key==='+'||e.key==='=')tlZoomTo(v,z*1.5);else if(e.key==='-'||e.key==='_')tlZoomTo(v,z/1.5);else if(e.key==='0')tlZoomTo(v,1);
+ else if(pan)v.scrollBy({left:pan*v.clientWidth*(e.shiftKey?.8:.2),behavior:'smooth'});else return;
+ e.preventDefault();});
 function tlStages(run,now){
  const end=run.status==='running'?now:Date.parse(run.finishedAt||run.lastActivityAt)||now,out=[];
  const add=(stage,t)=>{const last=out.at(-1);if(last?.stage===stage)return;if(last)last.b=t;const [station,label]=ISSUE_STAGE[stage]||ISSUE_STAGE.review;out.push({a:t,b:null,stage,station,label,wait:false,r:run});};
@@ -4089,18 +4118,40 @@ function tlStages(run,now){
  if(out.length)out.at(-1).b=run.status==='running'?null:end;
  return out;
 }
+// No purple: the timeline itself sits on a purple wash.
+const TL_AGENT_HUES=[208,184,28,330,46,196];
+const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
+ <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 function jlTimeline(pr,run=null){
- const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return '';
+ const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  const now=Date.now(),laps=[...d.laps].sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
  const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...extra}:null;};
- // Each push owns its own checks; the agent and the draft state fall in the push that was the head at the time.
- const rows=laps.map((l,i)=>{const from=Date.parse(l.at),to=i+1<laps.length?Date.parse(laps[i+1].at):now,cells=Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]]));
-  for(const k of ['ci','images','advisor','rabbit'])cells[k]=(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none')).filter(Boolean);
-  cells.e2e=(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[l.e2e?.verdict]||'none')).filter(Boolean);
-  return {l,from,to,cells};});
- const within=(a,b)=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:null);
- const agent=pr.issue?tlStages(run,now):tlAgent(pr,now).filter(s=>s.a>=Date.parse(d.since||0)||(s.b??now)>=rows[0].from);
- for(const s of agent){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r,...(s.label?{label:s.label,station:s.station}:{})});}
+ // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
+ // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
+ const fails=pr.issue?[]:dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)),busyE2E=!pr.issue&&dispatchMembers(pr).some(m=>['running','pending'].includes(m.state));
+ const e2eOf=l=>l.e2e?.verdict||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
+ const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(Boolean);
+ const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
+ /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. Pushes
+    are events in the round that made them, with the checks they started; work before the first round gets its own row. */
+ const since=Date.parse(d.since||0)||0,agent=pr.issue?tlStages(run,now):tlAgent(pr,now);
+ const starts=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: resumed/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+ const rounds=starts.map((s,i)=>({...s,to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
+ const first=Math.min(...laps.map(l=>Date.parse(l.at)).filter(Number.isFinite),rounds[0]?.a??now);
+ const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))].map(r=>({...r,cells:Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),pushes:[],stops:[]}));
+ const within=a=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:a>=rows.at(-1).to?rows.at(-1):null);
+ for(const l of laps){const t=Date.parse(l.at),segs=hostedOf(l),stop=stopOf(l,segs);within(t)?.pushes.push({l,at:t});
+  for(const s of segs)within(s.a)?.cells[s.k].push(s);if(stop)within(stop.at)?.stops.push(stop);}
+ /* Each E2E failure in the round it happened: the head's latest attempt, and earlier attempts where the Loop read them
+    (its resume names the failed E2E). One already drawn from the push history takes the more specific words. */
+ const e2eStops=[];
+ if(fails.length){const at=Math.max(...fails.map(m=>Date.parse(m.at)).filter(Number.isFinite)),n=Number(/attempts\/(\d+)/.exec(fails.find(m=>m.url)?.url||'')?.[1])||1;
+  if(Number.isFinite(at))e2eStops.push({k:'e2e',at,oid:pr.headRefOid,label:n>1?'E2E rerun failed':'E2E failed',attempt:n,why:`${plural(fails.length,'failed job')}: ${fails.map(m=>m.name).join(', ')}`});}
+ for(const r of pr.issue?[]:state.runs.filter(r=>r.kind==='command'&&runCoversPR(r,pr)))for(const p of r.progress||[]){const m=/^Round \d+ of \d+: resumed .*?The E2E dispatched for ([0-9a-f]{7,40}) failed: ?([^\n]*)/.exec(String(p.text||''));
+  if(m&&Number.isFinite(Date.parse(p.at)))e2eStops.push({k:'e2e',at:Date.parse(p.at)-1,oid:m[1],label:'E2E failed',why:`The Loop read it and resumed the agent. ${m[2].slice(0,240)}`});}
+ for(const st of e2eStops.sort((a,b)=>a.at-b.at)){const near=rows.flatMap(r=>r.stops).find(o=>o.k==='e2e'&&Math.abs(o.at-st.at)<15*6e4);
+  if(near)Object.assign(near,{label:st.label,why:st.why});else within(st.at)?.stops.push(st);}
+ for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r,...(s.label?{label:s.label,station:s.station}:{})});}
  // Draft until the PR leaves draft, ready after, and back to draft if it is converted again.
  const ev=[...(d.draft?.events||[])].sort((a,b)=>a.at.localeCompare(b.at));let draft=ev.length?!ev[0].draft:Boolean(d.draft?.isDraft);
  const draftAt=t=>{let v=draft;for(const e of ev)if(Date.parse(e.at)<=t)v=e.draft;return v;};
@@ -4111,37 +4162,70 @@ function jlTimeline(pr,run=null){
  const sum=l=>l.reduce((t,[a,b])=>t+b-a,0),idleIn=(a,b)=>{const out=[];let cur=a;for(const [x,y] of [...busy.filter(([x,y])=>y>a&&x<b),[b,b]]){if(Math.max(a,x)-cur>=10*6e4)out.push([cur,Math.max(a,x)]);cur=Math.max(cur,Math.min(b,y));}return out;};
  for(const r of rows){r.end=Math.max(r.to,...Object.values(r.cells).flat().map(s=>s.b));r.idle=idleIn(r.from,r.to);}
  const idle=rows.flatMap(r=>r.idle);
- const tip=(k,r,s)=>`${name(k)} on ${r.l.oid.slice(0,7)}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
- const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r.l.oid===pr.headRefOid;
+ // Where each agent ended: its last round's row, unless it is still running.
+ rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
+  if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.loop?.end?.kind==='rfr'?'pass':'stop',why:run.loop?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
+ const tip=(k,r,s)=>`${name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
+ const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
+ const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
+ const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
+ const LOOP_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],merged:['pass','Merged'],closed:['wait','Closed']};
+ // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
+ const endOf=r=>{const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
+  if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
+   if(run.loop?.end){const [kind,text]=LOOP_END[run.loop.end.kind]||['wait','Ended'];return {kind,text,why:run.loop.end.reason};}
+   return run.status==='failed'?{kind:'fail',text:'Agent error',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
+  return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
+ const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&'pre'].filter(Boolean).join(' ');
+ const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
+ const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
+ const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
+ const roundName=(r,i)=>r.round?`Round ${rows.filter(x=>x.round).indexOf(r)+1}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
  const t0=Math.max(Date.parse(d.since)||0,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a)))),t1=Math.max(now,t0+36e5);
- const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9)||864e5,ticks=[];
+ // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
+ if(!tlView.has(pr.id)){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/TL_DEFAULT_SPAN));tlView.set(pr.id,{z,left:1-1/z});}
+ const z=tlZoomOf(pr.id);
+ const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[5,10,15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9*z)||864e5,ticks=[];
  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
  const stationOf=k=>TL_ROWS.find(r=>r[1]===k)[0];
  // A push's runs stack into as few sub-lanes as fit without overlap; Ready stays a marker on its rail.
- const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>c.map(s=>({k,s}))).sort((a,b)=>a.s.a-b.s.a),ends=[];
-  for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2,x(it.s.b));let i=ends.findIndex(e=>e+0.4<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
+ // Runs of one kind that would touch at this zoom draw as one bar with a count, so a busy round stays one or two lanes tall.
+ const worst=['fail','run','warn','resolved','agent','pass','wait','none'];
+ const merge=(k,c)=>{const out=[];for(const s of [...c].sort((a,b)=>a.a-b.a)){const p=out.at(-1);
+  if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&(p.tone==='wait')===(s.tone==='wait')){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
+  return out.map(s=>({k,s}));};
+ const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c)).sort((a,b)=>a.s.a-b.s.a),ends=[];
+  for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2/z,x(it.s.b));let i=ends.findIndex(e=>e+0.4/z<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
   return {items,count:Math.max(1,ends.length)};};
- const runSeg=(r,{k,s,lane,l,w})=>{const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w>7?`${what} ${tlDur(s.b-s.a)}`:w>2.4?'':null;
+ const runSeg=(r,{k,s,lane,l,w})=>{if(s.parts){const what=k==='agent'?'Repair':name(k),tones=worst.filter(t=>s.parts.some(q=>q.tone===t)).map(t=>`${s.parts.filter(q=>q.tone===t).length} ${TL_WORD[t]||t}`).join(', ');
+  return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
+  const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
  return `<section class="jl-tl" aria-label="Agent timeline of this PR's pushes">
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><span class="jl-tl-sum">${[['tl-agent','An agent working on this PR','Agent',agentWork],['tl-hosted','GitHub running checks, gates or E2E','GitHub',hosted],['tl-idle','Nothing working on the PR for 10 minutes or more','Idle',idle]].filter(([,,,l])=>sum(l)>0).map(([c,t,w,l])=>`<em class="${c}" title="${t}">${w} ${tlDur(sum(l))}</em>`).join('')}</span>
    <span class="jl-tl-key">${TL_ROWS.map(([i,k])=>`<span title="${esc(JOURNEY_STATIONS[i][1])}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</span>`).join('')}</span>
-   <small>${pr.issue?'not pushed yet':`${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours`}</small></header>
+   <small>${pr.issue?'not pushed yet':`${plural(rows.filter(r=>r.round).length,'round')} · ${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours`}${pr.issue?'':' · drag left for earlier, scroll to zoom'}</small></header>
   <div class="jl-tl-body">
-   <div class="jl-tl-labels">${rows.map(r=>{const n=lanes(r).count;return `<div class="jl-tl-commit tone-${ciTone(r.l)} ${head(r)?'head':''}" style="--lanes:${n}" title="${esc(`${pr.issue?`#${pr.number} started ${tlClock(r.from)}`:`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`}\n${r.l.title||''}`)}"><i class="jl-tl-gem"></i><span><code>${r.l.oid?esc(r.l.oid.slice(0,7)):'local'}</code>${head(r)?`<b>${pr.issue?'not pushed':'head'}</b>`:''}<small>${pr.issue?`started ${tlClock(r.from)} · working ${tlDur(r.to-r.from)}`:`${tlClock(r.from)} · head ${tlDur(r.to-r.from)}`}${r.idle.length?` · idle ${tlDur(sum(r.idle))}`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
-   <div class="jl-tl-plot">
-    ${idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${x(b)-x(a)>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
+   <div class="jl-tl-labels">${rows.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
+    const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
+    const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}`:'';
+    return `<div class="jl-tl-commit ${rowCls(r)}" style="${rowVars(r,n)}" title="${esc(`${roundName(r,i)}${agent?` · ${agent}${r.round.n>1?`, its round ${r.round.n}`:''}`:''}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}\n${what}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}${r.round?`\n${r.round.run.command||''}`:''}`)}"><i class="jl-tl-gem"></i><span><strong>${esc(roundName(r,i))}</strong>${agent?` <b>${esc(agent)}</b>`:''}<small>${tlClock(r.from)} · ${tlDur(r.to-r.from)}${end?` · <em class="end-${end.kind}">${esc(end.text)}</em>`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
+   <div class="jl-tl-view ${z>1?'zoomed':''}" data-tl="${esc(pr.id)}" tabindex="0" aria-label="Timeline. Scroll to zoom, drag or use the arrow keys to move, double-click to fit the day."><div class="jl-tl-plot" style="width:${z*100}%">
     ${rows.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
-     return `<div class="jl-tl-lane ${head(r)?'head':''} tone-${ciTone(r.l)}" style="--lanes:${count}">
+     return `<div class="jl-tl-lane ${rowCls(r)}" style="${rowVars(r,count)}">
+      ${r.idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${(x(b)-x(a))*z>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
       <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
-      <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(pr.issue?`Agent started ${tlClock(r.from)}`:`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`)}"></i>
+      <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${roundName(r)} started ${tlClock(r.from)}`)}"></i>
       ${items.map(it=>runSeg(r,it)).join('')}
+      ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
       ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
+      ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}
-    <div class="jl-tl-axis">${ticks.map(t=>`<span style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
+    <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
     <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>
-   </div>
+   </div></div>
   </div>
  </section>`;
 }
@@ -4315,7 +4399,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e))?`<div class="jl-ask" hidden><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
   ${isLive&&entry?jlTimeline(entry.pr,entry.run):''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
@@ -4363,6 +4447,18 @@ function prHarness(pr){
 }
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
+const RUN_END={rfr:'reached ready for review',blocked:'handed back',draft:'waited at draft',cap:'hit the round limit',stuck:'hit the same failure again',merged:'saw it merge',closed:'saw it close'};
+const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.loop?.end?RUN_END[r.loop.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
+const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
+// No agent is working on an open PR that is not all green: the last one ended, so a new Loop is the user's step.
+function agentStopped(e){
+ const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN')return null;
+ const mine=state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr));if(mine.some(r=>r.status==='running'))return null;
+ const f=e.frame||{};if(!(f.tone==='ruby'||liveFailing(e)||f.marks?.includes('bad')))return null;
+ const run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
+ const why=run.loop?.end?.reason||run.prNext?.[pr.number]?.reason||(run.status==='stopped'?'It was stopped before it finished.':'');
+ return {run,at:runEndAt(run),label:runEndLabel(run),why};
+}
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
 const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','close':'superseded and ready to close','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
 // A short note the author can paste to maintainers or a channel: the PR, what blocks it, and whether others see it.
@@ -4418,6 +4514,7 @@ function explainView(pr,x){
  <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate,{from,history=false}={}){
+ tlMount();
  const root=document.getElementById('journey-live');if(!root)return;
  const isLive=root.querySelector('.jl-stage').classList.contains('mode-live');
  let f,prevStation,frames=[],samePr=true,firstShow=false,origin,commits=null,shown=null;
@@ -4446,6 +4543,10 @@ function journeyApply(animate,{from,history=false}={}){
    explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent='Explain';
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
+   const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;loop.classList.toggle('primary',Boolean(halt));loop.classList.toggle('ghost',!halt);
+   if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;loop.hidden=false;loop.disabled=isBusy([entry.pr.repo],[entry.pr.id]);loop.lastChild.textContent='Start Loop';
+    if(!s){const note=ask.querySelector('small');note.textContent=note.title=`${halt.why} Not every station is green, so start a Loop to continue.`.trim();}}
+   else loop.lastChild.textContent='Loop';
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
     const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
