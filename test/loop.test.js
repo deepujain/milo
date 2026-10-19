@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
+import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -41,6 +41,21 @@ test('a new review comment resumes the agent with that comment',()=>{
 test('a contributor-owned fix resumes right away, even while CI runs',()=>{
  const d=loopDecision({entry:{next:'retry-repair',owner:'you',reason:'lint fails on the new file'},pr:pr([run('e2e',null,'IN_PROGRESS')]),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);
+});
+
+test('failed E2E jobs that pass on the base go back to the agent to repair, even after it called them upstream',()=>{
+ const base={state:'failed',at:'2026-10-19T20:50:00Z',url:'https://x/main',jobs:{all:['Install','MCP bridge','Perf'],failed:['Install','Perf']}};
+ assert.deepEqual(e2eSplit(['Install','MCP bridge','Resume  setup'],base),{both:['Install'],passes:['MCP bridge'],unrun:['Resume  setup']});
+ assert.equal(e2eSplit(['Install'],{state:'failed'}),null,'no base jobs, no split');
+ const green=pr([run('unit','SUCCESS')],{baseRefName:'main'}),failed={state:'failed',members:[{name:'E2E PR',state:'failed'}]};
+ const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'DNS and 503s.'};
+ const d=loopDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','MCP bridge']});
+ assert.equal(d.resume,true);assert.match(d.message,/Pass on main .*MCP bridge/);assert.match(d.message,/Also fail on main.*Install/);assert.match(d.message,/Repair every job that does not also fail on main/);
+ const all=loopDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','Perf']});
+ assert.equal(all.wait,true,'every failed job also fails on the base: wait for it');
+ const brief=e2eBrief({split:e2eSplit(['Install','MCP bridge'],base),base,ref:'main',head:'f8d8e8e',failed:2});
+ assert.match(brief,/PULSAR E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
+ assert.equal(e2eBrief({split:e2eSplit(['Install'],base),base,ref:'main',head:'f8d8e8e',failed:1}),'','nothing to repair when every job fails on the base');
 });
 
 test('E2E failing outside the PR waits for the base to pass again, reruns, and looks again if only the PR still fails',()=>{
@@ -207,4 +222,10 @@ test('an E2E failure the agent called upstream and reran is waited on, and stops
  assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
  assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
  assert.equal(loopDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Loop');
+});
+
+test('the Loop reads and writes the PR object the store holds now, so evidence read while waiting reaches the page', async () => {
+ const src=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const body=src.slice(src.indexOf('async function loopRounds('),src.indexOf('let stateCache=null;'));
+ assert.match(body,/for\(;;\)\{\s*if\(stopped\(\)\)return;[\s\S]{0,300}pr=store\.state\.prs\.find\(p=>p\.url===spec\.prs\[0\]\.url\)\|\|pr;/);
 });

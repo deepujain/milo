@@ -3911,6 +3911,11 @@ function liveFrame(pr,run,local,worktree=local){
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
+  // A Loop waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
+  const waiting=run.loop?.state==='waiting'&&run.loop.waitingFor;
+  if(waiting){const w=waiting,at=/E2E/i.test(w)?JS.e2e:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
+   const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
+   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`The agent is paused; Pulsar checks GitHub every 2 minutes at no model cost. Loop round ${run.loop.round} of ${run.loop.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
@@ -4084,17 +4089,21 @@ function tlAgent(pr,now){
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
-const TL_ZOOM_MAX=48,TL_DEFAULT_SPAN=6*36e5,tlView=new Map();
+// The view shows 5 hours back and 1 ahead, and follows now until it is moved away from the right edge.
+const TL_ZOOM_MAX=48,TL_DEFAULT_SPAN=6*36e5,TL_AHEAD=36e5,tlView=new Map();
+const tlAtEnd=v=>v.scrollLeft+v.clientWidth>=v.scrollWidth-4;
 const tlZoomOf=id=>tlView.get(id)?.z||1;
 function tlZoomTo(view,z,anchorX){
  const id=view.dataset.tl,plot=view.querySelector('.jl-tl-plot'),old=tlZoomOf(id);z=Math.max(1,Math.min(TL_ZOOM_MAX,z));if(z===old)return;
  const ax=anchorX??view.clientWidth/2,at=(view.scrollLeft+ax)/view.scrollWidth;
  plot.style.width=`${z*100}%`;view.scrollLeft=at*view.scrollWidth-ax;
- tlView.set(id,{z,left:view.scrollLeft/view.scrollWidth});
+ tlView.set(id,{z,left:view.scrollLeft/view.scrollWidth,follow:tlAtEnd(view)});
  clearTimeout(tlZoomTo.t);tlZoomTo.t=setTimeout(journeyRerender,160);
 }
-function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.left*v.scrollWidth;}}
-document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-tl-view[data-tl]'))tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth});},true);
+function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}}
+// Time moves the view along with now; a drag in progress or a hidden page waits for the next minute.
+setInterval(()=>{if(document.hidden||document.querySelector('.jl-tl-view.grabbing'))return;if([...document.querySelectorAll('.jl-tl-view[data-tl]')].some(v=>tlView.get(v.dataset.tl)?.follow))journeyRerender();},60000);
+document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-tl-view[data-tl]'))tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth,follow:tlAtEnd(v)});},true);
 // The wheel zooms around the pointer; a sideways swipe moves along the day, and a double-click fits it again.
 document.addEventListener('wheel',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(!v||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
  const z=tlZoomOf(v.dataset.tl);if(e.deltaY>0?z<=1:z>=TL_ZOOM_MAX)return;
@@ -4183,9 +4192,9 @@ function jlTimeline(pr,run=null){
  const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.round?`Round ${rows.filter(x=>x.round).indexOf(r)+1}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
- const t0=Math.max(Date.parse(d.since)||0,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a)))),t1=Math.max(now,t0+36e5);
+ const t0=Math.max(Date.parse(d.since)||0,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a)))),t1=Math.max(now,t0+36e5)+TL_AHEAD;
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
- if(!tlView.has(pr.id)){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/TL_DEFAULT_SPAN));tlView.set(pr.id,{z,left:1-1/z});}
+ if(!tlView.has(pr.id)){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/TL_DEFAULT_SPAN));tlView.set(pr.id,{z,left:1-1/z,follow:true});}
  const z=tlZoomOf(pr.id);
  const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[5,10,15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9*z)||864e5,ticks=[];
  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
@@ -4224,6 +4233,7 @@ function jlTimeline(pr,run=null){
       ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
+    <i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>
     <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>
    </div></div>
   </div>
