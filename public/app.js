@@ -3750,8 +3750,9 @@ function localLanes(run,pr){
  for(const c of rec?.cmds||[])if(c.exit!=null||live){seen.delete(c.cmd);seen.set(c.cmd,c.exit);}
  const runs=[...seen];
  return LOCAL_CHECKS.map(([id,name,ic])=>{
-  const mine=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id));
   const hook=HOOK_LANES.has(id),verb=id==='l-push'?'push':'commit';
+  // A git commit or push run again replaces the attempt before it, whatever its message file or flags: its hooks ran last.
+  const all=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id)),mine=hook?all.slice(-1):all;
   if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Pulsar run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Pulsar run on this PR ran a local check command. Checks run outside Pulsar, by another agent or in a terminal, are not visible here.':'No Pulsar run has worked on this PR, so there is no local record. Checks run outside Pulsar, by another agent or in a terminal, are not visible here.');
   const bad=mine.filter(([,e])=>e!=null&&e!=='0'),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length;
   const bypassed=hook&&!bad.length&&!busy.length&&mine.every(([cmd])=>skippedHooks(cmd));
@@ -4089,8 +4090,8 @@ function tlAgent(pr,now){
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
-// The view shows 5 hours back and 1 ahead, and follows now until it is moved away from the right edge.
-const TL_ZOOM_MAX=48,TL_DEFAULT_SPAN=6*36e5,TL_AHEAD=36e5,tlView=new Map();
+// The view shows the chosen hours back (6 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
+const TL_ZOOM_MAX=48,TL_SPANS=[12,6,3],TL_DEFAULT_SPAN=6*36e5,TL_AHEAD=36e5,tlView=new Map();
 const tlAtEnd=v=>v.scrollLeft+v.clientWidth>=v.scrollWidth-4;
 const tlZoomOf=id=>tlView.get(id)?.z||1;
 function tlZoomTo(view,z,anchorX){
@@ -4103,7 +4104,8 @@ function tlZoomTo(view,z,anchorX){
 function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}}
 // Time moves the view along with now; a drag in progress or a hidden page waits for the next minute.
 setInterval(()=>{if(document.hidden||document.querySelector('.jl-tl-view.grabbing'))return;if([...document.querySelectorAll('.jl-tl-view[data-tl]')].some(v=>tlView.get(v.dataset.tl)?.follow))journeyRerender();},60000);
-document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-tl-view[data-tl]'))tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth,follow:tlAtEnd(v)});},true);
+document.addEventListener('scroll',e=>{const v=e.target;if(!(v instanceof Element&&v.matches('.jl-tl-view[data-tl]')))return;const follow=tlAtEnd(v),prev=tlView.get(v.dataset.tl);
+ tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth,follow,...(follow&&prev?.span?{span:prev.span}:{})});},true);
 // The wheel zooms around the pointer; a sideways swipe moves along the day, and a double-click fits it again.
 document.addEventListener('wheel',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(!v||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
  const z=tlZoomOf(v.dataset.tl);if(e.deltaY>0?z<=1:z>=TL_ZOOM_MAX)return;
@@ -4171,6 +4173,8 @@ function jlTimeline(pr,run=null){
  const sum=l=>l.reduce((t,[a,b])=>t+b-a,0),idleIn=(a,b)=>{const out=[];let cur=a;for(const [x,y] of [...busy.filter(([x,y])=>y>a&&x<b),[b,b]]){if(Math.max(a,x)-cur>=10*6e4)out.push([cur,Math.max(a,x)]);cur=Math.max(cur,Math.min(b,y));}return out;};
  for(const r of rows){r.end=Math.max(r.to,...Object.values(r.cells).flat().map(s=>s.b));r.idle=idleIn(r.from,r.to);}
  const idle=rows.flatMap(r=>r.idle);
+ // Time each station took across the rounds shown: its runs' union, and the agent's working time for Repair.
+ const stageTime=k=>sum(k==='agent'?agentWork:work(kk=>kk===k));
  // Where each agent ended: its last round's row, unless it is still running.
  rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
   if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.loop?.end?.kind==='rfr'?'pass':'stop',why:run.loop?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
@@ -4194,7 +4198,8 @@ function jlTimeline(pr,run=null){
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
  const t0=Math.max(Date.parse(d.since)||0,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a)))),t1=Math.max(now,t0+36e5)+TL_AHEAD;
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
- if(!tlView.has(pr.id)){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/TL_DEFAULT_SPAN));tlView.set(pr.id,{z,left:1-1/z,follow:true});}
+ if(!tlView.has(pr.id))tlView.set(pr.id,{span:TL_DEFAULT_SPAN,follow:true});
+ const span=tlView.get(pr.id).span;if(span){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/(span+TL_AHEAD)));tlView.set(pr.id,{z,left:1-1/z,follow:true,span});}
  const z=tlZoomOf(pr.id);
  const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[5,10,15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9*z)||864e5,ticks=[];
  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
@@ -4213,9 +4218,10 @@ function jlTimeline(pr,run=null){
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
  return `<section class="jl-tl" aria-label="Agent timeline of this PR's pushes">
-  <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><span class="jl-tl-sum">${[['tl-agent','An agent working on this PR','Agent',agentWork],['tl-hosted','GitHub running checks, gates or E2E','GitHub',hosted],['tl-idle','Nothing working on the PR for 10 minutes or more','Idle',idle]].filter(([,,,l])=>sum(l)>0).map(([c,t,w,l])=>`<em class="${c}" title="${t}">${w} ${tlDur(sum(l))}</em>`).join('')}</span>
-   <span class="jl-tl-key">${TL_ROWS.map(([i,k])=>`<span title="${esc(JOURNEY_STATIONS[i][1])}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</span>`).join('')}</span>
-   <small>${pr.issue?'not pushed yet':`${plural(rows.filter(r=>r.round).length,'round')} · ${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours`}${pr.issue?'':' · drag left for earlier, scroll to zoom'}</small></header>
+  <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
+   <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
+    return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom.">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   <div class="jl-tl-body">
    <div class="jl-tl-labels">${rows.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
@@ -5286,6 +5292,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  toggleReviewRun:t=>{const key=t.dataset.id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();},
  editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
+ tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},

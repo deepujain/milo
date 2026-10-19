@@ -1141,14 +1141,15 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-tl-head strong{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-size:13px;font-weight:650}
 .jl-tl-head strong svg{width:14px;height:14px;color:var(--amethyst)}
 .jl-tl-head small{margin-left:auto;color:var(--muted);font-size:11.5px}
-.jl-tl-sum{display:flex;gap:6px;flex-wrap:wrap}
-.jl-tl-sum em{font-style:normal;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;cursor:help}
-.jl-tl-sum .tl-agent{color:var(--amethyst-ink);background:var(--amethyst-soft)}
-.jl-tl-sum .tl-hosted{color:var(--sapphire-ink);background:var(--sapphire-soft)}
-.jl-tl-sum .tl-idle{color:var(--topaz-ink);background:var(--topaz-soft)}
-.jl-tl-key{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11px}
-.jl-tl-key span{display:inline-flex;align-items:center;gap:4px}
-.jl-tl-key svg{width:12px;height:12px}
+.jl-tl-span{margin-left:auto}
+.jl-tl-span .segmented button{height:24px;padding:0 10px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.jl-tl-key{display:flex;gap:6px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
+.jl-tl-key span{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--line);cursor:help}
+.jl-tl-key svg{width:12px;height:12px;color:var(--muted)}
+.jl-tl-key b{font-weight:650;font-variant-numeric:tabular-nums}
+.jl-tl-key .k-agent{color:var(--amethyst-ink);background:var(--amethyst-soft);border-color:transparent}
+.jl-tl-key .k-idle{color:var(--topaz-ink);background:var(--topaz-soft);border-color:transparent}
+.jl-tl-key .k-agent svg,.jl-tl-key .k-idle svg{color:currentColor}
 .jl-tl-body{display:grid;grid-template-columns:244px 1fr;gap:0}
 .jl-tl-commit,.jl-tl-lane{--tl-tint:var(--muted);--tl-mix:7%;--tl-band:color-mix(in srgb,var(--tl-tint) var(--tl-mix),var(--surface))}
 .jl-tl-commit[style*="--tl-hue"],.jl-tl-lane[style*="--tl-hue"]{--tl-tint:hsl(var(--tl-hue) 70% 55%);--tl-mix:calc(10% - var(--tl-k,0) * 2.5%)}

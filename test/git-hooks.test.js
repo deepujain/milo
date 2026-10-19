@@ -64,3 +64,29 @@ test('Commit and Push stations carry the hooks git runs at each, with no PR stat
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/hooks:facts\.hooks\?\?null/,'the stored readiness carries the hook config to the browser');
 });
+
+test('a git commit run again replaces the failed attempt before it on the Commit and Push hook lanes', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const all=runs\.filter\(\(\[cmd\]\)=>localKinds\(cmd\)\.some\(k=>k\[0\]===id\)\),mine=hook\?all\.slice\(-1\):all;/,'hook lanes count only the latest git commit or git push');
+});
+
+test('the timeline key shows the time each station took next to its icon', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const stageTime=k=>sum\(/,'each station sums its own runs');
+  assert.match(app,/\$\{k==='agent'\?icon\('sparkles'\):''\}\$\{icon\(JOURNEY_STATIONS\[i\]\[0\]\)\}\$\{esc\(w\)\}\$\{t\?`<b>\$\{tlDur\(t\)\}<\/b>`:''\}/,'the key prints the total next to the station, with the agent icon beside Repair');
+  assert.match(app,/class="k-idle"[^`]*Idle<b>\$\{tlDur\(sum\(idle\)\)\}<\/b>/,'idle time is a chip in the key');
+  assert.doesNotMatch(app,/jl-tl-sum/,'no separate Agent, GitHub and Idle totals');
+});
+
+test('the timeline picks 12, 6 or 3 hours back, 6 by default, always with 1 hour ahead', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/TL_SPANS=\[12,6,3\],TL_DEFAULT_SPAN=6\*36e5,TL_AHEAD=36e5/);
+  assert.match(app,/\(t1-t0\)\/\(span\+TL_AHEAD\)/,'the chosen span plus the hour ahead fills the view');
+  assert.match(app,/segmented\('tlSpan',TL_SPANS\.map/,'themed buttons pick the span');
+  assert.match(app,/tlSpan:t=>\{const id=t\.closest\('\[data-tl-for\]'\)/);
+});
+
+test('the timeline key has no Exit draft chip', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/<span class="jl-tl-key">\$\{TL_ROWS\.filter\(\(\[,k\]\)=>k!=='ready'\)/);
+});
