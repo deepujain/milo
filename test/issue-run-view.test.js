@@ -52,3 +52,23 @@ test('on a draft, CodeRabbit says it waits for ready for review instead of not s
  assert.match(source,/const parLine=\(cats,draftRabbit\)=>\{if\(!cats\?\.length\)return \[draftRabbit\?'waits for ready for review':'not started','none'\];/);
  assert.match(source,/parLine\(f\.islands\?\.\[i\],i===JS\.rabbit&&Boolean\(f\.draft\)\)/);
 });
+
+test('the triage dock launches only the ticked candidates, and every ready one only when none is ticked', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const pick=app.match(/triagePick:t=>\{[^\n]*\},\n/)[0].replace(/,\n$/,'').replace(/^triagePick:/,'');
+  const run=(ticked)=>{const sel=new Map([['p',ticked]]),ready=[{url:'a'},{url:'b'},{url:'c'}];let launched;
+    new Function('project','eligibleIssues','researchableIssues','issueSelections','actions',`return (${pick})`)(()=>({id:'p'}),()=>ready,()=>[],sel,{launchIssues:()=>{launched=sel.get('p');}})({dataset:{kind:'ready'}});return launched;};
+  assert.deepEqual(run(['b']),['b'],'one ticked launches one');
+  assert.deepEqual(run([]),['a','b','c']);
+  assert.match(app,/<span>Launch \$\{ticked\.length\?nums\(ticked\):plural\(ready\.length,'candidate'\)\}<\/span>/,'the button names what it launches');
+});
+
+test('a pickable row ticks as a whole and shows selected; the dock leaves Triage more to the button above', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/issue-row\$\{pickable\?' pickable':''\}\$\{pickable&&selected\.has\(i\.url\)\?' selected':''\}"\$\{pickable\?` data-do="tickIssue"/);
+  assert.match(app,/tickIssue:\(t,e\)=>\{if\(e\?\.target\?\.closest\('a,button,input,summary,label,\.issue-more'\)\)return;/,'links, buttons and the box keep their own clicks');
+  assert.match(css,/tr\.issue-row\.selected>td\{background:var\(--amethyst-soft\)\}/);
+  assert.doesNotMatch(app,/<td class="issue-pick">/,'the cell no longer borrows the Pick an issue panel styles');
+  const dock=app.slice(app.indexOf('function triageDock('),app.indexOf('return `<div class="action-dock issue-dock triage-dock"'));
+  assert.doesNotMatch(dock,/triageMore|findIssues/);
+});

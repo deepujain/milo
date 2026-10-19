@@ -1417,19 +1417,22 @@ function triageWorkspace(p){
  </section></div>
  ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
  ${triageJourney(triage,p)}
- ${triageDock(p,lastTriage,ready,unsure,more)}
+ ${triageDock(p,lastTriage,ready,unsure)}
  ${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}`;
 }
 /* What the latest triage leaves you to do: launch what is ready, research what it could not confirm, or screen the rest. */
 const triageDockDismissed=new Set();
-function triageDock(p,last,ready,unsure,more){
+function triageDock(p,last,ready,unsure){
  if(!last||last.status!=='completed'||triageDockDismissed.has(last.id))return '';
  const busy=isBusy(),block=issueLaunchBlock(p),dis=busy||block?`disabled title="${esc(block||busyText())}"`:'',nums=l=>l.slice(0,3).map(i=>`#${i.number}`).join(', ')+(l.length>3?'…':'');
- const left=more?Math.min(TRIAGE_BATCH,triageLeft(more)):0,acts=[];
- if(ready.length)acts.push(`<button class="dock-action primary" data-do="triagePick" data-kind="ready" ${dis} title="${esc(`Launch ${nums(ready)}. Launch rechecks ownership, overlap and gates first.`)}">${icon('rocket')}<span>Launch ${plural(ready.length,'candidate')}</span></button>`);
+ const acts=[];
+ // Ticked candidates are the launch; with none ticked it launches every ready one.
+ const ticked=ready.filter(i=>(issueSelections.get(p.id)||[]).includes(i.url)),go=ticked.length?ticked:ready;
+ if(ready.length)acts.push(`<button class="dock-action primary" data-do="triagePick" data-kind="ready" ${dis} title="${esc(`Launch ${nums(go)}. Launch rechecks ownership, overlap and gates first.`)}">${icon('rocket')}<span>Launch ${ticked.length?nums(ticked):plural(ready.length,'candidate')}</span></button>`);
  if(unsure.length)acts.push(`<button class="dock-action ${ready.length?'':'primary'}" data-do="triagePick" data-kind="research" ${dis} title="${esc(`Research ${nums(unsure)} on current main. Read-only; it pauses with a brief for you.`)}">${icon('search')}<span>Research ${nums(unsure)}</span></button>`);
- acts.push(left?`<button class="dock-action ${acts.length?'':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''}>${icon('search')}<span>Triage ${left} more</span></button>`:`<button class="dock-action ${acts.length?'':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('refresh')}<span>Triage again</span></button>`);
- const what=ready.length||unsure.length?'Continue in Research':left?'Nothing ready yet':'No candidates';
+ // Triage more, or again, stays with the Triage button above, so the dock holds only what follows from this triage.
+ if(!acts.length)return '';
+ const what='Continue in Research';
  return `<div class="action-dock issue-dock triage-dock" role="toolbar" aria-label="Next step after triage">
   <div class="dock-count"><strong>Next</strong><span>${esc(what)}</span></div>
   <div class="dock-actions">${acts.join('')}</div>
@@ -1699,7 +1702,7 @@ function issueRunDetails(run,p){
  const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!live&&!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const key=`irow-${run.id}-${i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
   const more=open?`<tr class="issue-row-more"><td colspan="${discover?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-pick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row${pickable?' pickable':''}${pickable&&selected.has(i.url)?' selected':''}"${pickable?` data-do="tickIssue" data-url="${esc(i.url)}"`:''}><td class="issue-tick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${plural(issues.length,'issue')} so far</p>`:'';
@@ -5160,7 +5163,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  dismissTriageDock:t=>{triageDockDismissed.add(t.dataset.id);render();},
- triagePick:t=>{const p=project();if(!p)return;const list=t.dataset.kind==='ready'?eligibleIssues(p):researchableIssues(p);issueSelections.set(p.id,list.map(i=>i.url));actions.launchIssues(t);},
+ triagePick:t=>{const p=project();if(!p)return;const list=t.dataset.kind==='ready'?eligibleIssues(p):researchableIssues(p),ticked=list.filter(i=>(issueSelections.get(p.id)||[]).includes(i.url));issueSelections.set(p.id,(ticked.length?ticked:list).map(i=>i.url));actions.launchIssues(t);},
  ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
   const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked',why=t.dataset.why||'',stop=launchStop(why,i.number);
   openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
@@ -5278,6 +5281,8 @@ const changes={
  bulkPR:t=>{ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,t.value])]:ui.bulkPRs.filter(id=>id!==t.value);render();},
  bulkAll:t=>{const ids=[...document.querySelectorAll('[data-change="bulkPR"]:not(:disabled)')].map(x=>x.value);ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,...ids])]:ui.bulkPRs.filter(id=>!ids.includes(id));render();},
  selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
+ // The whole row ticks its issue; its links, buttons and the box itself keep their own clicks.
+ tickIssue:(t,e)=>{if(e?.target?.closest('a,button,input,summary,label,.issue-more'))return;const p=project();if(!p)return;const set=new Set(issueSelections.get(p.id)||[]);set.has(t.dataset.url)?set.delete(t.dataset.url):set.add(t.dataset.url);issueSelections.set(p.id,[...set]);render();},
  selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
