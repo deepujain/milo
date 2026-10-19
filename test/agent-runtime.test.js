@@ -129,3 +129,13 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,[],['u/1']),true);
  assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
 });
+
+test('the PR a Launch opened keeps that Launch, so its timeline starts with the local work',async()=>{
+ const {runCoversPR}=await import('../public/run-progress.js');
+ const launch={issueTask:'implement',issueUrls:['u/13465'],scope:['NVIDIA/NemoClaw'],openedPRs:[13481],status:'completed'};
+ assert.equal(runCoversPR(launch,{id:'a',number:13481,repo:'NVIDIA/NemoClaw',state:'OPEN'}),true);
+ assert.equal(runCoversPR(launch,{id:'b',number:13481,repo:'other/repo',state:'OPEN'}),false,'same number in another repository');
+ assert.equal(runCoversPR({...launch,status:'running'},{id:'c',number:13444,repo:'NVIDIA/NemoClaw',state:'OPEN'}),false,'a running Launch is not on every open PR');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/if\(r\.issueTask==='implement'\)return tlStages\(r,now\);/,'drawn by its stages on the PR timeline');
+});

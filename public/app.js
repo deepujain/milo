@@ -4070,6 +4070,7 @@ function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0
 // A Loop's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
 function tlAgent(pr,now){
  return state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr)).flatMap(r=>{
+  if(r.issueTask==='implement')return tlStages(r,now);
   const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
    if(from!=null&&/The agent is paused/.test(text)){out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
@@ -4077,7 +4078,7 @@ function tlAgent(pr,now){
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   return out;});
 }
-// Before its PR exists a launched issue's agent works locally, one stage after another, so its timeline starts there.
+// A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 function tlStages(run,now){
  const end=run.status==='running'?now:Date.parse(run.finishedAt||run.lastActivityAt)||now,out=[];
  const add=(stage,t)=>{const last=out.at(-1);if(last?.stage===stage)return;if(last)last.b=t;const [station,label]=ISSUE_STAGE[stage]||ISSUE_STAGE.review;out.push({a:t,b:null,stage,station,label,wait:false,r:run});};

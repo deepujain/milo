@@ -121,6 +121,7 @@ export function runHolds(run,prIds=[],issueUrls=[]){
 }
 export function runCoversPR(run,pr){
  if(run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url))return true;
+ if(run.issueTask==='implement')return (run.openedPRs||[]).includes(pr.number)&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
  if(!projectRun(run))return false;
  if(run.prResults?.some(r=>r.prId===pr.id))return true;
  return run.status==='running'&&pr.state==='OPEN'&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
