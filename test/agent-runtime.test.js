@@ -61,11 +61,9 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
 test('agents run one per PR, up to three at once; runs without PRs hold the repository; read-only runs hold nothing',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/const MAX_AGENTS=3;/);assert.match(app,/const MAX_AGENTS=3;/,'the UI mirrors the server limit');
- assert.match(server,/!processes\.has\(r\.id\)\|\|r\.readOnly\|\|!\(r\.scope\|\|\[\]\)\.some/,'only running write runs hold work');
- assert.match(server,/return !prIds\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'PR runs clash only on shared PRs or with repository-wide runs');
- assert.match(app,/return !prIds\?\.length\|\|!held\.length\|\|held\.some\(id=>prIds\.includes\(id\)\)/,'the UI mirrors the server lock');
  assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask==='implement'\?spec\.issueUrls\|\|\[\]:\[\]\)/,'unresolved PRs fall back to a repository lock');
- assert.match(server,/if\(issueUrls\.length&&r\.issueTask==='implement'&&r\.issueUrls\?\.length\)return r\.issueUrls\.some\(u=>issueUrls\.includes\(u\)\)/,'issue Launches clash only on the same issue');
+ assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls\)\);/,'only running write runs hold work, by the shared rule');
+ assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\]\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
  assert.match(server,/Parallel agents: other Pulsar agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
@@ -116,4 +114,18 @@ test('Cursor executable is found by name, preferring cursor-agent over agent',as
 });
 test('timeout preserves the review blocker and distinguishes saved work from completion',async()=>{
  const {commandTimeoutMessage}=await import('../lib/agent-runtime.js');const message=commandTimeoutMessage({diagnostics:'collab spawn failed: no thread with id x; Rejected(command)',progress:[{stage:'checks',at:'2026-09-29T07:19:44Z'}]});assert.match(message,/reviewer could not start/);assert.match(message,/command was rejected/);assert.match(message,/publication are not verified/);
+});
+
+test('a Launch and a PR repair in one repository run side by side: each has its own worktree',async()=>{
+ const {runHolds}=await import('../public/run-progress.js');
+ const launch={issueTask:'implement',issueUrls:['u/13465']},repair={prIds:['pr13444']},project={command:'repair'};
+ assert.equal(runHolds(launch,['pr13444']),false,'a Launch does not block a PR repair');
+ assert.equal(runHolds(repair,[],['u/13470']),false,'a PR repair does not block a Launch');
+ assert.equal(runHolds(launch,[],['u/13470']),false,'Launches on different issues run together');
+ assert.equal(runHolds(launch,[],['u/13465']),true,'two Launches on one issue clash');
+ assert.equal(runHolds(repair,['pr13444']),true,'one agent per PR');
+ assert.equal(runHolds(repair,['pr1']),false);
+ assert.equal(runHolds(project,['pr13444']),true,'a run scoped to no PR or issue holds the repository');
+ assert.equal(runHolds(project,[],['u/1']),true);
+ assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
 });

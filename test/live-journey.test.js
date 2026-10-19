@@ -171,7 +171,7 @@ test('a journey rebuilt mid-animation restores its open lanes instead of replayi
 
 test('the live journey draws the commit timeline between the status and the controls, with the station rows', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/<div class="jl-ask"[\s\S]*?\$\{isLive&&entry\?jlTimeline\(entry\.pr\):''\}\n\s*<div class="jl-controls/);
+  assert.match(app,/<div class="jl-ask"[\s\S]*?\$\{isLive&&entry\?jlTimeline\(entry\.pr,entry\.run\):''\}\n\s*<div class="jl-controls/);
   const rows=app.match(/const TL_ROWS=\[([\s\S]*?)\];/)[1];
   for(const k of ['agent','ci','images','advisor','ready','rabbit','e2e'])assert.match(rows,new RegExp(`'${k}'\]`),`${k} has a row`);
 });
@@ -210,4 +210,16 @@ test('the orb flies from PR Advisor straight to CodeRabbit on a repair lap that 
   assert.equal(fly({skips:[7],loop:9},[...first,[8,1,true,true],...lap]),'5>6 6>7 7>8 8>1oL 5>6L 6>8L 8>9L');
   assert.equal(fly({skips:[7],loop:null},[[5,6,false,false],[6,7,false,false],[7,8,false,false]]),'5>6 6>8','a head with no repair has only its own journey');
   assert.equal(fly({loop:9},[[6,7,false,true],[7,8,false,true]]),'6>7L 7>8L','nothing passed by, nothing skipped');
+});
+
+test('a launched issue\'s timeline starts with the agent\'s local stages before any push', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const stage=app.match(/const ISSUE_STAGE=\{[^\n]*\};/)[0],src=app.slice(app.indexOf('function tlStages(run,now){'),app.indexOf('function jlTimeline('));
+  const JS={issue:0,change:1,local:1,push:3};
+  const run={status:'running',startedAt:'2026-10-19T15:40:00Z',progress:[{at:'2026-10-19T15:40:30Z',stage:'review'},{at:'2026-10-19T15:41:00Z',stage:'repair'},{at:'2026-10-19T15:42:00Z',stage:'repair'},{at:'2026-10-19T15:43:57Z',stage:'checks'}]};
+  const out=new Function('JS',`${stage}${src};return tlStages;`)(JS)(run,Date.parse('2026-10-19T15:45:00Z'));
+  assert.deepEqual(out.map(s=>[s.label,new Date(s.a).toISOString().slice(11,19),s.b&&new Date(s.b).toISOString().slice(11,19)]),
+    [['preparing','15:40:00','15:40:30'],['reading the issue','15:40:30','15:41:00'],['implementing','15:41:00','15:43:57'],['testing locally','15:43:57',null]],'one segment per stage, the current one open');
+  assert.match(app,/const d=pr\.issue\?\(run\?\.startedAt\?\{laps:\[\{oid:'',title:pr\.title,at:run\.startedAt\}\],since:run\.startedAt\}:null\):lapsFor\(pr\);/,'no push history is asked for an issue with no PR');
+  assert.match(app,/jlTimeline\(entry\.pr,entry\.run\)/);
 });

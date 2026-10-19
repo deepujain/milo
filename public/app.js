@@ -1,7 +1,7 @@
 import {modelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,loopBand,prRunActivity,runCoversPR,runReport,isCommandEntry,stripStage} from './run-progress.js';
+import {journeySteps,loopBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE2E} from './readiness.js';
@@ -260,9 +260,9 @@ const viewRepos=()=>{const p=project();return p?[p.repo]:null;};
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 /* Mirrors the server: one write agent per PR; a write run without selected PRs holds its whole repository.
    Without prIds the check asks whether the repository is fully free (Launch, project-wide actions). */
-function holdsWork(r,want,prIds){
+function holdsWork(r,want,prIds,issueUrls){
  if(r.readOnly||want&&!runRepos(r).some(x=>want.has(x.toLowerCase())))return false;
- const held=runPRIds(r);return !prIds?.length||!held.length||held.some(id=>prIds.includes(id));
+ return runHolds(r,prIds||[],issueUrls||[]);
 }
 function agentBlocker(repos=viewRepos(),prIds){
  if(batchHolds(repos))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
@@ -271,11 +271,11 @@ function agentBlocker(repos=viewRepos(),prIds){
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
  const r=runs.find(r=>holdsWork(r,want,prIds));
  if(!r)return '';
- const nums=[...new Set(runPRIds(r).map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
- const label=`${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:''} is running`;
+ const nums=[...new Set(runPRIds(r).map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))],issues=r.issueTask==='implement'?(r.issueUrls||[]).map(u=>'#'+String(u).split('/').pop()):[];
+ const label=`${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:issues.length?` for ${issues.join(', ')}`:''} is running`;
  if(prIds?.length&&nums.length)return `${label}. Pulsar runs one agent per PR, so actions on ${nums.length>1?'those PRs':'that PR'} unlock when it finishes. Other PRs can run now.`;
  const where=want?'':` in ${runRepos(r).map(projectNameByRepo).join(', ')}`;
- return `${label}${where}. ${nums.length?'This action needs the whole repository':'It holds the whole repository'}, so it unlocks when that run finishes. Other projects can run now.`;
+ return `${label}${where}. ${nums.length||issues.length?'This action needs the whole repository':'It holds the whole repository'}, so it unlocks when that run finishes. Other projects can run now.`;
 }
 function busyRun(repos=viewRepos(),prIds){
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
@@ -289,12 +289,12 @@ function busyShort(repos,prIds){
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
 const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
-// Issue Launches each work in their own worktree, so as on the server they only clash on the same issue.
+// Issue Launches each work in their own worktree, so as on the server they clash only on the same issue.
 function issueBlocker(repo,url){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns(),want=String(repo).toLowerCase();
  if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
- const r=runs.find(r=>!r.readOnly&&runRepos(r).some(x=>x.toLowerCase()===want)&&(r.issueTask==='implement'&&r.issueUrls?.length?r.issueUrls.includes(url):true));
+ const r=runs.find(r=>holdsWork(r,new Set([want]),[],[url]));
  if(!r)return '';
  return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
 }
@@ -4064,7 +4064,7 @@ function churnSplit(laps,me){
    push was the head, so idle stretches, when neither an agent nor GitHub worked, line up across rows. */
 const TL_ROWS=[[JS.change,'agent'],[JS.ci,'ci'],[JS.images,'images'],[JS.review,'advisor'],[JS.ready,'ready'],[JS.rabbit,'rabbit'],[JS.e2e,'e2e']];
 const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
-const tlDur=ms=>{const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
+const tlDur=ms=>{if(!(ms>0))return '0m';const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
 const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
 // A Loop's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
@@ -4077,8 +4077,17 @@ function tlAgent(pr,now){
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   return out;});
 }
-function jlTimeline(pr){
- const d=lapsFor(pr);if(!d?.laps?.length)return '';
+// Before its PR exists a launched issue's agent works locally, one stage after another, so its timeline starts there.
+function tlStages(run,now){
+ const end=run.status==='running'?now:Date.parse(run.finishedAt||run.lastActivityAt)||now,out=[];
+ const add=(stage,t)=>{const last=out.at(-1);if(last?.stage===stage)return;if(last)last.b=t;const [station,label]=ISSUE_STAGE[stage]||ISSUE_STAGE.review;out.push({a:t,b:null,stage,station,label,wait:false,r:run});};
+ add('prepare',Date.parse(run.startedAt));
+ for(const p of run.progress||[]){const t=Date.parse(p.at);if(p.stage&&Number.isFinite(t))add(p.stage,t);}
+ if(out.length)out.at(-1).b=run.status==='running'?null:end;
+ return out;
+}
+function jlTimeline(pr,run=null){
+ const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return '';
  const now=Date.now(),laps=[...d.laps].sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
  const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...extra}:null;};
  // Each push owns its own checks; the agent and the draft state fall in the push that was the head at the time.
@@ -4087,8 +4096,8 @@ function jlTimeline(pr){
   cells.e2e=(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[l.e2e?.verdict]||'none')).filter(Boolean);
   return {l,from,to,cells};});
  const within=(a,b)=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:null);
- const agent=tlAgent(pr,now).filter(s=>s.a>=Date.parse(d.since||0)||(s.b??now)>=rows[0].from);
- for(const s of agent){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r});}
+ const agent=pr.issue?tlStages(run,now):tlAgent(pr,now).filter(s=>s.a>=Date.parse(d.since||0)||(s.b??now)>=rows[0].from);
+ for(const s of agent){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r,...(s.label?{label:s.label,station:s.station}:{})});}
  // Draft until the PR leaves draft, ready after, and back to draft if it is converted again.
  const ev=[...(d.draft?.events||[])].sort((a,b)=>a.at.localeCompare(b.at));let draft=ev.length?!ev[0].draft:Boolean(d.draft?.isDraft);
  const draftAt=t=>{let v=draft;for(const e of ev)if(Date.parse(e.at)<=t)v=e.draft;return v;};
@@ -4110,20 +4119,20 @@ function jlTimeline(pr){
  const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>c.map(s=>({k,s}))).sort((a,b)=>a.s.a-b.s.a),ends=[];
   for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2,x(it.s.b));let i=ends.findIndex(e=>e+0.4<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
   return {items,count:Math.max(1,ends.length)};};
- const runSeg=(r,{k,s,lane,l,w})=>{const text=w>7?`${JOURNEY_STATIONS[stationOf(k)][1]} ${tlDur(s.b-s.a)}`:w>2.4?'':null;
-  return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
+ const runSeg=(r,{k,s,lane,l,w})=>{const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w>7?`${what} ${tlDur(s.b-s.a)}`:w>2.4?'':null;
+  return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
  return `<section class="jl-tl" aria-label="Agent timeline of this PR's pushes">
-  <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><span class="jl-tl-sum"><em class="tl-agent" title="An agent working on this PR">Agent ${tlDur(sum(agentWork))}</em><em class="tl-hosted" title="GitHub running checks, gates or E2E">GitHub ${tlDur(sum(hosted))}</em><em class="tl-idle" title="Nothing working on the PR for 10 minutes or more">Idle ${tlDur(sum(idle))}</em></span>
+  <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><span class="jl-tl-sum">${[['tl-agent','An agent working on this PR','Agent',agentWork],['tl-hosted','GitHub running checks, gates or E2E','GitHub',hosted],['tl-idle','Nothing working on the PR for 10 minutes or more','Idle',idle]].filter(([,,,l])=>sum(l)>0).map(([c,t,w,l])=>`<em class="${c}" title="${t}">${w} ${tlDur(sum(l))}</em>`).join('')}</span>
    <span class="jl-tl-key">${TL_ROWS.map(([i,k])=>`<span title="${esc(JOURNEY_STATIONS[i][1])}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</span>`).join('')}</span>
-   <small>${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours</small></header>
+   <small>${pr.issue?'not pushed yet':`${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours`}</small></header>
   <div class="jl-tl-body">
-   <div class="jl-tl-labels">${rows.map(r=>{const n=lanes(r).count;return `<div class="jl-tl-commit tone-${ciTone(r.l)} ${head(r)?'head':''}" style="--lanes:${n}" title="${esc(`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}\n${r.l.title||''}`)}"><i class="jl-tl-gem"></i><span><code>${esc(r.l.oid.slice(0,7))}</code>${head(r)?'<b>head</b>':''}<small>${tlClock(r.from)} · head ${tlDur(r.to-r.from)}${r.idle.length?` · idle ${tlDur(sum(r.idle))}`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
+   <div class="jl-tl-labels">${rows.map(r=>{const n=lanes(r).count;return `<div class="jl-tl-commit tone-${ciTone(r.l)} ${head(r)?'head':''}" style="--lanes:${n}" title="${esc(`${pr.issue?`#${pr.number} started ${tlClock(r.from)}`:`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`}\n${r.l.title||''}`)}"><i class="jl-tl-gem"></i><span><code>${r.l.oid?esc(r.l.oid.slice(0,7)):'local'}</code>${head(r)?`<b>${pr.issue?'not pushed':'head'}</b>`:''}<small>${pr.issue?`started ${tlClock(r.from)} · working ${tlDur(r.to-r.from)}`:`${tlClock(r.from)} · head ${tlDur(r.to-r.from)}`}${r.idle.length?` · idle ${tlDur(sum(r.idle))}`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
    <div class="jl-tl-plot">
     ${idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${x(b)-x(a)>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
     ${rows.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
      return `<div class="jl-tl-lane ${head(r)?'head':''} tone-${ciTone(r.l)}" style="--lanes:${count}">
       <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
-      <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`)}"></i>
+      <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(pr.issue?`Agent started ${tlClock(r.from)}`:`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`)}"></i>
       ${items.map(it=>runSeg(r,it)).join('')}
       ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
      </div>`;}).join('')}
@@ -4302,7 +4311,7 @@ function journeyLive({compact=false,project=null}={}){
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
-  ${isLive&&entry?jlTimeline(entry.pr):''}
+  ${isLive&&entry?jlTimeline(entry.pr,entry.run):''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;

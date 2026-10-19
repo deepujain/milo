@@ -109,6 +109,16 @@ const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.
 // A project run (pulsar repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
 // and afterwards the PRs it refreshed, which its prResults record.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
+/* Whether a running write agent blocks new work in the same repository. Each PR repairs in its own worktree and each
+   issue Launch in its own, so a PR run clashes only on the same PR and a Launch only on the same issue; a run scoped to
+   neither (project Repair) holds the whole repository. Pass no PRs and no issues to ask whether the repository is free. */
+export function runHolds(run,prIds=[],issueUrls=[]){
+ const held=[run.prId,...(run.prIds||[])].filter(Boolean),launch=run.issueTask==='implement'&&run.issueUrls?.length>0;
+ if(!prIds.length&&!issueUrls.length)return true;
+ if(launch)return issueUrls.some(u=>run.issueUrls.includes(u));
+ if(!held.length)return true;
+ return held.some(id=>prIds.includes(id));
+}
 export function runCoversPR(run,pr){
  if(run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url))return true;
  if(!projectRun(run))return false;

@@ -9,7 +9,7 @@ import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {loopDecision,pendingChecks,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
-import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
+import {addProgress,agentProgress,reportTracker,stripStage,runHolds} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -536,14 +536,14 @@ const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start thi
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
-// Issue Launches each work in their own worktree, so two of them in one repository only clash on the same issue.
 function assertAgentSlot(repos,prIds=[],issueUrls=[]){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
- const clash=store.state.runs.find(r=>{if(!processes.has(r.id)||r.readOnly||!(r.scope||[]).some(s=>want.has(s.toLowerCase())))return false;if(issueUrls.length&&r.issueTask==='implement'&&r.issueUrls?.length)return r.issueUrls.some(u=>issueUrls.includes(u));const held=runPRIds(r);return !prIds.length||!held.length||held.some(id=>prIds.includes(id));});
+ const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls));
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
+ if(clash.issueTask==='implement'&&clash.issueUrls?.length)throw busyError(issueUrls.length?'A launch for this issue is already running. Start this when it finishes.':`A launch is working in ${repo}, and this action needs the whole repository. Start this when it finishes.`);
  if(prIds.length&&held.length){const nums=held.filter(id=>prIds.includes(id)).map(id=>'#'+(store.state.prs.find(p=>p.id===id)?.number||'?'));throw busyError(`An agent is already working on ${nums.join(', ')} in ${repo}. Pulsar runs one agent per PR. Start this when it finishes.`);}
  throw busyError(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
 }

@@ -245,3 +245,13 @@ test('a full suite counts one set of tests everywhere: the lanes, the ticket and
  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/tests=list\.some\(j=>'test' in j\)\?list\.filter\(j=>j\.test\)/,'the lanes take the server\'s test set, not their own filter');
 });
+
+test('a run whose jobs cannot be read keeps the jobs last read for it, so the station never drops to one empty run',async()=>{
+ const {lastJobs}=await import('../lib/ci-evidence.js'),src=await (await import('node:fs/promises')).readFile(new URL('../lib/ci-evidence.js',import.meta.url),'utf8');
+ const list=[{name:'Suite: a (docker)',state:'failed',phase:'runtime',test:true},{name:'Suite: b (docker)',state:'passed',phase:'runtime',test:true}];
+ const pr={evidence:{dispatched:[{id:9,list}]}};
+ const [run]=dispatchJobs([{id:9,event:'workflow_dispatch',name:'E2E PR #7 (x)',status:'in_progress',created_at:'2026-10-01T10:00:00Z',head_sha:H,html_url:'u9',jobList:lastJobs(pr,9)}]);
+ assert.deepEqual([run.jobs.tests.total,run.jobs.tests.failed],[2,1]);
+ assert.deepEqual(lastJobs(pr,10),[],'a run never read before has no jobs to keep');
+ assert.match(src,/\(\)=>\(\{\.\.\.r,jobList:lastJobs\(pr,r\.id\)\}\)/,'a failed read falls back to them');
+});
