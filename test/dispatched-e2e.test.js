@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readiness,dispatchMembers} from '../public/readiness.js';
-import {dispatchedWorkflows,dispatchJobs,jobPhase,dispatchSelection} from '../lib/ci-evidence.js';
+import {dispatchedWorkflows,dispatchJobs,jobPhase,dispatchSelection,runJobs,isTestJob} from '../lib/ci-evidence.js';
 import {nextAction,agentStateKey,watchReport} from '../public/pr-status.js';
 import {createLiveStatus} from '../lib/github-live.js';
 const withReady=(pr,x)=>{const p={...pr,readiness:{...x.summary,head:H}};p.readiness.key=agentStateKey(p);return p;};
@@ -227,4 +227,21 @@ test('a set counts its tests apart from the setup, image and summary jobs every 
  assert.equal(jobPhase('Onboarding: resumes interrupted setup from recorded progress (docker) / no provider credential'),'runtime','a matrix test is a test, even with setup in its title');
  assert.deepEqual([r.jobs.passed,r.jobs.failed,r.jobs.total],[5,3,8],'job counts still match GitHub');
  assert.deepEqual(r.jobs.tests,{total:4,passed:2,failed:2,running:0});
+});
+
+test('a full suite counts one set of tests everywhere: the lanes, the ticket and the station read the same jobs',async()=>{
+ const tests=Array.from({length:110},(_,k)=>job(`Suite: case ${k} (docker)`,k<9?'failed':k<12?'running':'passed'));
+ const jobList=[job('generate-matrix','passed'),job('base-image-publication','passed'),job('jetson-nvmap-gpu','skipped'),job('Protected managed-image startup (linux/amd64)','passed'),...tests];
+ const [run]=dispatchJobs([{id:9,event:'workflow_dispatch',name:'E2E PR #7 (v)',status:'in_progress',created_at:'2026-10-01T12:00:00Z',head_sha:H,html_url:'u9',jobList}]);
+ const lanes=run.list.filter(j=>j.test);
+ assert.equal(run.list.length,jobList.length,'no job past the first hundred is dropped');
+ assert.equal(lanes.length,run.jobs.tests.total,'a lane per counted test');
+ assert.equal(lanes.length,111,'workflow-id plumbing and skipped jobs are not tests; named startup checks are');
+ assert.equal(lanes.filter(j=>j.state==='failed').length,run.jobs.tests.failed);
+ assert.equal(jobList.filter(j=>j.state!=='skipped'&&isTestJob(j.name)).length,run.jobs.tests.total,'the churn table counts by the same rule');
+ const pages=[];const all=await runJobs('repos/a/b',9,async args=>{const page=Number(args[1].match(/page=(\d+)$/)[1]);pages.push(page);
+  return JSON.stringify({total_count:114,jobs:jobList.slice((page-1)*100,page*100)});});
+ assert.deepEqual([all.length,pages],[114,[1,2]],'a run\'s jobs are read past the first page');
+ const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/tests=list\.some\(j=>'test' in j\)\?list\.filter\(j=>j\.test\)/,'the lanes take the server\'s test set, not their own filter');
 });

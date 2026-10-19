@@ -67,6 +67,6 @@ test('gate runs saved without their job list are read once so each job gets a la
     throw new Error(`unexpected ${args[1]}`);};
   assert.equal(await backfillGateJobs(prs,gh),1);
   assert.deepEqual(old.jobs.list.map(j=>[j.name,j.state]),[['Build','success'],['Specialist / Docs','success']]);
-  assert.deepEqual(asked,['repos/o/r/actions/runs/7/jobs?per_page=100'],'runs that already list jobs, or were skipped, are not read');
+  assert.deepEqual(asked,['repos/o/r/actions/runs/7/jobs?per_page=100&page=1'],'runs that already list jobs, or were skipped, are not read');
   assert.equal(await backfillGateJobs(prs,gh),0,'a second pass reads nothing');
 });

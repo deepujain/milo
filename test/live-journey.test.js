@@ -119,7 +119,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
-  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local \+ checks'\],\['commit','Commit','local \+ hooks'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['eye','PR Advisor','after CI'\],\['pr','Ready','leaves draft'\],\['scan','CodeRabbit','after ready'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI and Images on each push, then the Advisor, leaves draft, then CodeRabbit and the E2E selected for the PR, approval last, and problems loop back to Repair');
+  assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local \+ checks'\],\['commit','Commit','local \+ hooks'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['eye','PR Advisor','after CI'\],\['pr','Exit draft','once per PR'\],\['scan','CodeRabbit','after ready'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI and Images on each push, then the Advisor, leaves draft, then CodeRabbit and the E2E selected for the PR, approval last, and problems loop back to Repair');
   assert.doesNotMatch(app,/JL_DROP|jlRowY|islandBase|jl-inner forked/,'the track stays one straight line');
   assert.match(app,/PARALLEL=\[JS\.ci,JS\.images\]/,'a push starts CI and Images together; CodeRabbit waits for ready for review');
   assert.match(app,/PARALLEL\.includes\(i\)&&\(f\.islands\?\.\[i\]\|\|\[\]\)\.some\(c=>c\.state==='run'\);/,'each of them still running glows, not only the one the orb is on');
@@ -134,7 +134,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
-  assert.match(app,/if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\.length>1\?`\$\{tests\.filter\(l=>l\.state==='pass'\)\.length\}\/\$\{tests\.length\} E2E tests passed`:`\$\{runs\.filter\(w=>w\.status==='completed'&&w\.conclusion==='success'\)\.length\}\/\$\{runs\.length\} E2E passed`/,'the ticket counts passed E2E runs, or the tests of a lone run as its lanes do, while the chip says how many run');
+  assert.match(app,/const tests=runs\.length===1&&runs\[0\]\.jobs\?\.tests\?\.total>1\?runs\[0\]\.jobs\.tests:null;\n\s*if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\?`\$\{tests\.passed\|\|0\}\/\$\{tests\.total\} E2E tests passed`/,'the ticket counts the server\'s tests for one run');
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|f\.status;/,'the ticket shows its own status');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
@@ -167,4 +167,47 @@ test('a journey rebuilt mid-animation restores its open lanes instead of replayi
  const [app,css]=await Promise.all(['../public/app.js','../public/styles.css'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
  assert.match(app,/classList\.add\("island-restore"\)/,'a rebuilt island is marked for restoring');
  assert.match(css,/\.jl-track\.island-restore,\.jl-track\.island-restore \*\{transition:none!important\}/,'the mark turns off the entrance transitions');
+});
+
+test('the live journey draws the commit timeline between the status and the controls, with the station rows', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/<div class="jl-ask"[\s\S]*?\$\{isLive&&entry\?jlTimeline\(entry\.pr\):''\}\n\s*<div class="jl-controls/);
+  const rows=app.match(/const TL_ROWS=\[([\s\S]*?)\];/)[1];
+  for(const k of ['agent','ci','images','advisor','ready','rabbit','e2e'])assert.match(rows,new RegExp(`'${k}'\]`),`${k} has a row`);
+});
+
+test('the ticket shows the size before a repair only up to where the replay looped back, and names it so', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/i>=JS\.push\?\(sz&&i<=f\.loop\?sz\.before:f\.diff\):null;/,'a station past the loop shows the PR total now');
+  assert.match(app,/before:\{\.\.\.sized,label:'before repair'\}/);
+});
+
+test('a newer size count stops the roll still running, so skipping ahead never leaves an earlier number on the ticket', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const run=node\.jlRoll=\(node\.jlRoll\|\|0\)\+1;\n\s*if\(!motion\|\|from===to\)/);
+  assert.match(app,/tick=now=>\{if\(!node\.isConnected\|\|node\.jlRoll!==run\)return;/);
+});
+
+test('Exit draft is passed by when the PR left draft before the current head, and flown over on that head', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=app.slice(app.indexOf('function draftExit(pr){'),app.indexOf('function lapsFor(pr){'));
+  const run=(pr,data)=>new Function('lapsCache',src+';return draftExit;')(new Map([[pr.id,{data}]]))(pr);
+  const ready={at:'2026-10-19T10:30:00Z',draft:false},laps=oid=>[{oid:'old',at:'2026-10-19T06:00:00Z'},{oid:'new',at:'2026-10-19T12:00:00Z'}];
+  assert.equal(run({id:1,isDraft:true},null).state,'draft');
+  assert.deepEqual(run({id:1,headRefOid:'old'},{draft:{events:[ready]},laps:laps()}),{state:'exited',at:ready.at},'left draft on this head');
+  assert.deepEqual(run({id:1,headRefOid:'new'},{draft:{events:[ready]},laps:laps()}),{state:'earlier',at:ready.at},'a repair pushed after it left draft');
+  assert.equal(run({id:1,headRefOid:'new'},{draft:{events:[]},laps:laps()}).state,'never','opened ready for review');
+  assert.equal(run({id:1,headRefOid:'new'},null).state,'unknown');
+  assert.match(app,/if\(\['earlier','never'\]\.includes\(exit\.state\)\)\{.*base\.skips=\[JS\.ready\];\}/);
+  assert.match(app,/for\(const i of f\.skips\|\|\[\]\)for\(let k=legs\.length-1;k>0;k--\)/,'the orb flies over a passed-by station');
+});
+
+test('the orb flies from PR Advisor straight to CodeRabbit on a repair lap that passes Exit draft by, and stops there on the first pass', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const loop=app.match(/ for\(const i of f\.skips\|\|\[\]\)for\(let k=legs\.length-1;k>0;k--\)\{[^\n]*\n[^\n]*\n/)[0];
+  const fly=(f,legs,commits=null)=>{new Function('f','legs','commits',loop)(f,legs,commits);return legs.map(([a,b,orbit,lap])=>`${a}>${b}${orbit?'o':''}${lap?'L':''}`).join(' ');};
+  const first=[[5,6,false,false],[6,7,false,false],[7,8,false,false]],lap=[[5,6,false,true],[6,7,false,true],[7,8,false,true],[8,9,false,true]];
+  assert.equal(fly({skips:[7],loop:9},[...first,[8,1,true,true],...lap]),'5>6 6>7 7>8 8>1oL 5>6L 6>8L 8>9L');
+  assert.equal(fly({skips:[7],loop:null},[[5,6,false,false],[6,7,false,false],[7,8,false,false]]),'5>6 6>8','a head with no repair has only its own journey');
+  assert.equal(fly({loop:9},[[6,7,false,true],[7,8,false,true]]),'6>7L 7>8L','nothing passed by, nothing skipped');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLaps,lapRuns,lapsQuery,lapChecksQuery,lapStations,rabbitVerdict,LAP_COMMITS} from '../lib/laps.js';
+import {parseLaps,lapRuns,lapsQuery,lapChecksQuery,lapStations,rabbitVerdict,bursts,lapSpans,LAP_COMMITS,LAP_GAP_MS} from '../lib/laps.js';
 
 const since='2026-10-12T23:00:00Z';
 const commit=(oid,at,{ci=null,parents=1}={})=>({commit:{oid,messageHeadline:`commit ${oid}`,committedDate:at,parents:{totalCount:parents},statusCheckRollup:ci?{state:ci}:null}});
@@ -28,7 +28,9 @@ test('gate rounds count the heads a review gate ran on; E2E counts dispatched ru
     {event:'workflow_dispatch',display_title:'E2E (#12889)',status:'in_progress',conclusion:null},
     {event:'workflow_dispatch',display_title:'E2E for PR #12890',status:'completed',conclusion:'success'}];
   const r=lapRuns(runs,{number:12889});
-  assert.deepEqual(r.gates,{runs:2,passed:1,failed:1,running:0,heads:1,byHead:{[sha(1)]:'failed'}},'skipped passes and other PRs do not count');
+  const {spans,...gates}=r.gates;
+  assert.deepEqual(gates,{runs:2,passed:1,failed:1,running:0,heads:1,byHead:{[sha(1)]:'failed'}},'skipped passes and other PRs do not count');
+  assert.equal(spans[sha(1)].length,1,'the head\'s gate runs draw on the timeline');
   assert.deepEqual(r.e2e,{runs:2,passed:0,failed:1,running:1,latest:null});
 });
 
@@ -75,15 +77,32 @@ test('a push splits its checks into the CI, Images and CodeRabbit stations', () 
 test('every page of a busy head\'s checks is read', async () => {
   assert.match(lapChecksQuery('NVIDIA/NemoClaw',['a1','b2'],['','cur']),/c1:object\(oid:"b2"\)\{\.\.\. on Commit\{statusCheckRollup\{contexts\(first:100,after:"cur"\)\{pageInfo\{hasNextPage endCursor\}/);
   const {fetchLaps}=await import('../lib/laps.js'),now=Date.parse('2026-10-19T08:00:00Z'),oid='f'.repeat(40);
-  const ctx=(name,conclusion)=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion,checkSuite:{workflowRun:{workflow:{name:'CI'}}}});
+  const ctx=(name,conclusion)=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion,startedAt:'2026-10-19T07:01:00Z',completedAt:'2026-10-19T07:09:00Z',checkSuite:{workflowRun:{workflow:{name:'CI'}}}});
   const gh=async args=>{const q=args.find(a=>String(a).startsWith('query='))||'';
-    if(/headRefOid commits/.test(q))return JSON.stringify({data:{repository:{pullRequest:{headRefOid:oid,commits:{nodes:[{commit:{oid,committedDate:'2026-10-19T07:00:00Z',parents:{totalCount:1},statusCheckRollup:{state:'SUCCESS'}}}]},reviews:{nodes:[]},reviewThreads:{nodes:[]}}}}});
+    if(/headRefOid /.test(q))return JSON.stringify({data:{repository:{pullRequest:{headRefOid:oid,commits:{nodes:[{commit:{oid,committedDate:'2026-10-19T07:00:00Z',parents:{totalCount:1},statusCheckRollup:{state:'SUCCESS'}}}]},reviews:{nodes:[]},reviewThreads:{nodes:[]},createdAt:'2026-10-19T06:00:00Z',isDraft:false,timelineItems:{nodes:[{__typename:'ReadyForReviewEvent',createdAt:'2026-10-19T07:20:00Z'}]}}}}});
     if(/after:"p2"/.test(q))return JSON.stringify({data:{repository:{c0:{statusCheckRollup:{contexts:{pageInfo:{hasNextPage:false},nodes:[{__typename:'StatusContext',context:'CodeRabbit',state:'SUCCESS',description:'Review completed'}]}}}}}});
     if(/statusCheckRollup\{contexts/.test(q))return JSON.stringify({data:{repository:{c0:{statusCheckRollup:{contexts:{pageInfo:{hasNextPage:true,endCursor:'p2'},nodes:[ctx('unit','SUCCESS')]}}}}}});
     return JSON.stringify({workflow_runs:[{event:'workflow_dispatch',name:'E2E PR #9 (x)',display_title:'E2E PR #9 (x)',id:1,status:'in_progress',created_at:'2026-10-19T07:30:00Z'}],total_count:1});};
   const d=await fetchLaps({repo:'NVIDIA/NemoClaw',number:9,evidence:{}},async args=>/\/jobs\?/.test(args[1]||'')?JSON.stringify({jobs:[]}):gh(args),now);
   assert.equal(d.laps[0].stations.rabbit,'passed','CodeRabbit on the second page counts');
   assert.equal(d.laps[0].e2e.verdict,'running','a dispatched run that has not reached its jobs is running');
+  assert.deepEqual(d.laps[0].spans.ci,[{from:'2026-10-19T07:01:00Z',to:'2026-10-19T07:09:00Z'}],'the timeline draws CI where it ran');
+  assert.deepEqual(d.laps[0].spans.e2e,[{from:'2026-10-19T07:30:00Z',to:null}],'a running E2E run is open-ended');
+  assert.deepEqual(d.draft,{createdAt:'2026-10-19T06:00:00Z',isDraft:false,events:[{at:'2026-10-19T07:20:00Z',draft:false}]});
+});
+
+test('timeline spans merge runs close together and keep long gaps as separate bursts', () => {
+  const t=m=>new Date(Date.parse('2026-10-19T06:00:00Z')+m*60000).toISOString();
+  assert.equal(LAP_GAP_MS,10*60000);
+  assert.deepEqual(bursts([{from:t(30),to:t(40)},{from:t(0),to:t(20)},{from:t(25),to:t(28)},{from:t(260),to:t(270)}]),
+    [{from:t(0),to:t(40)},{from:t(260),to:t(270)}],'a CI rerun hours later is its own burst, so the idle hours between show');
+  assert.deepEqual(bursts([{from:t(0),to:null},{from:t(90),to:t(95)}]),[{from:t(0),to:null}],'an open run absorbs what follows it');
+  const run=(name,status,conclusion,from,to)=>({__typename:'CheckRun',name,status,conclusion,startedAt:from,completedAt:to,checkSuite:{workflowRun:{workflow:{name:'CI'}}}});
+  const s=lapSpans([run('unit','COMPLETED','SUCCESS',t(0),t(8)),run('lint','IN_PROGRESS',null,t(5),null),run('skip','COMPLETED','SKIPPED',t(0),t(0)),
+    {__typename:'StatusContext',context:'CodeRabbit',state:'SUCCESS',description:'Review completed',createdAt:t(12)}]);
+  assert.deepEqual(s.ci,[{from:t(0),to:null}],'a running check leaves CI open');
+  assert.deepEqual(s.rabbit,[{from:t(12),to:t(12)}],'a status with no duration is a point in time');
+  assert.equal(s.images,null,'a station with nothing run draws nothing');
 });
 
 test('each push names the author of the commit it ends at, for the yours, teammates and main split', async () => {

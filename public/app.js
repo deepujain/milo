@@ -2855,7 +2855,7 @@ const JOURNEY_MODES={
 /* Issue, repair and the commit happen locally; the push (after its pre-push hooks), CI, automated review, dispatched E2E
    and approval on GitHub. Repairing and testing locally are one loop, so local checks are lanes at Repair, and the hooks
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Ready','leaves draft'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 // A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit and the qualification that waits for it.
 const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,queue:10,main:11},PARALLEL=[JS.ci,JS.images];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
@@ -3340,9 +3340,9 @@ function rowStatus(frame,pr){
  if(!/GitHub access/.test(frame.status||''))frame.status=statusLine(pr);
  // The chip says how many E2E runs are still going; the ticket has room for how many of this head's runs passed.
  const ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null,runs=(ev?.dispatched||[]).filter(w=>!w.earlier);
- // One run opens as a lane per test, so the ticket counts those tests, as the station does.
- const tests=runs.length===1?dispatchLanes(pr).filter(l=>!l.stale):[];
- if(frame.status==='E2E running'&&runs.length)frame.ticketStatus=tests.length>1?`${tests.filter(l=>l.state==='pass').length}/${tests.length} E2E tests passed`:`${runs.filter(w=>w.status==='completed'&&w.conclusion==='success').length}/${runs.length} E2E passed`;
+ // One run counts its tests the way the server counted them, so the ticket, the lanes and the station agree.
+ const tests=runs.length===1&&runs[0].jobs?.tests?.total>1?runs[0].jobs.tests:null;
+ if(frame.status==='E2E running'&&runs.length)frame.ticketStatus=tests?`${tests.passed||0}/${tests.total} E2E tests passed`:`${runs.filter(w=>w.status==='completed'&&w.conclusion==='success').length}/${runs.length} E2E passed`;
  return frame;
 }
 // The next-step note under the caption already carries this sentence, so the caption keeps only the rest.
@@ -3660,7 +3660,7 @@ function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
  if(!members.length)return row?[plainLane('dispatch-none','Dispatched E2E','rocket','warn',row.state==='needs-assessment'?'activity unknown':'not run yet',row.reason)]:[];
  // One run alone would only repeat the station, so it opens as one lane per test it runs, failed setup included.
- const only=members.length===1&&members[0].state!=='stale'?members[0]:null,tests=(only?.list||[]).filter(j=>j.state!=='skipped'&&(j.phase==='runtime'||j.state==='failed'));
+ const only=members.length===1&&members[0].state!=='stale'?members[0]:null,list=only?.list||[],tests=list.some(j=>'test' in j)?list.filter(j=>j.test):list.filter(j=>j.state!=='skipped'&&(j.phase==='runtime'||j.state==='failed'));
  if(tests.length>1)return tests.map((j,k)=>{const state=GATE_STATE[j.state]||'warn',short=j.name.replace(/\s+\/\s+.*$/,'');
   return {...plainLane(`dispatch-${only.id}:${k}`,j.name,'rocket',state,{pass:'passed',fail:'failed',run:j.state==='pending'?'queued':'running'}[state]||j.state,`${j.name}.\nPart of ${only.name}.`),gate:false,label:short.length>36?`${short.slice(0,35)}…`:short,waiting:j.state==='pending'};});
  return members.map(m=>{const state=GATE_STATE[m.state]||'run',all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
@@ -3872,17 +3872,21 @@ function liveFrame(pr,run,local,worktree=local){
  // A launched PR's journey before the PR is the Research tab's; Repair and Commit light up here only for a later repair.
  const from=launchedFrom(pr),before=from&&!last?JS.push:0;
  if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Commit light up here if the PR needs a repair.`;
- // The replay shows the PR before the repair, then what the repair changed, then the PR total now.
+ // The replay shows the PR before the repair up to where it looped back, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  // Checks and hooks Pulsar has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
  const locals=localLanes(last,pr).filter(l=>l.word!=='no record');
- const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'PR total'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
+ const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'before repair'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
- if(!base.islands[JS.ready]?.length){subs[JS.ready]=pr.isDraft?'still a draft':'ready for review';if(pr.isDraft)delete subTones[JS.ready];else subTones[JS.ready]='pass';}
+ // Exit draft happens once: on the push that left draft. A PR out of draft before this push, or opened ready, passes it by.
+ const exit=draftExit(pr);
+ if(['earlier','never'].includes(exit.state)){subs[JS.ready]=exit.state==='never'?'opened ready':`out of draft ${tlClock(exit.at)}`;delete subTones[JS.ready];base.skips=[JS.ready];}
+ else if(exit.state==='exited'){subs[JS.ready]=`left draft ${tlClock(exit.at)}`;subTones[JS.ready]='pass';}
+ else if(!base.islands[JS.ready]?.length){subs[JS.ready]=exit.state==='draft'?'still a draft':'out of draft';if(exit.state==='draft')delete subTones[JS.ready];else subTones[JS.ready]='pass';}
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
  const gate=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review),spec=gateRun(pr,gate||{})?.specialists,blocking=gate?.tally?.blocking||0;
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
@@ -4013,6 +4017,16 @@ const COMMIT_CI={SUCCESS:['pass','CI passed'],FAILURE:['fail','CI failed'],ERROR
 /* Churn on the selected PR over the last day: how many pushes, what CI made of them, and how many of those heads the
    Advisor and dispatched E2E got to. Read on demand, five minutes at a time. */
 const lapsCache=new Map();
+/* Where a PR stands on leaving draft: still a draft, left it on the current head, left it before the current head was
+   pushed (a later repair), or never was one. Unknown until the PR's draft events load. */
+function draftExit(pr){
+ if(pr.isDraft)return {state:'draft'};
+ const d=lapsCache.get(pr.id)?.data;if(!d?.draft)return {state:'unknown'};
+ const out=(d.draft.events||[]).filter(e=>!e.draft).map(e=>e.at).sort().at(-1);
+ if(!out)return {state:'never'};
+ const at=d.laps?.find(l=>l.oid===pr.headRefOid)?.at;
+ return {state:at&&at>out?'earlier':'exited',at:out};
+}
 function lapsFor(pr){
  const c=lapsCache.get(pr.id);
  if(!c?.loading&&(!c||c.head!==pr.headRefOid||Date.now()-c.at>300000)){
@@ -4027,7 +4041,7 @@ function lapsFor(pr){
 function e2eNow(x){
  const tag=(tone,t)=>`<em class="tone-${tone}">${t}</em>`;
  if(!x)return `${tag('none','not run')}`;
- const of=x.total?`<span>${x.passed} of ${x.total} jobs passed</span>`:'';
+ const of=x.total?`<span>${x.passed} of ${x.total} tests passed</span>`:'';
  return x.verdict==='passed'?`${tag('pass','passed')}<span>all ${x.total} jobs</span>`:x.verdict==='failed'?`${tag('fail','failed')}${of}`:x.verdict==='running'?`${tag('run','running')}${of}`:`${tag('none','partly run')}${of}`;
 }
 function e2eDay(e){
@@ -4042,6 +4056,79 @@ function churnSplit(laps,me){
  return [`<span>${laps.filter(mine).length} yours</span>`,
   `<span title="${esc(who(mates))}">${mates.length} from ${mates.length===1?'a teammate':'teammates'}${mates.length?` (${esc([...new Set(mates.map(l=>l.by||'unknown'))].join(', '))})`:''}</span>`,
   `<span title="${esc(who(main))}">${main.length} merged in main</span>`].join(' · ');
+}
+/* Agent timeline: one row per push against one clock. A row holds the agent's repair and every station's runs while that
+   push was the head, so idle stretches, when neither an agent nor GitHub worked, line up across rows. */
+const TL_ROWS=[[JS.change,'agent'],[JS.ci,'ci'],[JS.images,'images'],[JS.review,'advisor'],[JS.ready,'ready'],[JS.rabbit,'rabbit'],[JS.e2e,'e2e']];
+const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
+const tlDur=ms=>{const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
+const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
+// A Loop's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
+function tlAgent(pr,now){
+ return state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr)).flatMap(r=>{
+  const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
+  for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
+   if(from!=null&&/The agent is paused/.test(text)){out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
+   else if(from==null&&/^Round \d+ of \d+: resumed/.test(text)){out.at(-1).b=t;from=t;}}
+  if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
+  return out;});
+}
+function jlTimeline(pr){
+ const d=lapsFor(pr);if(!d?.laps?.length)return '';
+ const now=Date.now(),laps=[...d.laps].sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
+ const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...extra}:null;};
+ // Each push owns its own checks; the agent and the draft state fall in the push that was the head at the time.
+ const rows=laps.map((l,i)=>{const from=Date.parse(l.at),to=i+1<laps.length?Date.parse(laps[i+1].at):now,cells=Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]]));
+  for(const k of ['ci','images','advisor','rabbit'])cells[k]=(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none')).filter(Boolean);
+  cells.e2e=(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[l.e2e?.verdict]||'none')).filter(Boolean);
+  return {l,from,to,cells};});
+ const within=(a,b)=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:null);
+ const agent=tlAgent(pr,now).filter(s=>s.a>=Date.parse(d.since||0)||(s.b??now)>=rows[0].from);
+ for(const s of agent){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r});}
+ // Draft until the PR leaves draft, ready after, and back to draft if it is converted again.
+ const ev=[...(d.draft?.events||[])].sort((a,b)=>a.at.localeCompare(b.at));let draft=ev.length?!ev[0].draft:Boolean(d.draft?.isDraft);
+ const draftAt=t=>{let v=draft;for(const e of ev)if(Date.parse(e.at)<=t)v=e.draft;return v;};
+ for(const r of rows){let a=r.from,v=draftAt(a);for(const e of ev){const t=Date.parse(e.at);if(t>r.from&&t<r.to){if(t>a)r.cells.ready.push({a,b:t,tone:v?'draft':'ready'});if(!e.draft)r.cells.ready.push({a:t,b:t,tone:'pass',point:true});a=t;v=e.draft;}}
+  r.cells.ready.push({a,b:r.to,tone:v?'draft':'ready'});r.left=ev.find(e=>!e.draft&&Date.parse(e.at)>=r.from&&Date.parse(e.at)<r.to);}
+ const all=rows.flatMap(r=>Object.entries(r.cells)),work=f=>tlUnion(all.flatMap(([k,c])=>c.filter(s=>!s.point&&f(k,s)).map(s=>[s.a,s.b])));
+ const hosted=work(k=>!['agent','ready'].includes(k)),agentWork=work((k,s)=>k==='agent'&&s.tone!=='wait'),busy=tlUnion([...hosted,...agentWork]);
+ const sum=l=>l.reduce((t,[a,b])=>t+b-a,0),idleIn=(a,b)=>{const out=[];let cur=a;for(const [x,y] of [...busy.filter(([x,y])=>y>a&&x<b),[b,b]]){if(Math.max(a,x)-cur>=10*6e4)out.push([cur,Math.max(a,x)]);cur=Math.max(cur,Math.min(b,y));}return out;};
+ for(const r of rows){r.end=Math.max(r.to,...Object.values(r.cells).flat().map(s=>s.b));r.idle=idleIn(r.from,r.to);}
+ const idle=rows.flatMap(r=>r.idle);
+ const tip=(k,r,s)=>`${name(k)} on ${r.l.oid.slice(0,7)}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r.l.oid===pr.headRefOid;
+ // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
+ const t0=Math.max(Date.parse(d.since)||0,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a)))),t1=Math.max(now,t0+36e5);
+ const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9)||864e5,ticks=[];
+ for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
+ const stationOf=k=>TL_ROWS.find(r=>r[1]===k)[0];
+ // A push's runs stack into as few sub-lanes as fit without overlap; Ready stays a marker on its rail.
+ const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>c.map(s=>({k,s}))).sort((a,b)=>a.s.a-b.s.a),ends=[];
+  for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2,x(it.s.b));let i=ends.findIndex(e=>e+0.4<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
+  return {items,count:Math.max(1,ends.length)};};
+ const runSeg=(r,{k,s,lane,l,w})=>{const text=w>7?`${JOURNEY_STATIONS[stationOf(k)][1]} ${tlDur(s.b-s.a)}`:w>2.4?'':null;
+  return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
+ return `<section class="jl-tl" aria-label="Agent timeline of this PR's pushes">
+  <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><span class="jl-tl-sum"><em class="tl-agent" title="An agent working on this PR">Agent ${tlDur(sum(agentWork))}</em><em class="tl-hosted" title="GitHub running checks, gates or E2E">GitHub ${tlDur(sum(hosted))}</em><em class="tl-idle" title="Nothing working on the PR for 10 minutes or more">Idle ${tlDur(sum(idle))}</em></span>
+   <span class="jl-tl-key">${TL_ROWS.map(([i,k])=>`<span title="${esc(JOURNEY_STATIONS[i][1])}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</span>`).join('')}</span>
+   <small>${laps.length} ${laps.length===1?'push':'pushes'} · last 24 hours</small></header>
+  <div class="jl-tl-body">
+   <div class="jl-tl-labels">${rows.map(r=>{const n=lanes(r).count;return `<div class="jl-tl-commit tone-${ciTone(r.l)} ${head(r)?'head':''}" style="--lanes:${n}" title="${esc(`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}\n${r.l.title||''}`)}"><i class="jl-tl-gem"></i><span><code>${esc(r.l.oid.slice(0,7))}</code>${head(r)?'<b>head</b>':''}<small>${tlClock(r.from)} · head ${tlDur(r.to-r.from)}${r.idle.length?` · idle ${tlDur(sum(r.idle))}`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
+   <div class="jl-tl-plot">
+    ${idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${x(b)-x(a)>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
+    ${rows.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
+     return `<div class="jl-tl-lane ${head(r)?'head':''} tone-${ciTone(r.l)}" style="--lanes:${count}">
+      <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
+      <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${r.l.oid.slice(0,7)} pushed ${tlClock(r.from)}`)}"></i>
+      ${items.map(it=>runSeg(r,it)).join('')}
+      ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
+     </div>`;}).join('')}
+    <div class="jl-tl-axis">${ticks.map(t=>`<span style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
+    <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>
+   </div>
+  </div>
+ </section>`;
 }
 function jlLapsFact(pr,round=false){
  const d=lapsFor(pr);if(!d?.laps?.length)return '';
@@ -4212,6 +4299,7 @@ function journeyLive({compact=false,project=null}={}){
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e))?`<div class="jl-ask" hidden><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&entry?jlTimeline(entry.pr):''}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
 </section>`;
@@ -4402,7 +4490,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
   const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
-  const before=i<(f.before||0);el.classList.toggle('before',before);
+  const before=i<(f.before||0);el.classList.toggle('before',before);el.classList.toggle('passed-by',Boolean(f.skips?.includes(i)));
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
   const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
   const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;
@@ -4438,7 +4526,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const TROUBLE={[JS.push]:'merge conflict',[JS.ci]:'CI failed',[JS.images]:'images failed',[JS.rabbit]:'CodeRabbit findings',[JS.review]:'review findings',[JS.e2e]:'E2E failed',[JS.queue]:'changes requested'};
   const LAP={[JS.change]:'repaired',[JS.commit]:'committed',[JS.push]:'pushed',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'back in review',[JS.review]:'back in review',[JS.e2e]:E2E,[JS.queue]:'back to reviewers'};
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
-  const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz?sz.before:f.diff):null;
+  const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz&&i<=f.loop?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
   const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=jlFrac(litTo);mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
   const legs=[],onLap=f.loop!=null&&start>0&&start<=node&&!commits?.length;
@@ -4455,6 +4543,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
    if(f.loop!=null){legs.push([far,JS.change,true,true]);for(let i=JS.change+1;i<=node;i++)legs.push([i-1,i,false,true]);}
    legs.splice(0,start);
   }
+  // A station this head passes by (Exit draft after the PR already left draft) is flown over on the head's own journey.
+  for(const i of f.skips||[])for(let k=legs.length-1;k>0;k--){const [a,b,orbit,lap]=legs[k-1],next=legs[k];
+   if(b===i&&next[0]===i&&!orbit&&!next[2]&&(lap||f.loop==null&&!commits?.length))legs.splice(k-1,2,[a,next[1],false,next[3],next[4]]);}
   const shaOn=j=>{rp.sha=j;R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===j));};
   const old=(b,{c,j,next})=>{
    rp.at=b;rp.done.add(b);const el=stations()[b],sha=c.oid.slice(0,7),[t,word]=COMMIT_CI[c.ci]||['','CI not reported'];
@@ -4545,11 +4636,13 @@ function jlDiff(root,d,key){
  if(!d)return;
  const motion=!reducedMotion();
  const [addEl,delEl]=el.querySelectorAll('b'),label=el.querySelector('small');
+ // A newer count stops the roll still running, so a skipped-past station's number never lands after the current one.
  const count=(node,sign,from,to)=>{
+  const run=node.jlRoll=(node.jlRoll||0)+1;
   if(!motion||from===to){node.textContent=sign+jlCount(to);return;}
   node.textContent=sign+jlCount(from);
   node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');
-  const t0=performance.now(),tick=now=>{if(!node.isConnected)return;const k=Math.min(1,(now-t0)/700);node.textContent=sign+jlCount(Math.round(from+(to-from)*(1-(1-k)**3)));if(k<1)requestAnimationFrame(tick);};
+  const t0=performance.now(),tick=now=>{if(!node.isConnected||node.jlRoll!==run)return;const k=Math.min(1,(now-t0)/700);node.textContent=sign+jlCount(Math.round(from+(to-from)*(1-(1-k)**3)));if(k<1)requestAnimationFrame(tick);};
   requestAnimationFrame(tick);
  };
  // Counters roll only while the same quantity changes; switching between the PR total and one repair swaps them.
