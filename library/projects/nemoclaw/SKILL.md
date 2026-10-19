@@ -378,7 +378,11 @@ review: CodeRabbit (`.coderabbit.yaml` sets `drafts: false`), self-hosted E2E
 qualification (`.github/copy-pr-bot.yaml` sets `auto_sync_draft: false`) and the
 governance workflows that list `ready_for_review`. Promotion also lets GitHub
 request the code owners. Collect those results for Gate B before calling the PR
-ready for human review.
+ready for human review. Dispatched E2E comes last: once Gate B is green on a
+ready PR whose source branch is in `NVIDIA/NemoClaw`, a Loop dispatches the
+selected suites for that exact head with the repository's
+`nemoclaw-maintainer-e2e` manual PR procedure, waits for the run and repairs a
+PR-caused failure. Staging Launchable jobs stay out unless separately authorized.
 
 At the start of every repeated sweep, reconcile the previous/recent authored PR
 set with the current open set; a departed PR must never disappear from the

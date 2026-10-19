@@ -223,7 +223,7 @@ function dispatchMember(w){
   const where=w.bound==='time'?` Ran from ${w.ref||'the default branch'}; matched to this head by PR number and start time.`:'';
   return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,attempt:w.attempt||1,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
 }
-function dispatchRow(pr,facts={}){
+export function dispatchRow(pr,facts={}){
  if(pr.evidence?.head!==pr.headRefOid)return null;
  if(pr.evidence.dispatchError)return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'unknown',draft:'advisory',after:'unknown',state:'needs-assessment',reason:'Workflow runs dispatched for this PR could not be read.'};
  const members=dispatchMembers(pr);

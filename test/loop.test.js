@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,LOOP_MAX_ROUNDS} from '../lib/loop.js';
+import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -159,4 +159,24 @@ test('a green draft leaves draft only with permission, then waits for what ready
  assert.equal(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
  // A failing check on a draft is repaired first; promotion waits for green.
  assert.equal(loopDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
+});
+
+test('dispatched E2E is the last station: asked for once on a green ready PR, waited for, repaired on failure',()=>{
+ const now=Date.parse('2026-10-19T08:00:00Z'),green=pr([run('unit','SUCCESS')]),unrun={state:'pending',members:[]};
+ const ask=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun,canDispatch:true});
+ assert.equal(ask.resume,true);assert.match(ask.signature,/^dispatch E2E on /);
+ assert.match(ask.message,/manual PR E2E procedure[\s\S]*exact head|exact head[\s\S]*manual PR E2E procedure/);assert.match(ask.message,/Do not change code/);
+ // A draft leaves draft first; E2E never runs on a draft.
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).stop,'draft');
+ // Right after the dispatch round the run may not be listed yet.
+ const asked=[{round:2,signature:ask.signature,at:'2026-10-19T07:40:00Z',ended:'2026-10-19T07:55:00Z'}];
+ assert.match(loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:unrun,canDispatch:true}).reason,/Waiting for the dispatched E2E to start/);
+ assert.match(loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E on/);
+ const failed=loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'failed',members:[{name:'E2E PR #1',state:'failed',url:'https://x/1'}]},canDispatch:true});
+ assert.equal(failed.resume,true);assert.match(failed.message,/E2E PR #1 \(https:\/\/x\/1\)/);
+ assert.equal(loopDecision({entry:ready,pr:green,round:2,now,e2e:{state:'passed',members:[]},canDispatch:true}).stop,'rfr');
+ const cannot=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
+ assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
+ assert.match(LOOP_FIRST,/Do not dispatch E2E in this round/);
 });

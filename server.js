@@ -30,7 +30,7 @@ import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX} from './lib/issue-
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
-import { readiness, expectedGates, tagE2E } from './public/readiness.js';
+import { readiness, expectedGates, tagE2E, dispatchRow } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -299,11 +299,12 @@ const youEnv=env=>({...env,...Object.fromEntries([['PULSAR_GITHUB',you.github],[
 async function githubIdentity(){if(!identityCache||Date.now()-identityCache.at>60000)identityCache={login:JSON.parse(await gh(['api','user'])).login,at:Date.now()};return identityCache.login;}
 const maintainerCache=new Map();
 // Maintain or admin permission on the repository, read from GitHub; failure means no maintainer direction.
-async function maintainerRole(repo){
- const hit=maintainerCache.get(repo);if(hit&&Date.now()-hit.at<600000)return hit.role;
- let role='';try{const p=JSON.parse(await gh(['api',`repos/${repo}`,'--jq','.permissions']));role=p.admin?'admin':p.maintain?'maintain':'';}catch{}
- maintainerCache.set(repo,{role,at:Date.now()});return role;
+async function repoPermissions(repo){
+ const hit=maintainerCache.get(repo);if(hit&&Date.now()-hit.at<600000)return hit.permissions;
+ let permissions={};try{permissions=JSON.parse(await gh(['api',`repos/${repo}`,'--jq','.permissions']))||{};}catch{}
+ maintainerCache.set(repo,{permissions,at:Date.now()});return permissions;
 }
+async function maintainerRole(repo){const p=await repoPermissions(repo);return p.admin?'admin':p.maintain?'maintain':'';}
 const repoProject=repo=>projectLines.repoProject(repo,store.state.projects);
 const prProject=pr=>projectLines.projectOf(pr,store.state.projects,store.state.prs);
 const inProject=(pr,project)=>projectLines.inProject(pr,project,store.state.projects,store.state.prs);
@@ -864,7 +865,8 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[];
   let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
-   markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0});
+   markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0,
+   e2e:dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}),canDispatch:Boolean((await repoPermissions(pr.repo)).push)});
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not mark the PR ready for review: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after marking it ready for review.'};
@@ -891,7 +893,7 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   if(stopped())return;
   run.exitCode=code;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.loop.round}.`);
-  since=new Date().toISOString();
+  since=new Date().toISOString();run.loop.rounds.at(-1).ended=since;
   await refreshScoped();
  }
 }
