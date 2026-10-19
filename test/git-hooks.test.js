@@ -96,3 +96,19 @@ test('a Loop round resumed on its last push is repairing, so Live does not show 
   assert.match(app,/sent=runPushedPR\(run,pr\)&&!\(run\.loop\?\.state==='working'&&run\.loop\.rounds\?\.at\(-1\)\?\.head===pr\.headRefOid\)/);
   assert.match(app,/if\(ahead&&!pr\.isDraft\)\{\n  if\(!\(base\.islands\[JS\.e2e\]\|\|\[\]\)\.some\(c=>!c\.stale/,'an E2E failure on an earlier head does not color E2E while this head still runs');
 });
+
+test('an interrupted agent offers Start Loop while checks still run, unless only reviewers are left', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const cut=run\.status==='stopped'&&!\/\^Reviewer\/\.test\(nextAction\(pr\)\?\.owner\|\|''\)/);
+  assert.match(app,/if\(!cut&&!failing\)return null;/);
+  assert.match(app,/it waits for the running checks, then repairs or marks the PR ready/);
+});
+
+test('Record replays the stations, then the timeline from round 1 to the last, faster when there are more rounds', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const TL_PLAY_ROUND=2200,TL_PLAY_MAX=14000;/);
+  assert.match(app,/slot=Math\.min\(TL_PLAY_ROUND,TL_PLAY_MAX\/n\)/,'each round gets an equal slot that shrinks with more rounds');
+  assert.match(app,/play:\(\)=>\{jl\.tlQueued=e\?\.pr\.id\|\|null;jlPlayCommits\(n\);\}/,'Record queues the timeline replay');
+  assert.match(app,/if\(still&&jl\.tlQueued\)\{[^}]*jlTimelinePlay\(id\);return false;\}\n    return still&&!jl\.tlPlay;/,'the file ends after both replays');
+  assert.match(app,/const play=jl\.tlPlay\?\.id===pr\.id,z=play\?1:tlZoomOf\(pr\.id\);/,'the replay fits every round in view');
+});

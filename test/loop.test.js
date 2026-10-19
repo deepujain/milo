@@ -229,3 +229,17 @@ test('the Loop reads and writes the PR object the store holds now, so evidence r
  const body=src.slice(src.indexOf('async function loopRounds('),src.indexOf('let stateCache=null;'));
  assert.match(body,/for\(;;\)\{\s*if\(stopped\(\)\)return;[\s\S]{0,300}pr=store\.state\.prs\.find\(p=>p\.url===spec\.prs\[0\]\.url\)\|\|pr;/);
 });
+
+test('a Loop started while checks run and nothing failed waits for them before starting the agent', async () => {
+ const {loopPrewait}=await import('../lib/loop.js');
+ const run={__typename:'CheckRun',name:'activation',status:'IN_PROGRESS'},ok={__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'SUCCESS'},bad={__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'FAILURE'};
+ const pr=x=>({state:'OPEN',headRefOid:'1fb8f397abc',mergeable:'MERGEABLE',statusCheckRollup:x});
+ assert.equal(loopPrewait(pr([ok,run])),'Waiting for activation on 1fb8f39');
+ assert.equal(loopPrewait(pr([ok])),'','nothing running: the agent starts');
+ assert.equal(loopPrewait(pr([bad,run])),'','a failure is the agent\'s to fix now');
+ assert.equal(loopPrewait({...pr([run]),mergeable:'CONFLICTING'}),'','a conflict is the agent\'s to fix now');
+ assert.equal(loopPrewait({...pr([run]),reviewDecision:'CHANGES_REQUESTED'}),'','requested changes are the agent\'s now');
+ assert.equal(loopPrewait(pr([run]),{e2eFailed:true}),'','a failed E2E is the agent\'s now');
+ const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const code=await once\(cmd,/,'the wait comes before the agent starts');
+});

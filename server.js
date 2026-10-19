@@ -7,7 +7,7 @@ import {archiveRun,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {loopDecision,pendingChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_BASE_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
+import {loopDecision,loopPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_BASE_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -796,6 +796,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
    processes.set(run.id,null);return code;
    };
+   if(spec.command==='loop'&&spec.prs.length===1)await loopWaitFirst(run,spec);
+   if(run.status==='stopped'||shuttingDown)return;
    const code=await once(cmd,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
@@ -890,6 +892,21 @@ async function baseE2ERun(pr){
 // The head's failed E2E job names, from the newest run of each selected E2E.
 const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)).map(m=>m.url));
  return [...new Set((pr.evidence?.dispatched||[]).filter(w=>urls.has(w.url)).flatMap(w=>w.jobs?.failedNames||[]))];};
+// Checks still running with nothing failed: round 1 would only find that out, so the agent starts once they finish.
+async function loopWaitFirst(run,spec){
+ const from=Date.now();let said=false;
+ for(;;){
+  if(run.status==='stopped'||shuttingDown)return;
+  const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
+  try{Object.assign(pr,await fetchPR(pr));}catch{}
+  const reason=Date.now()-from<LOOP_WAIT_MS?loopPrewait(pr,{e2eFailed:dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})?.state==='failed'}):'';
+  if(!reason){if(said){delete run.loop;run.phase='Starting the agent';addProgress(run,'review','The checks finished, so the agent starts now.');store.save();broadcast();}return;}
+  run.loop={round:1,max:LOOP_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
+  if(!said){said=true;addProgress(run,'checks',`${reason}, and nothing has failed, so the agent starts once they finish. Until then Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
+  store.save();broadcast();
+  for(let t=0;t<LOOP_POLL_MS&&run.status!=='stopped'&&!shuttingDown;t+=5000)await new Promise(r=>setTimeout(r,5000));
+ }
+}
 async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');

@@ -4015,6 +4015,19 @@ function jlRefresh(){
  api(`/api/prs/${id}/readiness?stations=${jlActiveStations(e).join(',')}`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);})
   .catch(err=>toast(err.message,'error')).finally(()=>{jlRefreshing.delete(id);render();jlRecUi();});
 }
+/* Replays the timeline from round 1 to the last: each round gets an equal slot, so a long idle round does not drag,
+   and with more rounds every slot shortens to keep the whole sweep within TL_PLAY_MAX. */
+const TL_PLAY_ROUND=2200,TL_PLAY_MAX=14000;
+function jlTimelinePlay(id){
+ cancelAnimationFrame(jlTimelinePlay.raf);jl.tlPlay={id,start:performance.now()};journeyRerender();
+ const tick=now=>{const el=document.querySelector('#journey-live .jl-tl.playing[data-play]');if(!el||jl.tlPlay?.id!==id){jl.tlPlay=null;return;}
+  const spans=JSON.parse(el.dataset.play||'[]'),n=Math.max(1,spans.length),slot=Math.min(TL_PLAY_ROUND,TL_PLAY_MAX/n),t=(now-jl.tlPlay.start)/slot;
+  if(t>=n){jl.tlPlay=null;journeyRerender();return;}
+  const [a,b]=spans[Math.floor(t)]||[0,100],at=a+(b-a)*(t-Math.floor(t));el.style.setProperty('--tl-play',`${at}%`);
+  el.querySelectorAll('[data-at]').forEach(r=>r.classList.toggle('reached',Number(r.dataset.at)<=at+.01));
+  jlTimelinePlay.raf=requestAnimationFrame(tick);};
+ jlTimelinePlay.raf=requestAnimationFrame(tick);
+}
 function jlPlayCommits(n){journeyApply(true,{from:0,history:n>1?n:false});}
 // From the top of the page (app bar, project header and tabs) down to the bottom of the journey card.
 function jlRecBounds(){
@@ -4085,8 +4098,9 @@ function tlAgent(pr,now){
   if(r.issueTask==='implement')return tlStages(r,now);
   const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
-   if(from!=null&&/The agent is paused/.test(text)){out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
-   else if(from==null&&/^Round \d+ of \d+: resumed/.test(text)){out.at(-1).b=t;from=t;}}
+   // A Loop that starts by waiting for running checks has no agent work before its wait.
+   if(from!=null&&/The agent is paused|so the agent starts once they finish/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
+   else if(from==null&&/^Round \d+ of \d+: resumed|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   return out;});
 }
@@ -4202,7 +4216,8 @@ function jlTimeline(pr,run=null){
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
  if(!tlView.has(pr.id))tlView.set(pr.id,{span:TL_DEFAULT_SPAN,follow:true});
  const span=tlView.get(pr.id).span;if(span){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/(span+TL_AHEAD)));tlView.set(pr.id,{z,left:1-1/z,follow:true,span});}
- const z=tlZoomOf(pr.id);
+ // A timeline replay fits every round in view and sweeps across them; see jlTimelinePlay.
+ const play=jl.tlPlay?.id===pr.id,z=play?1:tlZoomOf(pr.id);
  const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[5,10,15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9*z)||864e5,ticks=[];
  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
  const stationOf=k=>TL_ROWS.find(r=>r[1]===k)[0];
@@ -4219,7 +4234,7 @@ function jlTimeline(pr,run=null){
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
- return `<section class="jl-tl" aria-label="Agent timeline of this PR's pushes">
+ return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes"${play?` data-play="${esc(JSON.stringify(rows.map(r=>[x(r.from),x(Math.min(r.to,now))])))}"`:''}>
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
    <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
@@ -4228,10 +4243,10 @@ function jlTimeline(pr,run=null){
    <div class="jl-tl-labels">${rows.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
     const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}`:'';
-    return `<div class="jl-tl-commit ${rowCls(r)}" style="${rowVars(r,n)}" title="${esc(`${roundName(r,i)}${agent?` · ${agent}${r.round.n>1?`, its round ${r.round.n}`:''}`:''}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}\n${what}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}${r.round?`\n${r.round.run.command||''}`:''}`)}"><i class="jl-tl-gem"></i><span><strong>${esc(roundName(r,i))}</strong>${agent?` <b>${esc(agent)}</b>`:''}<small>${tlClock(r.from)} · ${tlDur(r.to-r.from)}${end?` · <em class="end-${end.kind}">${esc(end.text)}</em>`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
+    return `<div class="jl-tl-commit ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,n)}" title="${esc(`${roundName(r,i)}${agent?` · ${agent}${r.round.n>1?`, its round ${r.round.n}`:''}`:''}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}\n${what}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}${r.round?`\n${r.round.run.command||''}`:''}`)}"><i class="jl-tl-gem"></i><span><strong>${esc(roundName(r,i))}</strong>${agent?` <b>${esc(agent)}</b>`:''}<small>${tlClock(r.from)} · ${tlDur(r.to-r.from)}${end?` · <em class="end-${end.kind}">${esc(end.text)}</em>`:''}</small></span></div>`;}).join('')}<span class="jl-tl-axis-pad"></span></div>
    <div class="jl-tl-view ${z>1?'zoomed':''}" data-tl="${esc(pr.id)}" tabindex="0" aria-label="Timeline. Scroll to zoom, drag or use the arrow keys to move, double-click to fit the day."><div class="jl-tl-plot" style="width:${z*100}%">
     ${rows.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
-     return `<div class="jl-tl-lane ${rowCls(r)}" style="${rowVars(r,count)}">
+     return `<div class="jl-tl-lane ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,count)}">
       ${r.idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${(x(b)-x(a))*z>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
       <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
       <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${roundName(r)} started ${tlClock(r.from)}`)}"></i>
@@ -4242,7 +4257,7 @@ function jlTimeline(pr,run=null){
      </div>`;}).join('')}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
     <i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>
-    <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>
+    <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>${play?'<i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>':''}
    </div></div>
   </div>
  </section>`;
@@ -4472,10 +4487,12 @@ const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 function agentStopped(e){
  const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN')return null;
  const mine=state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr));if(mine.some(r=>r.status==='running'))return null;
- const f=e.frame||{};if(!(f.tone==='ruby'||liveFailing(e)||f.marks?.includes('bad')))return null;
- const run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
+ const f=e.frame||{},run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
+ // An interrupted agent left its journey unfinished: checks still running have no one to act on them unless only reviewers are left.
+ const cut=run.status==='stopped'&&!/^Reviewer/.test(nextAction(pr)?.owner||''),failing=f.tone==='ruby'||liveFailing(e)||f.marks?.includes('bad');
+ if(!cut&&!failing)return null;
  const why=run.loop?.end?.reason||run.prNext?.[pr.number]?.reason||(run.status==='stopped'?'It was stopped before it finished.':'');
- return {run,at:runEndAt(run),label:runEndLabel(run),why};
+ return {run,at:runEndAt(run),label:runEndLabel(run),why,failing};
 }
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
 const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','close':'superseded and ready to close','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
@@ -4563,7 +4580,7 @@ function journeyApply(animate,{from,history=false}={}){
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;loop.classList.toggle('primary',Boolean(halt));loop.classList.toggle('ghost',!halt);
    if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;loop.hidden=false;loop.disabled=isBusy([entry.pr.repo],[entry.pr.id]);loop.lastChild.textContent='Start Loop';
-    if(!s){const note=ask.querySelector('small');note.textContent=note.title=`${halt.why} Not every station is green, so start a Loop to continue.`.trim();}}
+    if(!s){const note=ask.querySelector('small');note.textContent=note.title=`${halt.why} ${halt.failing?'Not every station is green, so start a Loop to continue.':'Start a Loop to carry on: it waits for the running checks, then repairs or marks the PR ready.'}`.trim();}}
    else loop.lastChild.textContent='Loop';
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
@@ -5130,11 +5147,14 @@ const actions={
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
   const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
-  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=projectOf(x);return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>jlPlayCommits(n),
+  recordJourney({target:()=>document.getElementById('journey-live'),bounds:jlRecBounds,heading:()=>{const x=(jlLiveNow()||[]).find(q=>q.pr.id===jl.livePr)?.pr||e?.pr;const p=projectOf(x);return x?`${p?.name||x.repo} · #${x.number} ${x.title}`:document.title;},play:()=>{jl.tlQueued=e?.pr.id||null;jlPlayCommits(n);},
    title:`${slug(projectOf(e?.pr)?.name||e?.pr.repo.split('/')[1])}-pr-${e?.pr.number||''}`,
    ready:()=>{const rp=jlRoots.get('guide')?.replay;return !rp||Boolean(rp.begun);},
    audio:()=>{if(!music.on)return null;const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const d=ctx.createMediaStreamDestination();return {stream:d.stream,off:music.attach({context:ctx,destination:d})};},
-   done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting();},onChange:jlRecUi,onError:m=>toast(m,'error')});
+   // The stations replay first; once they settle the timeline replays its rounds, and the file ends after both.
+   done:()=>{const lane=jlRoots.get('guide'),still=!lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting();
+    if(still&&jl.tlQueued){const id=jl.tlQueued;jl.tlQueued=null;if(document.querySelector('#journey-live .jl-tl'))jlTimelinePlay(id);return false;}
+    return still&&!jl.tlPlay;},onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){jl.tlPlay=null;journeyRerender();}}jlRecUi();},onError:m=>toast(m,'error')});
  },
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  startSelfImprove:async t=>{

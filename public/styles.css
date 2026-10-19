@@ -1177,6 +1177,11 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-tl-view:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--amethyst) 45%,transparent)}
 .jl-tl-view.zoomed{cursor:grab}.jl-tl-view.grabbing{cursor:grabbing;user-select:none}
 .jl-tl-plot{position:relative;display:grid;align-content:start;gap:6px;min-width:0;padding-top:4px}
+.jl-tl.playing{--tl-play:0%}
+.jl-tl.playing .jl-tl-commit,.jl-tl.playing .jl-tl-lane{transition:opacity .35s ease}
+.jl-tl.playing .jl-tl-commit:not(.reached),.jl-tl.playing .jl-tl-lane:not(.reached){opacity:.3}
+.jl-tl-veil{position:absolute;top:0;bottom:16px;left:var(--tl-play);right:0;background:color-mix(in srgb,var(--surface) 82%,transparent);z-index:5;pointer-events:none}
+.jl-tl-playhead{position:absolute;top:0;bottom:16px;left:var(--tl-play);width:2px;margin-left:-1px;border-radius:2px;background:var(--amethyst);box-shadow:0 0 14px var(--amethyst);z-index:6;pointer-events:none}
 .jl-tl-lane{position:relative;border-radius:0 10px 10px 0;background:var(--tl-band);border:1px solid color-mix(in srgb,var(--tl-tint) 30%,var(--line));border-left:0;z-index:1}
 .jl-tl-lane.head,.jl-tl-commit.head{box-shadow:0 0 18px -6px var(--tl-tint)}
 .jl-tl-rail{position:absolute;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:currentColor;opacity:.25;color:var(--muted)}
