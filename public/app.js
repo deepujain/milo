@@ -3612,10 +3612,16 @@ function gateWord(x){
 }
 /* At Review the gate itself is the station, so each job its run created is a lane: whether it ran, and how it ended. */
 const JOB_STATE={success:'pass',failure:'fail',timed_out:'fail',cancelled:'fail',startup_failure:'fail',action_required:'fail',skipped:'skip',neutral:'skip',in_progress:'run',queued:'run',pending:'run',waiting:'run',requested:'run'};
+/* A specialist job passes when it finishes, even when it reported a blocker; the gate's own job is what fails. So a
+   specialist whose title starts with a blocking area's first word, or holds all its words, shows the finding, not the
+   job's exit: operability-recovery is "Operability and recovery", verification-mistake-proofing "Verification evidence". */
+const blockedBy=(name,areas)=>{const words=String(name).toLowerCase().replace(/^specialist\s*\/\s*/,'').split(/[^a-z0-9]+/).filter(Boolean);
+ return (areas||[]).some(a=>{const parts=String(a).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);return parts.length>0&&(parts[0]===words[0]||parts.every(w=>words.includes(w)));});};
 function gateJobLanes(x,run){
- const who=x.name.replace(/ after CI$/,'');
- return run.jobs.list.map((j,k)=>{const state=JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
-  const word={pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
+ const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[];
+ return run.jobs.list.map((j,k)=>{const found=/^Specialist\b/i.test(j.name)&&j.state==='success'&&blockedBy(j.name,areas);
+  const state=found?'fail':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
+  const word=found?'blocking finding':{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
   return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
@@ -3859,8 +3865,10 @@ function liveFrame(pr,run,local,worktree=local){
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
- const spec=gateRun(pr,readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review)||{})?.specialists;
+ const gate=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review),spec=gateRun(pr,gate||{})?.specialists,blocking=gate?.tally?.blocking||0;
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
+ // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
+ if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles. E2E that ran on this head and an approval stay. */
  const ahead=own.pending>0||(base.islands[JS.images]||[]).some(c=>c.state==='run')||readyRows(pr).some(x=>STATION_OF(x)===JS.review&&x.id!=='human'&&['running','pending'].includes(x.state));

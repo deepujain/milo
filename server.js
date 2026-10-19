@@ -7,7 +7,7 @@ import {archiveRun,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {loopDecision,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
+import {loopDecision,pendingChecks,resumePrompt,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -860,7 +860,10 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
  for(;;){
   if(stopped())return;
   const activity=await loopActivity(pr,since,me);
-  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS});
+  // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
+  if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
+  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[];
+  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr)});
   if(d.wait){
    if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
    run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();

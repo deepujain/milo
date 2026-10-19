@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loopDecision,pendingChecks,failedChecks,resumePrompt,LOOP_MAX_ROUNDS} from '../lib/loop.js';
+import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,LOOP_MAX_ROUNDS} from '../lib/loop.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -119,4 +119,26 @@ test('a changelog rule comes only from a project that asks for one',async()=>{
  const {policyLabels}=await import('../lib/policy.js');
  assert.ok(policyLabels('Add a concise `CHANGELOG.md` entry under Unreleased.').some(p=>p.id==='changelog'));
  assert.ok(!policyLabels('Do not add broad docs/changelog churn for internal-only fixes.').some(p=>p.id==='changelog'));
+});
+
+test('a review gate after CI is waited for, and its blocking findings resume the agent instead of stopping at ready',()=>{
+ const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T10:03:00Z');
+ const advisor=(status,conclusion,extra={})=>({name:'PR Advisor after CI PR #1 abc1234',status,conclusion,url:'https://gh/run/9',...extra});
+ assert.match(loopDecision({entry:ready,pr:green,round:1,gates:[advisor('in_progress',null)],now}).reason,/Waiting for PR Advisor after CI on abc1234/);
+ // Not started yet, but other PRs on this base run it: wait a short while after the last check, then stop waiting.
+ assert.match(loopDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now}).reason,/PR Advisor after CI to start/);
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now:now+3600000}).stop,'rfr');
+ const d=loopDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','failure',{blockers:{count:2,areas:['operability-recovery','verification-mistake-proofing']}})]});
+ assert.equal(d.resume,true);
+ assert.match(d.message,/PR Advisor after CI: 2 blocking findings \(operability-recovery, verification-mistake-proofing\).*\(https:\/\/gh\/run\/9\)/);
+ assert.match(gateState({pr:green,gates:[advisor('completed','failure',{incomplete:true,jobs:{failedNames:['Specialist / Security']}})]}).failed[0].detail,/did not finish \(Specialist \/ Security failed\).*not a code finding/);
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
+});
+
+test('each round repairs in one evidence-based batch and pushes once',()=>{
+ const p=resumePrompt({round:2,message:'x'});
+ assert.match(p,/Repair in one evidence-based batch/);
+ assert.match(p,/cancelled, superseded, flaky or infrastructure ones, which need a rerun or a note, not code/);
+ assert.match(p,/reproduce each one this PR caused locally/);
+ assert.match(p,/push once.*never push a partial fix/s);
 });

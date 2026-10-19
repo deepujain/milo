@@ -30,7 +30,10 @@ checks. Every code change invalidates earlier review/check evidence. When local
 review is clear, push within existing user authorization and project publication
 rules, then inspect CI for that exact remote head. CI failure feeds back into
 Repair; re-review the repair and collect fresh exact-head evidence before
-advancing.
+advancing. Repair in evidence-based batches: diagnose each failure from
+its exact-head log, report or finding, reproduce the ones this PR caused
+locally, fix related causes together and push once per batch, so validation
+does not restart for each partial fix.
 
 Keep `repair` distinct: it is one bounded pass through current findings, not a
 promise to continue across feedback cycles until RFR. `loop` continues across

@@ -73,11 +73,17 @@ test('Related work at Issue skips other repositories and the epic, and is not co
 
 test('the PR Advisor station shows one lane per job its run created, with how each ended', async () => {
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  const src=['const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/function gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
+  const src=['const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/const blockedBy=[\s\S]*?\nfunction gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
   const lanes=new Function('clockMins',src+';return gateJobLanes;')(ms=>`${Math.round(ms/6e4)}m`)({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[
     {name:'Specialist / Security',state:'success',startedAt:'2026-10-13T20:00:00Z',completedAt:'2026-10-13T20:04:00Z'},
     {name:'Specialist / Delivery',state:'failure'},{name:'Publish report',state:'skipped'},{name:'Require no Advisor blockers',state:'in_progress'}]}});
   assert.deepEqual(lanes.map(l=>[l.label,l.state,l.word]),[['Specialist / Security','pass','passed'],['Specialist / Delivery','fail','failure'],['Publish report','skip','skipped'],['Require no Advisor blockers','run','running']]);
+  // A specialist that finished but reported a blocking area shows the finding, matched by the area's first word.
+  const found=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:2,areas:['operability-recovery','verification-mistake-proofing']}},{jobs:{list:[
+    {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
+    {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
+  assert.deepEqual(found.map(l=>[l.state,l.word]),[['fail','blocking finding'],['fail','blocking finding'],['pass','passed'],['fail','failure']]);
+  assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
   assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
   assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
   assert.match(app,/gateLanes\(pr,JS\.review,\{jobs:false\}\)/,'the Review tab keeps one lane per gate');

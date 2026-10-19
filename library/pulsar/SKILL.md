@@ -169,6 +169,19 @@ human review, or a specific external/user-owned blocker prevents further
 authorized progress. A single repair pass, green local tests, draft exit, or a
 status report is not Loop completion.
 
+**Repair in evidence-based batches.** Every push restarts CI, image builds and
+review gates on the new head, so each push carries every fix the current
+evidence supports. Diagnose each failure from its own evidence on the exact head:
+the failing job's log, the gate's report or the reviewer's finding. Separate
+failures this PR caused from cancelled, superseded, flaky, infrastructure or
+base-branch failures; those need a rerun or a note, not a code change. Reproduce
+each failure this PR caused locally with the narrowest command or a failing
+test, fix the root cause, and confirm the same command passes. Group fixes that
+share a cause or code path into one change, run the affected tests and project
+hooks once over the whole batch, and push once. Never push a partial fix to see
+what CI says. When a failure cannot be reproduced on this machine, say so, name
+the evidence the fix relies on, and still ship it in the same batch.
+
 **The Loop is a continuing objective, not a continuously running process.**
 The goal remains active across turns, interruptions, and machine restarts, but
 work only executes while an agent turn or an explicitly configured automation
