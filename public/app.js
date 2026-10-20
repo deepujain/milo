@@ -1547,7 +1547,7 @@ function liveAct(entry){
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
  const main=a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
-  :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Mark it ready for review, then carry it through CodeRabbit and E2E to ready for review">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
+  :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   // Loop is autopilot and comes first; Repair is one supervised round.
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="retryRepair" data-id="${id}" ${dis} title="One repair round, then you decide the next step">${icon('wrench')}<span>${esc(a.label)}</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
@@ -3970,10 +3970,10 @@ function liveFrame(pr,run,local,worktree=local){
  }
  if(checks.pending)return {...base,...lap,station:own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
  // The Advisor run failed on GitHub, so the orb stops there whatever it asks for; the Loop still dispatches E2E after it.
- if(gate&&(gate.state==='failed'||gate.tally?.e2e>0))return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed on the pushed head. ${gate.reason||''}`.trim(),detail:since+finished,marks:['bad'],note:checkNote,fresh};
+ if(gate&&(gate.state==='failed'||gate.tally?.e2e>0))return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':`Everything a draft runs is green.${projectOf(pr)?.draftExitOptIn?' A Loop marks it ready for review and carries it on through CodeRabbit and E2E.':' Mark it ready for review so maintainers see it.'}`,detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':`Everything a draft runs is green.${projectOf(pr)?.draftExitOptIn?' A Loop takes it out of draft and carries it on through CodeRabbit and E2E.':' Mark it ready for review so maintainers see it.'}`,detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
@@ -4618,7 +4618,8 @@ function journeyApply(animate,{from,history=false}={}){
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;loop.classList.toggle('primary',Boolean(halt));loop.classList.toggle('ghost',!halt);
    if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;loop.hidden=false;loop.disabled=isBusy([entry.pr.repo],[entry.pr.id]);loop.lastChild.textContent='Start Loop';
-    if(!s){const note=ask.querySelector('small');note.textContent=note.title=`${halt.why} ${halt.failing?'Not every station is green, so start a Loop to continue.':'Start a Loop to carry on: it waits for the running checks, then repairs or marks the PR ready.'}`.trim();}}
+    // The station and caption already say what is left; the agent's own reason stays on hover.
+    if(!s){const note=ask.querySelector('small');note.textContent='';note.title=halt.why||'';}}
    else loop.lastChild.textContent='Loop';
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
@@ -4667,7 +4668,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const ev=root.querySelector('.jl-event'),evText=isLive?f.draftEvent||'':'';
- if(ev){ev.hidden=!evText;ev.className=`jl-event ${/^still/.test(evText)?'draft':'pass'}`;ev.querySelector('b').textContent=evText;ev.title=/^still/.test(evText)?'Still a draft. Pulsar marks it ready for review once everything a draft runs is green.':`Draft exit: ${evText}.`;}
+ if(ev){ev.hidden=!evText;ev.className=`jl-event ${/^still/.test(evText)?'draft':'pass'}`;ev.querySelector('b').textContent=evText;ev.title=/^still/.test(evText)?'Still a draft. A Loop takes it out of draft once everything a draft runs is green.':`Draft exit: ${evText}.`;}
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t,f.subTones?.[i])){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
  // A push starts CI, Images and CodeRabbit together, so each one still running glows, not only the one the orb is on.

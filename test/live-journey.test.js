@@ -136,6 +136,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
   assert.match(app,/const tests=runs\.length===1&&runs\[0\]\.jobs\?\.tests\?\.total>1\?runs\[0\]\.jobs\.tests:null;\n\s*if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\?`\$\{tests\.passed\|\|0\}\/\$\{tests\.total\} E2E tests passed`/,'the ticket counts the server\'s tests for one run');
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
+  assert.match(app,/caption:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed\$\{subs\[JS\.review\]\?`: \$\{subs\[JS\.review\]\}`:''\}\.`,detail:since,/,'a failed Advisor reads in one short line');
+  assert.match(app,/note\.textContent='';note\.title=halt\.why\|\|'';/,'the hand-back keeps its reason on hover, not as a paragraph');
   assert.match(app,/flatMap\(\(\[k,c\]\)=>merge\(k,c\.filter\(s=>s\.tone!=='wait'\)\)\)/,'the timeline draws no paused stretches');
   assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="loop"[^`]*<span>Loop<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Loop is the primary action, Repair second');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');

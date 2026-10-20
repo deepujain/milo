@@ -101,7 +101,7 @@ test('an interrupted agent offers Start Loop while checks still run, unless only
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const cut=run\.status==='stopped'&&!\/\^Reviewer\/\.test\(nextAction\(pr\)\?\.owner\|\|''\)/);
   assert.match(app,/if\(!cut&&!failing\)return null;/);
-  assert.match(app,/it waits for the running checks, then repairs or marks the PR ready/);
+  assert.match(app,/loop\.lastChild\.textContent='Start Loop'/);
 });
 
 test('Record replays the stations, then the timeline from round 1 to the last, faster when there are more rounds', () => {

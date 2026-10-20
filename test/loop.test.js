@@ -178,6 +178,18 @@ test('an Advisor that only recommends E2E is not a failure: E2E runs next with i
  assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
 });
 
+test('an agent that hands back over Advisor E2E recommendations does not end the Loop: E2E is dispatched',()=>{
+ const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
+ const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
+ const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'E2E dispatch is excluded from this round.'};
+ assert.equal(loopDecision({entry:handed,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
+ assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
+ // A real finding, or a failing check, still lets the hand-back stand.
+ assert.equal(loopDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
+ assert.equal(loopDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
+ assert.doesNotMatch(LOOP_FIRST,/Do not dispatch E2E in this round:/);assert.match(LOOP_FIRST,/E2E recommendations are not a blocker to hand back/);
+});
+
 test('after an E2E repair push the agent leaves the next dispatch to Pulsar',()=>{
  const src=(m=>m)(loopDecision.toString());
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
@@ -229,7 +241,7 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const cannot=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
  assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
- assert.match(LOOP_FIRST,/Do not dispatch E2E in this round/);
+ assert.match(LOOP_FIRST,/Do not dispatch E2E yourself in this round: Pulsar asks you to/);
 });
 
 test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{

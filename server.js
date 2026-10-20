@@ -932,9 +932,9 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push)});
   if(d.promote){
-   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not mark the PR ready for review: ${String(e.message||e).split('\n')[0]}`};}
-   if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after marking it ready for review.'};
-   if(d.promote){run.loop.promotedAt=Date.now();run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar marked the PR ready for review. Waiting for CodeRabbit and the checks that start on ready for review.`);store.save();broadcast();continue;}
+   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
+   if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
+   if(d.promote){run.loop.promotedAt=Date.now();run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
   if(d.wait){
    if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
