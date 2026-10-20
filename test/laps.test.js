@@ -145,7 +145,8 @@ test('E2E passes a push only when every job the PR needs passed on it', async ()
 test('timeline rows are repair rounds with pushes and stops as events, and a new round shows nothing ahead of the orb', async () => {
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const stopOf=\(l,segs\)=>\{const k=\['ci','images','advisor','rabbit','e2e'\]\.find\(k=>\(k==='e2e'\?e2eOf\(l\):l\.stations\?\.\[k\]\)==='failed'\)/);
-  assert.match(app,/filter\(p=>\/\^Round \\d\+ of \\d\+: resumed\/\.test\(String\(p\.text\|\|''\)\)\)/,'a resumed Loop round starts a row');
+  assert.match(app,/filter\(p=>\/\^Round \\d\+ of \\d\+: \(\?:resumed\|started\)\/\.test\(String\(p\.text\|\|''\)\)\)/,'a resumed or started Loop round starts a row');
+  assert.match(app,/r\.startedAt&&\(r\.agentStartedAt\|\|r\.status==='running'\)&&runCoversPR\(r,pr\)/,'a run where no agent started gets no row');
   assert.match(app,/for\(const l of laps\)\{const t=Date\.parse\(l\.at\),segs=hostedOf\(l\),stop=stopOf\(l,segs\);within\(t\)\?\.pushes\.push/,'a push is an event in the round that made it');
   assert.match(app,/const ahead=station<trouble,keep=o=>ahead\?Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<=station\)\):o;/);
   assert.match(app,/loop:ahead\?null:loop,\.\.\.\(ahead&&\{round:pr\.headRefOid\}\)/);
