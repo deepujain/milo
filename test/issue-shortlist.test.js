@@ -17,6 +17,23 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
 });
+test('a publishing Launch carries the Goal from its first prompt: the goal rule and the Goal standing instructions',()=>{
+ const nc=[{id:'n',name:'NemoClaw',repo:'NVIDIA/NemoClaw'}],url='https://github.com/NVIDIA/NemoClaw/issues/13345';
+ const launch=commandSpec({command:'launch',target:'n',issueTask:'implement',issueUrls:[url],publish:true},nc);
+ assert.equal(launch.standing.id,'nemoclaw-classic');
+ const p=commandPrompt(launch,'/root');
+ assert.match(p,/STANDING INSTRUCTIONS \(NemoClaw classic\)/);assert.match(p,/Lock each PR to its accepted outcome/,'scope lock rides along');
+ assert.match(p,/"the agreed work" mean the issues this run implements and the PR it opens for them/);
+ assert.equal(commandSpec({command:'launch',target:'n',issueTask:'implement',issueUrls:[url],publish:true,standing:'none'},nc).standing,null);
+ assert.equal(commandSpec({command:'launch',target:'n',issueTask:'implement',issueUrls:[url]},nc).standing,null,'a local-only Launch opens no PR to carry on');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
+});
+test('the Launch goal names every station and the one batched push, and leaves E2E to Pulsar',async()=>{
+ const {LAUNCH_GOAL}=await import('../lib/goal.js');
+ assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
+ assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
+});
 test('runs that write PR text use the explain and humanizer skills; read-only runs do not',()=>{
  const implement=commandPrompt(commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url],publish:true},projects),'/root');
  assert.match(implement,/explain-product-impact skill at \/root\/library\/skills\/explain-product-impact\/SKILL\.md/);
