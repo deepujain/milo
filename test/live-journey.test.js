@@ -136,6 +136,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
   assert.match(app,/const tests=runs\.length===1&&runs\[0\]\.jobs\?\.tests\?\.total>1\?runs\[0\]\.jobs\.tests:null;\n\s*if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\?`\$\{tests\.passed\|\|0\}\/\$\{tests\.total\} E2E tests passed`/,'the ticket counts the server\'s tests for one run');
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
+  assert.match(app,/const tag=s\.url\?'a':'i',link=s\.url\?` href="\$\{esc\(s\.url\)\}" target="_blank" rel="noopener noreferrer"`/,'a timeline bar with a run opens it on GitHub');
+  assert.match(app,/\/\^https:\\\/\\\/github\\\.com\\\/\/\.test\(s\.url\|\|''\)/,'only GitHub links become bar links');
   // A watched PR belongs to another agent: Live offers only the read-only Explain and says so.
   assert.match(app,/pr\.state&&pr\.state!=='OPEN'\|\|pr\.watch\)return null;/,'a watched PR never asks to start a Goal');
   assert.match(app,/if\(pr\.watch\)return liveFailing\(entry\)&&!f\.round\?\{kind:'explain'/,'the dock offers a watched PR only Explain');

@@ -4178,7 +4178,8 @@ document.addEventListener('dblclick',e=>{const v=e.target.closest?.('.jl-tl-view
 document.addEventListener('pointerdown',e=>{const v=e.target.closest?.('.jl-tl-view.zoomed');if(!v||e.button!==0)return;
  const x0=e.clientX,l0=v.scrollLeft;let moved=false;
  const move=m=>{if(!moved&&Math.abs(m.clientX-x0)<4)return;moved=true;v.classList.add('grabbing');v.scrollLeft=l0-(m.clientX-x0);};
- const up=()=>{v.classList.remove('grabbing');removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);};
+ // A drag that ends on a bar pans the timeline; it does not open the bar's link.
+ const up=()=>{v.classList.remove('grabbing');if(moved)addEventListener('click',c=>{c.preventDefault();c.stopPropagation();},{capture:true,once:true});removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);};
  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);});
 document.addEventListener('keydown',e=>{const v=e.target.closest?.('.jl-tl-view[data-tl]');if(!v||e.metaKey||e.ctrlKey||e.altKey)return;
  const z=tlZoomOf(v.dataset.tl),pan={ArrowLeft:-1,ArrowRight:1}[e.key];
@@ -4200,7 +4201,7 @@ const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" ari
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  const now=Date.now(),laps=[...d.laps].sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
- const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...extra}:null;};
+ const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...(/^https:\/\/github\.com\//.test(s.url||'')&&{url:s.url}),...extra}:null;};
  // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
  const fails=pr.issue?[]:dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)),busyE2E=!pr.issue&&dispatchMembers(pr).some(m=>['running','pending'].includes(m.state));
@@ -4283,7 +4284,8 @@ function jlTimeline(pr,run=null){
  const runSeg=(r,{k,s,lane,l,w})=>{if(s.parts){const what=k==='agent'?'Repair':name(k),tones=worst.filter(t=>s.parts.some(q=>q.tone===t)).map(t=>`${s.parts.filter(q=>q.tone===t).length} ${TL_WORD[t]||t}`).join(', ');
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
-  return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</i>`;};
+  const tag=s.url?'a':'i',link=s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:'',open=s.url?`\nClick to open it on GitHub${s.tone==='fail'?', at the failed run':''}.`:'';
+  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  // The orb takes the color of the agent on the latest round, in that round's shade.
  const lastRound=[...rows].reverse().find(r=>r.round);jl.agentTone.set(pr.id,lastRound?{hue:hue(lastRound),k:Math.min(3,shade(lastRound))}:null);
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify(rows.map(r=>[x(r.from),x(Math.min(r.to,now))])))}">

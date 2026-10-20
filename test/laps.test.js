@@ -103,6 +103,10 @@ test('timeline spans merge runs close together and keep long gaps as separate bu
   assert.deepEqual(s.ci,[{from:t(0),to:null}],'a running check leaves CI open');
   assert.deepEqual(s.rabbit,[{from:t(12),to:t(12)}],'a status with no duration is a point in time');
   assert.equal(s.images,null,'a station with nothing run draws nothing');
+  const linked=(name,conclusion,from,job)=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion,startedAt:from,completedAt:from,detailsUrl:`https://github.com/o/r/actions/runs/1/job/${job}`,checkSuite:{workflowRun:{url:'https://github.com/o/r/actions/runs/1',workflow:{name:'CI'}}}});
+  assert.equal(lapSpans([linked('unit','SUCCESS',t(0),7),linked('lint','SUCCESS',t(1),8)]).ci[0].url,'https://github.com/o/r/actions/runs/1','a green burst opens its workflow run');
+  assert.equal(lapSpans([linked('unit','SUCCESS',t(0),7),linked('checks','FAILURE',t(1),9)]).ci[0].url,'https://github.com/o/r/actions/runs/1/job/9','a failed burst opens the failed job');
+  assert.equal(bursts([{from:t(0),to:t(2),url:'a',fail:false},{from:t(1),to:t(3),url:'b',fail:true},{from:t(2),to:t(4),url:'c',fail:true}])[0].url,'b','the first failure wins the link');
 });
 
 test('each push names the author of the commit it ends at, for the yours, teammates and main split', async () => {
