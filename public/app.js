@@ -4255,7 +4255,8 @@ function jlTimeline(pr,run=null){
  const merge=(k,c)=>{const out=[];for(const s of [...c].sort((a,b)=>a.a-b.a)){const p=out.at(-1);
   if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&(p.tone==='wait')===(s.tone==='wait')){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
   return out.map(s=>({k,s}));};
- const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c)).sort((a,b)=>a.s.a-b.s.a),ends=[];
+ // A paused agent is not drawn: the hosted runs it waits on already fill that stretch.
+ const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c.filter(s=>s.tone!=='wait'))).sort((a,b)=>a.s.a-b.s.a),ends=[];
   for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2/z,x(it.s.b));let i=ends.findIndex(e=>e+0.4/z<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
   return {items,count:Math.max(1,ends.length)};};
  const runSeg=(r,{k,s,lane,l,w})=>{if(s.parts){const what=k==='agent'?'Repair':name(k),tones=worst.filter(t=>s.parts.some(q=>q.tone===t)).map(t=>`${s.parts.filter(q=>q.tone===t).length} ${TL_WORD[t]||t}`).join(', ');
