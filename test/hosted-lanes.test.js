@@ -84,6 +84,22 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
   assert.deepEqual(found.map(l=>[l.state,l.word]),[['fail','blocking finding'],['fail','blocking finding'],['pass','passed'],['fail','failure']]);
   assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
+  // No code findings, only recommended E2E: the specialists that asked read as a warning and the blocker job says what it waits on.
+  const asked=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:0,areas:[],e2e:2}},{blockers:{count:0,e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}},jobs:{list:[
+    {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
+    {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
+  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['warn','E2E recommended'],['warn','E2E recommended'],['pass','passed'],['fail','2 E2E recommended']]);
+  assert.match(asked[3].reason,/found no code problems.*the Loop dispatches that E2E next/);
+  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking\)\{subs\[JS\.review\]=`\$\{gate\.tally\.e2e\} E2E recommended`;subTones\[JS\.review\]='fail';\}/);
+  // The orb stops at an Advisor that failed on GitHub, and the chip names the orb's station and state, never advice.
+  assert.match(app,/if\(gate&&\(gate\.state==='failed'\|\|gate\.tally\?\.e2e>0\)\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
+  const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+  const chip=new Function('JS','JOURNEY_STATIONS',chipSrc+'return chipStatus;')({ci:4,images:5,review:6,e2e:9},Object.assign([],{4:['','CI'],6:['','PR Advisor'],9:['','E2E']}));
+  assert.equal(chip({station:4,tone:'ruby',status:'Investigate CI failures'}),'CI failed');
+  assert.equal(chip({station:6,tone:'ruby',status:'Loop to E2E'}),'PR Advisor failed');
+  assert.equal(chip({station:4,tone:'amethyst',idle:false,status:'waiting on GitHub'}),'CI running');
+  assert.equal(chip({station:4,tone:'amethyst',idle:true,subTones:{4:'pass'},status:'draft · mark ready'}),'CI passed');
+  assert.equal(chip({station:10,tone:'emerald',status:'landed'}),'landed');
   assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
   assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
   assert.match(app,/gateLanes\(pr,JS\.review,\{jobs:false\}\)/,'the Review tab keeps one lane per gate');

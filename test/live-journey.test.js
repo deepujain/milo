@@ -135,14 +135,16 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/l\.members\?\.includes\(checkKey\(c\)\)/,'each failing check is listed under the lane that holds it');
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
   assert.match(app,/const tests=runs\.length===1&&runs\[0\]\.jobs\?\.tests\?\.total>1\?runs\[0\]\.jobs\.tests:null;\n\s*if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\?`\$\{tests\.passed\|\|0\}\/\$\{tests\.total\} E2E tests passed`/,'the ticket counts the server\'s tests for one run');
-  assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|f\.status;/,'the ticket shows its own status');
+  assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
+  assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="loop"[^`]*<span>Loop<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Loop is the primary action, Repair second');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
   assert.match(app,/c\.state==="run"\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
   assert.match(app,/if\(m\.state==='stale'\)return \{\.\.\.plainLane\(`dispatch-\$\{m\.id\}`,m\.name,'rocket','skip','not dispatched'/,'E2E from an earlier head is grey and not dispatched, not orange with its old jobs');
   assert.match(app,/if\(cats\.length&&cats\.every\(c=>c\.stale\)\)return '';/,'a station whose lanes all ran on an earlier head has no tone');
   assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');
-  assert.match(app,/readiness\?stations=\$\{jlActiveStations\(e\)\.join\(','\)\}/,'a refresh names only the stations still running');
+  assert.match(app,/stationsRefresh\(e\.pr\.id,jlActiveStations\(e\)\);/,'a refresh names only the stations still running');
+  assert.match(app,/readiness\?stations=\$\{stations\.join\(','\)\}/);
   assert.match(server,/evidence:moved\|\|only\.evidence\?await fetchEvidence\(fresh,gh\):pr\.evidence/,'finished CI stations keep their saved evidence unless the head moved');
   assert.match(server,/part\.moved\|\|only\.facts\?await loadFacts\(\)/,'finished review stations keep their facts unless the head moved');
   assert.match(app,/if\(e\.frame\.localWork\)\{const at=l\.dirty>0\?JS\.change:JS\.commit,keep=o=>Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<at\)\)/,'fresh local work on a watched PR starts a new round: the stations after Repair drop the old head’s verdicts');

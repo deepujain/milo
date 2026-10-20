@@ -33,6 +33,8 @@ export function rememberJobs(pr){
  if(pr.ciShape?.head===pr.headRefOid&&JSON.stringify(pr.ciShape.jobs)===JSON.stringify(jobs))return false;
  pr.ciShape={head:pr.headRefOid,jobs};return true;
 }
+// A review gate whose only blockers are E2E it recommends: its job is red, yet PRs merge on it, because E2E runs after it.
+export const recommendsOnly=w=>String(w?.conclusion||'').toLowerCase()==='failure'&&!w.incomplete&&!w.blockers?.count&&w.blockers?.e2e?.count>0;
 export function prSignals(pr){
  const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
  ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
@@ -46,7 +48,8 @@ export function prSignals(pr){
   if(gated){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=gated;ci.failed=Math.max(0,ci.failed-(own.length?own.filter(c=>(c.conclusion||c.state)==='ACTION_REQUIRED').length:gated));}
  }
  // Follow-up gates linked to this exact head by run name (for example a review advisor) count as checks on it.
- const linked=!evidence?.ciError&&evidence?.linked||[];
+ // A gate that failed only on E2E it recommends found nothing to repair: that is advice for E2E, so it counts as passed.
+ const linked=(!evidence?.ciError&&evidence?.linked||[]).map(w=>recommendsOnly(w)?{...w,conclusion:'success'}:w);
  if(linked.length){
   const extra=checkSummary(linked.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})));
   for(const k of ['passed','failed','pending','skipped','other','total'])ci[k]+=extra[k];
@@ -163,7 +166,6 @@ const READINESS_STEPS={
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
   if(gate==='findings'){const t=r.rows?.find(x=>x.id==='findings')?.tally;return {owner:'You',label:t?.rabbit&&!t.others?'Resolve CodeRabbit findings':'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};}
   if(gate.startsWith('gate:')&&r.incomplete){const who=(r.gateName||'review gate').replace(/ after CI$/,'');return pr?.maintainer?{owner:'You',label:`Rerun ${who}`,detail:`${r.detail} You maintain this repository, so you can rerun its failed jobs.`,action:'rerun-gate'}:{owner:'Maintainer',label:`${who} run incomplete`,detail:`${r.detail} Only a maintainer can rerun it.`,action:null};}
-  if(gate.startsWith('gate:')&&r.coverage)return {owner:'Maintainer',label:'E2E coverage needed',detail:`${r.detail} A code repair cannot clear this, so another Loop on this commit returns the same answer. A maintainer has to provide the coverage or decide on it.`,action:null};
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};

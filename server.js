@@ -892,13 +892,18 @@ async function baseE2ERun(pr){
 // The head's failed E2E job names, from the newest run of each selected E2E.
 const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)).map(m=>m.url));
  return [...new Set((pr.evidence?.dispatched||[]).filter(w=>urls.has(w.url)).flatMap(w=>w.jobs?.failedNames||[]))];};
+/* The readiness sweep skips PRs with a running run, so a Loop waiting on GitHub stores readiness itself on each poll:
+   the stations read it while the timeline reads the same checks live. */
+async function loopPoll(pr){
+ try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});}catch{try{Object.assign(pr,await fetchPR(pr));}catch{}}
+}
 // Checks still running with nothing failed: round 1 would only find that out, so the agent starts once they finish.
 async function loopWaitFirst(run,spec){
  const from=Date.now();let said=false;
  for(;;){
   if(run.status==='stopped'||shuttingDown)return;
   const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
-  try{Object.assign(pr,await fetchPR(pr));}catch{}
+  await loopPoll(pr);
   const reason=Date.now()-from<LOOP_WAIT_MS?loopPrewait(pr,{e2eFailed:dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})?.state==='failed'}):'';
   if(!reason){if(said){delete run.loop;run.phase='Starting the agent';addProgress(run,'review','The checks finished, so the agent starts now.');store.save();broadcast();}return;}
   run.loop={round:1,max:LOOP_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
@@ -934,7 +939,7 @@ async function loopRounds({run,spec,worker,once,refreshScoped,cwd,dirs,gitDirs})
   if(d.wait){
    if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
    run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
-   if(Date.now()-waitedFrom<(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)){await nap(LOOP_POLL_MS);if(stopped())return;try{Object.assign(pr,await fetchPR(pr));}catch{}continue;}
+   if(Date.now()-waitedFrom<(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)){await nap(LOOP_POLL_MS);if(stopped())return;await loopPoll(pr);continue;}
    d={stop:'blocked',reason:`${d.reason} for more than ${(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)/3600000} hours.`};
   }
   delete run.loop.waitingFor;

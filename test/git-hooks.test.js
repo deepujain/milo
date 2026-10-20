@@ -78,9 +78,9 @@ test('the timeline key shows the time each station took next to its icon', () =>
   assert.doesNotMatch(app,/jl-tl-sum/,'no separate Agent, GitHub and Idle totals');
 });
 
-test('the timeline picks 12, 6 or 3 hours back, 6 by default, always with 1 hour ahead', () => {
+test('the timeline picks 12, 6 or 3 hours back, 3 by default, always with 1 hour ahead', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/TL_SPANS=\[12,6,3\],TL_DEFAULT_SPAN=6\*36e5,TL_AHEAD=36e5/);
+  assert.match(app,/TL_SPANS=\[12,6,3\],TL_DEFAULT_SPAN=3\*36e5,TL_AHEAD=36e5/);
   assert.match(app,/\(t1-t0\)\/\(span\+TL_AHEAD\)/,'the chosen span plus the hour ahead fills the view');
   assert.match(app,/segmented\('tlSpan',TL_SPANS\.map/,'themed buttons pick the span');
   assert.match(app,/tlSpan:t=>\{const id=t\.closest\('\[data-tl-for\]'\)/);
@@ -120,4 +120,17 @@ test('the orb takes the color and shade of the latest round\'s agent on the time
   assert.match(app,/jl\.agentTone\.set\(pr\.id,lastRound\?\{hue:hue\(lastRound\),k:Math\.min\(3,shade\(lastRound\)\)\}:null\);/);
   assert.match(app,/--agent-hue:\$\{agentTone\.hue\};--agent-l:\$\{52\+agentTone\.k\*7\}%/);
   assert.match(css,/\.jl-stage\[style\*="--agent-hue"\] :is\(\.jl-orb,\.jl-trail,\.jl-ticket-gem\)\{--tone:hsl\(var\(--agent-hue\) 70% var\(--agent-l,52%\)\)\}/);
+});
+
+test('Images takes the image jobs inside a CI workflow, as the timeline does; a launched PR pushed again lights Repair', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const mine=\[\.\.\.fam\]\.map\(\(\[f,l\]\)=>l\.filter\(img\)\.length\*2>l\.length\?\[f,images\?l:\[\]\]:\[f,l\.filter\(x=>img\(x\)===images\)\]\)\.filter\(\(\[,l\]\)=>l\.length\);/);
+  assert.match(app,/repushed=\(lapsCache\.get\(pr\.id\)\?\.data\?\.laps\?\.length\|\|0\)>1,before=from&&!last&&!repushed\?JS\.push:0;/);
+});
+
+test('stations re-read the PR once the timeline shows a result newer than their readiness', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/render\(\);tlSyncStations\(pr\.id,data\);\}/,'every timeline load checks the stations');
+  assert.match(app,/if\(!newest\|\|newest<=\(Date\.parse\(pr\.readiness\?\.at\|\|0\)\|\|0\)\)return;/,'only a result newer than the stored readiness');
+  assert.match(app,/stationSynced\.get\(id\)===key\)return;stationSynced\.set\(id,key\);\n stationsRefresh\(id,\['ci','images','review','rabbit','e2e'\]\);/,'once per new result');
 });

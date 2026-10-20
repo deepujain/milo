@@ -12,15 +12,20 @@ test('a gate blocked on E2E coverage or a crashed reviewer is not a code repair'
  const {nextAction}=await import('../public/pr-status.js');
  const g={name:`Advisor after CI PR #1 head ${H} base x gate true`,status:'completed',conclusion:'failure',url:'https://run/1',id:7};
  const coverage=readiness(basePR({evidence:{head:H,linked:[{...g,jobs:{total:15,passed:14,failed:1,failedNames:['Require no Advisor blockers']},blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}}),facts());
- assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. 2 unresolved E2E recommendations \(a, b\)/);
- assert.equal(coverage.summary.coverage,true);
+ assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. 2 E2E recommendations \(a, b\) for the E2E station/);
+ // Its gate job is red, yet PRs merge on it: only recommended E2E is advice for the E2E station, not a blocker.
+ assert.equal(row(coverage,'gate:Advisor after CI').state,'advisory');assert.equal(row(coverage,'gate:Advisor after CI').owner,null);
+ assert.deepEqual(row(coverage,'gate:Advisor after CI').tally.e2eAreas,['a','b']);
  const crashed=readiness(basePR({evidence:{head:H,linked:[{...g,incomplete:true,jobs:{total:15,passed:11,failed:1,failedNames:['Specialist / Delivery']}}],workflows:[]}}),facts());
  assert.equal(crashed.summary.incomplete,true);assert.equal(crashed.summary.runId,7);
  const at=(pr,x)=>({...pr,readiness:{...x.summary,head:H,key:'k',at:'2026-10-01T10:06:00Z'}});
  const {agentStateKey}=await import('../public/pr-status.js');
  const keyed=(pr,x)=>{const p=at(pr,x);p.readiness.key=agentStateKey(p);return p;};
  const covered=nextAction(keyed(basePR({statusCheckRollup:[]}),coverage));
- assert.equal(covered.action,null);assert.equal(covered.label,'E2E coverage needed');
+ assert.notEqual(covered.owner,'Maintainer','recommended E2E needs no maintainer');
+ const {prSignals}=await import('../public/pr-status.js'),withGate=basePR({evidence:{head:H,linked:[{...g,blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}});
+ assert.equal(prSignals(withGate).ci.failed,0,'an Advisor that only recommends E2E is not a failed check');assert.doesNotMatch(covered.label,/coverage/i);
+ assert.doesNotMatch(row(coverage,'gate:Advisor after CI').reason,/no supported E2E/);
  assert.equal(nextAction(keyed(basePR({statusCheckRollup:[],maintainer:'maintain'}),crashed)).action,'rerun-gate');
  assert.equal(nextAction(keyed(basePR({statusCheckRollup:[]}),crashed)).action,null,'only a maintainer can rerun the gate');
 });

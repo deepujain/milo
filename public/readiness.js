@@ -110,13 +110,16 @@ function gateRows(pr,facts){
   if(raw==='skipped')return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,reason:'Skipped this head, so it has not evaluated it yet. It usually runs once CI passes.',url:w.url,at:w.updatedAt||w.startedAt};
   const b=w.blockers,n=b?.count,areas=b?.areas?.length?` (${b.areas.join(', ')})`:'',e2e=b?.e2e,failed=state==='failed';
   const incomplete=failed&&w.incomplete,coverage=failed&&!incomplete&&e2e?.count>0;
-  const e2eText=coverage?`${e2e.count} unresolved E2E ${e2e.count===1?'recommendation':'recommendations'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''}: reviewers asked for test coverage that no supported E2E job runs`:'';
-  const tally=failed&&n!=null?{blocking:n,areas:b.areas,...(coverage?{e2e:e2e.count}:{})}:w.specialists?.total?{passed:w.specialists.passed,total:w.specialists.total,unit:'specialists'}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
+  const e2eText=coverage?`${e2e.count} E2E ${e2e.count===1?'recommendation':'recommendations'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''} for the E2E station to run on this head`:'';
+  /* No code findings, only recommended E2E: the gate job goes red, yet PRs merge on it, so it is advice that picks what
+     the E2E station runs after the Advisor, not a blocker. */
+  const recommends=coverage&&!n;
+  const tally=failed&&n!=null?{blocking:n,areas:b.areas,...(coverage?{e2e:e2e.count,e2eAreas:e2e.areas}:{})}:w.specialists?.total?{passed:w.specialists.passed,total:w.specialists.total,unit:'specialists'}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
   const why=incomplete?`The run did not finish${w.jobs?.failedNames?.length?`: ${w.jobs.failedNames.join(', ')} failed`:''}, so it has not judged this head. Rerunning the failed jobs is the fix, not a code change.`
    :coverage?(n?`${n} blocking ${n===1?'finding':'findings'}${areas}; ${e2eText}.`:`No code findings. ${e2eText}.`)
    :n!=null?`${n} blocking ${n===1?'finding':'findings'}${areas}.`:b?.message?`${b.message.replace(/\.?$/,'.')}`:'Reported blocking findings on this head.';
-  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:failed?(incomplete||coverage&&!n?'Maintainer':'You'):null,tally,
-   ...(incomplete?{incomplete:true,runId:w.id}:{}),...(coverage&&!n?{coverage:true}:{}),
+  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state:recommends?'advisory':state,owner:failed&&!recommends?(incomplete?'Maintainer':'You'):null,tally,
+   ...(incomplete?{incomplete:true,runId:w.id}:{}),
    reason:failed?why:state==='running'?'Evaluating this head.':state==='passed'?`Clear on this head.${w.specialists?.total?` ${w.specialists.passed} of ${w.specialists.total} specialists passed.`:''}`:`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
  });
  for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:`This gate runs on other PRs into ${pr.baseRefName||'this base'}.`,draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});

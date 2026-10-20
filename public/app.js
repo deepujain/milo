@@ -1548,7 +1548,8 @@ function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
  const main=a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Mark it ready for review, then carry it through CodeRabbit and E2E to ready for review">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
-  :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>${esc(a.label)}</span></button><button class="dock-action" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button>`
+  // Loop is autopilot and comes first; Repair is one supervised round.
+  :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="retryRepair" data-id="${id}" ${dis} title="One repair round, then you decide the next step">${icon('wrench')}<span>${esc(a.label)}</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
@@ -3550,7 +3551,10 @@ function groupLane(id,name,list,at,now){
 function hostedLanes(pr,images,now=Date.now()){
  const {at,list}=hostedJobs(pr,now),fam=new Map();
  for(const x of list){const f=familyOf(x.c.workflowName||(x.c.context?'':x.c.name));if(!fam.has(f))fam.set(f,[]);fam.get(f).push(x);}
- const mine=[...fam].filter(([,l])=>l.filter(x=>IMAGE_CATS.includes(category(x.c)[0])).length*2>l.length===images);
+ /* A workflow that is mostly image jobs belongs to Images whole; in any other workflow its image jobs still go to Images and
+    the rest to CI, the way the timeline splits them, so a station never misses checks its timeline bar shows. */
+ const img=x=>IMAGE_CATS.includes(category(x.c)[0]);
+ const mine=[...fam].map(([f,l])=>l.filter(img).length*2>l.length?[f,images?l:[]]:[f,l.filter(x=>img(x)===images)]).filter(([,l])=>l.length);
  const big=mine.reduce((m,e)=>e[1].length>(m?.[1].length||1)?e:m,null);
  return mine.sort((x,y)=>(y===big)-(x===big)).flatMap(([f,l])=>{
   const short=siblingLabels(l.map(x=>x.c.name||x.c.context||''));
@@ -3632,11 +3636,13 @@ const JOB_STATE={success:'pass',failure:'fail',timed_out:'fail',cancelled:'fail'
 const blockedBy=(name,areas)=>{const words=String(name).toLowerCase().replace(/^specialist\s*\/\s*/,'').split(/[^a-z0-9]+/).filter(Boolean);
  return (areas||[]).some(a=>{const parts=String(a).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);return parts.length>0&&(parts[0]===words[0]||parts.every(w=>words.includes(w)));});};
 function gateJobLanes(x,run){
- const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[];
- return run.jobs.list.map((j,k)=>{const found=/^Specialist\b/i.test(j.name)&&j.state==='success'&&blockedBy(j.name,areas);
-  const state=found?'fail':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
-  const word=found?'blocking finding':{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
-  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
+ const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[],asks=run.blockers?.e2e?.areas||[];
+ // A specialist that asked for E2E ran fine too; its recommendation is what the E2E station runs next, so it reads as a warning.
+ return run.jobs.list.map((j,k)=>{const done=/^Specialist\b/i.test(j.name)&&j.state==='success',found=done&&blockedBy(j.name,areas),asked=done&&!found&&blockedBy(j.name,asks);
+  const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
+  const state=found||waits?'fail':asked?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
+  const word=found?'blocking finding':asked?'E2E recommended':waits?`${x.tally.e2e} E2E recommended`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
+  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Loop dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
 function gateRun(pr,x){
@@ -3873,8 +3879,9 @@ function liveFrame(pr,run,local,worktree=local){
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
  const {tones:subTones,titles:stationTitles}=readinessStations(pr,subs);
  const lc=localChecks(last,pr);
- // A launched PR's journey before the PR is the Research tab's; Repair and Commit light up here only for a later repair.
- const from=launchedFrom(pr),before=from&&!last?JS.push:0;
+ // A launched PR's journey before the PR is the Research tab's; Repair and Commit light up here only for a later repair,
+ // by another run or by the Launch itself pushing again after it opened the PR.
+ const from=launchedFrom(pr),repushed=(lapsCache.get(pr.id)?.data?.laps?.length||0)>1,before=from&&!last&&!repushed?JS.push:0;
  if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Commit light up here if the PR needs a repair.`;
  // The replay shows the PR before the repair up to where it looped back, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
@@ -3894,6 +3901,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
+ else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`${gate.tally.e2e} E2E recommended`;subTones[JS.review]='fail';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
     ran on this head and an approval stay. */
@@ -3961,6 +3969,8 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,...lap,station:trouble===JS.images?JS.images:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
  if(checks.pending)return {...base,...lap,station:own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
+ // The Advisor run failed on GitHub, so the orb stops there whatever it asks for; the Loop still dispatches E2E after it.
+ if(gate&&(gate.state==='failed'||gate.tally?.e2e>0))return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed on the pushed head. ${gate.reason||''}`.trim(),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
   return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':`Everything a draft runs is green.${projectOf(pr)?.draftExitOptIn?' A Loop marks it ready for review and carries it on through CodeRabbit and E2E.':' Mark it ready for review so maintainers see it.'}`,detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
@@ -4011,8 +4021,11 @@ const jlRefreshing=new Set();
 setInterval(()=>document.querySelectorAll('.jl-refreshed[data-at]').forEach(el=>{if(el.dataset.at)el.textContent=jlRefreshedText(el.dataset.at);}),30000);
 function jlRefresh(){
  const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(!e||jlRefreshing.has(e.pr.id))return;
- const id=e.pr.id;jlRefreshing.add(id);jlRecUi();loadLiveActivity(true);
- api(`/api/prs/${id}/readiness?stations=${jlActiveStations(e).join(',')}`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);})
+ stationsRefresh(e.pr.id,jlActiveStations(e));
+}
+function stationsRefresh(id,stations){
+ if(jlRefreshing.has(id))return;jlRefreshing.add(id);jlRecUi();loadLiveActivity(true);
+ api(`/api/prs/${id}/readiness?stations=${stations.join(',')}`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);})
   .catch(err=>toast(err.message,'error')).finally(()=>{jlRefreshing.delete(id);render();jlRecUi();});
 }
 /* Replays the timeline from round 1 to the last: each round gets an equal slot, so a long idle round does not drag,
@@ -4060,11 +4073,21 @@ function draftExit(pr){
  const at=d.laps?.find(l=>l.oid===pr.headRefOid)?.at;
  return {state:at&&at>out?'earlier':'exited',at:out};
 }
+/* The timeline reads GitHub's history and the stations read the PR's stored readiness. When the head's history has a
+   result that finished after that readiness was read, the stations re-read it once, so the two do not disagree. */
+const stationSynced=new Map();
+function tlSyncStations(id,data){
+ const pr=state.prs.find(p=>p.id===id),head=pr&&(data?.laps||[]).find(l=>l.oid===pr.headRefOid);if(!head||pr.state!=='OPEN')return;
+ const ends=Object.values(head.spans||{}).flat().filter(s=>s?.to).map(s=>Date.parse(s.to)).filter(Number.isFinite),newest=Math.max(0,...ends);
+ if(!newest||newest<=(Date.parse(pr.readiness?.at||0)||0))return;
+ const key=`${pr.headRefOid}:${newest}`;if(stationSynced.get(id)===key)return;stationSynced.set(id,key);
+ stationsRefresh(id,['ci','images','review','rabbit','e2e']);
+}
 function lapsFor(pr){
  const c=lapsCache.get(pr.id);
  if(!c?.loading&&(!c||c.head!==pr.headRefOid||Date.now()-c.at>300000)){
   lapsCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:pr.headRefOid,at:Date.now()});render();},()=>lapsCache.set(pr.id,{...c,loading:false,head:pr.headRefOid,at:Date.now()}));
+  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:pr.headRefOid,at:Date.now()});render();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:pr.headRefOid,at:Date.now()}));
  }
  return c?.data||null;
 }
@@ -4111,8 +4134,8 @@ function tlAgent(pr,now){
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
-// The view shows the chosen hours back (6 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
-const TL_ZOOM_MAX=48,TL_SPANS=[12,6,3],TL_DEFAULT_SPAN=6*36e5,TL_AHEAD=36e5,tlView=new Map();
+// The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
+const TL_ZOOM_MAX=48,TL_SPANS=[12,6,3],TL_DEFAULT_SPAN=3*36e5,TL_AHEAD=36e5,tlView=new Map();
 const tlAtEnd=v=>v.scrollLeft+v.clientWidth>=v.scrollWidth-4;
 const tlZoomOf=id=>tlView.get(id)?.z||1;
 function tlZoomTo(view,z,anchorX){
@@ -4393,7 +4416,13 @@ function selfImproveDialog(pr){
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
 // One PR chip as Live draws it; the Map tab draws the same chips.
-function livePick(e,on,attrs){return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(e.frame.status)}">${esc(e.frame.status)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+// From CI to E2E a chip names the orb's station and its state, the same as the stage shows; elsewhere the frame's status.
+function chipStatus(f){
+ if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
+ const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
+ return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
+}
+function livePick(e,on,attrs){const s=chipStatus(e.frame);return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Pulsar could not assess
@@ -4578,7 +4607,7 @@ function journeyApply(animate,{from,history=false}={}){
   const moved=prevStation!==f.station||!samePr;
   if(animate===undefined||f.idle)animate=moved&&!f.idle;
   jl.liveSeen.set(entry.pr.id,f.station);jl.liveSeen.set('shown',entry.pr.id);
-  root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e){const s=el.querySelector('span');s.textContent=s.title=e.frame.status;}});
+  root.querySelectorAll('.jl-pick').forEach(el=>{const e=scoped.find(x=>x.pr.id===el.dataset.id);if(e){const s=el.querySelector('span');s.textContent=s.title=chipStatus(e.frame);}});
   const ask=root.querySelector('.jl-ask');
   if(ask){
    // Request review lives only in the action bar; the passed gates on the journey already say why.
@@ -4691,7 +4720,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz&&i<=f.loop?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
-  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||f.status;r.dataset.litMin=jlFrac(litTo);mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
+  const finish=()=>{const r=R();r.querySelectorAll('.jl-sha.playing').forEach(el=>el.classList.remove('playing'));tone(f.tone);jlDiff(r,f.diff,f.num);r.querySelector('.jl-stage').classList.remove('replaying','diff-on');r.querySelector('.jl-status').textContent=f.ticketStatus||chipStatus(f);r.dataset.litMin=jlFrac(litTo);mark(r);arcs(true,r);restartAnimation(r.querySelector('.jl-caption'),'swap');lane.replay=null;if(rp.pending)jlShow(r,rp.pending,{prevStation:node,animate:rp.pending.station!==node,back:rp.pending.station<node,isLive});};
   const legs=[],onLap=f.loop!=null&&start>0&&start<=node&&!commits?.length;
   if(commits?.length){
    // Each earlier head goes as far as CI with its real result, then loops back to Repair for the next push; the head gets the full journey.
@@ -4775,7 +4804,7 @@ function jlTicket(root,f){
  const num=root.querySelector('.jl-num');num.textContent=f.num;
  let ep=root.querySelector('.jl-epic');
  if(f.epic){if(!ep){ep=document.createElement('small');ep.className='jl-epic';num.after(ep);}ep.textContent=`Epic #${f.epic.number}`;ep.title=`Part of epic #${f.epic.number}: ${f.epic.title}`;}else ep?.remove();
- root.querySelector('.jl-status').textContent=f.ticketStatus||f.status;
+ root.querySelector('.jl-status').textContent=f.ticketStatus||chipStatus(f);
  root.querySelector('.jl-title').textContent=f.title;
  root.querySelector('.jl-findings').innerHTML=f.marks.map(k=>`<i class="${k}"></i>`).join('');
  root.querySelector('.jl-commits').textContent=f.note;

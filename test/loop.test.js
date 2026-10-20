@@ -165,6 +165,25 @@ test('a review gate after CI is waited for, and its blocking findings resume the
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
 });
 
+test('an Advisor that only recommends E2E is not a failure: E2E runs next with its recommendations, and passing E2E finishes',()=>{
+ const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
+ const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',updatedAt:'2026-10-18T10:20:00Z',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
+ const dispatch=loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true});
+ assert.equal(dispatch.resume,true);assert.equal(dispatch.signature,'dispatch E2E on abc1234');
+ assert.match(dispatch.message,/recommends E2E for operability-recovery, verification-mistake-proofing.*Dispatch it now for this exact head/s);
+ assert.doesNotMatch(dispatch.message,/Checks that failed/,'the Advisor is not handed to the agent as a failure');
+ assert.equal(loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
+ assert.match(loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
+ assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true}).stop,'rfr','no Advisor rerun: passing E2E completes the journey');
+ assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
+});
+
+test('after an E2E repair push the agent leaves the next dispatch to Pulsar',()=>{
+ const src=(m=>m)(loopDecision.toString());
+ assert.doesNotMatch(src,/dispatch it again if the head changed/);
+ assert.match(src,/After a push, do not dispatch E2E yourself/);
+});
+
 test('each round repairs in one evidence-based batch and pushes once',()=>{
  const p=resumePrompt({round:2,message:'x'});
  assert.match(p,/Repair in one evidence-based batch/);
@@ -182,7 +201,7 @@ test('a cancelled check that passed on its rerun is not a failure for the Loop',
 test('a green draft leaves draft only with permission, then waits for what ready for review starts',()=>{
  const green=pr([run('unit','SUCCESS')],{isDraft:true}),now=Date.parse('2026-10-19T06:00:00Z');
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
- assert.match(loopDecision({entry:ready,pr:green,round:1,now}).reason,/Marking it ready for review is the next step/);
+ assert.match(loopDecision({entry:ready,pr:green,round:1,now}).reason,/Every station is green.*still a draft/);
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
  const promoted=pr([run('unit','SUCCESS')]);
  assert.match(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for what ready for review starts/);
@@ -196,8 +215,10 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const ask=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun,canDispatch:true});
  assert.equal(ask.resume,true);assert.match(ask.signature,/^dispatch E2E on /);
  assert.match(ask.message,/manual PR E2E procedure[\s\S]*exact head|exact head[\s\S]*manual PR E2E procedure/);assert.match(ask.message,/Do not change code/);
- // A draft leaves draft first; E2E never runs on a draft.
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).stop,'draft');
+ // Draft is not a station: a draft the Loop may promote leaves draft, and one it may not still gets its E2E.
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true,markReady:true}).promote,true);
+ assert.match(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).signature,/^dispatch E2E on /);
+ assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:{state:'running',members:[]},canDispatch:true}).wait,true);
  // Right after the dispatch round the run may not be listed yet.
  const asked=[{round:2,signature:ask.signature,at:'2026-10-19T07:40:00Z',ended:'2026-10-19T07:55:00Z'}];
  assert.match(loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:unrun,canDispatch:true}).reason,/Waiting for the dispatched E2E to start/);
@@ -242,4 +263,8 @@ test('a Loop started while checks run and nothing failed waits for them before s
  assert.equal(loopPrewait(pr([run]),{e2eFailed:true}),'','a failed E2E is the agent\'s now');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const code=await once\(cmd,/,'the wait comes before the agent starts');
+ // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
+ assert.match(server,/async function loopPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
+ assert.equal((server.match(/await loopPoll\(pr\);/g)||[]).length,2,'both Loop waits refresh the stations');
+ assert.doesNotMatch(server,/nap\(LOOP_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
