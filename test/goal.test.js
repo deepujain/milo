@@ -372,6 +372,12 @@ test('failures the agent judged outside the PR get one Pulsar rerun before anyon
  assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds:later}).stop,'blocked','failing again after the rerun goes to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
+ const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'pulsar'}];
+ const again=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'}]);
+ assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
+ const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
+ assert.deepEqual(goalDecision({entry:handed,pr:fresh,round:1,now,rounds:both}).rerun,[{id:'44',name:'lint'}],'only jobs not yet rerun get their one rerun');
+ assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Pulsar took the PR out of draft/,'the Repair bar ends when Pulsar takes over after the turn');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{

@@ -4144,7 +4144,8 @@ function tlAgent(pr,now){
   const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
    // A Goal that starts by waiting for running checks has no agent work before its wait.
-   if(from!=null&&/The agent is paused|so the agent starts once they finish/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
+   // Pulsar's own steps after a turn (rerunning failed jobs, leaving draft) are waits too, not agent work.
+   if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Pulsar took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
    else if(from==null&&/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   return out;});
