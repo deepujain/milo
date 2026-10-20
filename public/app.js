@@ -3871,7 +3871,7 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 }
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
- const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr));
+ const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&r.prIds?.includes(pr.id));
  const named=last?.prTrouble?.[pr.id]||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
  const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
@@ -3879,8 +3879,8 @@ function liveFrame(pr,run,local,worktree=local){
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
  const {tones:subTones,titles:stationTitles}=readinessStations(pr,subs);
  const lc=localChecks(last,pr);
- // A launched PR's journey before the PR is the Research tab's; Repair and Commit light up here only for a later repair,
- // by another run or by the Launch itself pushing again after it opened the PR.
+ // The Launch that opened the PR is its first repair, so its stations stay lit after it ends. Without its record the
+ // journey before the PR is the Research tab's, and Repair and Commit light up here only for a later repair.
  const from=launchedFrom(pr),repushed=(lapsCache.get(pr.id)?.data?.laps?.length||0)>1,before=from&&!last&&!repushed?JS.push:0;
  if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Commit light up here if the PR needs a repair.`;
  // The replay shows the PR before the repair up to where it looped back, then what the repair changed, then the PR total now.

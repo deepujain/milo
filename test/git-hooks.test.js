@@ -126,6 +126,7 @@ test('Images takes the image jobs inside a CI workflow, as the timeline does; a 
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const mine=\[\.\.\.fam\]\.map\(\(\[f,l\]\)=>l\.filter\(img\)\.length\*2>l\.length\?\[f,images\?l:\[\]\]:\[f,l\.filter\(x=>img\(x\)===images\)\]\)\.filter\(\(\[,l\]\)=>l\.length\);/);
   assert.match(app,/repushed=\(lapsCache\.get\(pr\.id\)\?\.data\?\.laps\?\.length\|\|0\)>1,before=from&&!last&&!repushed\?JS\.push:0;/);
+  assert.match(app,/\|\|state\.runs\.find\(r=>r\.issueTask==='implement'&&r\.agentStartedAt&&r\.prIds\?\.includes\(pr\.id\)\);/,'the Launch that opened the PR keeps Issue, Repair and Commit lit after it ends');
 });
 
 test('stations re-read the PR once the timeline shows a result newer than their readiness', () => {

@@ -291,7 +291,8 @@ test('a Loop started while checks run and nothing failed waits for them before s
 
 test('a Loop waiting on GitHub when Pulsar restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/function loopWaiting\(run, child\) \{ return Boolean\(run && !child && run\.action === 'loop' && run\.prIds\?\.length === 1 && run\.loop\?\.state === 'waiting'\); \}/);
+ assert.match(server,/function loopWaiting\(run, child\) \{ return Boolean\(run && !child && \['loop', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.loop\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
+ assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
  assert.match(server,/if \(loopWaiting\(run, child\)\) \{ run\.resumeLoop = true;/,'shutdown keeps a waiting Loop resumable');
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !loopWaiting\(/,'a waiting Loop does not hold a dev restart');
  assert.match(server,/continueLoop: run\.id/,'the boot resume reuses the run');

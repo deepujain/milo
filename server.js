@@ -1737,13 +1737,16 @@ let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 
 // A Loop waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
-function loopWaiting(run, child) { return Boolean(run && !child && run.action === 'loop' && run.prIds?.length === 1 && run.loop?.state === 'waiting'); }
+// A Launch waits on the PR it opened in the same Loop rounds, so it carries on after a restart too.
+function loopWaiting(run, child) { return Boolean(run && !child && ['loop', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.loop?.state === 'waiting'); }
 async function resumeLoops() {
   for (const run of store.state.runs.filter(r => r.resumeLoop)) {
     // A server already stopping again leaves the Loop for the next one to pick up.
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
-    try { await startCommand({ command: 'loop', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady: run.permissions?.markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueLoop: run.id }); }
+    // A Launch takes its PR out of draft only where the project opts in, as its own rounds did.
+    const markReady = run.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : run.permissions?.markReady;
+    try { await startCommand({ command: 'loop', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueLoop: run.id }); }
     catch (e) { if (shuttingDown) return; run.resumeLoop = undefined; run.error = `The Loop could not carry on after Pulsar restarted: ${e.message}`; store.save(); broadcast(); }
   }
 }
