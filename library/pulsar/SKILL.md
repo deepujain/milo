@@ -101,11 +101,11 @@ aliases, scheduling and runtime mappings.
 Primary delivery commands (execute using the current coding agent):
 
 - `pulsar autopilot <project or PR>` owns review, repair, checks and authorized landing.
-- `pulsar loop <project or PR>` owns a persistent readiness goal: keep reviewing, repairing, validating, publishing authorized fixes, and rechecking the project's readiness stations until the PR reaches verified human-review readiness (RFR) or a concrete blocker prevents further authorized progress. Never merge implicitly.
+- `pulsar goal <project or PR>` carries the PR to its goal: fix the issue it exists for, and get every station the project runs (CI, images, PR Advisor, CodeRabbit, E2E, in the project's order) green on the current head. When a station fails, analyze its failure, logs and code, and batch every fix into one repair, one commit and one push. A failure that comes back is analyzed and fixed again, not handed back. Stop at verified human-review readiness (RFR), or at a verified authority or access boundary. Never merge implicitly.
 - `pulsar chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
 
 Read [delivery execution](../references/delivery-commands.md) for these commands.
-`auto pilot` and `auto-pilot` mean `autopilot`; `stack` means `chain`.
+`auto pilot` and `auto-pilot` mean `autopilot`; `loop` means `goal`; `stack` means `chain`.
 Model and tool access already available in this task should be used directly;
 these commands do not require a separate API key or launch a simulated agent.
 
@@ -161,13 +161,13 @@ status tail and `Next Action Item` required by the output contract.
 state, make one bounded repair attempt for each actionable contributor-owned
 finding, validate/publish that attempt when authorized, refresh evidence, and
 report what remains. Do not silently turn Repair into a persistent RFR goal.
-`loop` is different: it owns a persistent, iterative goal for the selected PR(s).
+`goal` is different: it owns a persistent, iterative goal for the selected PR(s).
 Continue the review → repair → validate → guarded publish → exact-head recheck
 cycle across newly surfaced CI and review feedback until every applicable
 project readiness-matrix station is satisfied and the PR is verified ready for
 human review, or a specific external/user-owned blocker prevents further
 authorized progress. A single repair pass, green local tests, draft exit, or a
-status report is not Loop completion.
+status report is not Goal completion.
 
 **Repair in evidence-based batches.** Every push restarts CI, image builds and
 review gates on the new head, so each push carries every fix the current
@@ -182,7 +182,7 @@ hooks once over the whole batch, and push once. Never push a partial fix to see
 what CI says. When a failure cannot be reproduced on this machine, say so, name
 the evidence the fix relies on, and still ship it in the same batch.
 
-**The Loop is a continuing objective, not a continuously running process.**
+**The Goal is a continuing objective, not a continuously running process.**
 The goal remains active across turns, interruptions, and machine restarts, but
 work only executes while an agent turn or an explicitly configured automation
 is running. Resume the next actionable step when the task continues; never imply
@@ -201,14 +201,14 @@ any safe, authorized work in the current turn.
 
 **Verify the blocker before handing work back.** Apply the
 [workflow-gate procedure](../references/pr-lifecycle.md#resolve-workflow-gates-before-escalating)
-before marking Loop blocked or naming another maintainer as the next owner.
+before marking Goal blocked or naming another maintainer as the next owner.
 Check effective account access and existing task authority, perform supported
 routine CI approvals when authorized, and read back the result. A role label or
 approval banner alone does not establish missing authority. Check every agreed
 workstream for remaining useful work and obey the goal service's blocked-audit
 rules; do not turn a fixable gate into a request to restart the goal.
 
-For Loop, establish the finish line from the project's readiness matrix before
+For Goal, establish the finish line from the project's readiness matrix before
 acting. Satisfy all draft-exit requirements before promoting a draft. Read back
 the promotion, then continue through checks that run only after promotion and
 all required automated-review, E2E, signature, mergeability/base, and unresolved-
@@ -218,7 +218,7 @@ applicable evaluation; retain prior results as historical proof without claiming
 they validate the new commit. Recollect and continue the loop. End at RFR, not
 approval or merge.
 
-Keep the Loop goal active across agent turns and context continuations; do not
+Keep the goal active across agent turns and context continuations; do not
 treat turn boundaries, completed one-shot delegates, or an overnight gap as goal
 completion. The owning agent must resume the next actionable work automatically
 when execution continues. Do not claim background execution unless a live

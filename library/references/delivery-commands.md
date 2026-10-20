@@ -1,6 +1,6 @@
 # Delivery command execution
 
-Load this reference for `pulsar autopilot`, `pulsar loop`, or `pulsar chain`.
+Load this reference for `pulsar autopilot`, `pulsar goal`, or `pulsar chain`.
 Use the current agent and its tools for real work. Do not launch a second paid
 model runtime just to implement a chat command. If the host has no repository
 access, state that limitation; do not pretend execution started.
@@ -21,7 +21,7 @@ access, state that limitation; do not pretend execution started.
 
 ## Review and Repair loop
 
-For `loop`, establish one persistent goal per selected PR and use its project's
+For `goal`, establish one persistent goal per selected PR and use its project's
 readiness matrix as the completion contract. Review the current diff and
 surrounding behavior; capture actionable findings with source locations and
 evidence. Repair contributor-owned issues, run appropriate tests, and re-review
@@ -36,7 +36,7 @@ locally, fix related causes together and push once per batch, so validation
 does not restart for each partial fix.
 
 Keep `repair` distinct: it is one bounded pass through current findings, not a
-promise to continue across feedback cycles until RFR. `loop` continues across
+promise to continue across feedback cycles until RFR. `goal` continues across
 turns/context continuations as an active goal; a completed one-shot delegate or
 an ended turn is not completion and must not require the user to reissue the
 same request. The goal is persistent, not a continuously running process: work
@@ -50,7 +50,7 @@ post-promotion stations, including workflows that were intentionally deferred
 while draft, review bots and findings, required E2E, signatures and mergeability.
 RFR is reached only when the project's complete readiness matrix says the
 current exact head is actionable for human review. RFR is not human approval,
-merge readiness, or permission to merge. Stop Loop at verified RFR, or when a
+merge readiness, or permission to merge. Stop Goal at verified RFR, or when a
 specific external/user-owned gate is the only remaining work and has a named
 owner and evidence. Continue any independent selected PR that is not blocked.
 
@@ -68,7 +68,7 @@ specific required check is queued/running; wait/poll that live handle, then
 continue the loop. Keep the goal active across turns and resume from its durable
 plan/evidence after interruptions. A scheduled automation is needed only for
 unattended time-based monitoring after the RFR goal is otherwise complete; it
-is not a substitute for continuing an explicitly requested Loop.
+is not a substitute for continuing an explicitly requested Goal.
 
 ## Mode-specific completion
 
@@ -79,10 +79,14 @@ using the supported merge queue or merge operation. Revalidate if the head
 changed. Without merge authority, stop at a verified handoff; do not infer
 permission from the command name. External holds mean Blocked, not Landed.
 
-**Loop:** the current coding agent owns the selected PR's active RFR goal. Keep
-iterating through contributor-owned repairs and every project readiness station
-until one exact head is fully verified ready for human review, or only an
-evidence-backed external/user-owned blocker with a named next owner remains.
+**Goal:** the current coding agent owns the selected PR's goal: fix the issue it
+exists for, and turn every station the project runs (CI, images, PR Advisor,
+CodeRabbit, E2E and any other check, in the project's order) green on one exact
+head. When a station fails, analyze its failure, logs and the code it points at,
+and batch every fix into one repair, one commit and one push. A failure that
+comes back is analyzed and fixed again; repetition is never a reason to stop or
+hand back. Stop at verified human-review readiness, or when only a verified
+authority or access boundary with a named next owner remains.
 Integrate new user/reviewer feedback into the same goal. Do not auto-merge, stop
 after a single pass, or ask the user to restart routine iterations. After RFR,
 hand off to the human reviewer; do not wait for approval unless approval was

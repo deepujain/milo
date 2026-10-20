@@ -78,9 +78,10 @@ test('the timeline key shows the time each station took next to its icon', () =>
   assert.doesNotMatch(app,/jl-tl-sum/,'no separate Agent, GitHub and Idle totals');
 });
 
-test('the timeline picks 12, 6 or 3 hours back, 3 by default, always with 1 hour ahead', () => {
+test('the timeline picks 12, 6, 3 or 1 hours back, 1 by default and after a click outside it, always with 1 hour ahead', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/TL_SPANS=\[12,6,3\],TL_DEFAULT_SPAN=3\*36e5,TL_AHEAD=36e5/);
+  assert.match(app,/TL_SPANS=\[12,6,3,1\],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5/);
+  assert.match(app,/document\.addEventListener\('click',e=>\{if\(e\.composedPath\(\)\.some\(n=>n instanceof Element&&n\.matches\('\.jl-tl'\)\)\)return;[\s\S]{0,200}?tlView\.set\(id,\{span:TL_DEFAULT_SPAN,follow:true\}\)[\s\S]{0,80}?\},true\);/,'a click outside a timeline resets it to 1h');
   assert.match(app,/\(t1-t0\)\/\(span\+TL_AHEAD\)/,'the chosen span plus the hour ahead fills the view');
   assert.match(app,/segmented\('tlSpan',TL_SPANS\.map/,'themed buttons pick the span');
   assert.match(app,/tlSpan:t=>\{const id=t\.closest\('\[data-tl-for\]'\)/);
@@ -91,17 +92,17 @@ test('the timeline key has no Exit draft chip', () => {
   assert.match(app,/<span class="jl-tl-key">\$\{TL_ROWS\.filter\(\(\[,k\]\)=>k!=='ready'\)/);
 });
 
-test('a Loop round resumed on its last push is repairing, so Live does not show the stations ahead from that push', () => {
+test('a Goal round resumed on its last push is repairing, so Live does not show the stations ahead from that push', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/sent=runPushedPR\(run,pr\)&&!\(run\.loop\?\.state==='working'&&run\.loop\.rounds\?\.at\(-1\)\?\.head===pr\.headRefOid\)/);
   assert.match(app,/if\(ahead&&!pr\.isDraft\)\{\n  if\(!\(base\.islands\[JS\.e2e\]\|\|\[\]\)\.some\(c=>!c\.stale/,'an E2E failure on an earlier head does not color E2E while this head still runs');
 });
 
-test('an interrupted agent offers Start Loop while checks still run, unless only reviewers are left', () => {
+test('an interrupted agent offers Start Goal while checks still run, unless only reviewers are left', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const cut=run\.status==='stopped'&&!\/\^Reviewer\/\.test\(nextAction\(pr\)\?\.owner\|\|''\)/);
   assert.match(app,/if\(!cut&&!failing\)return null;/);
-  assert.match(app,/loop\.lastChild\.textContent='Start Loop'/);
+  assert.match(app,/loop\.lastChild\.textContent='Start Goal'/);
 });
 
 test('Record replays the stations, then the timeline from round 1 to the last, faster when there are more rounds', () => {

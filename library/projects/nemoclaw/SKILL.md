@@ -113,10 +113,24 @@ NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Us
 
 ## 2. Pick an issue
 
+- **QA blockers are the highest priority (maintainer-only source).** Every day
+  QA posts a "NemoClaw SWQA Status" message in Slack `#nemoclaw-situation-room`
+  (channel `C0ALN454EH4`), with test blockers, release blockers and VDR-scope
+  issues in its thread replies. Each entry links its GitHub issue. Before
+  screening anything else, read today's post, or the latest one, and its
+  replies with the Slack tools (read only, never post). Screen its linked
+  NemoClaw issues first, in this lane order: test blockers, then release
+  blockers, then VDR scope. The post's assignment and PR notes are hints:
+  recheck ownership, linked PRs and every other gate live on GitHub. Name each
+  ready issue's lane (`Test blocker`, `Release blocker`, `VDR scope`). The post
+  is visible only to maintainers: never quote, link or cite it, its channel,
+  its bug-tracker IDs or its go/no-go call in any issue, PR, commit or comment.
+  If Slack cannot be read, record an access gap with the fix (sign in to the
+  Slack MCP server for this agent) and continue with the lanes below.
 - **Apply the public priority lanes in order.** Explicit user or maintainer
   assignments come first. Then follow NemoClaw's current published daily flow:
-  QA test blockers, QA bugs, accepted current-sprint or current-release work,
-  ready PR reviews, and existing work in progress. Existing assigned work that
+  QA test blockers and release blockers (above), QA bugs, accepted current-sprint
+  or current-release work, ready PR reviews, and existing work in progress. Existing assigned work that
   already has a PR belongs in maintenance or review; it is not a new
   replenishment candidate.
 - **Use GitHub Project fields for ranking.** Treat the Project `Priority` field
@@ -379,7 +393,7 @@ qualification (`.github/copy-pr-bot.yaml` sets `auto_sync_draft: false`) and the
 governance workflows that list `ready_for_review`. Promotion also lets GitHub
 request the code owners. Collect those results for Gate B before calling the PR
 ready for human review. Dispatched E2E comes last: once Gate B is green on a
-ready PR whose source branch is in `NVIDIA/NemoClaw`, a Loop dispatches the
+ready PR whose source branch is in `NVIDIA/NemoClaw`, a Goal dispatches the
 selected suites for that exact head with the repository's
 `nemoclaw-maintainer-e2e` manual PR procedure, waits for the run and repairs a
 PR-caused failure. Staging Launchable jobs stay out unless separately authorized.

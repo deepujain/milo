@@ -6,13 +6,13 @@ import {bulkStep,agentStateKey} from '../public/pr-status.js';
 const projects=[{id:'a',repo:'o/a'},{id:'b',repo:'o/b'}];
 const pr=(id,repo,extra={})=>({id,number:Number(id.slice(1)),repo,state:'OPEN',...extra});
 
-test('a PR queue plans one Repair or Loop per open tracked PR and skips watched or busy ones',()=>{
+test('a PR queue plans one Repair or Goal per open tracked PR and skips watched or busy ones',()=>{
  const prs=[pr('p1','o/a'),pr('p2','O/B'),pr('p3','o/a',{watch:true}),pr('p4','o/a'),pr('p5','o/x'),pr('p6','o/a',{state:'CLOSED'})];
  const runs=[{status:'running',prIds:['p4']}];
  const items=queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'repair'},{prId:'p3',command:'loop'},{prId:'p4',command:'loop'}],publish:true},{prs,projects,runs});
  assert.deepEqual(items.map(i=>[i.prId,i.projectId,i.command,i.status]),[['p1','a','loop','queued'],['p2','b','repair','queued'],['p3','a','loop','skipped'],['p4','a','loop','skipped']]);
  assert.equal(items[0].publish,true);assert.equal(items[0].fullAccess,false);
- assert.throws(()=>queuePlan({items:[{prId:'p1',command:'launch'}]},{prs,projects}),/Repair, Loop/);
+ assert.throws(()=>queuePlan({items:[{prId:'p1',command:'launch'}]},{prs,projects}),/Repair, Goal/);
  assert.equal(queuePlan({items:[{prId:'p1',command:'close'}],publish:true},{prs,projects})[0].publish,undefined,'a comment has no push setting');
  assert.throws(()=>queuePlan({items:[{prId:'p5',command:'loop'}]},{prs,projects}),/tracked project/);
  assert.throws(()=>queuePlan({items:[{prId:'p6',command:'loop'}]},{prs,projects}),/open PRs/);

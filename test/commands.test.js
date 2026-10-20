@@ -37,11 +37,11 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
  assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Pulsar to mark drafts ready/);
- // A Loop with draft exit leaves it to Pulsar, which marks the PR ready once everything a draft runs is green.
+ // A Goal with draft exit leaves it to Pulsar, which marks the PR ready once everything a draft runs is green.
  const loop=commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
  assert.equal(loop.markReady,true);assert.match(commandPrompt(loop,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
  assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
- // Leaving draft is part of a Loop wherever the project allows it, with no separate switch.
+ // Leaving draft is part of a Goal wherever the project allows it, with no separate switch.
  assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
  assert.equal(commandSpec({command:'loop',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
 });
@@ -123,7 +123,7 @@ test('standing instructions default per project, can be turned off, and stay wit
   assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS|Lock each PR/);
   assert.throws(()=>commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
   const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
-  assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Loop and Autopilot');
+  assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Goal and Autopilot');
   assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],standing:'status-report'},ps,'',known),/do not apply to this project/,'the status report is for Reload only');
 });
 
@@ -155,4 +155,8 @@ test('a PR from a renamed repository runs under its project, and an unknown repo
  const spec=commandSpec({command:'loop',target:'o--old',prIds:['p1']},projects,'',[pr]);
  assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
  assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Pulsar project yet\. Add it with Add project/);
+});
+test('goal is the command name; loop is accepted for it and both run the same Goal',()=>{
+ const goal=commandSpec({command:'goal',target:'a'},projects,registry),loop=commandSpec({command:'loop',target:'a'},projects,registry);
+ assert.equal(goal.command,'loop','saved runs keep the loop id');assert.equal(goal.display,'pulsar goal A');assert.equal(loop.display,'pulsar goal A');
 });

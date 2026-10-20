@@ -139,10 +139,15 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/caption:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed\$\{subs\[JS\.review\]\?`: \$\{subs\[JS\.review\]\}`:''\}\.`,detail:since,/,'a failed Advisor reads in one short line');
   assert.match(app,/note\.textContent='';note\.title=halt\.why\|\|'';/,'the hand-back keeps its reason on hover, not as a paragraph');
   assert.match(app,/flatMap\(\(\[k,c\]\)=>merge\(k,c\.filter\(s=>s\.tone!=='wait'\)\)\)/,'the timeline draws no paused stretches');
-  assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="loop"[^`]*<span>Loop<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Loop is the primary action, Repair second');
+  assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="loop"[^`]*<span>Goal<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Goal is the primary action, Repair second');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
-  assert.match(app,/c\.state==="run"\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
+  assert.match(app,/if\(c\.state==="run"\)return `\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
+  assert.match(app,/const failed=c\.failed\|\|\(c\.state==="fail"\?Math\.max\(1,c\.ran-c\.passed\):0\);\n return !failed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} passed`:c\.passed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{failed\} failed`:`\$\{failed\}\$\{u\} failed`;/,'a finished lane that failed says how many failed, never "0\/1 passed"');
+  assert.match(app,/const replay=isLive&&from!=null&&!reducedMotion\(\),clicked=from!=null;/);
+  assert.match(app,/const visit=\(r,i,o=\{\}\)=>clicked&&/,'a station\'s lanes open only when it is clicked, never on load');
+  assert.match(app,/jlShow\(root,f,\{[^}]*replay,clicked\}\)/,'the click reaches jlShow, where the lanes open');
+  assert.match(app,/function jlShow\(root,f,\{[^}]*commits=null,clicked=false\}\)/);
   assert.match(app,/if\(m\.state==='stale'\)return \{\.\.\.plainLane\(`dispatch-\$\{m\.id\}`,m\.name,'rocket','skip','not dispatched'/,'E2E from an earlier head is grey and not dispatched, not orange with its old jobs');
   assert.match(app,/if\(cats\.length&&cats\.every\(c=>c\.stale\)\)return '';/,'a station whose lanes all ran on an earlier head has no tone');
   assert.match(app,/data-do="jlRefresh"/,'the Live card refreshes instead');

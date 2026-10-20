@@ -74,7 +74,7 @@ test('E2E failing outside the PR waits for the base to pass again, reruns, and l
  assert.equal(loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed}).stop,'blocked','without a base run to watch, the handoff stands');
 });
 
-test('work someone else owns ends the Loop as blocked with the owner',()=>{
+test('work someone else owns ends the Goal as blocked with the owner',()=>{
  for(const next of ['wait-maintainer','wait-upstream','comment']){
   const d=loopDecision({entry:{next,owner:'maintainer',reason:'needs a maintainer label'},pr:pr(),round:1});
   assert.equal(d.stop,'blocked');assert.equal(d.owner,'maintainer');
@@ -90,25 +90,66 @@ test('green checks on a head that now conflicts with the base resume the agent, 
  assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE'}),round:1}).stop,'rfr');
 });
 
-test('a merged or closed PR ends the Loop',()=>{
+test('a merged or closed PR ends the Goal',()=>{
  assert.equal(loopDecision({entry:ready,pr:pr([],{state:'MERGED'}),round:1}).stop,'merged');
 });
 
-test('the round cap and a repeated problem stop the Loop',()=>{
+test('the round cap stops the Goal; a failure that repeats goes back to the agent',()=>{
  const entry={next:'retry-repair',owner:'you',reason:'unit fails'};
  assert.equal(loopDecision({entry,pr:pr(),round:LOOP_MAX_ROUNDS}).stop,'cap');
- const rounds=[{signature:'other'},{signature:'unit fails'},{signature:'unit fails'}];
- assert.equal(loopDecision({entry,pr:pr(),round:3,rounds}).stop,'stuck');
- assert.equal(loopDecision({entry,pr:pr(),round:3,rounds:[{signature:'unit fails'}]}).resume,true);
+ const rounds=[{signature:'other'},{signature:'unit fails'},{signature:'unit fails'},{signature:'unit fails'}];
+ assert.equal(loopDecision({entry,pr:pr(),round:5,rounds}).resume,true);
+});
+
+test('a push GitHub has not shown on the PR yet is waited for, not answered with the old head\'s failures',()=>{
+ const entry={outcome:'nothing-to-fix',next:'wait-review',owner:'reviewer'},old=pr([run('unit','FAILURE')],{headRefOid:'302a60a1111'});
+ const d=loopDecision({entry,pr:old,round:4,pushed:'af352da2222'});
+ assert.equal(d.wait,true);assert.match(d.reason,/pushed head af352da on the PR \(it still shows 302a60a\)/);
+ assert.equal(loopDecision({entry,pr:old,round:4,pushed:'302a60a1111'}).resume,true,'once they agree, the failure goes back to the agent');
+ assert.equal(loopDecision({entry,pr:old,round:4,pushed:''}).resume,true,'an unreadable branch does not block the Goal');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/pushed:await branchHead\(pr,run\.loop\)/);
 });
 
 test('only the draft state left stops as ready except draft',()=>{
  assert.equal(loopDecision({entry:{next:'mark-ready',owner:'you'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1}).stop,'draft');
 });
 
+test('a review gate the agent re-ran is waited for until a result newer than its round is in',()=>{
+ const now=Date.parse('2026-10-20T16:01:00Z'),green=pr([run('unit','SUCCESS')]);
+ const entry={outcome:'upstream',next:'wait-review',owner:'reviewer',reason:'Advisor re-evaluation 39453466295 is running for unchanged commit 5193141.'};
+ const rounds=[{round:1,head:'abc1234def',signature:'Advisor after CI',at:'2026-10-20T15:58:37Z',ended:'2026-10-20T16:00:21Z'}];
+ const gate=at=>[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/7',updatedAt:at,blockers:{count:1,areas:['security'],e2e:{count:0,areas:[]}}}];
+ const old=loopDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T15:30:00Z')});
+ assert.equal(old.wait,true);assert.match(old.reason,/Waiting for the rerun of PR Advisor after CI on abc1234/);
+ const again=loopDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T16:20:00Z')});
+ assert.equal(again.resume,true,'a gate failing again after the challenge is repaired, not handed back');
+ assert.match(again.message,/still fails on abc1234: PR Advisor after CI: 1 blocking finding \(security\).*Do not challenge it again\. Repair each finding/s);
+ const twice=[...rounds,{round:2,signature:again.signature},{round:3,signature:again.signature}];
+ assert.equal(loopDecision({entry,pr:green,round:4,rounds:twice,now,gates:gate('2026-10-20T16:20:00Z')}).resume,true,'the same gate failing again is repaired again');
+});
+
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
  const p=resumePrompt({round:2,message:'CI and review results since your last round:'});
- assert.match(p,/round 2 of 5/);assert.match(p,/do not poll or sleep/);assert.match(p,/pulsar-prs/);
+ assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/pulsar-prs/);
+});
+
+test('a hand-back given while the head is still evaluated waits for the results, and a gate that then fails resumes the agent',()=>{
+ const now=Date.parse('2026-10-20T14:24:00Z');
+ const handed={outcome:'blocked',next:'wait-review',owner:'reviewer',reason:'Current CI, images and automated re-review remain running.'};
+ const running=loopDecision({entry:handed,pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now});
+ assert.equal(running.wait,true);assert.equal(running.verdict,true);assert.match(running.reason,/Waiting for images on abc1234/);
+ const advisor=[{name:'PR Advisor after CI PR #1 abc1234',status:'in_progress',url:'https://gh/run/7'}];
+ assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:advisor}).verdict,true,'a running review gate is waited for too');
+ const failedAdvisor=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/7',blockers:{count:1,areas:['security'],e2e:{count:0,areas:[]}}}];
+ const after=loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,settled:true});
+ assert.equal(after.resume,true,'the Advisor failure goes back to the agent');assert.match(after.message,/PR Advisor/);
+ assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).stop,'blocked','a hand-back on finished results still stands');
+ assert.equal(loopDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).stop,'blocked','a broken environment is not waited out');
+ assert.equal(LOOP_MAX_ROUNDS,12);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/settled:Boolean\(run\.loop\.settled\),pushed:/);assert.match(server,/if\(d\.verdict\)run\.loop\.settled=true;/);
+ assert.match(server,/run\.loop\.round\+\+;run\.loop\.state='working';delete run\.loop\.settled;/,'each agent round gives a new hand-back');
 });
 
 test('Codex resumes the same session with the sandbox as config, not -s, -C or --add-dir',()=>{
@@ -127,7 +168,7 @@ test('Cursor resumes the same chat',()=>{
  assert.deepEqual(c.args.slice(-3),['--resume','chat-9','go']);assert.ok(c.args.includes('--force'));
 });
 
-test('a Loop run exits at ready for review or names why not, and says when it waits on GitHub',async()=>{
+test('a Goal run exits at ready for review or names why not, and says when it waits on GitHub',async()=>{
  const {journeySteps,loopBand}=await import('../public/run-progress.js');
  const base={action:'loop',progress:[{stage:'checks',text:'Waiting'}]};
  const waiting={...base,status:'running',loop:{round:2,max:5,state:'waiting',waitingFor:'Waiting for e2e on abc1234'}};
@@ -179,7 +220,7 @@ test('an Advisor that only recommends E2E is not a failure: E2E runs next with i
  assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
 });
 
-test('an agent that hands back over Advisor E2E recommendations does not end the Loop: E2E is dispatched',()=>{
+test('an agent that hands back over Advisor E2E recommendations does not end the Goal: E2E is dispatched',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
  const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'E2E dispatch is excluded from this round.'};
@@ -187,7 +228,7 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
  // A real finding, or a failing check, still lets the hand-back stand.
  assert.equal(loopDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
- // A no-progress closing proposal does not end it either while only the Loop's own E2E is left.
+ // A no-progress closing proposal does not end it either while only the Goal's own E2E is left.
  assert.equal(loopDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
  assert.equal(loopOnly({pr:green,gates:asks,now,e2e:{state:'pending',members:[]}}),true);
  assert.equal(loopOnly({pr:pr([run('unit','FAILURE')]),gates:asks,now,e2e:{state:'pending',members:[]}}),false);
@@ -208,7 +249,7 @@ test('each round repairs in one evidence-based batch and pushes once',()=>{
  assert.match(p,/push once.*never push a partial fix/s);
 });
 
-test('a cancelled check that passed on its rerun is not a failure for the Loop',()=>{
+test('a cancelled check that passed on its rerun is not a failure for the Goal',()=>{
  const lint=(conclusion,startedAt)=>({...run('commit-lint',conclusion),workflowName:'Governance',startedAt});
  assert.deepEqual(failedChecks(pr([lint('CANCELLED','2026-10-19T04:46:45Z'),lint('SUCCESS','2026-10-19T04:47:23Z')])),[]);
  assert.deepEqual(failedChecks(pr([lint('CANCELLED','2026-10-19T04:46:45Z')])).map(f=>f.name),['commit-lint']);
@@ -231,7 +272,7 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const ask=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun,canDispatch:true});
  assert.equal(ask.resume,true);assert.match(ask.signature,/^dispatch E2E on /);
  assert.match(ask.message,/manual PR E2E procedure[\s\S]*exact head|exact head[\s\S]*manual PR E2E procedure/);assert.match(ask.message,/Do not change code/);
- // Draft is not a station: a draft the Loop may promote leaves draft, and one it may not still gets its E2E.
+ // Draft is not a station: a draft the Goal may promote leaves draft, and one it may not still gets its E2E.
  assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true,markReady:true}).promote,true);
  assert.match(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).signature,/^dispatch E2E on /);
  assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:{state:'running',members:[]},canDispatch:true}).wait,true);
@@ -258,16 +299,16 @@ test('an E2E failure the agent called upstream and reran is waited on, and stops
  assert.equal(same.stop,'blocked');assert.equal(same.owner,'upstream');assert.match(same.reason,/rerun failed the same way/);
  assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
  assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
- assert.equal(loopDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Loop');
+ assert.equal(loopDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Goal');
 });
 
-test('the Loop reads and writes the PR object the store holds now, so evidence read while waiting reaches the page', async () => {
+test('the Goal reads and writes the PR object the store holds now, so evidence read while waiting reaches the page', async () => {
  const src=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const body=src.slice(src.indexOf('async function loopRounds('),src.indexOf('let stateCache=null;'));
  assert.match(body,/for\(;;\)\{\s*if\(stopped\(\)\)return;[\s\S]{0,300}pr=store\.state\.prs\.find\(p=>p\.url===spec\.prs\[0\]\.url\)\|\|pr;/);
 });
 
-test('a Loop started while checks run and nothing failed waits for them before starting the agent', async () => {
+test('a Goal started while checks run and nothing failed waits for them before starting the agent', async () => {
  const {loopPrewait}=await import('../lib/loop.js');
  const run={__typename:'CheckRun',name:'activation',status:'IN_PROGRESS'},ok={__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'SUCCESS'},bad={__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'FAILURE'};
  const pr=x=>({state:'OPEN',headRefOid:'1fb8f397abc',mergeable:'MERGEABLE',statusCheckRollup:x});
@@ -281,28 +322,28 @@ test('a Loop started while checks run and nothing failed waits for them before s
  assert.equal(loopPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1&&!kept\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
- assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Loop that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function loopPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
- assert.equal((server.match(/await loopPoll\(pr\);/g)||[]).length,3,'every Loop wait refreshes the stations: before round 1, between rounds and after a Pulsar rerun');
+ assert.equal((server.match(/await loopPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Pulsar rerun');
  assert.doesNotMatch(server,/nap\(LOOP_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
-test('a Loop waiting on GitHub when Pulsar restarts carries on in the same run',()=>{
+test('a Goal waiting on GitHub when Pulsar restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/function loopWaiting\(run, child\) \{ return Boolean\(run && !child && \['loop', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.loop\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
- assert.match(server,/if \(loopWaiting\(run, child\)\) \{ run\.resumeLoop = true;/,'shutdown keeps a waiting Loop resumable');
- assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !loopWaiting\(/,'a waiting Loop does not hold a dev restart');
+ assert.match(server,/if \(loopWaiting\(run, child\)\) \{ run\.resumeLoop = true;/,'shutdown keeps a waiting Goal resumable');
+ assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !loopWaiting\(/,'a waiting Goal does not hold a dev restart');
  assert.match(server,/continueLoop: run\.id/,'the boot resume reuses the run');
- assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Loop to the next one');
+ assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
  assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; run\.resumeLoop = undefined;/);
  assert.match(server,/const run=made\|\|Object\.assign\(waited,\{status:'running'/);
  assert.match(server,/run\.loop=run\.loopStage==='rounds'&&run\.loop\?\{\.\.\.run\.loop,state:'working'\}/,'rounds and promotion survive');
 });
 
-test('a new Loop gets a case file of what earlier runs on the PR found',()=>{
+test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
  const p={id:'p1',number:7},runs=[
   {kind:'command',action:'loop',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T04:00:00Z',prIds:['p1'],loop:{rounds:[{signature:'E2E fails only on this PR: base-image-publication'}],end:{kind:'cap',reason:'Reached 5 rounds.'}}},
   {kind:'command',action:'loop',status:'interrupted',startedAt:'2026-10-19T05:00:00Z',prIds:['p1']},
@@ -333,25 +374,26 @@ test('failures the agent judged outside the PR get one Pulsar rerun before anyon
  assert.equal(loopDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
 });
 
-test('a push without a passing local check is flagged, and two in a row end the Loop',()=>{
+test('a push without a passing local check is flagged and the Goal continues',()=>{
  assert.equal(proven({proof:[{step:'fixed',state:'passed'}]}),true);
  assert.equal(proven({proof:[{step:'reproduce',state:'failed'}]}),false);
  const now=Date.parse('2026-10-18T11:00:00Z'),bad=pr([run('unit','FAILURE')]),entry={outcome:'nothing-to-fix',next:'wait-review'};
  const one=loopDecision({entry,pr:bad,round:2,now,rounds:[{signature:'x',unproven:true}]});
  assert.equal(one.resume,true);assert.match(one.message,/^Your last push came without a passing local check/);
- assert.equal(loopDecision({entry,pr:bad,round:3,now,rounds:[{signature:'x',unproven:true},{signature:'y',unproven:true}]}).stop,'stuck');
+ const two=loopDecision({entry,pr:bad,round:3,now,rounds:[{signature:'x',unproven:true},{signature:'y',unproven:true}]});
+ assert.equal(two.resume,true);assert.match(two.message,/^Your last push came without a passing local check/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/now\.headRefOid!==r\.head&&!proven\(run\.prNext\?\.\[now\.number\]\)\)r\.unproven=true;/);
 });
 
-test('a Loop never closes a PR: a closing proposal waits for what runs, then stops at Approval',()=>{
+test('a Goal never closes a PR: a closing proposal waits for what runs, then stops at Approval',()=>{
  const now=Date.parse('2026-10-18T11:00:00Z'),closing={outcome:'upstream',next:'close',owner:'maintainer',reason:'No human review yet.'};
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]);
  assert.equal(loopDecision({entry:closing,pr:green,round:1,now,e2e:{state:'running',members:[]}}).wait,true,'a running E2E is waited for');
  assert.equal(loopDecision({entry:closing,pr:green,round:1,now,e2e:{state:'passed',members:[]}}).stop,'rfr','all green stops for human review');
- assert.match(LOOP_FIRST,/A Loop never proposes closing the PR/);
+ assert.match(LOOP_FIRST,/A Goal never proposes closing the PR/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(\['status','repair'\]\.includes\(spec\.command\)&&!spec\.explain/,'the no-progress closing instruction is for repair sweeps, not Loops');
+ assert.match(server,/if\(\['status','repair'\]\.includes\(spec\.command\)&&!spec\.explain/,'the no-progress closing instruction is for repair sweeps, not Goals');
  assert.match(server,/run\.prNext=loopNext\(spec,parsePrNext\(/);
 });
 
@@ -366,4 +408,12 @@ test('a wrong review-bot finding is challenged once with evidence, never argued 
  assert.doesNotMatch(book,/\u2014/,'no em dashes');
  const d=loopDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
  assert.match(d.message,/challenged once on its thread with evidence/);
+});
+test('every Goal round carries the goal: all stations green, each failure analyzed and fixed in one batched push',()=>{
+ for(const p of [LOOP_FIRST,resumePrompt({round:3,message:'x'})]){
+  assert.match(p,/THE GOAL: fix the issue this PR exists for/);
+  assert.match(p,/CI, images, PR Advisor, CodeRabbit, E2E/);
+  assert.match(p,/batch every fix into one repair, one commit and one push/);
+  assert.match(p,/comes back is analyzed and fixed again, not handed back/);
+ }
 });

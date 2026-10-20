@@ -32,7 +32,9 @@ An issue is ready only when every gate passes:
 1. Ownership: not assigned to another contributor, and no claim comment ("I will
    take this" or similar) from another contributor in the last 30 days.
 2. No competing work: no open PR for it, and no closed PR whose author is still
-   iterating. A linked PR still needs this check.
+   iterating. A linked PR still needs this check. A merged PR that fixed only
+   part of the issue is prior work, not competing work: name it in the reason
+   as "Partial fix #N merged" and judge the issue on what remains.
 3. Accepted direction: a maintainer accepted it through a triage-accepted label, a
    milestone, or a comment inviting a PR. needs-triage, needs-decision, wontfix,
    frozen or an equivalent means not accepted.

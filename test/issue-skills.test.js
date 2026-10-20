@@ -67,6 +67,8 @@ test('runs never post decision records or other comments while the PR is unpubli
   const { readFile } = await import('node:fs/promises');
   const src = (await readFile('lib/commands.js', 'utf8')).replace(/\s+/g, ' ');
   assert.doesNotMatch(src, /post one issue comment|one short PR comment from the user/);
-  assert.match(src, /Never post it as an issue or PR comment/);
-  assert.match(src, /still a draft, publishing means commits, pushes and the PR description only: post no comment on the issue or the PR/);
+  assert.doesNotMatch(src, /Never post it as an issue or PR comment/);
+  assert.match(src, /Keep routine progress off the issue and the PR/);
+  assert.match(src, /A record the repository procedure requires for this change, such as a maintainer approval command, is posted on the PR when the authenticated account holds that role; a draft PR is no reason to withhold it\./);
+  assert.doesNotMatch(src, /post no comment on the issue or the PR/);
 });

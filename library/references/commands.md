@@ -7,7 +7,7 @@ not different meanings for the same command.
 | Command | Scope and completion |
 | --- | --- |
 | `pulsar autopilot <project or PR URL>` | Own the review → repair → re-review cycle in the current task, validate the latest head, push authorized repairs and follow checks. Land only with explicit merge authority and satisfied repository gates; otherwise report the exact external blocker. No implicit Launch. |
-| `pulsar loop <project or PR URL>` | Own a persistent RFR objective for the selected PR(s), not a continuously running process: on each active turn, iterate review → repair → validate → authorized guarded publish → exact-head recheck through every applicable readiness-matrix station, including post-promotion checks, until verified human-review readiness or a concrete blocker with evidence and owner. Resume the next action when execution continues; claim background activity only with a live process handle. Do not auto-merge. |
+| `pulsar goal <project or PR URL>` | Own a persistent RFR objective for the selected PR(s), not a continuously running process: on each active turn, iterate review → repair → validate → authorized guarded publish → exact-head recheck through every applicable readiness-matrix station, including post-promotion checks, until verified human-review readiness or a concrete blocker with evidence and owner. Resume the next action when execution continues; claim background activity only with a live process handle. Do not auto-merge. |
 | `pulsar chain <ordered PR URLs or declared chain>` | Resolve and verify parent dependencies, then apply the review/repair loop to each PR in dependency order. Revalidate descendants after parent changes or merges. No unrelated contribution filling. |
 | `pulsar bootstrap <project> <repository URL>` / `pulsar setup <project> <repository URL>` | Configure or refresh the project adapter from repository policy, architecture, toolchain and PR history. Does not start contributions. A URL alone may supply the project name. |
 | `pulsar repair <project>` | Make one bounded repair pass over every authored open PR: inspect current gates/findings, attempt actionable contributor-owned fixes, validate and publish when authorized, then report refreshed exact-head state and remaining actions. No new PRs and no promise to continue iterating to RFR. |
@@ -51,13 +51,14 @@ A command does not grant merge authority or bypass exact-content approval gates.
   to publish. A request to update these command definitions does not execute them.
 
 Accept the obvious `pusalr` typo as `pulsar` when followed by a supported command.
-Use canonical spelling in output. Existing Autopilot, Loop and Chain meanings
+Use canonical spelling in output. Existing Autopilot, Goal and Chain meanings
 remain unchanged; do not confuse a contribution queue with dependent PRs.
 
 ## Agent execution
 
-Autopilot, Loop and Chain are the primary delivery commands. Accept `auto pilot`
-and `auto-pilot` as aliases for `autopilot`, and `stack` as an alias for `chain`.
+Autopilot, Goal and Chain are the primary delivery commands. Accept `auto pilot`
+and `auto-pilot` as aliases for `autopilot`, `loop` as an alias for `goal`, and
+`stack` as an alias for `chain`.
 Read [delivery command execution](delivery-commands.md) when one is invoked.
 Execute the requested workflow with the current coding agent's available tools;
 do not respond with only a plan, simulation, or a request for an API key when
@@ -134,7 +135,7 @@ mode identifiers stable. They are internal interfaces, not public commands:
 
 | Public command | Existing graph mode |
 | --- | --- |
-| `autopilot`, `loop` | `maintain` (selected PR scope; no Launch) |
+| `autopilot`, `goal` | `maintain` (selected PR scope; no Launch) |
 | `chain` | `maintain` per dependency, with an explicit dependency plan and parent validation gates |
 | `setup` | `change` (adapter creation/refresh only) |
 | `repair`, plain `sweep` | `maintain` |

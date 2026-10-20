@@ -128,10 +128,10 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,['pr13444']),true,'a run scoped to no PR or issue holds the repository');
  assert.equal(runHolds(project,[],['u/1']),true);
  assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
- assert.equal(runHolds({...launch,prIds:['pr13481']},['pr13481']),true,'a Launch carrying its PR on as a Loop holds that PR');
+ assert.equal(runHolds({...launch,prIds:['pr13481']},['pr13481']),true,'a Launch carrying its PR on as a Goal holds that PR');
  const loop={action:'loop',prIds:['pr13444']},triage={issueTask:'discover'},research={issueTask:'assess',issueUrls:['u/13470']};
- assert.equal(runHolds(loop,[],[],'discover'),false,'a Loop on a PR does not block Triage');
- assert.equal(runHolds(loop,[],['u/13470'],'assess'),false,'a Loop on a PR does not block Research');
+ assert.equal(runHolds(loop,[],[],'discover'),false,'a Goal on a PR does not block Triage');
+ assert.equal(runHolds(loop,[],['u/13470'],'assess'),false,'a Goal on a PR does not block Research');
  assert.equal(runHolds(triage,['pr13444']),false,'Triage does not block a PR repair');
  assert.equal(runHolds(research,['pr13444']),false,'Research does not block a PR repair');
  assert.equal(runHolds(research,[],['u/13470']),true,'Research and a Launch on one issue clash');
@@ -139,9 +139,11 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,[],[],'discover'),true,'a repository-wide run still holds issue work');
 });
 
-test('a Launch that published one PR carries it on as a Loop that may leave draft',()=>{
+test('a Launch that published one PR carries it on as a Goal that may leave draft',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.openedPRs\?\.length!==1\|\|run\.savedWork\)return null;/);
+ assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.savedWork\)return null;/);
+ assert.match(server,/if\(!launchOwnsPR\(run,pr\)\)continue;/,'an earlier PR the launch only named is not carried on');
+ assert.match(server,/if\(own\.length!==1\)return null;/);
  assert.match(server,/markReady:spec\.scope\.every\(p=>p\.draftExitOptIn\)/);
  assert.match(server,/spec:launched\?\.spec\|\|spec,worker,once,fresh:launched\?null:fresh,refreshScoped:launched\?\.refresh\|\|refreshScoped/);
 });

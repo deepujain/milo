@@ -9,7 +9,7 @@ import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {loopDecision,loopOnly,caseFile,proven,loopPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_BASE_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
-import {addProgress,agentProgress,reportTracker,stripStage,runHolds} from './public/run-progress.js';
+import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -224,11 +224,12 @@ function noticeOpenedPR(run,text){
   if(run.issueTask!=='implement'||!run.permissions?.publish)return;
   const repo=run.scope?.[0];if(!repo)return;
   const re=new RegExp(`https://github\\.com/${repo.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}/pull/(\\d+)`,'gi');
-  const found=[...String(text).matchAll(re)].map(m=>Number(m[1])).filter(n=>!(run.openedPRs||[]).includes(n));
+  const known=n=>store.state.prs.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===n);
+  const found=[...new Set([...String(text).matchAll(re)].map(m=>Number(m[1])))].filter(n=>!(run.openedPRs||[]).includes(n)&&!(known(n)&&!launchOwnsPR(run,known(n))));
   if(!found.length)return;
   run.openedPRs=[...(run.openedPRs||[]),...found];
   const project=repoProject(repo);
-  const mine=()=>store.state.prs.filter(p=>p.repo.toLowerCase()===repo.toLowerCase()&&found.includes(p.number));
+  const mine=()=>found.map(known).filter(Boolean);
   if(project&&mine().length<found.length)syncProject(project).then(()=>Promise.all(mine().map(pr=>liveReadiness(pr,false)))).catch(()=>{});
 }
 async function refresh() {
@@ -692,7 +693,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
  if(batchId===null&&processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
- // A Loop that was waiting on GitHub when Pulsar restarted carries on in the same run.
+ // A Goal that was waiting on GitHub when Pulsar restarted carries on in the same run.
  const waited=data.continueLoop?store.state.runs.find(r=>r.id===data.continueLoop&&r.resumeLoop):null,waitedNext=waited?.prNext;
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
@@ -719,7 +720,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
- addProgress(run,waited?'checks':'prepare',waited?'Pulsar restarted. The Loop carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
+ addProgress(run,waited?'checks':'prepare',waited?'Pulsar restarted. The Goal carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
@@ -791,9 +792,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    const command=prompt=>scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
    const cmd=command(prompt);
-   // A Loop that started without an agent round opens the conversation on its first step instead of resuming it.
-   const fresh=message=>command(`${stall?prompt.replace(stall,''):prompt}\n\nPULSAR LOOP: ${message}`);
-   // One agent turn. A Loop calls it again to resume the same conversation for the next round.
+   // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
+   const fresh=message=>command(`${stall?prompt.replace(stall,''):prompt}\n\nPULSAR GOAL: ${message}`);
+   // One agent turn. A Goal calls it again to resume the same conversation for the next round.
    const once=async(c,label)=>{
    const child=spawn(runtime.binary,c.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
@@ -854,7 +855,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  finally{if(!run.resumeLoop)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  return run;
 }
-/* Review activity by others since a Loop round ended: reviews that ask for something, inline comments, and comments
+/* Review activity by others since a Goal round ended: reviews that ask for something, inline comments, and comments
    from people. Your own comments and approvals are not work for the agent. */
 async function loopActivity(pr,since,me){
  const base=`repos/${pr.repo}`,mine=u=>String(u?.login||'').toLowerCase()===String(me||'').toLowerCase();
@@ -867,13 +868,16 @@ async function loopActivity(pr,since,me){
   ...comments.filter(c=>after(c.created_at)&&!mine(c.user)&&c.user?.type!=='Bot').map(c=>({kind:'comment',author:c.user?.login,body:c.body,url:c.html_url})),
  ];
 }
-/* A Launch that published one PR carries it on as a Loop in the same conversation, so the PR moves on to ready for
+/* A Launch that published one PR carries it on as a Goal in the same conversation, so the PR moves on to ready for
    review instead of waiting as a fresh draft. The run then holds that PR as well as its issue. */
 async function launchedLoop(run,spec){
- if(spec.issueTask!=='implement'||!spec.publish||run.openedPRs?.length!==1||run.savedWork)return null;
- const url=`https://github.com/${spec.scope[0].repo}/pull/${run.openedPRs[0]}`;
- let pr=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase());
- if(!pr){pr=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'loop'});store.state.prs.push(pr);}
+ if(spec.issueTask!=='implement'||!spec.publish||run.savedWork)return null;
+ // Only a PR this launch opened, or an open one it continued, rides on; an earlier PR it named is prior work.
+ const own=[];
+ for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`,known=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase()),pr=known||await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'loop'});if(!launchOwnsPR(run,pr))continue;if(!known)store.state.prs.push(pr);own.push(pr);}
+ run.openedPRs=own.map(p=>p.number);
+ if(own.length!==1)return null;
+ const [pr]=own;
  const refresh=async(first=false)=>{
   run.prNext={...run.prNext,...parsePrNext(run.output,[pr.number])};
   try{const fresh=await fetchPR(pr);Object.assign(pr,fresh,{evidence:await fetchEvidence(fresh,gh)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(!first)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;}
@@ -885,7 +889,7 @@ async function launchedLoop(run,spec){
  await refresh(true);
  return {spec:{...spec,prs:[{url:pr.url}],markReady:spec.scope.every(p=>p.draftExitOptIn)},refresh};
 }
-/* Rounds 2 and later of a Loop: wait on GitHub while only CI or reviewers remain, resume the same conversation when
+/* Rounds 2 and later of a Goal: wait on GitHub while only CI or reviewers remain, resume the same conversation when
    there is new work, and stop at RFR, a blocker someone else owns, the round cap, a repeated problem, or Stop. */
 /* The latest finished run of the PR's dispatched E2E workflow on its base branch, from the base's own triggers (push or
    schedule), not other PRs' dispatches that also run on the base ref. */
@@ -904,26 +908,33 @@ async function baseE2ERun(pr){
 // The head's failed E2E job names, from the newest run of each selected E2E.
 const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)).map(m=>m.url));
  return [...new Set((pr.evidence?.dispatched||[]).filter(w=>urls.has(w.url)).flatMap(w=>w.jobs?.failedNames||[]))];};
-/* The readiness sweep skips PRs with a running run, so a Loop waiting on GitHub stores readiness itself on each poll:
+/* The readiness sweep skips PRs with a running run, so a Goal waiting on GitHub stores readiness itself on each poll:
    the stations read it while the timeline reads the same checks live. */
 async function loopPoll(pr){
  try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});}catch{try{Object.assign(pr,await fetchPR(pr));}catch{}}
 }
+// The PR branch's current commit, read from the branch itself; '' when it cannot be read. The head repo is looked up once.
+async function branchHead(pr,loop){
+ try{
+  if(!loop.headRepo){const v=JSON.parse(await gh(['pr','view',String(pr.number),'--repo',pr.repo,'--json','headRepositoryOwner,headRepository,headRefName']));loop.headRepo=`${v.headRepositoryOwner.login}/${v.headRepository.name}`;loop.headBranch=v.headRefName;}
+  return String(await gh(['api',`repos/${loop.headRepo}/git/ref/heads/${loop.headBranch.split('/').map(encodeURIComponent).join('/')}`,'--jq','.object.sha'])).trim();
+ }catch{return '';}
+}
 // Checks still running with nothing failed: round 1 would only find that out, so the agent starts once they finish.
-/* A Loop carries a PR to human review and stops there; it never closes one. A closing proposal from its agent reads as
+/* A Goal carries a PR to human review and stops there; it never closes one. A closing proposal from its agent reads as
    waiting for review, so the stations decide: wait for what still runs, or stop at Approval and ask for a review. */
 function loopNext(spec,next){
  if(spec.command!=='loop'||!next)return next;
  for(const e of Object.values(next))if(e.next==='close'){e.next='wait-review';e.outcome='nothing-to-fix';delete e.comment;delete e.by;}
  return next;
 }
-// Only the Loop's own steps are left on the head, so it takes them without an agent round.
+// Only the Goal's own steps are left on the head, so it takes them without an agent round.
 function loopDirect(pr){
  if(!pr)return null;
  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
  if(!loopOnly({pr,gates,expected:expectedGates(store.state.prs,pr),e2e}))return null;
  const head=String(pr.headRefOid||'').slice(0,7),reason=`Every check is green on ${head}; ${pr.isDraft?'the PR leaves draft and ':''}E2E is next`;
- return {number:pr.number,note:`${reason}, so the Loop takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
+ return {number:pr.number,note:`${reason}, so the Goal takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
 }
 async function loopWaitFirst(run,spec){
  const from=Date.now();let said=false;
@@ -948,7 +959,7 @@ async function loopRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
  for(;;){
   if(stopped())return;
-  // Live status replaces a PR's object in the store, so the Loop reads and writes the current one: evidence it reads
+  // Live status replaces a PR's object in the store, so the Goal reads and writes the current one: evidence it reads
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   const activity=await loopActivity(pr,since,me);
@@ -957,7 +968,9 @@ async function loopRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
   let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0,
-   e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push)});
+   e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.loop.settled),pushed:await branchHead(pr,run.loop)});
+  // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
+  if(d.verdict)run.loop.settled=true;
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
@@ -984,7 +997,7 @@ async function loopRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   if(!run.threadId&&!fresh){run.loop.state='done';run.loop.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
   run.loop.rounds.push({round:run.loop.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
-  run.loop.round++;run.loop.state='working';store.save();broadcast();
+  run.loop.round++;run.loop.state='working';delete run.loop.settled;store.save();broadcast();
   const prompt=resumePrompt({round:run.loop.round,message:d.message});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   const code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,prompt}):fresh(prompt),`Round ${run.loop.round} of ${LOOP_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);
@@ -1736,18 +1749,18 @@ setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter
 let nextBackgroundSync=Date.now()+10*60000;
 setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
 
-// A Loop waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
-// A Launch waits on the PR it opened in the same Loop rounds, so it carries on after a restart too.
+// A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
+// A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
 function loopWaiting(run, child) { return Boolean(run && !child && ['loop', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.loop?.state === 'waiting'); }
 async function resumeLoops() {
   for (const run of store.state.runs.filter(r => r.resumeLoop)) {
-    // A server already stopping again leaves the Loop for the next one to pick up.
+    // A server already stopping again leaves the Goal for the next one to pick up.
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
     // A Launch takes its PR out of draft only where the project opts in, as its own rounds did.
     const markReady = run.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : run.permissions?.markReady;
     try { await startCommand({ command: 'loop', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueLoop: run.id }); }
-    catch (e) { if (shuttingDown) return; run.resumeLoop = undefined; run.error = `The Loop could not carry on after Pulsar restarted: ${e.message}`; store.save(); broadcast(); }
+    catch (e) { if (shuttingDown) return; run.resumeLoop = undefined; run.error = `The Goal could not carry on after Pulsar restarted: ${e.message}`; store.save(); broadcast(); }
   }
 }
 setTimeout(() => { void resumeLoops(); }, 8000).unref();
@@ -1757,7 +1770,7 @@ function shutdown() {
   shuttingDown = true;
   for (const [id, child] of processes) {
     const run = store.state.runs.find(r => r.id === id);
-    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (loopWaiting(run, child)) { run.resumeLoop = true; run.error = 'Pulsar restarted while the Loop waited on GitHub; it carries on when Pulsar starts.'; } }
+    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (loopWaiting(run, child)) { run.resumeLoop = true; run.error = 'Pulsar restarted while the Goal waited on GitHub; it carries on when Pulsar starts.'; } }
     child?.kill('SIGTERM');
   }
   store.save();store.flush();

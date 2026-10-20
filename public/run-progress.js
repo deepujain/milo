@@ -6,7 +6,7 @@ export function journeySteps(run){
  const current=run.status==='running'?(events.at(-1)?.stage||(run.agentStartedAt?'review':'prepare')):'result';
  const out=steps.map(([id,label])=>({id,label,state:id===current?(run.status==='running'?'active':run.status==='completed'?'finished':run.status==='failed'?'failed':'stopped'):events.some(e=>e.stage===id)?'visited':'waiting',logs:events.filter(e=>e.stage===id)}));
  if(run.action!=='loop')return out;
- // A Loop exits at ready for review, or at the reason it could not get there.
+ // A Goal exits at ready for review, or at the reason it could not get there.
  const end=run.loop?.end,result=out.at(-1),checks=out.find(s=>s.id==='checks');
  result.label=LOOP_EXIT[end?.kind]||'Ready for review';
  if(end&&!['rfr','draft','merged'].includes(end.kind)&&result.state==='finished')result.state='blocked';
@@ -14,7 +14,7 @@ export function journeySteps(run){
  return out;
 }
 export const LOOP_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
-// What the Loop band says: the round, and what Pulsar is waiting for while the agent is paused.
+// What the Goal band says: the round, and what Pulsar is waiting for while the agent is paused.
 export function loopBand(run){
  if(run?.action!=='loop')return null;
  const l=run.loop,round=l?.round||1,max=l?.max||5;
@@ -111,7 +111,7 @@ const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
 /* Whether a running write agent blocks new work in the same repository. Each PR repairs in its own worktree and each
    issue Launch in its own, so a PR run clashes only on the same PR and a Launch only on its issue, or on the PR it opened
-   once it carries that PR on as a Loop; a run scoped to
+   once it carries that PR on as a Goal; a run scoped to
    neither (project Repair) holds the whole repository. Pass no PRs and no issues to ask whether the repository is free. */
 /* Issue work (Triage, Research, Launch) runs in its own worktree or reads only, so it holds its issues and the PRs it
    carries on, never the repository. issueTask names the issue work asked for; one Triage per repository at a time. */
@@ -124,9 +124,20 @@ export function runHolds(run,prIds=[],issueUrls=[],issueTask=''){
  if(!held.length)return true;
  return held.some(id=>prIds.includes(id));
 }
+// A launch's PR is one it created after it started, or an open PR it reports continuing. An earlier merged or closed PR
+// on the same issue is prior work the launch builds on, never its PR, even when the agent names it.
+export function launchOwnsPR(run,pr){
+ if(!pr||!(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase()))return false;
+ const start=Date.parse(run.startedAt),made=Date.parse(pr.createdAt),ended=Date.parse(pr.mergedAt||pr.closedAt);
+ // Older records keep no creation time: a PR that ended before the launch started still cannot be its PR.
+ if(Number.isNaN(made)?Number.isNaN(ended)||ended>=start:made>=start)return true;
+ return pr.state==='OPEN'&&(run.issueShortlist?.issues||[]).some(i=>i.pr?.number===pr.number&&i.pr.action==='continued');
+}
+// The PR numbers a launch reported in its result or named while it ran.
+export const launchPRNumbers=run=>[...new Set([...(run.issueShortlist?.issues||[]).map(i=>i.pr?.number),...(run.openedPRs||[])].filter(Boolean))];
 export function runCoversPR(run,pr){
  if(run.prId===pr.id||(run.prIds||[]).includes(pr.id)||commandUrls(run).includes(pr.url))return true;
- if(run.issueTask==='implement')return (run.openedPRs||[]).includes(pr.number)&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
+ if(run.issueTask==='implement')return launchPRNumbers(run).includes(pr.number)&&launchOwnsPR(run,pr);
  if(!projectRun(run))return false;
  if(run.prResults?.some(r=>r.prId===pr.id))return true;
  return run.status==='running'&&pr.state==='OPEN'&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());

@@ -75,7 +75,7 @@ export function reviewDisposition(pr){
  if(['wait-review','wait-maintainer'].includes(currentAgentNext(pr)?.next))return 'addressed';
  // So has a readiness read of this head that found every gate, review threads included, passing with human review next.
  if(currentReadiness(pr)?.state==='handoff')return 'addressed';
- // So has a Repair or Loop that pushed this head after the request, unless it asked for another repair.
+ // So has a Repair or Goal that pushed this head after the request, unless it asked for another repair.
  const push=pr.repairPush;
  if(push?.head&&push.head===pr.headRefOid&&push.next!=='retry-repair'&&!(pr.agentNext?.head===pr.headRefOid&&pr.agentNext.next==='retry-repair'))return 'addressed';
  return 'unknown';
@@ -136,8 +136,8 @@ export const accessError=text=>ACCESS.test(String(text||''));
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  // An outside blocker (a host, a gate, another team), or a repair saved but barred from publishing, is not something a
- // Loop can decide, even for a maintainer: it would redo the work and stop at the same point.
- 'comment':(a,pr)=>pr?.maintainer&&!['upstream','local'].includes(a.outcome)?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Loop or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
+ // Goal can decide, even for a maintainer: it would redo the work and stop at the same point.
+ 'comment':(a,pr)=>pr?.maintainer&&!['upstream','local'].includes(a.outcome)?{owner:'You',label:'Decide as maintainer',detail:`${a.reason||'A maintainer decision is needed.'} You maintain this repository, so a new Goal or Repair makes this call itself and records it on the PR for you to overrule.`,action:'repair'}
   :{owner:a.owner==='reviewer'?'Reviewer / maintainer':'Maintainer',label:'Ask on the PR',detail:a.reason||'A maintainer needs to act.',action:null},
  'close':a=>({owner:'You',label:a.by?`Close as duplicate of #${a.by}`:'Close this PR',detail:a.reason||'An equivalent change already landed.',action:null}),
  'wait-upstream':a=>({owner:'Upstream',label:'Blocked upstream',detail:a.reason||'A fix outside this PR must land first.',action:null}),
@@ -213,7 +213,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(readyStep&&(!step||ready.incomplete||ready.coverage||e2eSince||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true,...(e2eSince&&agent.outcome==='upstream'?{detail:`${readyStep.detail} The last round called these failures upstream: ${agent.reason}`}:{})};
  const parent=pr.parent;
  if(step&&parent&&['local','upstream'].includes(agent.outcome)&&['comment','wait-maintainer','wait-upstream'].includes(agent.next))
-  return {owner:'Upstream',label:`Waiting on parent #${parent.number}`,detail:`${agent.reason||'The last run stopped before publishing.'} This PR is stacked on #${parent.number}${parent.author?` by @${parent.author}`:''}, so it lands after that PR. Once #${parent.number} merges into ${parent.base||'the default branch'}, Loop can integrate it and push.`,action:null,fromRun:agent.runId,judgedAt:agent.at};
+  return {owner:'Upstream',label:`Waiting on parent #${parent.number}`,detail:`${agent.reason||'The last run stopped before publishing.'} This PR is stacked on #${parent.number}${parent.author?` by @${parent.author}`:''}, so it lands after that PR. Once #${parent.number} merges into ${parent.base||'the default branch'}, Goal can integrate it and push.`,action:null,fromRun:agent.runId,judgedAt:agent.at};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
@@ -225,7 +225,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // Reload only re-reads GitHub, so it cannot settle this; a Repair checks each finding on the current head and records it.
  if(review==='unknown')return {owner:'You',label:'Check fixes against the review',detail:'A reviewer requested changes on an earlier commit. Newer commits were pushed, but nothing confirms they address each finding. Repair checks every finding on the current head and fixes what remains.',action:'repair'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
- if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Pulsar ${pr.repairPush.action==='loop'?'Loop':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
+ if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Pulsar ${pr.repairPush.action==='loop'?'Goal':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Pulsar leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
@@ -326,7 +326,7 @@ export function watchReport(pr){
    enough to ask about moves up to Needs you. */
 export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['watching','Watching'],['waiting','Waiting on others']];
 /* What the Pull requests page can start for a PR from its next step: the close the latest run recommended, a Repair or
-   Loop for a fix that is yours, or else the comment Pulsar suggests asking a maintainer or reviewer to act. Null when
+   Goal for a fix that is yours, or else the comment Pulsar suggests asking a maintainer or reviewer to act. Null when
    nothing applies, the PR is watched, or an agent is already on it. */
 export function bulkStep(pr,next=nextAction(pr)){
  if(pr?.state!=='OPEN'||pr.watch||next?.running)return null;

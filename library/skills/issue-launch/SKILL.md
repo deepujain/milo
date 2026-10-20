@@ -21,6 +21,12 @@ unassigned, are left out so they never read as the cause.
 When an approved research brief exists, follow its checklist and recheck each
 fact it relied on before acting on it.
 
+An issue can take several PRs. Earlier merged or closed PRs are prior work,
+never this launch's PR: build only what they left on current main and open a
+new PR for it. Continue an existing PR only when it is open and the user's own.
+When nothing remains, open no PR: stop with a reason that starts
+"Already fixed:" and recommend asking a maintainer to close the issue.
+
 A checklist step that needs an operating system, hardware or service this
 environment lacks (reproducing on another platform, a device, a cloud host) is
 not a reason to stop. Reproduce the cause with a failing test in code instead,
@@ -36,7 +42,10 @@ documented checks. Keep the change inside the issue's scope.
 ## The PR
 
 Publish only when the run allows it, within repository policy. Follow the PR
-template and link the issue.
+template and link the issue. Name each earlier PR as prior work, and use a
+closing keyword such as `Fixes #N` only when this PR completes the issue;
+otherwise use the template's reference form and say what remains. Report the
+PR as `pr` with action `opened` or `continued`; never report an earlier PR.
 
 The project adapter's PR description rules come first, then the repository's
 current template. Write the description with the

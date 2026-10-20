@@ -1,7 +1,7 @@
 import {modelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,loopBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage} from './run-progress.js';
+import {journeySteps,loopBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE2E} from './readiness.js';
@@ -163,7 +163,7 @@ function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||
 const ACTIONS={
  status:{label:'Reload',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
  repair:{label:'Repair',icon:'wrench',desc:'Fix review findings, CI failures and conflicts on the selected PRs.'},
- loop:{label:'Loop',icon:'loop',desc:'Review and repair each PR, again and again, until it is clear or blocked. Several PRs loop in parallel.'},
+ loop:{label:'Goal',icon:'loop',desc:'Carry each PR to its goal: every check green. Each failure is analyzed and fixed in one batched repair, commit and push. Several PRs run in parallel.'},
  autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
  chain:{label:'Chain',icon:'link',desc:'Work through dependent PRs in parent-to-child order.'},
  review:{label:'Review PRs',icon:'eye',desc:'Review pasted PRs with the project’s own review skills. Drafts only unless posting is allowed.',readOnly:true},
@@ -1151,7 +1151,7 @@ function workspaceRow(pr){
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Pulsar shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   <div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
-  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.asked?.length?`<em class="pr-next-who">from ${esc(nameList(next.asked.map(l=>'@'+l)))}</em>`:''}${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="${pr.maintainer?'Pick reviewers and post a handoff comment':'Post a handoff comment asking for a review'}">${icon('eye')}${pr.maintainer?'Request review':'Ask for review'}</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
+  <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.asked?.length?`<em class="pr-next-who">from ${esc(nameList(next.asked.map(l=>'@'+l)))}</em>`:''}${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button><button type="button" class="button small blue" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Goal</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="${pr.maintainer?'Pick reviewers and post a handoff comment':'Post a handoff comment asking for a review'}">${icon('eye')}${pr.maintainer?'Request review':'Ask for review'}</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
   <div class="pr-progress">${pr.state==='OPEN'&&pr.watch?watchProgress(pr):prRowProgress(pr)}</div>
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}${prHarness(pr)}</div>`:''}`;
@@ -1194,7 +1194,7 @@ function actionAvailability(action,selected,p){
  if(['repair','loop','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
- if(action==='loop'){const free=MAX_AGENTS-activeRuns().length;if(selected.length>free)return free>0?`Pulsar runs ${MAX_AGENTS} agents at once, one Loop per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
+ if(action==='loop'){const free=MAX_AGENTS-activeRuns().length;if(selected.length>free)return free>0?`Pulsar runs ${MAX_AGENTS} agents at once, one Goal per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
  if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
  return '';
 }
@@ -1233,14 +1233,14 @@ function actionDialog(action,prefs={}){
   <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
    <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title" title="${esc(pr.title)}">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
-   ${action==='loop'&&selected.length>1?`<p class="hint">Pulsar starts ${selected.length} Loop agents in parallel, one per PR, each in its own worktree.</p>`:''}
+   ${action==='loop'&&selected.length>1?`<p class="hint">Pulsar starts ${selected.length} Goal agents in parallel, one per PR, each in its own worktree.</p>`:''}
   </section>
   ${standingSection(action,p,prefs.standing)}
   ${writes&&['repair','loop','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="5" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions or overrides repository policy.</p></section>`:''}
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
-    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches',`On: commits are pushed and PR descriptions updated. ${action==='loop'&&p.draftExitOptIn?'A draft leaves draft once everything it runs is green, and the Loop carries on to ready for review.':'Drafts stay drafts.'} Off: everything stays local.`)}
+    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches',`On: commits are pushed and PR descriptions updated. ${action==='loop'&&p.draftExitOptIn?'A draft leaves draft once everything it runs is green, and the Goal carries on to ready for review.':'Drafts stay drafts.'} Off: everything stays local.`)}
    ${action==='repair'&&p.draftExitOptIn?switchRow('markReady',prefs.publish&&prefs.markReady,'Mark clean drafts ready for review','Needs push permission. Only drafts with a pushed, verified repair, clean local checks and review, and no remaining work. This project starts CI and review after draft exit.',!prefs.publish):''}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
    ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
@@ -1493,7 +1493,18 @@ function ijFrames(url,runs,p){
  const stop=launchStop(entry(launch)?.reason,url.split('/').pop());
  return [...f,[IJ_PR,stop.caption,stop.text,stop.claim?'claim it':'blocked',stop.claim?'topaz':'ruby']];
 }
-const issuePR=(url,repo)=>state.prs.find(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.state!=='CLOSED'&&linkedIssues(x).some(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url));
+const issueLink=(pr,url,repo)=>linkedIssues(pr).find(c=>c.url===url||`https://github.com/${repo}/issues/${c.number}`===url);
+const issuePRs=(url,repo)=>state.prs.filter(x=>x.repo.toLowerCase()===repo.toLowerCase()&&issueLink(x,url,repo)).sort((a,b)=>String(b.createdAt||b.mergedAt||'').localeCompare(String(a.createdAt||a.mergedAt||'')));
+// A landed PR that only referenced the issue fixed part of it: prior work for the next launch, not the issue's PR.
+const partialFix=(pr,url,repo)=>landed(pr)&&issueLink(pr,url,repo)?.kind!=='closes';
+const issuePR=(url,repo)=>issuePRs(url,repo).find(x=>x.state==='OPEN'||landed(x)&&!partialFix(x,url,repo));
+// Earlier merged PRs that fixed part of the issue, from your tracked PRs and what triage, research or launch found.
+function priorFixes(url,p){
+ const told=issueRuns(p).flatMap(r=>(r.issueShortlist?.issues||[]).filter(i=>i.url===url).flatMap(i=>i.prior||[])).filter(x=>x.state==='merged').map(x=>x.number);
+ return [...new Set([...issuePRs(url,p.repo).filter(x=>partialFix(x,url,p.repo)).map(x=>x.number),...told])].sort((a,b)=>a-b);
+}
+const priorLabel=(url,p)=>{const l=priorFixes(url,p);return l.length?`partial fix ${l.map(n=>`#${n}`).join(', ')} merged`:'';};
+const priorBadge=(url,p)=>{const l=priorLabel(url,p);return l?` <span title="${esc('Earlier work on this issue. A new launch builds only what remains.')}">${badge(l,'muted')}</span>`:'';};
 // Issues Triage shortlisted that nothing has started yet wait at Research, so the tab shows what comes next.
 function handedEntries(p,skip){
  const unsure=new Set(researchableIssues(p).map(i=>i.url));
@@ -1547,9 +1558,9 @@ function liveAct(entry){
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
  const main=a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
-  :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
-  // Loop is autopilot and comes first; Repair is one supervised round.
-  :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Loop</span></button><button class="dock-action" data-do="retryRepair" data-id="${id}" ${dis} title="One repair round, then you decide the next step">${icon('wrench')}<span>${esc(a.label)}</span></button>`
+  :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('loop')}<span>Goal</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
+  // Goal is autopilot and comes first; Repair is one supervised round.
+  :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-command="loop" data-id="${id}" ${dis} title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}<span>Goal</span></button><button class="dock-action" data-do="retryRepair" data-id="${id}" ${dis} title="One repair round, then you decide the next step">${icon('wrench')}<span>${esc(a.label)}</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
@@ -1631,8 +1642,9 @@ function issueRunResult(run){
  const short=issues.filter(i=>i.status!=='blocked').length,unlisted=issues.some(i=>i.skipped)?0:(pool?.assigned||0)+(pool?.hasPR||0),out=issues.length-short+unlisted;
  return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} unchanged since an earlier triage`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
 }
-// The PRs a launch opened, found through the issues it worked on.
-const launchPRs=(run,p)=>[...new Set((run.issueUrls||[]).map(u=>issuePR(u,p.repo)).filter(Boolean))];
+// The PRs a launch opened or continued: named by it or linked to its issues, and never one that predates it.
+const launchPRs=(run,p)=>{const told=launchPRNumbers(run);return state.prs.filter(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(told.includes(x.number)||(run.issueUrls||[]).some(u=>issueLink(x,u,p.repo)))&&launchOwnsPR(run,x));};
+const launchPRFor=(run,url,p)=>launchPRs(run,p).find(x=>issueLink(x,url,p.repo)||run.issueUrls?.length===1);
 const issueRef=(run,p)=>(run.issueUrls||[]).map(u=>{const n=u.split('/').pop(),t=state.runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===u)?.title||'';return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${t?` <span class="issue-ref-title" title="${esc(t)}">${esc(t)}</span>`:''}`;}).join('<br>');
 function launchResult(run,p){
  const prs=launchPRs(run,p);
@@ -1703,7 +1715,7 @@ function issueRunDetails(run,p){
  const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!live&&!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const key=`irow-${run.id}-${i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
   const more=open?`<tr class="issue-row-more"><td colspan="${discover?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row${pickable?' pickable':''}${pickable&&selected.has(i.url)?' selected':''}"${pickable?` data-do="tickIssue" data-url="${esc(i.url)}"`:''}><td class="issue-tick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}</td>${discover?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row${pickable?' pickable':''}${pickable&&selected.has(i.url)?' selected':''}"${pickable?` data-do="tickIssue" data-url="${esc(i.url)}"`:''}><td class="issue-tick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}${i.lane?` ${badge(i.lane,/blocker/i.test(i.lane)?'red':'amber')}`:''}</td>${discover?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${plural(issues.length,'issue')} so far</p>`:'';
@@ -2385,7 +2397,7 @@ function prsRow(pr){
  if(ui.prQuiet){const busy=pr.watch||next.running||queuedItem(pr.id),chosen=!busy&&ui.bulkPRs.includes(pr.id);
   return `<div class="pr-line-row ${chosen?'selected':''}" role="listitem"><label class="row-check" title="${busy?'An agent is on it or it is queued for one':'Close this PR'}"><input type="checkbox" data-change="bulkPR" value="${esc(pr.id)}" ${chosen?'checked':''} ${busy?'disabled':''} aria-label="Select PR #${pr.number}"></label>${prsLine(pr,p,st,next,mine,'')}</div>`;}
  const step=bulkStep(pr,next),chosen=step&&ui.bulkPRs.includes(pr.id),queued=queuedItem(pr.id);
- return `<div class="pr-line-row ${chosen?'selected':''}" role="listitem"><label class="row-check" title="${esc(step?{close:'Close with the comment the last run drafted',ask:'Post the suggested comment asking for review',fix:'Repair or Loop this PR'}[step.kind]:`Nothing to start here: ${next.label}`)}"><input type="checkbox" data-change="bulkPR" value="${esc(pr.id)}" ${chosen?'checked':''} ${step?'':'disabled'} aria-label="Select PR #${pr.number}"></label>${prsLine(pr,p,st,next,mine,'',queued)}</div>`;
+ return `<div class="pr-line-row ${chosen?'selected':''}" role="listitem"><label class="row-check" title="${esc(step?{close:'Close with the comment the last run drafted',ask:'Post the suggested comment asking for review',fix:'Repair or Goal this PR'}[step.kind]:`Nothing to start here: ${next.label}`)}"><input type="checkbox" data-change="bulkPR" value="${esc(pr.id)}" ${chosen?'checked':''} ${step?'':'disabled'} aria-label="Select PR #${pr.number}"></label>${prsLine(pr,p,st,next,mine,'',queued)}</div>`;
 }
 function prsLine(pr,p,st,next,mine,attrs,queued=null){
  return `<button class="pr-line ${mine?'mine':''}" ${attrs} data-do="prDetail" data-id="${esc(pr.id)}">
@@ -2396,7 +2408,7 @@ function prsLine(pr,p,st,next,mine,attrs,queued=null){
   ${icon('right','row-chevron')}
  </button>`;
 }
-/* Across projects, ticked PRs get the step their next action calls for: Repair or Loop for a fix that is yours, a close
+/* Across projects, ticked PRs get the step their next action calls for: Repair or Goal for a fix that is yours, a close
    for one the last run said to close, or the suggested comment asking for review. PRs with none of these cannot be
    ticked. One agent per PR runs fixes side by side; one agent in sequence takes the PRs one at a time, in order. */
 const queuedItem=id=>state.prQueue?.items?.find(i=>i.prId===id&&i.status==='queued')||null;
@@ -2412,7 +2424,7 @@ function bulkBar(shown){
  return `<div class="list-toolbar bulk-bar">
   <label class="check-all"><input type="checkbox" id="select-all-bulk" data-change="bulkAll" aria-label="Select every shown PR that has a command" ${allChosen?'checked':''} ${open.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
   ${all.length?`<strong class="bulk-count">${all.length} selected</strong><span class="hint">${esc(counts)}</span>
-   ${fix.length?`<span class="bulk-fix"><small>Fix with</small>${segmented('bulkFix',[['repair','Repair'],['loop','Loop']],ui.bulkFix)}</span>`:''}
+   ${fix.length?`<span class="bulk-fix"><small>Fix with</small>${segmented('bulkFix',[['repair','Repair'],['loop','Goal']],ui.bulkFix)}</span>`:''}
    <span class="bulk-fix"><small>Agents</small>${segmented('bulkMode',[['parallel','One per PR'],['serial','One in sequence']],ui.bulkMode)}</span>
    <span class="toolbar-spacer"></span>
    <button class="button ghost small" data-do="bulkClear">Clear</button>
@@ -2623,7 +2635,7 @@ const PUSHING=['repair','loop','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
  if(pr.state!=='OPEN')return null;
  const still=noProgressRuns(pr);
- if(still>=3)return `No progress across the last ${still} Reload, Loop and Repair runs: same commit, nothing pushed.`;
+ if(still>=3)return `No progress across the last ${still} Reload, Goal and Repair runs: same commit, nothing pushed.`;
  const runs=state.runs.filter(r=>((r.prIds||[]).includes(pr.id)||r.prResults?.some(x=>x.prId===pr.id))&&PUSHING.includes(r.action)&&r.status!=='running'&&!r.intent);
  const idle=[];for(const r of runs){if(r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0))break;idle.push(r);}
  if(idle.length>=2)return `The last ${idle.length} Pulsar runs on it pushed nothing.`;
@@ -2632,7 +2644,7 @@ function prStall(pr){
  if(quiet>=QUIET_DAYS)return `Nothing has happened on GitHub for ${quiet} days: no commits, reviews or comments.`;
  return null;
 }
-// Mirrors lib/pr-progress.js: Reload, Repair and Loop runs that found the PR on the same head with nothing pushed.
+// Mirrors lib/pr-progress.js: Reload, Repair and Goal runs that found the PR on the same head with nothing pushed.
 function noProgressRuns(pr){
  let n=0,head=null;
  for(const r of state.runs){
@@ -2853,7 +2865,7 @@ function guidePage(){
 /* Journey: demo frames are [station, status, caption, detail, findings, commits, landed layers]. */
 const JOURNEY_MODES={
  autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Pulsar repairs and lands it'],arcs:[[1,6]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
- loop:{kicker:'Tight orbit',label:'Loop',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,6]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
+ loop:{kicker:'Tight orbit',label:'Goal',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,6]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
  chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,6]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
 /* Issue, repair and the commit happen locally; the push (after its pre-push hooks), CI, automated review, dispatched E2E
@@ -2970,7 +2982,9 @@ const parLine=(cats,draftRabbit)=>{if(!cats?.length)return [draftRabbit?'waits f
  const {passed,total}=laneTally(cats),running=laneCount(cats,'run','running'),failed=laneCount(cats,'fail','failed');
  const parts=total?[[`${passed}/${total} passed`,'pass'],failed&&[`${failed} failed`,'fail'],running&&[`${running} running`,'run']].filter(Boolean):[[laneCaption(cats),tone]];
  return [parts.map(p=>p[0]).join(' · '),tone,parts];};
-const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';return c.state==="run"?`${c.passed}/${c.ran}${u} · ${c.failed?`${c.failed} failed`:`${c.running} running`}`:`${c.passed}/${c.ran}${u} ${c.failed&&c.unit?`· ${c.failed} failed`:'passed'}`;};
+const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';if(c.state==="run")return `${c.passed}/${c.ran}${u} · ${c.failed?`${c.failed} failed`:`${c.running} running`}`;
+ const failed=c.failed||(c.state==="fail"?Math.max(1,c.ran-c.passed):0);
+ return !failed?`${c.passed}/${c.ran}${u} passed`:c.passed?`${c.passed}/${c.ran}${u} · ${failed} failed`:`${failed}${u} failed`;};
 const islandTitle=c=>c.finding?c.reason:c.whereNote||"";
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
 const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
@@ -3642,7 +3656,7 @@ function gateJobLanes(x,run){
   const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
   const state=found?'fail':asked||waits?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
   const word=found?'blocking finding':asked?'E2E recommended':waits?`${x.tally.e2e} E2E recommended`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
-  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Loop dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
+  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Goal dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
 function gateRun(pr,x){
@@ -3913,7 +3927,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(pr.state==='CLOSED'&&!landed(pr)&&run?.status!=='running')return {...base,station:JS.push,status:'closed',tone:'muted',caption:'Closed without merging.',detail:pr.closedAt?`Closed ${relative(pr.closedAt)}. Confirmed by GitHub.`:'Closed on GitHub.',subs:{},subTones:{},stationTitles:{},islands:null,note:'closed',fresh:false};
  if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
-  // A Loop round resumed on the head it last pushed is repairing again, not watching that push's checks.
+  // A Goal round resumed on the head it last pushed is repairing again, not watching that push's checks.
   const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr)&&!(run.loop?.state==='working'&&run.loop.rounds?.at(-1)?.head===pr.headRefOid);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
   const reading={[JS.push]:'reading the conflict',[JS.ci]:'reading CI failures',[JS.images]:'reading image failures',[JS.rabbit]:'reading CodeRabbit feedback',[JS.review]:'reading review feedback',[JS.e2e]:'reading E2E failures'}[trouble];
@@ -3922,11 +3936,11 @@ function liveFrame(pr,run,local,worktree=local){
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
-  // A Loop waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
+  // A Goal waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
   const waiting=run.loop?.state==='waiting'&&run.loop.waitingFor;
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),at=/E2E/i.test(w)?JS.e2e:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
-   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Loop round ${run.loop.round} of ${run.loop.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
+   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Goal round ${run.loop.round} of ${run.loop.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
@@ -3973,7 +3987,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':projectOf(pr)?.draftExitOptIn?'All green. A Loop takes it out of draft next.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':projectOf(pr)?.draftExitOptIn?'All green. A Goal takes it out of draft next.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
@@ -4120,13 +4134,13 @@ const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',par
 const tlDur=ms=>{if(!(ms>0))return '0m';const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
 const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
-// A Loop's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
+// A Goal's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
 function tlAgent(pr,now){
  return state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr)).flatMap(r=>{
   if(r.issueTask==='implement')return tlStages(r,now);
   const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
-   // A Loop that starts by waiting for running checks has no agent work before its wait.
+   // A Goal that starts by waiting for running checks has no agent work before its wait.
    if(from!=null&&/The agent is paused|so the agent starts once they finish/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
    else if(from==null&&/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
@@ -4135,7 +4149,7 @@ function tlAgent(pr,now){
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
-const TL_ZOOM_MAX=48,TL_SPANS=[12,6,3],TL_DEFAULT_SPAN=3*36e5,TL_AHEAD=36e5,tlView=new Map();
+const TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,tlView=new Map();
 const tlAtEnd=v=>v.scrollLeft+v.clientWidth>=v.scrollWidth-4;
 const tlZoomOf=id=>tlView.get(id)?.z||1;
 function tlZoomTo(view,z,anchorX){
@@ -4148,6 +4162,10 @@ function tlZoomTo(view,z,anchorX){
 function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}}
 // Time moves the view along with now; a drag in progress or a hidden page waits for the next minute.
 setInterval(()=>{if(document.hidden||document.querySelector('.jl-tl-view.grabbing'))return;if([...document.querySelectorAll('.jl-tl-view[data-tl]')].some(v=>tlView.get(v.dataset.tl)?.follow))journeyRerender();},60000);
+// A click outside a timeline puts every timeline back on the default span, following now. Capture runs before a click
+// handler can rerender the target away.
+document.addEventListener('click',e=>{if(e.composedPath().some(n=>n instanceof Element&&n.matches('.jl-tl')))return;let moved=false;
+ for(const [id,v] of tlView)if(v.span!==TL_DEFAULT_SPAN||!v.follow){tlView.set(id,{span:TL_DEFAULT_SPAN,follow:true});moved=true;}if(moved)journeyRerender();},true);
 document.addEventListener('scroll',e=>{const v=e.target;if(!(v instanceof Element&&v.matches('.jl-tl-view[data-tl]')))return;const follow=tlAtEnd(v),prev=tlView.get(v.dataset.tl);
  tlView.set(v.dataset.tl,{z:tlZoomOf(v.dataset.tl),left:v.scrollLeft/v.scrollWidth,follow,...(follow&&prev?.span?{span:prev.span}:{})});},true);
 // The wheel zooms around the pointer; a sideways swipe moves along the day, and a double-click fits it again.
@@ -4188,7 +4206,7 @@ function jlTimeline(pr,run=null){
  const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(Boolean);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
  /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
-    that ended before any agent started (a wait cut short, a Loop that only stopped) did no work and gets no row. Pushes
+    that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
     are events in the round that made them, with the checks they started; work before the first round gets its own row. */
  const since=Date.parse(d.since||0)||0,agent=pr.issue?tlStages(run,now):tlAgent(pr,now);
  const starts=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
@@ -4198,13 +4216,13 @@ function jlTimeline(pr,run=null){
  const within=a=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:a>=rows.at(-1).to?rows.at(-1):null);
  for(const l of laps){const t=Date.parse(l.at),segs=hostedOf(l),stop=stopOf(l,segs);within(t)?.pushes.push({l,at:t});
   for(const s of segs)within(s.a)?.cells[s.k].push(s);if(stop)within(stop.at)?.stops.push(stop);}
- /* Each E2E failure in the round it happened: the head's latest attempt, and earlier attempts where the Loop read them
+ /* Each E2E failure in the round it happened: the head's latest attempt, and earlier attempts where the Goal read them
     (its resume names the failed E2E). One already drawn from the push history takes the more specific words. */
  const e2eStops=[];
  if(fails.length){const at=Math.max(...fails.map(m=>Date.parse(m.at)).filter(Number.isFinite)),n=Number(/attempts\/(\d+)/.exec(fails.find(m=>m.url)?.url||'')?.[1])||1;
   if(Number.isFinite(at))e2eStops.push({k:'e2e',at,oid:pr.headRefOid,label:n>1?'E2E rerun failed':'E2E failed',attempt:n,why:`${plural(fails.length,'failed job')}: ${fails.map(m=>m.name).join(', ')}`});}
  for(const r of pr.issue?[]:state.runs.filter(r=>r.kind==='command'&&runCoversPR(r,pr)))for(const p of r.progress||[]){const m=/^Round \d+ of \d+: (?:resumed|started) .*?The E2E dispatched for ([0-9a-f]{7,40}) failed: ?([^\n]*)/.exec(String(p.text||''));
-  if(m&&Number.isFinite(Date.parse(p.at)))e2eStops.push({k:'e2e',at:Date.parse(p.at)-1,oid:m[1],label:'E2E failed',why:`The Loop read it and resumed the agent. ${m[2].slice(0,240)}`});}
+  if(m&&Number.isFinite(Date.parse(p.at)))e2eStops.push({k:'e2e',at:Date.parse(p.at)-1,oid:m[1],label:'E2E failed',why:`The Goal read it and resumed the agent. ${m[2].slice(0,240)}`});}
  for(const st of e2eStops.sort((a,b)=>a.at-b.at)){const near=rows.flatMap(r=>r.stops).find(o=>o.k==='e2e'&&Math.abs(o.at-st.at)<15*6e4);
   if(near)Object.assign(near,{label:st.label,why:st.why});else within(st.at)?.stops.push(st);}
  for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r,...(s.label?{label:s.label,station:s.station}:{})});}
@@ -4471,7 +4489,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e))?`<div class="jl-ask" hidden><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e))?`<div class="jl-ask" hidden><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-loop" data-do="retryRepair" data-command="loop" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Goal</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
   ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
@@ -4522,7 +4540,7 @@ const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='run
 const RUN_END={rfr:'reached ready for review',blocked:'handed back',draft:'waited at draft',cap:'hit the round limit',stuck:'hit the same failure again',merged:'saw it merge',closed:'saw it close'};
 const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.loop?.end?RUN_END[r.loop.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
-// No agent is working on an open PR that is not all green: the last one ended, so a new Loop is the user's step.
+// No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
 function agentStopped(e){
  const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN')return null;
  const mine=state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr));if(mine.some(r=>r.status==='running'))return null;
@@ -4585,7 +4603,7 @@ function explainView(pr,x){
  <div class="explain-stations">${explainStations(pr,x,peerNote)}</div>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
  <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
  ${(share=>v.worth==='no'?`<h3 class="explain-h">Message to share</h3>${share}`:`<details class="explain-share-toggle"><summary>Message to share</summary>${share}</details>`)(`<div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>`)}
- <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Loop</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
+ <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="loop" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('loop')}Goal</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate,{from,history=false}={}){
  tlMount();
@@ -4618,10 +4636,10 @@ function journeyApply(animate,{from,history=false}={}){
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const loop=ask.querySelector('.jl-loop');loop.hidden=s?.kind!=='repair';loop.dataset.id=entry.pr.id;loop.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
    const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;loop.classList.toggle('primary',Boolean(halt));loop.classList.toggle('ghost',!halt);
-   if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;loop.hidden=false;loop.disabled=isBusy([entry.pr.repo],[entry.pr.id]);loop.lastChild.textContent='Start Loop';
+   if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;loop.hidden=false;loop.disabled=isBusy([entry.pr.repo],[entry.pr.id]);loop.lastChild.textContent='Start Goal';
     // The station and caption already say what is left; the agent's own reason stays on hover.
     if(!s){const note=ask.querySelector('small');note.textContent='';note.title=halt.why||'';}}
-   else loop.lastChild.textContent='Loop';
+   else loop.lastChild.textContent='Goal';
    if(s){
     const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
     const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
@@ -4633,10 +4651,10 @@ function journeyApply(animate,{from,history=false}={}){
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
   if(animate===undefined)animate=false;
  }
- const replay=isLive&&from!=null&&!reducedMotion();
+ const replay=isLive&&from!=null&&!reducedMotion(),clicked=from!=null;
  // A replay travels the whole way again, so reaching main is a fresh landing even when the PR was already there.
  const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST||replay:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
- const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay});
+ const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay,clicked});
  if(shown){if(flight)document.querySelector('.live-dock')?.remove();setTimeout(()=>{const e=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}).find(x=>x.pr.id===shown.pr.id);if(e)liveDockAt(e);},flight||0);}
  root.querySelector('.jl-station.crown small').textContent=isLive?(node===JL_LAST?'landed':''):`${jl.landed} landed`;
  const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/(JL_LAST+1)*100}%`:`${(jl.step+1)/frames.length*100}%`;
@@ -4649,7 +4667,7 @@ function journeyApply(animate,{from,history=false}={}){
  return flight;
 }
 /* Fly the orb and box, then mark stations and fill the ticket. */
-function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,replay=false,from:start=0,origin,commits=null}){ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===JL_LAST;
+function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,replay=false,from:start=0,origin,commits=null,clicked=false}){ const lane=jlRoot(root),stage=root.querySelector('.jl-stage'),node=f.station,failed=f.tone==='ruby',landing=node===JL_LAST;
  // Refreshes during a replay of the same PR wait for it to finish, then apply the latest frame.
  if(!replay&&lane.replay?.num===f.num){const rp=lane.replay;rp.pending=f;if(rp.root!==root){rp.root=root;jlLayout(root);jlTicket(root,rp.f);rp.paint();}return 0;}
  lane.replay=null;
@@ -4666,10 +4684,11 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // Dispatched E2E run on the head on their own, so a set that finished shows its result while the orb waits earlier.
  const e2eDone=i=>isLive&&i>node&&i===JS.e2e&&(e2eFailedEarlier(f.islands?.[i])||(f.islands?.[i]||[]).some(c=>!c.stale&&['pass','fail'].includes(c.state))&&!(f.islands[i]).some(c=>c.state==='run'));
  const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||e2eDone(i)||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
- const visit=(r,i,o={})=>f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>islandMsFor(f.islands?.[i]);
+ // A station's lanes open only when it is clicked; loading or refreshing the page never opens them.
+ const visit=(r,i,o={})=>clicked&&f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>clicked?islandMsFor(f.islands?.[i]):0;
  if(animate)for(const i of [JS.local,JS.ci,JS.images])jlCounted.delete(`${root.dataset.key||'guide'}:${f.num||''}:${i}`);
  const ev=root.querySelector('.jl-event'),evText=isLive?f.draftEvent||'':'';
- if(ev){ev.hidden=!evText;ev.className=`jl-event ${/^still/.test(evText)?'draft':'pass'}`;ev.querySelector('b').textContent=evText;ev.title=/^still/.test(evText)?'Still a draft. A Loop takes it out of draft once everything a draft runs is green.':`Draft exit: ${evText}.`;}
+ if(ev){ev.hidden=!evText;ev.className=`jl-event ${/^still/.test(evText)?'draft':'pass'}`;ev.querySelector('b').textContent=evText;ev.title=/^still/.test(evText)?'Still a draft. A Goal takes it out of draft once everything a draft runs is green.':`Draft exit: ${evText}.`;}
  const caption=(el,t,i)=>{const sub=el.querySelector('.jl-label small');if(!sub||i===lane.island?.station&&islandOpen(lane.island))return;el.classList.toggle('where',Boolean(t));el.classList.toggle('pushed',/^pushed/.test(t||''));
   if(!jlCountUp(sub,`${root.dataset.key||'guide'}:${f.num||''}:${i}`,t,f.subTones?.[i])){sub.textContent=t||sub.dataset.sub;if(t&&f.subTones?.[i])sub.classList.add(`jl-${f.subTones[i]}`);}};
  // A push starts CI, Images and CodeRabbit together, so each one still running glows, not only the one the orb is on.
@@ -5531,7 +5550,7 @@ const submits={
    for(const id of ui.selectedPRs){const n=state.prs.find(p=>p.id===id)?.number;try{const run=await api('/api/commands',{...payload,prIds:[id]});state.runs.unshift(run);started.push(n);}catch(e){failed.push(`#${n}: ${e.message}`);}}
    await load();
    if(!started.length)throw new Error(failed.join(' '));
-   toast(`Loop started for ${started.map(n=>'#'+n).join(', ')}.${failed.length?` Not started: ${failed.join(' ')}`:''}`,failed.length?'error':undefined);
+   toast(`Goal started for ${started.map(n=>'#'+n).join(', ')}.${failed.length?` Not started: ${failed.join(' ')}`:''}`,failed.length?'error':undefined);
   }else await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),

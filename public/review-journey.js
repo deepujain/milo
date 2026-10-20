@@ -406,7 +406,9 @@ export function triageFrames(run,{brief=t=>t}={}){
  const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
  if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',doing||'Checking each issue against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
- const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.',listed!=null?`${listed} listed`:'listed']];
+ // Issues a priority source named (a daily QA post, for one) are screened first; the List station says how many of each lane.
+ const lanes=[...issues.reduce((m,i)=>i.lane?m.set(i.lane,(m.get(i.lane)||0)+1):m,new Map())].map(([l,n])=>`${n} ${n===1?l:`${l}s`}`.toLowerCase());
+ const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',[lanes.length&&`Screened first: ${lanes.join(', ')}.`,skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.'].filter(Boolean).join(' '),listed!=null?`${listed} listed`:'listed']];
  const why=triageLanes(issues).filter(l=>l.count).sort((x,y)=>y.count-x.count).map(l=>`${l.miss} ${l.count}`).join(' · ');
  f.push([1,`${issues.length} screened${out.length?`, ${out.length} ruled out`:''}`,[unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',why&&`Failed: ${why}.`].filter(Boolean).join(' '),listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
  // Triage ends by handing issues to the Research tab; research itself runs there, not here.

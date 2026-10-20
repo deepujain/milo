@@ -34,7 +34,7 @@ Use the current shared graph, receipts, output contract, and learning loop;
 do not copy those instructions into this adapter.
 
 Resolve `nemoclaw-v1` to this adapter. A PR URL belongs here only when its
-current base is `v1`. Keep scope branch-specific for Repair, Loop, Status,
+current base is `v1`. Keep scope branch-specific for Repair, Goal, Status,
 Learn, and issue selection. Do not retarget an existing main PR or modify v0
 branches as part of a v1 command. Verify canonical remotes, base, head, and
 existing worktrees before writing. New branches start from refreshed upstream
@@ -158,6 +158,6 @@ not prove contribution delivery.
 
 Use `pulsar status nemoclaw-v1`, `pulsar repair nemoclaw-v1`,
 `pulsar launch nemoclaw-v1 next`, `pulsar learn nemoclaw-v1`, or
-`pulsar train nemoclaw-v1` in chat. Loop and Autopilot with a v1 PR URL route
+`pulsar train nemoclaw-v1` in chat. Goal and Autopilot with a v1 PR URL route
 here after base verification. Preserve each command's canonical scope and the
 user's existing authorization; do not execute examples while reading this file.

@@ -5,7 +5,7 @@ import {idleRuns,noProgress,noProgressPrompt} from '../lib/pr-progress.js';
 const pr={id:'p',number:7,url:'https://github.com/o/r/pull/7',state:'OPEN',headRefOid:'aaaaaaa1'};
 const run=(action,x,extra={})=>({action,status:'completed',startedAt:'2026-10-0'+(extra.d||1),prResults:x?[{prId:'p',...x}]:[],...extra});
 
-test('Reload, Repair and Loop runs on the same head with nothing pushed count as no progress',()=>{
+test('Reload, Repair and Goal runs on the same head with nothing pushed count as no progress',()=>{
   const runs=[run('status',{head:'aaaaaaa1'},{d:5}),run('loop',{headBefore:'aaaaaaa1',headAfter:'aaaaaaa1',pushed:0},{d:4}),run('repair',{headBefore:'aaaaaaa1',headAfter:'aaaaaaa1'},{d:3}),run('repair',{headBefore:'0000000',headAfter:'aaaaaaa1',pushed:1},{d:2})];
   assert.equal(idleRuns(runs,pr).length,3);
   const s=noProgress(runs,pr);

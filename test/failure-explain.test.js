@@ -15,7 +15,7 @@ test('a repair saved on this commit but barred from pushing is not worth redoing
   const {nextAction,agentStateKey}=await import('../public/pr-status.js');
   const pr={state:'OPEN',isDraft:true,headRefOid:'h',maintainer:'maintain',mergeable:'CONFLICTING',statusCheckRollup:[]};
   const keyed=p=>({...p,agentNext:{...agent,key:agentStateKey(p)}});
-  assert.notEqual(nextAction(keyed(pr)).action,'repair','a maintainer is not offered a Loop that stops at the same point');
+  assert.notEqual(nextAction(keyed(pr)).action,'repair','a maintainer is not offered a Goal that stops at the same point');
   const stacked=nextAction(keyed({...pr,parent:{number:12562,author:'rsliter',base:'main'}}));
   assert.equal(stacked.label,'Waiting on parent #12562');assert.equal(stacked.owner,'Upstream');assert.equal(stacked.action,null);
 });

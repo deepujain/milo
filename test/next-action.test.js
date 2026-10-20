@@ -49,10 +49,10 @@ test('a current-head wait-review verdict answers an earlier change request in st
  pr.headRefOid='h3';
  assert.equal(reviewDisposition(pr),'unknown','a verdict on an older head no longer counts');
 });
-test('a Repair or Loop that pushed the current head answers an earlier change request, unless it asked to retry',()=>{
+test('a Repair or Goal that pushed the current head answers an earlier change request, unless it asked to retry',()=>{
  const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED',repairPush:{head:'h2',runId:'r',action:'loop',next:null}};
  assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
- assert.match(nextAction(pr).detail,/Loop pushed this head h2/);
+ assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');
  assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Pulsar is not covered');
  assert.equal(reviewDisposition({...pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'rng'},commit:{oid:'h2'},submittedAt:'2026-10-04T00:00:00Z'}]}),'actionable','a new request on the pushed head still needs work');
