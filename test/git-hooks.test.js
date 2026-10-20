@@ -94,7 +94,7 @@ test('the timeline key has no Exit draft chip', () => {
 
 test('a Goal round resumed on its last push is repairing, so Live does not show the stations ahead from that push', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/sent=runPushedPR\(run,pr\)&&!\(run\.loop\?\.state==='working'&&run\.loop\.rounds\?\.at\(-1\)\?\.head===pr\.headRefOid\)/);
+  assert.match(app,/sent=runPushedPR\(run,pr\)&&!\(run\.goal\?\.state==='working'&&run\.goal\.rounds\?\.at\(-1\)\?\.head===pr\.headRefOid\)/);
   assert.match(app,/if\(ahead&&!pr\.isDraft\)\{\n  if\(!\(base\.islands\[JS\.e2e\]\|\|\[\]\)\.some\(c=>!c\.stale/,'an E2E failure on an earlier head does not color E2E while this head still runs');
 });
 
@@ -102,7 +102,7 @@ test('an interrupted agent offers Start Goal while checks still run, unless only
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const cut=run\.status==='stopped'&&!\/\^Reviewer\/\.test\(nextAction\(pr\)\?\.owner\|\|''\)/);
   assert.match(app,/if\(!cut&&!failing\)return null;/);
-  assert.match(app,/loop\.lastChild\.textContent='Start Goal'/);
+  assert.match(app,/goalBtn\.lastChild\.textContent='Start Goal'/);
 });
 
 test('Record replays the stations, then the timeline from round 1 to the last, faster when there are more rounds', () => {

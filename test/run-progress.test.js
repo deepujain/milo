@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {addProgress,agentProgress,journeySteps,reportTracker,runReport,isCommandEntry} from '../public/run-progress.js';
 test('stage tracking follows explicit announcements and can return to review',()=>{
- const run={action:'loop',status:'running'};addProgress(run,'prepare','Checkout ready');
+ const run={action:'goal',status:'running'};addProgress(run,'prepare','Checkout ready');
  agentProgress(run,'[PULSAR_STAGE:review] Reading diff.');
  agentProgress(run,'[PULSAR_STAGE:repair] Fixing the defect.');
  agentProgress(run,'[PULSAR_STAGE:review] Checking the patch again.');

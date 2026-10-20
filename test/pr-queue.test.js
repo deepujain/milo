@@ -9,28 +9,28 @@ const pr=(id,repo,extra={})=>({id,number:Number(id.slice(1)),repo,state:'OPEN',.
 test('a PR queue plans one Repair or Goal per open tracked PR and skips watched or busy ones',()=>{
  const prs=[pr('p1','o/a'),pr('p2','O/B'),pr('p3','o/a',{watch:true}),pr('p4','o/a'),pr('p5','o/x'),pr('p6','o/a',{state:'CLOSED'})];
  const runs=[{status:'running',prIds:['p4']}];
- const items=queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'repair'},{prId:'p3',command:'loop'},{prId:'p4',command:'loop'}],publish:true},{prs,projects,runs});
- assert.deepEqual(items.map(i=>[i.prId,i.projectId,i.command,i.status]),[['p1','a','loop','queued'],['p2','b','repair','queued'],['p3','a','loop','skipped'],['p4','a','loop','skipped']]);
+ const items=queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p2',command:'repair'},{prId:'p3',command:'goal'},{prId:'p4',command:'goal'}],publish:true},{prs,projects,runs});
+ assert.deepEqual(items.map(i=>[i.prId,i.projectId,i.command,i.status]),[['p1','a','goal','queued'],['p2','b','repair','queued'],['p3','a','goal','skipped'],['p4','a','goal','skipped']]);
  assert.equal(items[0].publish,true);assert.equal(items[0].fullAccess,false);
  assert.throws(()=>queuePlan({items:[{prId:'p1',command:'launch'}]},{prs,projects}),/Repair, Goal/);
  assert.equal(queuePlan({items:[{prId:'p1',command:'close'}],publish:true},{prs,projects})[0].publish,undefined,'a comment has no push setting');
- assert.throws(()=>queuePlan({items:[{prId:'p5',command:'loop'}]},{prs,projects}),/tracked project/);
- assert.throws(()=>queuePlan({items:[{prId:'p6',command:'loop'}]},{prs,projects}),/open PRs/);
- assert.throws(()=>queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p1',command:'repair'}]},{prs,projects}),/twice/);
+ assert.throws(()=>queuePlan({items:[{prId:'p5',command:'goal'}]},{prs,projects}),/tracked project/);
+ assert.throws(()=>queuePlan({items:[{prId:'p6',command:'goal'}]},{prs,projects}),/open PRs/);
+ assert.throws(()=>queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p1',command:'repair'}]},{prs,projects}),/twice/);
  assert.throws(()=>queuePlan({items:[]},{prs,projects}),/between 1/);
- const chosen=queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'close'}],standing:'pr-lifecycle'},{prs,projects});
+ const chosen=queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p2',command:'close'}],standing:'pr-lifecycle'},{prs,projects});
  assert.equal(chosen[0].standing,'pr-lifecycle','every fix in the batch carries the chosen standing instructions');
  assert.equal(chosen[1].standing,undefined,'a comment has none');
- assert.equal(queuePlan({items:[{prId:'p1',command:'loop'}],standing:''},{prs,projects})[0].standing,undefined,'empty means each project\'s default');
+ assert.equal(queuePlan({items:[{prId:'p1',command:'goal'}],standing:''},{prs,projects})[0].standing,undefined,'empty means each project\'s default');
 });
 
 test('the queue starts what fits, waits on busy refusals, fails others, and takes new PRs while it works',async()=>{
  let running=0;const started=[];
  const busy=m=>Object.assign(new Error(m),{busy:true});
- const queue=enqueue(null,queuePlan({items:['p1','p2','p3','p4'].map(prId=>({prId,command:'loop'}))},{prs:['p1','p2','p3','p4','p5'].map(id=>pr(id,'o/a')),projects}));
+ const queue=enqueue(null,queuePlan({items:['p1','p2','p3','p4'].map(prId=>({prId,command:'goal'}))},{prs:['p1','p2','p3','p4','p5'].map(id=>pr(id,'o/a')),projects}));
  const start=async item=>{if(item.prId==='p3')throw new Error('Contributions paused.');if(running>=2)throw busy('limit');running++;started.push(item.prId);return {id:`r-${item.prId}`};};
  let waits=0;
- await drainQueue(queue,{start,full:()=>running>=2,save:()=>{},stopping:()=>false,wait:async()=>{waits++;if(waits===1){running=0;enqueue(queue,[{prId:'p5',number:5,command:'repair',status:'queued'},{prId:'p4',number:4,command:'loop',status:'queued'}]);}else running=0;}});
+ await drainQueue(queue,{start,full:()=>running>=2,save:()=>{},stopping:()=>false,wait:async()=>{waits++;if(waits===1){running=0;enqueue(queue,[{prId:'p5',number:5,command:'repair',status:'queued'},{prId:'p4',number:4,command:'goal',status:'queued'}]);}else running=0;}});
  assert.deepEqual(started,['p1','p2','p4','p5'],'two at a time, in order, then the PR added while it waited');
  assert.equal(queue.items.find(i=>i.prId==='p3').status,'failed');assert.match(queue.items.find(i=>i.prId==='p3').reason,/paused/);
  assert.equal(queue.items.filter(i=>i.prId==='p4').length,1,'a PR already waiting is not added twice');
@@ -58,7 +58,7 @@ test('each PR gets the command its next step needs, and nothing when the step is
 
 test('one agent in sequence takes each step in order and waits for each fix to finish',async()=>{
  const prs=['p1','p2','p3','p4'].map(id=>pr(id,'o/a'));
- const queue=enqueue(null,queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'ask'},{prId:'p3',command:'close'},{prId:'p4',command:'repair'}]},{prs,projects}),{serial:true});
+ const queue=enqueue(null,queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p2',command:'ask'},{prId:'p3',command:'close'},{prId:'p4',command:'repair'}]},{prs,projects}),{serial:true});
  const log=[];let done=new Set();
  await drainQueue(queue,{
   start:async item=>{log.push(`start ${item.prId}`);return {id:item.prId};},
@@ -76,7 +76,7 @@ test('one agent in sequence takes each step in order and waits for each fix to f
 
 test('in parallel, comments post while every agent slot is busy',async()=>{
  const prs=['p1','p2'].map(id=>pr(id,'o/a'));
- const queue=enqueue(null,queuePlan({items:[{prId:'p1',command:'loop'},{prId:'p2',command:'ask'}]},{prs,projects}));
+ const queue=enqueue(null,queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p2',command:'ask'}]},{prs,projects}));
  let free=false;const log=[];
  await drainQueue(queue,{start:async item=>{log.push(`start ${item.prId}`);return {id:'r'};},post:async item=>{log.push(`post ${item.prId}`);},finished:()=>true,
   full:()=>!free,save:()=>{},stopping:()=>false,wait:async()=>{free=true;}});

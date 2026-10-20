@@ -50,7 +50,7 @@ test('a current-head wait-review verdict answers an earlier change request in st
  assert.equal(reviewDisposition(pr),'unknown','a verdict on an older head no longer counts');
 });
 test('a Repair or Goal that pushed the current head answers an earlier change request, unless it asked to retry',()=>{
- const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED',repairPush:{head:'h2',runId:'r',action:'loop',next:null}};
+ const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED',repairPush:{head:'h2',runId:'r',action:'goal',next:null}};
  assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
  assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');

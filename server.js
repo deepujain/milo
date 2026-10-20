@@ -7,7 +7,7 @@ import {archiveRun,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {parseShortlist} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {loopDecision,loopOnly,caseFile,proven,loopPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_FIRST,LOOP_MAX_ROUNDS,LOOP_WAIT_MS,LOOP_BASE_WAIT_MS,LOOP_POLL_MS,LOOP_SETTLE_MS} from './lib/loop.js';
+import {goalDecision,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -139,7 +139,7 @@ function recordAgentNext(run,pr){
 }
 /* The newest write run that pushed the PR's current head. The run was sent to repair the PR's findings, so a change
    request on an earlier commit counts as answered (reviewDisposition) unless the run itself asked for another repair. */
-const PUSH_ACTIONS=['repair','loop','autopilot','chain'];
+const PUSH_ACTIONS=['repair','goal','autopilot','chain'];
 function stampRepairPush(pr,runs=store.state.runs){
   const run=runs.find(r=>PUSH_ACTIONS.includes(r.action)&&r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0&&x.headAfter&&x.headAfter===pr.headRefOid));
   if(!run){delete pr.repairPush;return;}
@@ -380,7 +380,7 @@ async function refreshCredit(project,login) {
   const enriched=[];
   for(const row of rows)enriched.push({...row,acceptance:await acceptanceCredit(project.repo,row,gh)});
   const observedAt=new Date().toISOString();
-  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'loop',observedAt,error:null,summary:summarizePR(row)};if(old)store.state.prs[store.state.prs.indexOf(old)]=pr;else store.state.prs.push(pr);}
+  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'goal',observedAt,error:null,summary:summarizePR(row)};if(old)store.state.prs[store.state.prs.indexOf(old)]=pr;else store.state.prs.push(pr);}
   project.mergedCount=enriched.filter(p=>p.mergedAt||p.acceptance).length;delete project.linesMerged;
   project.creditedCount=enriched.filter(p=>p.acceptance).length;
   project.historyObservedAt=observedAt;project.historyIncomplete=false;
@@ -418,7 +418,7 @@ async function syncProject(project) {
     const seen=new Set();
     for(const row of rows){
       const existing=store.state.prs.find(p=>p.url===row.url);seen.add(row.url);
-      const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'loop',summary:summarizePR(row),observedAt,error:null,maintainer:role||undefined};
+      const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null,maintainer:role||undefined};
       if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);
     }
     try{
@@ -694,7 +694,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(batchId===null&&processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  // A Goal that was waiting on GitHub when Pulsar restarted carries on in the same run.
- const waited=data.continueLoop?store.state.runs.find(r=>r.id===data.continueLoop&&r.resumeLoop):null,waitedNext=waited?.prNext;
+ const waited=data.continueGoal?store.state.runs.find(r=>r.id===data.continueGoal&&r.resumeGoal):null,waitedNext=waited?.prNext;
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
   if(!previous||previous.abandonedAt||previous.issueTask!=='implement'||previous.status==='running'||!previous.issueUrls?.length||previous.scope?.length!==1||previous.scope[0]!==project?.repo)throw new Error('Choose a finished contribution run in this project.');
@@ -716,7 +716,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
- const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeLoop:undefined});
+ const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -770,11 +770,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const dropped=Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...earlier,...dropped],lineQualifiers(spec.scope[0],store.state.projects).issue):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank,skipped:pool.skipped};store.save();}
-   let stall='',prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every loop. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Pulsar checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Pulsar. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
-   if(spec.command==='loop'&&spec.prs.length===1){prompt+=LOOP_FIRST;
+   let stall='',prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,reviewLevels:run.reviewLevels,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced pulsar-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [PULSAR_STAGE:review], [PULSAR_STAGE:repair], or [PULSAR_STAGE:checks]. For Autopilot or Chain only, use [PULSAR_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Pulsar verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works; they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Pulsar checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Pulsar. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Pulsar agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
+   if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
     const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),e2e=pr&&dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
     if(e2e?.state==='failed'){const failed=headE2EFailedJobs(pr),base=await baseE2ERun(pr).catch(()=>null);prompt+=e2eBrief({split:e2eSplit(failed,base),base,ref:pr.baseRefName||'the base branch',head:String(pr.headRefOid||'').slice(0,7),failed:failed.length});}}
-   if(['repair','loop'].includes(spec.command)&&spec.prs.length===1&&!spec.explain&&!spec.decide&&!spec.reviewTask){const p=store.state.prs.find(x=>x.url===spec.prs[0].url);if(p)prompt+=caseFile(store.state.runs.filter(r=>r.id!==run.id),p);}
+   if(['repair','goal'].includes(spec.command)&&spec.prs.length===1&&!spec.explain&&!spec.decide&&!spec.reviewTask){const p=store.state.prs.find(x=>x.url===spec.prs[0].url);if(p)prompt+=caseFile(store.state.runs.filter(r=>r.id!==run.id),p);}
    if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);prompt+=selfImprovePrompt(await writePRRecord(pr,{dataDir,projects:store.state.projects}),pr,root);}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
@@ -804,10 +804,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
    processes.set(run.id,null);return code;
    };
-   const kept=waited?.loopStage==='rounds';
-   if(spec.command==='loop'&&spec.prs.length===1&&!kept)await loopWaitFirst(run,spec);
+   const kept=waited?.goalStage==='rounds';
+   if(spec.command==='goal'&&spec.prs.length===1&&!kept)await goalWaitFirst(run,spec);
    if(run.status==='stopped'||shuttingDown)return;
-   const direct=spec.command==='loop'&&spec.prs.length===1&&!kept?loopDirect(store.state.prs.find(p=>p.url===spec.prs[0].url)):null;
+   const direct=spec.command==='goal'&&spec.prs.length===1&&!kept?goalDirect(store.state.prs.find(p=>p.url===spec.prs[0].url)):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const code=direct||kept?0:await once(cmd,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
@@ -816,9 +816,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
    if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement')await noteSavedWork(run);}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
-   const launched=await launchedLoop(run,spec).catch(()=>null);
-   const looping=spec.command==='loop'&&spec.prs.length===1||Boolean(launched);
-   if(!looping)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
+   const launched=await launchedGoal(run,spec).catch(()=>null);
+   const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
+   if(!goalRun)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. Open the agent log for the blocker.`);}
    if(spec.decide){
@@ -838,7 +838,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const refreshScoped=async()=>{
    run.prResults=[];
    const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
-   if(spec.prs.length)run.prNext=loopNext(spec,parsePrNext(run.output,scoped.map(p=>p.number)))||undefined;
+   if(spec.prs.length)run.prNext=goalNext(spec,parsePrNext(run.output,scoped.map(p=>p.number)))||undefined;
    for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',head:pr.headRefOid,...await headChange(run,pr)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
    const refreshFailures=run.prResults.filter(r=>r.error);
    if(refreshFailures.length){run.error=`${refreshFailures.length} of ${scoped.length} PRs could not refresh. ${refreshFailures[0].error}`;if(spec.command==='status')run.status='failed';}
@@ -847,17 +847,17 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    await refreshScoped();
    if(direct)run.prNext={...run.prNext,[direct.number]:direct.entry};
    if(kept)run.prNext=waitedNext;
-   if(looping){
-    await loopRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
+   if(goalRun){
+    await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{if(!run.resumeLoop)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
+ finally{if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  return run;
 }
 /* Review activity by others since a Goal round ended: reviews that ask for something, inline comments, and comments
    from people. Your own comments and approvals are not work for the agent. */
-async function loopActivity(pr,since,me){
+async function goalActivity(pr,since,me){
  const base=`repos/${pr.repo}`,mine=u=>String(u?.login||'').toLowerCase()===String(me||'').toLowerCase();
  const get=path=>gh(['api',path]).then(JSON.parse).catch(()=>[]);
  const [reviews,inline,comments]=await Promise.all([get(`${base}/pulls/${pr.number}/reviews?per_page=100`),get(`${base}/pulls/${pr.number}/comments?since=${since}&per_page=100`),get(`${base}/issues/${pr.number}/comments?since=${since}&per_page=100`)]);
@@ -870,11 +870,11 @@ async function loopActivity(pr,since,me){
 }
 /* A Launch that published one PR carries it on as a Goal in the same conversation, so the PR moves on to ready for
    review instead of waiting as a fresh draft. The run then holds that PR as well as its issue. */
-async function launchedLoop(run,spec){
+async function launchedGoal(run,spec){
  if(spec.issueTask!=='implement'||!spec.publish||run.savedWork)return null;
  // Only a PR this launch opened, or an open one it continued, rides on; an earlier PR it named is prior work.
  const own=[];
- for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`,known=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase()),pr=known||await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'loop'});if(!launchOwnsPR(run,pr))continue;if(!known)store.state.prs.push(pr);own.push(pr);}
+ for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`,known=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase()),pr=known||await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'});if(!launchOwnsPR(run,pr))continue;if(!known)store.state.prs.push(pr);own.push(pr);}
  run.openedPRs=own.map(p=>p.number);
  if(own.length!==1)return null;
  const [pr]=own;
@@ -910,50 +910,50 @@ const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['
  return [...new Set((pr.evidence?.dispatched||[]).filter(w=>urls.has(w.url)).flatMap(w=>w.jobs?.failedNames||[]))];};
 /* The readiness sweep skips PRs with a running run, so a Goal waiting on GitHub stores readiness itself on each poll:
    the stations read it while the timeline reads the same checks live. */
-async function loopPoll(pr){
+async function goalPoll(pr){
  try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});}catch{try{Object.assign(pr,await fetchPR(pr));}catch{}}
 }
 // The PR branch's current commit, read from the branch itself; '' when it cannot be read. The head repo is looked up once.
-async function branchHead(pr,loop){
+async function branchHead(pr,goal){
  try{
-  if(!loop.headRepo){const v=JSON.parse(await gh(['pr','view',String(pr.number),'--repo',pr.repo,'--json','headRepositoryOwner,headRepository,headRefName']));loop.headRepo=`${v.headRepositoryOwner.login}/${v.headRepository.name}`;loop.headBranch=v.headRefName;}
-  return String(await gh(['api',`repos/${loop.headRepo}/git/ref/heads/${loop.headBranch.split('/').map(encodeURIComponent).join('/')}`,'--jq','.object.sha'])).trim();
+  if(!goal.headRepo){const v=JSON.parse(await gh(['pr','view',String(pr.number),'--repo',pr.repo,'--json','headRepositoryOwner,headRepository,headRefName']));goal.headRepo=`${v.headRepositoryOwner.login}/${v.headRepository.name}`;goal.headBranch=v.headRefName;}
+  return String(await gh(['api',`repos/${goal.headRepo}/git/ref/heads/${goal.headBranch.split('/').map(encodeURIComponent).join('/')}`,'--jq','.object.sha'])).trim();
  }catch{return '';}
 }
 // Checks still running with nothing failed: round 1 would only find that out, so the agent starts once they finish.
 /* A Goal carries a PR to human review and stops there; it never closes one. A closing proposal from its agent reads as
    waiting for review, so the stations decide: wait for what still runs, or stop at Approval and ask for a review. */
-function loopNext(spec,next){
- if(spec.command!=='loop'||!next)return next;
+function goalNext(spec,next){
+ if(spec.command!=='goal'||!next)return next;
  for(const e of Object.values(next))if(e.next==='close'){e.next='wait-review';e.outcome='nothing-to-fix';delete e.comment;delete e.by;}
  return next;
 }
 // Only the Goal's own steps are left on the head, so it takes them without an agent round.
-function loopDirect(pr){
+function goalDirect(pr){
  if(!pr)return null;
  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
- if(!loopOnly({pr,gates,expected:expectedGates(store.state.prs,pr),e2e}))return null;
+ if(!goalOnly({pr,gates,expected:expectedGates(store.state.prs,pr),e2e}))return null;
  const head=String(pr.headRefOid||'').slice(0,7),reason=`Every check is green on ${head}; ${pr.isDraft?'the PR leaves draft and ':''}E2E is next`;
  return {number:pr.number,note:`${reason}, so the Goal takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
 }
-async function loopWaitFirst(run,spec){
+async function goalWaitFirst(run,spec){
  const from=Date.now();let said=false;
  for(;;){
   if(run.status==='stopped'||shuttingDown)return;
   const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
-  await loopPoll(pr);
-  const reason=Date.now()-from<LOOP_WAIT_MS?(e2e=>loopPrewait(pr,{e2eFailed:e2e?.state==='failed',e2eRunning:e2e?.state==='running'}))(dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})):'';
-  if(!reason){if(said){delete run.loop;run.phase='Starting the agent';addProgress(run,'review','The checks finished, so the agent starts now.');store.save();broadcast();}return;}
-  run.loop={round:1,max:LOOP_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
-  if(!said){said=true;addProgress(run,'checks',`${reason}, and nothing has failed, so the agent starts once they finish. Until then Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
+  await goalPoll(pr);
+  const reason=Date.now()-from<GOAL_WAIT_MS?(e2e=>goalPrewait(pr,{e2eFailed:e2e?.state==='failed',e2eRunning:e2e?.state==='running'}))(dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})):'';
+  if(!reason){if(said){delete run.goal;run.phase='Starting the agent';addProgress(run,'review','The checks finished, so the agent starts now.');store.save();broadcast();}return;}
+  run.goal={round:1,max:GOAL_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
+  if(!said){said=true;addProgress(run,'checks',`${reason}, and nothing has failed, so the agent starts once they finish. Until then Pulsar checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
   store.save();broadcast();
-  for(let t=0;t<LOOP_POLL_MS&&run.status!=='stopped'&&!shuttingDown;t+=5000)await new Promise(r=>setTimeout(r,5000));
+  for(let t=0;t<GOAL_POLL_MS&&run.status!=='stopped'&&!shuttingDown;t+=5000)await new Promise(r=>setTimeout(r,5000));
  }
 }
-async function loopRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
+async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
- run.loop=run.loopStage==='rounds'&&run.loop?{...run.loop,state:'working'}:{round:1,max:LOOP_MAX_ROUNDS,state:'working',rounds:[]};run.loopStage='rounds';
+ run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:GOAL_MAX_ROUNDS,state:'working',rounds:[]};run.goalStage='rounds';
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
  const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
@@ -962,51 +962,51 @@ async function loopRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // Live status replaces a PR's object in the store, so the Goal reads and writes the current one: evidence it reads
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
-  const activity=await loopActivity(pr,since,me);
+  const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
-  let d=loopDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.loop.round,rounds:run.loop.rounds,activity,settling:Date.now()-Date.parse(since)<LOOP_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
-   markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.loop.promotedAt||0,
-   e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.loop.settled),pushed:await branchHead(pr,run.loop)});
+  let d=goalDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+   markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.goal.promotedAt||0,
+   e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
-  if(d.verdict)run.loop.settled=true;
+  if(d.verdict)run.goal.settled=true;
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
-   if(d.promote){run.loop.promotedAt=Date.now();run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
+   if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
   if(d.rerun){
    const done=[];for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),'--failed','--repo',pr.repo]);done.push(t.name);}catch{}}
    if(!done.length)d={stop:'blocked',owner:run.prNext?.[pr.number]?.owner,reason:`Could not rerun the failed jobs on ${String(pr.headRefOid||'').slice(0,7)}. ${run.prNext?.[pr.number]?.reason||''}`.trim()};
-   else{const at=new Date().toISOString();run.loop.rounds.push({round:run.loop.round,head:pr.headRefOid,signature:d.signature,at,ended:at,by:'pulsar'});
-    run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
-    await nap(LOOP_POLL_MS);if(stopped())return;await loopPoll(pr);continue;}
+   else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at,ended:at,by:'pulsar'});
+    run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
+    await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
   }
   if(d.wait){
-   if(run.loop.state!=='waiting'){run.loop.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${LOOP_POLL_MS/60000} minutes at no model cost.`);}
-   run.loop.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
-   if(Date.now()-waitedFrom<(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)){await nap(LOOP_POLL_MS);if(stopped())return;await loopPoll(pr);continue;}
-   d={stop:'blocked',reason:`${d.reason} for more than ${(d.long?LOOP_BASE_WAIT_MS:LOOP_WAIT_MS)/3600000} hours.`};
+   if(run.goal.state!=='waiting'){run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Pulsar checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
+   run.goal.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
+   if(Date.now()-waitedFrom<(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)){await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
+   d={stop:'blocked',reason:`${d.reason} for more than ${(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)/3600000} hours.`};
   }
-  delete run.loop.waitingFor;
+  delete run.goal.waitingFor;
   if(d.stop){
-   run.loop.state='done';run.loop.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid};
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();return;
   }
-  if(!run.threadId&&!fresh){run.loop.state='done';run.loop.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
-  run.loop.rounds.push({round:run.loop.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
-  run.loop.round++;run.loop.state='working';delete run.loop.settled;store.save();broadcast();
-  const prompt=resumePrompt({round:run.loop.round,message:d.message});
+  if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
+  run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
+  run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
+  const prompt=resumePrompt({round:run.goal.round,message:d.message});
   appendRunLog(dataDir,run.id,'prompt',prompt);
-  const code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,prompt}):fresh(prompt),`Round ${run.loop.round} of ${LOOP_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);
+  const code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);
   if(stopped())return;
   run.exitCode=code;
-  if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.loop.round}.`);
-  since=new Date().toISOString();run.loop.rounds.at(-1).ended=since;
+  if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
+  since=new Date().toISOString();run.goal.rounds.at(-1).ended=since;
   await refreshScoped();
-  {const r=run.loop.rounds.at(-1),now=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;if(now.headRefOid&&now.headRefOid!==r.head&&!proven(run.prNext?.[now.number]))r.unproven=true;}
+  {const r=run.goal.rounds.at(-1),now=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;if(now.headRefOid&&now.headRefOid!==r.head&&!proven(run.prNext?.[now.number]))r.unproven=true;}
  }
 }
 /* The page refetches state on every change, so the body is the store's own serialization, kept until the store
@@ -1138,7 +1138,7 @@ const server = http.createServer(async(req,res)=>{
       const rows=JSON.parse(await gh(args));
       if(!Array.isArray(rows))throw new Error('Invalid GitHub history response');
       const observedAt=new Date().toISOString();
-      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'loop',summary:summarizePR(row),observedAt,error:null};if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);}
+      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null};if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);}
       // Loading historical merges must never produce merge celebrations.
       project.historyObservedAt=observedAt;
       if(since)project.historySince=[project.historySince,since].filter(Boolean).sort()[0];
@@ -1175,7 +1175,7 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/prs' && req.method==='POST') {
       const data=await body(req);const parsed=parsePR(data.url);
       const existing=store.state.prs.find(p=>p.url===parsed.url);if(existing) return json(res,200,existing);
-      const pr=await fetchPR({...parsed,id:crypto.randomUUID(),mode:['autopilot','loop','chain'].includes(data.mode)?data.mode:'loop'});
+      const pr=await fetchPR({...parsed,id:crypto.randomUUID(),mode:['autopilot','goal','chain'].includes(data.mode)?data.mode:'goal'});
       store.state.prs.push(pr);event('connected',`Tracking ${pr.repo} #${pr.number}.`,pr.id);return json(res,201,pr);
     }
     if(url.pathname==='/api/refresh' && req.method==='POST') { await refresh();return json(res,200,{ok:true}); }
@@ -1403,7 +1403,7 @@ const server = http.createServer(async(req,res)=>{
       store.save();broadcast();return json(res,200,{watch:pr.watch||null});
     }
     const modeMatch=/^\/api\/prs\/([\w-]+)\/mode$/.exec(url.pathname);
-    if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','loop','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
+    if(modeMatch && req.method==='POST'){const pr=store.state.prs.find(p=>p.id===modeMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});const data=await body(req);if(!['autopilot','goal','chain'].includes(data.mode))return json(res,400,{error:'Invalid mode.'});pr.mode=data.mode;store.save();broadcast();return json(res,200,{mode:pr.mode});}
     if(url.pathname==='/api/prs/close-unanswered'&&req.method==='POST'){
       try{return json(res,200,await closeUnanswered(await body(req)));}
       catch(e){if(e.status)return json(res,e.status,{error:e.message});throw e;}
@@ -1751,26 +1751,26 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 
 // A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
-function loopWaiting(run, child) { return Boolean(run && !child && ['loop', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.loop?.state === 'waiting'); }
-async function resumeLoops() {
-  for (const run of store.state.runs.filter(r => r.resumeLoop)) {
+function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
+async function resumeGoals() {
+  for (const run of store.state.runs.filter(r => r.resumeGoal)) {
     // A server already stopping again leaves the Goal for the next one to pick up.
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
     // A Launch takes its PR out of draft only where the project opts in, as its own rounds did.
     const markReady = run.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : run.permissions?.markReady;
-    try { await startCommand({ command: 'loop', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueLoop: run.id }); }
-    catch (e) { if (shuttingDown) return; run.resumeLoop = undefined; run.error = `The Goal could not carry on after Pulsar restarted: ${e.message}`; store.save(); broadcast(); }
+    try { await startCommand({ command: 'goal', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueGoal: run.id }); }
+    catch (e) { if (shuttingDown) return; run.resumeGoal = undefined; run.error = `The Goal could not carry on after Pulsar restarted: ${e.message}`; store.save(); broadcast(); }
   }
 }
-setTimeout(() => { void resumeLoops(); }, 8000).unref();
+setTimeout(() => { void resumeGoals(); }, 8000).unref();
 
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   for (const [id, child] of processes) {
     const run = store.state.runs.find(r => r.id === id);
-    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (loopWaiting(run, child)) { run.resumeLoop = true; run.error = 'Pulsar restarted while the Goal waited on GitHub; it carries on when Pulsar starts.'; } }
+    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Pulsar restarted while the Goal waited on GitHub; it carries on when Pulsar starts.'; } }
     child?.kill('SIGTERM');
   }
   store.save();store.flush();
@@ -1785,7 +1785,7 @@ process.on('SIGTERM', shutdown);
 // and SIGUSR2 as a restart request that is refused while any agent run is active.
 const dev = process.env.PULSAR_DEV === '1';
 const devBoot = crypto.randomUUID();
-function devBusy() { const runs = [...processes].filter(([id, child]) => !loopWaiting(store.state.runs.find(r => r.id === id), child)).length; return { busy: runs > 0 || Boolean(activeBatch) || Boolean(prQueueDrain), runs, batch: activeBatch?.id || null }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => !goalWaiting(store.state.runs.find(r => r.id === id), child)).length; return { busy: runs > 0 || Boolean(activeBatch) || Boolean(prQueueDrain), runs, batch: activeBatch?.id || null }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

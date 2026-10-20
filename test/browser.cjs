@@ -10,7 +10,7 @@ const fs=require('node:fs');
  await page.addInitScript(()=>{localStorage.setItem('pulsar-data-version','2');localStorage.setItem('pulsar-source','demo');});
  await page.goto('http://localhost:4317');await page.waitForTimeout(700);
  await page.getByRole('tab',{name:/Chain/}).click();await page.getByText('3 connected changes').waitFor();
- await page.getByRole('tab',{name:/Loop/}).click();await page.getByText('Your agent has the next move.').waitFor();
+ await page.getByRole('tab',{name:/Goal/}).click();await page.getByText('Your agent has the next move.').waitFor();
  await page.getByRole('tab',{name:/Autopilot/}).click();
  await page.getByRole('button',{name:/See it in motion/}).click();await page.getByText('DEMO COMPLETE',{exact:false}).waitFor({timeout:10000});
  assert.ok(await page.locator('#confetti i').count()>0,'demo merge celebrates');

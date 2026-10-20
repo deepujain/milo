@@ -16,7 +16,7 @@ test('full access is an explicit per-run choice and never applies to status',()=
 });
 test('status cannot grant writes; landing requires explicit publication and mode',()=>{
  const s=commandSpec({command:'status',target:'a',publish:true,merge:true},projects);assert.equal(s.publish,false);assert.equal(s.merge,false);assert.match(commandPrompt(s,'/root'),/Read-only status/);
- assert.equal(commandSpec({command:'loop',target:'a',publish:true,merge:true},projects).merge,false);
+ assert.equal(commandSpec({command:'goal',target:'a',publish:true,merge:true},projects).merge,false);
  assert.equal(commandSpec({command:'autopilot',target:'a',publish:true,merge:true},projects).merge,true);
  assert.match(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/no pushes/);
 });
@@ -38,12 +38,12 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
  assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Pulsar to mark drafts ready/);
  // A Goal with draft exit leaves it to Pulsar, which marks the PR ready once everything a draft runs is green.
- const loop=commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
- assert.equal(loop.markReady,true);assert.match(commandPrompt(loop,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
- assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
+ const goal=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
+ assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
+ assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
  // Leaving draft is part of a Goal wherever the project allows it, with no separate switch.
- assert.equal(commandSpec({command:'loop',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
- assert.equal(commandSpec({command:'loop',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
+ assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
+ assert.equal(commandSpec({command:'goal',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
 });
 test('chain and bootstrap validate explicit repository inputs; all modes route',()=>{
  assert.throws(()=>commandSpec({command:'chain',prUrls:'https://github.com/owner/a/pull/1'},projects),/two ordered/);
@@ -101,11 +101,11 @@ test('gather evidence takes one open PR, never merges or marks ready, and never 
 
 test('user direction reaches the prompt for PR runs and is refused for read-only ones',()=>{
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
-  const spec=commandSpec({command:'loop',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
+  const spec=commandSpec({command:'goal',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
   const p=commandPrompt(spec,'/lib');
   assert.match(p,/USER DIRECTION[\s\S]*Port the fix to the initial prompt only\./);assert.match(p,/does not authorize anything/);
   assert.throws(()=>commandSpec({command:'status',target:'a',prIds:['p1'],direction:'x'},projects,'',known),/Direction applies/);
-  assert.doesNotMatch(commandPrompt(commandSpec({command:'loop',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
+  assert.doesNotMatch(commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
 });
 
 test('standing instructions default per project, can be turned off, and stay within run permissions',()=>{
@@ -118,10 +118,10 @@ test('standing instructions default per project, can be turned off, and stay wit
   const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
   assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/nemoclaw-contributor-create-pr/);
   for(const s of [other,nemo])assert.match(commandPrompt(s,'/lib'),/Lock each PR to its accepted outcome[\s\S]*Only a maintainer can change the lock/,'every lifecycle set carries the scope lock');
-  assert.equal(commandSpec({command:'loop',target:'n',prIds:['p2'],standing:'pr-lifecycle'},ps,'',known).standing.id,'pr-lifecycle');
-  const off=commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'none'},ps,'',known);
+  assert.equal(commandSpec({command:'goal',target:'n',prIds:['p2'],standing:'pr-lifecycle'},ps,'',known).standing.id,'pr-lifecycle');
+  const off=commandSpec({command:'goal',target:'a',prIds:['p1'],standing:'none'},ps,'',known);
   assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS|Lock each PR/);
-  assert.throws(()=>commandSpec({command:'loop',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
+  assert.throws(()=>commandSpec({command:'goal',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
   const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Goal and Autopilot');
   assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],standing:'status-report'},ps,'',known),/do not apply to this project/,'the status report is for Reload only');
@@ -152,11 +152,11 @@ test('standing instructions name the run by PR number',async()=>{
 test('a PR from a renamed repository runs under its project, and an unknown repository says to add it',()=>{
  const projects=[{id:'o--old',name:'Old',repo:'o/old'}];
  const pr={id:'p1',number:7,repo:'o/old',state:'OPEN',url:'https://github.com/o/new-name/pull/7'};
- const spec=commandSpec({command:'loop',target:'o--old',prIds:['p1']},projects,'',[pr]);
+ const spec=commandSpec({command:'goal',target:'o--old',prIds:['p1']},projects,'',[pr]);
  assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
  assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Pulsar project yet\. Add it with Add project/);
 });
-test('goal is the command name; loop is accepted for it and both run the same Goal',()=>{
- const goal=commandSpec({command:'goal',target:'a'},projects,registry),loop=commandSpec({command:'loop',target:'a'},projects,registry);
- assert.equal(goal.command,'loop','saved runs keep the loop id');assert.equal(goal.display,'pulsar goal A');assert.equal(loop.display,'pulsar goal A');
+test('goal is the command; loop is not',()=>{
+ assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'pulsar goal A');
+ assert.throws(()=>commandSpec({command:'loop',target:'a'},projects,registry),/supported/);
 });

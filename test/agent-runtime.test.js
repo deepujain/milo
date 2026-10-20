@@ -129,9 +129,9 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,[],['u/1']),true);
  assert.equal(runHolds(launch),true,'a repository-wide action waits for every write run');
  assert.equal(runHolds({...launch,prIds:['pr13481']},['pr13481']),true,'a Launch carrying its PR on as a Goal holds that PR');
- const loop={action:'loop',prIds:['pr13444']},triage={issueTask:'discover'},research={issueTask:'assess',issueUrls:['u/13470']};
- assert.equal(runHolds(loop,[],[],'discover'),false,'a Goal on a PR does not block Triage');
- assert.equal(runHolds(loop,[],['u/13470'],'assess'),false,'a Goal on a PR does not block Research');
+ const goal={action:'goal',prIds:['pr13444']},triage={issueTask:'discover'},research={issueTask:'assess',issueUrls:['u/13470']};
+ assert.equal(runHolds(goal,[],[],'discover'),false,'a Goal on a PR does not block Triage');
+ assert.equal(runHolds(goal,[],['u/13470'],'assess'),false,'a Goal on a PR does not block Research');
  assert.equal(runHolds(triage,['pr13444']),false,'Triage does not block a PR repair');
  assert.equal(runHolds(research,['pr13444']),false,'Research does not block a PR repair');
  assert.equal(runHolds(research,[],['u/13470']),true,'Research and a Launch on one issue clash');

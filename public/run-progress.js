@@ -5,19 +5,19 @@ export function journeySteps(run){
  const events=run.progress||[];
  const current=run.status==='running'?(events.at(-1)?.stage||(run.agentStartedAt?'review':'prepare')):'result';
  const out=steps.map(([id,label])=>({id,label,state:id===current?(run.status==='running'?'active':run.status==='completed'?'finished':run.status==='failed'?'failed':'stopped'):events.some(e=>e.stage===id)?'visited':'waiting',logs:events.filter(e=>e.stage===id)}));
- if(run.action!=='loop')return out;
+ if(run.action!=='goal')return out;
  // A Goal exits at ready for review, or at the reason it could not get there.
- const end=run.loop?.end,result=out.at(-1),checks=out.find(s=>s.id==='checks');
- result.label=LOOP_EXIT[end?.kind]||'Ready for review';
+ const end=run.goal?.end,result=out.at(-1),checks=out.find(s=>s.id==='checks');
+ result.label=GOAL_EXIT[end?.kind]||'Ready for review';
  if(end&&!['rfr','draft','merged'].includes(end.kind)&&result.state==='finished')result.state='blocked';
- if(run.status==='running'&&run.loop?.state==='waiting'&&checks)checks.note='Waiting on GitHub';
+ if(run.status==='running'&&run.goal?.state==='waiting'&&checks)checks.note='Waiting on GitHub';
  return out;
 }
-export const LOOP_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
+export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
 // What the Goal band says: the round, and what Pulsar is waiting for while the agent is paused.
-export function loopBand(run){
- if(run?.action!=='loop')return null;
- const l=run.loop,round=l?.round||1,max=l?.max||5;
+export function goalBand(run){
+ if(run?.action!=='goal')return null;
+ const l=run.goal,round=l?.round||1,max=l?.max||5;
  return {round,max,text:`Round ${round} of ${max}`,waiting:run.status==='running'&&l?.state==='waiting'?l.waitingFor||'Waiting on GitHub':''};
 }
 export function addProgress(run,stage,text,kind){

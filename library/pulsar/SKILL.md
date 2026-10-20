@@ -105,7 +105,7 @@ Primary delivery commands (execute using the current coding agent):
 - `pulsar chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
 
 Read [delivery execution](../references/delivery-commands.md) for these commands.
-`auto pilot` and `auto-pilot` mean `autopilot`; `loop` means `goal`; `stack` means `chain`.
+`auto pilot` and `auto-pilot` mean `autopilot`; `stack` means `chain`.
 Model and tool access already available in this task should be used directly;
 these commands do not require a separate API key or launch a simulated agent.
 

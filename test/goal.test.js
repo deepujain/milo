@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loopDecision,loopOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
+import {goalDecision,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -15,32 +15,32 @@ test('checks still running or queued are pending; a pending status context is to
 });
 
 test('only CI left: Pulsar waits instead of resuming the agent',()=>{
- const d=loopDecision({entry:ready,pr:pr([run('e2e',null,'QUEUED')]),round:1});
+ const d=goalDecision({entry:ready,pr:pr([run('e2e',null,'QUEUED')]),round:1});
  assert.equal(d.wait,true);assert.match(d.reason,/e2e on abc1234/);
 });
 
 test('a just-pushed head with no checks yet waits for CI to start, later it does not',()=>{
- assert.equal(loopDecision({entry:ready,pr:pr(),round:1,settling:true}).wait,true);
- assert.equal(loopDecision({entry:ready,pr:pr(),round:1,settling:false}).stop,'rfr');
+ assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:true}).wait,true);
+ assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:false}).stop,'rfr');
 });
 
 test('all green with no new review activity stops at ready for review',()=>{
- const d=loopDecision({entry:ready,pr:pr([run('unit','SUCCESS'),ctx('DCO','SUCCESS')]),round:2});
+ const d=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS'),ctx('DCO','SUCCESS')]),round:2});
  assert.equal(d.stop,'rfr');
 });
 
 test('a failed check resumes the same conversation with only the failures',()=>{
- const d=loopDecision({entry:ready,pr:pr([run('unit','FAILURE'),run('lint','SUCCESS')]),round:1});
+ const d=goalDecision({entry:ready,pr:pr([run('unit','FAILURE'),run('lint','SUCCESS')]),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/unit \(https:\/\/ci\/unit\)/);assert.doesNotMatch(d.message,/lint/);
 });
 
 test('a new review comment resumes the agent with that comment',()=>{
- const d=loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:1,activity:[{kind:'comment',author:'reviewer1',body:'Please add a test',path:'src/a.ts',line:12,url:'https://gh/c1'}]});
+ const d=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:1,activity:[{kind:'comment',author:'reviewer1',body:'Please add a test',path:'src/a.ts',line:12,url:'https://gh/c1'}]});
  assert.equal(d.resume,true);assert.match(d.message,/Comment from @reviewer1 on src\/a.ts:12: Please add a test/);
 });
 
 test('a contributor-owned fix resumes right away, even while CI runs',()=>{
- const d=loopDecision({entry:{next:'retry-repair',owner:'you',reason:'lint fails on the new file'},pr:pr([run('e2e',null,'IN_PROGRESS')]),round:1});
+ const d=goalDecision({entry:{next:'retry-repair',owner:'you',reason:'lint fails on the new file'},pr:pr([run('e2e',null,'IN_PROGRESS')]),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);
 });
 
@@ -50,9 +50,9 @@ test('failed E2E jobs that pass on the base go back to the agent to repair, even
  assert.equal(e2eSplit(['Install'],{state:'failed'}),null,'no base jobs, no split');
  const green=pr([run('unit','SUCCESS')],{baseRefName:'main'}),failed={state:'failed',members:[{name:'E2E PR',state:'failed'}]};
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'DNS and 503s.'};
- const d=loopDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','MCP bridge']});
+ const d=goalDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','MCP bridge']});
  assert.equal(d.resume,true);assert.match(d.message,/Pass on main .*MCP bridge/);assert.match(d.message,/Also fail on main.*Install/);assert.match(d.message,/Repair every job that does not also fail on main/);
- const all=loopDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','Perf']});
+ const all=goalDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','Perf']});
  assert.equal(all.wait,true,'every failed job also fails on the base: wait for it');
  const brief=e2eBrief({split:e2eSplit(['Install','MCP bridge'],base),base,ref:'main',head:'f8d8e8e',failed:2});
  assert.match(brief,/PULSAR E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
@@ -63,56 +63,56 @@ test('E2E failing outside the PR waits for the base to pass again, reruns, and l
  const now=Date.parse('2026-10-19T21:00:00Z'),green=pr([run('unit','SUCCESS')],{baseRefName:'main'}),failed={state:'failed',members:[{name:'deepagents',state:'failed'}]};
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'DNS pins and route health fail before the parser runs.'};
  const rounds=[{round:2,signature:'dispatched E2E failed: deepagents',at:'2026-10-19T20:13:00Z',ended:'2026-10-19T20:18:00Z'}];
- const red=loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'failed',at:'2026-10-19T18:35:00Z'}});
+ const red=goalDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'failed',at:'2026-10-19T18:35:00Z'}});
  assert.equal(red.wait,true);assert.equal(red.long,true);assert.match(red.reason,/Waiting for E2E on main to pass again/);
- assert.equal(loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T19:00:00Z'}}).wait,true,'a pass from before the diagnosis is not a recovery');
- const back=loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z',url:'https://x/main'}});
+ assert.equal(goalDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T19:00:00Z'}}).wait,true,'a pass from before the diagnosis is not a recovery');
+ const back=goalDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z',url:'https://x/main'}});
  assert.equal(back.resume,true);assert.match(back.message,/passed again \(https:\/\/x\/main\).*Rerun the failed jobs/s);
  const reran=[...rounds,{round:3,signature:back.signature,at:'2026-10-19T20:41:00Z',ended:'2026-10-19T20:45:00Z'}];
- const again=loopDecision({entry:{...handed,next:'wait-review'},pr:green,round:4,rounds:reran,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z'}});
+ const again=goalDecision({entry:{...handed,next:'wait-review'},pr:green,round:4,rounds:reran,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z'}});
  assert.equal(again.resume,true);assert.match(again.message,/passes on main/);
- assert.equal(loopDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed}).stop,'blocked','without a base run to watch, the handoff stands');
+ assert.equal(goalDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed}).stop,'blocked','without a base run to watch, the handoff stands');
 });
 
 test('work someone else owns ends the Goal as blocked with the owner',()=>{
  for(const next of ['wait-maintainer','wait-upstream','comment']){
-  const d=loopDecision({entry:{next,owner:'maintainer',reason:'needs a maintainer label'},pr:pr(),round:1});
+  const d=goalDecision({entry:{next,owner:'maintainer',reason:'needs a maintainer label'},pr:pr(),round:1});
   assert.equal(d.stop,'blocked');assert.equal(d.owner,'maintainer');
  }
- assert.equal(loopDecision({entry:{outcome:'tooling',next:'retry-repair',owner:'you'},pr:pr(),round:1}).stop,'blocked');
- assert.equal(loopDecision({entry:null,pr:pr(),round:1}).stop,'blocked');
+ assert.equal(goalDecision({entry:{outcome:'tooling',next:'retry-repair',owner:'you'},pr:pr(),round:1}).stop,'blocked');
+ assert.equal(goalDecision({entry:null,pr:pr(),round:1}).stop,'blocked');
 });
 
 test('green checks on a head that now conflicts with the base resume the agent, not ready for review',()=>{
- const d=loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1});
+ const d=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/conflicts with its base branch/);
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'UNKNOWN'}),round:1}).wait,true);
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE'}),round:1}).stop,'rfr');
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'UNKNOWN'}),round:1}).wait,true);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE'}),round:1}).stop,'rfr');
 });
 
 test('a merged or closed PR ends the Goal',()=>{
- assert.equal(loopDecision({entry:ready,pr:pr([],{state:'MERGED'}),round:1}).stop,'merged');
+ assert.equal(goalDecision({entry:ready,pr:pr([],{state:'MERGED'}),round:1}).stop,'merged');
 });
 
 test('the round cap stops the Goal; a failure that repeats goes back to the agent',()=>{
  const entry={next:'retry-repair',owner:'you',reason:'unit fails'};
- assert.equal(loopDecision({entry,pr:pr(),round:LOOP_MAX_ROUNDS}).stop,'cap');
+ assert.equal(goalDecision({entry,pr:pr(),round:GOAL_MAX_ROUNDS}).stop,'cap');
  const rounds=[{signature:'other'},{signature:'unit fails'},{signature:'unit fails'},{signature:'unit fails'}];
- assert.equal(loopDecision({entry,pr:pr(),round:5,rounds}).resume,true);
+ assert.equal(goalDecision({entry,pr:pr(),round:5,rounds}).resume,true);
 });
 
 test('a push GitHub has not shown on the PR yet is waited for, not answered with the old head\'s failures',()=>{
  const entry={outcome:'nothing-to-fix',next:'wait-review',owner:'reviewer'},old=pr([run('unit','FAILURE')],{headRefOid:'302a60a1111'});
- const d=loopDecision({entry,pr:old,round:4,pushed:'af352da2222'});
+ const d=goalDecision({entry,pr:old,round:4,pushed:'af352da2222'});
  assert.equal(d.wait,true);assert.match(d.reason,/pushed head af352da on the PR \(it still shows 302a60a\)/);
- assert.equal(loopDecision({entry,pr:old,round:4,pushed:'302a60a1111'}).resume,true,'once they agree, the failure goes back to the agent');
- assert.equal(loopDecision({entry,pr:old,round:4,pushed:''}).resume,true,'an unreadable branch does not block the Goal');
+ assert.equal(goalDecision({entry,pr:old,round:4,pushed:'302a60a1111'}).resume,true,'once they agree, the failure goes back to the agent');
+ assert.equal(goalDecision({entry,pr:old,round:4,pushed:''}).resume,true,'an unreadable branch does not block the Goal');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/pushed:await branchHead\(pr,run\.loop\)/);
+ assert.match(server,/pushed:await branchHead\(pr,run\.goal\)/);
 });
 
 test('only the draft state left stops as ready except draft',()=>{
- assert.equal(loopDecision({entry:{next:'mark-ready',owner:'you'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1}).stop,'draft');
+ assert.equal(goalDecision({entry:{next:'mark-ready',owner:'you'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1}).stop,'draft');
 });
 
 test('a review gate the agent re-ran is waited for until a result newer than its round is in',()=>{
@@ -120,13 +120,13 @@ test('a review gate the agent re-ran is waited for until a result newer than its
  const entry={outcome:'upstream',next:'wait-review',owner:'reviewer',reason:'Advisor re-evaluation 39453466295 is running for unchanged commit 5193141.'};
  const rounds=[{round:1,head:'abc1234def',signature:'Advisor after CI',at:'2026-10-20T15:58:37Z',ended:'2026-10-20T16:00:21Z'}];
  const gate=at=>[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/7',updatedAt:at,blockers:{count:1,areas:['security'],e2e:{count:0,areas:[]}}}];
- const old=loopDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T15:30:00Z')});
+ const old=goalDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T15:30:00Z')});
  assert.equal(old.wait,true);assert.match(old.reason,/Waiting for the rerun of PR Advisor after CI on abc1234/);
- const again=loopDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T16:20:00Z')});
+ const again=goalDecision({entry,pr:green,round:2,rounds,now,gates:gate('2026-10-20T16:20:00Z')});
  assert.equal(again.resume,true,'a gate failing again after the challenge is repaired, not handed back');
  assert.match(again.message,/still fails on abc1234: PR Advisor after CI: 1 blocking finding \(security\).*Do not challenge it again\. Repair each finding/s);
  const twice=[...rounds,{round:2,signature:again.signature},{round:3,signature:again.signature}];
- assert.equal(loopDecision({entry,pr:green,round:4,rounds:twice,now,gates:gate('2026-10-20T16:20:00Z')}).resume,true,'the same gate failing again is repaired again');
+ assert.equal(goalDecision({entry,pr:green,round:4,rounds:twice,now,gates:gate('2026-10-20T16:20:00Z')}).resume,true,'the same gate failing again is repaired again');
 });
 
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
@@ -137,19 +137,19 @@ test('the resume prompt says the round and tells the agent not to poll CI',()=>{
 test('a hand-back given while the head is still evaluated waits for the results, and a gate that then fails resumes the agent',()=>{
  const now=Date.parse('2026-10-20T14:24:00Z');
  const handed={outcome:'blocked',next:'wait-review',owner:'reviewer',reason:'Current CI, images and automated re-review remain running.'};
- const running=loopDecision({entry:handed,pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now});
+ const running=goalDecision({entry:handed,pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now});
  assert.equal(running.wait,true);assert.equal(running.verdict,true);assert.match(running.reason,/Waiting for images on abc1234/);
  const advisor=[{name:'PR Advisor after CI PR #1 abc1234',status:'in_progress',url:'https://gh/run/7'}];
- assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:advisor}).verdict,true,'a running review gate is waited for too');
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:advisor}).verdict,true,'a running review gate is waited for too');
  const failedAdvisor=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/7',blockers:{count:1,areas:['security'],e2e:{count:0,areas:[]}}}];
- const after=loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,settled:true});
+ const after=goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,settled:true});
  assert.equal(after.resume,true,'the Advisor failure goes back to the agent');assert.match(after.message,/PR Advisor/);
- assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).stop,'blocked','a hand-back on finished results still stands');
- assert.equal(loopDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).stop,'blocked','a broken environment is not waited out');
- assert.equal(LOOP_MAX_ROUNDS,12);
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).stop,'blocked','a hand-back on finished results still stands');
+ assert.equal(goalDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).stop,'blocked','a broken environment is not waited out');
+ assert.equal(GOAL_MAX_ROUNDS,12);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/settled:Boolean\(run\.loop\.settled\),pushed:/);assert.match(server,/if\(d\.verdict\)run\.loop\.settled=true;/);
- assert.match(server,/run\.loop\.round\+\+;run\.loop\.state='working';delete run\.loop\.settled;/,'each agent round gives a new hand-back');
+ assert.match(server,/settled:Boolean\(run\.goal\.settled\),pushed:/);assert.match(server,/if\(d\.verdict\)run\.goal\.settled=true;/);
+ assert.match(server,/run\.goal\.round\+\+;run\.goal\.state='working';delete run\.goal\.settled;/,'each agent round gives a new hand-back');
 });
 
 test('Codex resumes the same session with the sandbox as config, not -s, -C or --add-dir',()=>{
@@ -169,16 +169,16 @@ test('Cursor resumes the same chat',()=>{
 });
 
 test('a Goal run exits at ready for review or names why not, and says when it waits on GitHub',async()=>{
- const {journeySteps,loopBand}=await import('../public/run-progress.js');
- const base={action:'loop',progress:[{stage:'checks',text:'Waiting'}]};
- const waiting={...base,status:'running',loop:{round:2,max:5,state:'waiting',waitingFor:'Waiting for e2e on abc1234'}};
+ const {journeySteps,goalBand}=await import('../public/run-progress.js');
+ const base={action:'goal',progress:[{stage:'checks',text:'Waiting'}]};
+ const waiting={...base,status:'running',goal:{round:2,max:5,state:'waiting',waitingFor:'Waiting for e2e on abc1234'}};
  assert.equal(journeySteps(waiting).at(-1).label,'Ready for review');
  assert.equal(journeySteps(waiting).find(s=>s.id==='checks').note,'Waiting on GitHub');
- assert.deepEqual(loopBand(waiting),{round:2,max:5,text:'Round 2 of 5',waiting:'Waiting for e2e on abc1234'});
- const blocked=journeySteps({...base,status:'completed',loop:{round:3,state:'done',end:{kind:'blocked'}}}).at(-1);
+ assert.deepEqual(goalBand(waiting),{round:2,max:5,text:'Round 2 of 5',waiting:'Waiting for e2e on abc1234'});
+ const blocked=journeySteps({...base,status:'completed',goal:{round:3,state:'done',end:{kind:'blocked'}}}).at(-1);
  assert.equal(blocked.label,'Blocked');assert.equal(blocked.state,'blocked');
- assert.equal(journeySteps({...base,status:'completed',loop:{end:{kind:'rfr'}}}).at(-1).state,'finished');
- assert.equal(loopBand({action:'repair'}),null);
+ assert.equal(journeySteps({...base,status:'completed',goal:{end:{kind:'rfr'}}}).at(-1).state,'finished');
+ assert.equal(goalBand({action:'repair'}),null);
 });
 
 test('a repair reports its proof per PR, and unknown steps or states are dropped',async()=>{
@@ -196,47 +196,47 @@ test('a changelog rule comes only from a project that asks for one',async()=>{
 test('a review gate after CI is waited for, and its blocking findings resume the agent instead of stopping at ready',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T10:03:00Z');
  const advisor=(status,conclusion,extra={})=>({name:'PR Advisor after CI PR #1 abc1234',status,conclusion,url:'https://gh/run/9',...extra});
- assert.match(loopDecision({entry:ready,pr:green,round:1,gates:[advisor('in_progress',null)],now}).reason,/Waiting for PR Advisor after CI on abc1234/);
+ assert.match(goalDecision({entry:ready,pr:green,round:1,gates:[advisor('in_progress',null)],now}).reason,/Waiting for PR Advisor after CI on abc1234/);
  // Not started yet, but other PRs on this base run it: wait a short while after the last check, then stop waiting.
- assert.match(loopDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now}).reason,/PR Advisor after CI to start/);
- assert.equal(loopDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now:now+3600000}).stop,'rfr');
- const d=loopDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','failure',{blockers:{count:2,areas:['operability-recovery','verification-mistake-proofing']}})]});
+ assert.match(goalDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now}).reason,/PR Advisor after CI to start/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,expected:['PR Advisor after CI'],now:now+3600000}).stop,'rfr');
+ const d=goalDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','failure',{blockers:{count:2,areas:['operability-recovery','verification-mistake-proofing']}})]});
  assert.equal(d.resume,true);
  assert.match(d.message,/PR Advisor after CI: 2 blocking findings \(operability-recovery, verification-mistake-proofing\).*\(https:\/\/gh\/run\/9\)/);
  assert.match(gateState({pr:green,gates:[advisor('completed','failure',{incomplete:true,jobs:{failedNames:['Specialist / Security']}})]}).failed[0].detail,/did not finish \(Specialist \/ Security failed\).*not a code finding/);
- assert.equal(loopDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
 });
 
 test('an Advisor that only recommends E2E is not a failure: E2E runs next with its recommendations, and passing E2E finishes',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
  const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',updatedAt:'2026-10-18T10:20:00Z',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
- const dispatch=loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true});
+ const dispatch=goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true});
  assert.equal(dispatch.resume,true);assert.equal(dispatch.signature,'dispatch E2E on abc1234');
  assert.match(dispatch.message,/recommends E2E for operability-recovery, verification-mistake-proofing.*Dispatch it now for this exact head/s);
  assert.doesNotMatch(dispatch.message,/Checks that failed/,'the Advisor is not handed to the agent as a failure');
- assert.equal(loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
- assert.match(loopDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
- assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true}).stop,'rfr','no Advisor rerun: passing E2E completes the journey');
- assert.equal(loopDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
+ assert.match(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true}).stop,'rfr','no Advisor rerun: passing E2E completes the journey');
+ assert.equal(goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
 });
 
 test('an agent that hands back over Advisor E2E recommendations does not end the Goal: E2E is dispatched',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
  const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'E2E dispatch is excluded from this round.'};
- assert.equal(loopDecision({entry:handed,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
- assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
+ assert.equal(goalDecision({entry:handed,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
  // A real finding, or a failing check, still lets the hand-back stand.
- assert.equal(loopDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
  // A no-progress closing proposal does not end it either while only the Goal's own E2E is left.
- assert.equal(loopDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
- assert.equal(loopOnly({pr:green,gates:asks,now,e2e:{state:'pending',members:[]}}),true);
- assert.equal(loopOnly({pr:pr([run('unit','FAILURE')]),gates:asks,now,e2e:{state:'pending',members:[]}}),false);
- assert.doesNotMatch(LOOP_FIRST,/Do not dispatch E2E in this round:/);assert.match(LOOP_FIRST,/E2E recommendations are not a blocker to hand back/);
+ assert.equal(goalDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
+ assert.equal(goalOnly({pr:green,gates:asks,now,e2e:{state:'pending',members:[]}}),true);
+ assert.equal(goalOnly({pr:pr([run('unit','FAILURE')]),gates:asks,now,e2e:{state:'pending',members:[]}}),false);
+ assert.doesNotMatch(GOAL_FIRST,/Do not dispatch E2E in this round:/);assert.match(GOAL_FIRST,/E2E recommendations are not a blocker to hand back/);
 });
 
 test('after an E2E repair push the agent leaves the next dispatch to Pulsar',()=>{
- const src=(m=>m)(loopDecision.toString());
+ const src=(m=>m)(goalDecision.toString());
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
  assert.match(src,/After a push, do not dispatch E2E yourself/);
 });
@@ -257,100 +257,100 @@ test('a cancelled check that passed on its rerun is not a failure for the Goal',
 
 test('a green draft leaves draft only with permission, then waits for CodeRabbit',()=>{
  const green=pr([run('unit','SUCCESS')],{isDraft:true}),now=Date.parse('2026-10-19T06:00:00Z');
- assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
- assert.match(loopDecision({entry:ready,pr:green,round:1,now}).reason,/Every station is green.*still a draft/);
- assert.equal(loopDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
+ assert.match(goalDecision({entry:ready,pr:green,round:1,now}).reason,/Every station is green.*still a draft/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
  const promoted=pr([run('unit','SUCCESS')]);
- assert.match(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for CodeRabbit on/);
- assert.equal(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
+ assert.match(goalDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for CodeRabbit on/);
+ assert.equal(goalDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
  // A failing check on a draft is repaired first; promotion waits for green.
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
 });
 
 test('dispatched E2E is the last station: asked for once on a green ready PR, waited for, repaired on failure',()=>{
  const now=Date.parse('2026-10-19T08:00:00Z'),green=pr([run('unit','SUCCESS')]),unrun={state:'pending',members:[]};
- const ask=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun,canDispatch:true});
+ const ask=goalDecision({entry:ready,pr:green,round:1,now,e2e:unrun,canDispatch:true});
  assert.equal(ask.resume,true);assert.match(ask.signature,/^dispatch E2E on /);
  assert.match(ask.message,/manual PR E2E procedure[\s\S]*exact head|exact head[\s\S]*manual PR E2E procedure/);assert.match(ask.message,/Do not change code/);
  // Draft is not a station: a draft the Goal may promote leaves draft, and one it may not still gets its E2E.
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true,markReady:true}).promote,true);
- assert.match(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).signature,/^dispatch E2E on /);
- assert.equal(loopDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:{state:'running',members:[]},canDispatch:true}).wait,true);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true,markReady:true}).promote,true);
+ assert.match(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:unrun,canDispatch:true}).signature,/^dispatch E2E on /);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,e2e:{state:'running',members:[]},canDispatch:true}).wait,true);
  // Right after the dispatch round the run may not be listed yet.
  const asked=[{round:2,signature:ask.signature,at:'2026-10-19T07:40:00Z',ended:'2026-10-19T07:55:00Z'}];
- assert.match(loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:unrun,canDispatch:true}).reason,/Waiting for the dispatched E2E to start/);
- assert.match(loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E on/);
- const failed=loopDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'failed',members:[{name:'E2E PR #1',state:'failed',url:'https://x/1'}]},canDispatch:true});
+ assert.match(goalDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:unrun,canDispatch:true}).reason,/Waiting for the dispatched E2E to start/);
+ assert.match(goalDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E on/);
+ const failed=goalDecision({entry:ready,pr:green,round:2,rounds:asked,now,e2e:{state:'failed',members:[{name:'E2E PR #1',state:'failed',url:'https://x/1'}]},canDispatch:true});
  assert.equal(failed.resume,true);assert.match(failed.message,/E2E PR #1 \(https:\/\/x\/1\)/);
- assert.equal(loopDecision({entry:ready,pr:green,round:2,now,e2e:{state:'passed',members:[]},canDispatch:true}).stop,'rfr');
- const cannot=loopDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
+ assert.equal(goalDecision({entry:ready,pr:green,round:2,now,e2e:{state:'passed',members:[]},canDispatch:true}).stop,'rfr');
+ const cannot=goalDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
  assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
- assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
- assert.match(LOOP_FIRST,/Do not dispatch E2E yourself in this round: Pulsar asks you to/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
+ assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: Pulsar asks you to/);
 });
 
 test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{
  const now=Date.parse('2026-10-19T17:00:00Z'),green=pr([run('unit','SUCCESS')]),job=url=>({name:'deepagents',state:'failed',url});
  const upstream={outcome:'upstream',next:'wait-review',owner:'upstream',reason:'Hosted inference returned 503.'};
- const before=loopDecision({entry:ready,pr:green,round:2,now,e2e:{state:'failed',members:[job('https://x/attempts/1')]}});
+ const before=goalDecision({entry:ready,pr:green,round:2,now,e2e:{state:'failed',members:[job('https://x/attempts/1')]}});
  const rounds=[{round:2,signature:before.signature,at:'2026-10-19T16:44:00Z',ended:'2026-10-19T16:51:00Z'}];
- assert.match(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'running',members:[]}}).reason,/Waiting for the dispatched E2E/);
- const same=loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job('https://x/attempts/2')]}});
+ assert.match(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'running',members:[]}}).reason,/Waiting for the dispatched E2E/);
+ const same=goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job('https://x/attempts/2')]}});
  assert.equal(same.stop,'blocked');assert.equal(same.owner,'upstream');assert.match(same.reason,/rerun failed the same way/);
- assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
- assert.equal(loopDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
- assert.equal(loopDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Goal');
+ assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
+ assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
+ assert.equal(goalDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Goal');
 });
 
 test('the Goal reads and writes the PR object the store holds now, so evidence read while waiting reaches the page', async () => {
  const src=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const body=src.slice(src.indexOf('async function loopRounds('),src.indexOf('let stateCache=null;'));
+ const body=src.slice(src.indexOf('async function goalRounds('),src.indexOf('let stateCache=null;'));
  assert.match(body,/for\(;;\)\{\s*if\(stopped\(\)\)return;[\s\S]{0,300}pr=store\.state\.prs\.find\(p=>p\.url===spec\.prs\[0\]\.url\)\|\|pr;/);
 });
 
 test('a Goal started while checks run and nothing failed waits for them before starting the agent', async () => {
- const {loopPrewait}=await import('../lib/loop.js');
+ const {goalPrewait}=await import('../lib/goal.js');
  const run={__typename:'CheckRun',name:'activation',status:'IN_PROGRESS'},ok={__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'SUCCESS'},bad={__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'FAILURE'};
  const pr=x=>({state:'OPEN',headRefOid:'1fb8f397abc',mergeable:'MERGEABLE',statusCheckRollup:x});
- assert.equal(loopPrewait(pr([ok,run])),'Waiting for activation on 1fb8f39');
- assert.equal(loopPrewait(pr([ok])),'','nothing running: the agent starts');
- assert.equal(loopPrewait(pr([bad,run])),'','a failure is the agent\'s to fix now');
- assert.equal(loopPrewait({...pr([run]),mergeable:'CONFLICTING'}),'','a conflict is the agent\'s to fix now');
- assert.equal(loopPrewait({...pr([run]),reviewDecision:'CHANGES_REQUESTED'}),'','requested changes are the agent\'s now');
- assert.equal(loopPrewait(pr([run]),{e2eFailed:true}),'','a failed E2E is the agent\'s now');
- assert.equal(loopPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
- assert.equal(loopPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
+ assert.equal(goalPrewait(pr([ok,run])),'Waiting for activation on 1fb8f39');
+ assert.equal(goalPrewait(pr([ok])),'','nothing running: the agent starts');
+ assert.equal(goalPrewait(pr([bad,run])),'','a failure is the agent\'s to fix now');
+ assert.equal(goalPrewait({...pr([run]),mergeable:'CONFLICTING'}),'','a conflict is the agent\'s to fix now');
+ assert.equal(goalPrewait({...pr([run]),reviewDecision:'CHANGES_REQUESTED'}),'','requested changes are the agent\'s now');
+ assert.equal(goalPrewait(pr([run]),{e2eFailed:true}),'','a failed E2E is the agent\'s now');
+ assert.equal(goalPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
+ assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1&&!kept\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
+ assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
  assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
- assert.match(server,/async function loopPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
- assert.equal((server.match(/await loopPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Pulsar rerun');
- assert.doesNotMatch(server,/nap\(LOOP_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
+ assert.match(server,/async function goalPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
+ assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Pulsar rerun');
+ assert.doesNotMatch(server,/nap\(GOAL_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
 test('a Goal waiting on GitHub when Pulsar restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/function loopWaiting\(run, child\) \{ return Boolean\(run && !child && \['loop', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.loop\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
+ assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
- assert.match(server,/if \(loopWaiting\(run, child\)\) \{ run\.resumeLoop = true;/,'shutdown keeps a waiting Goal resumable');
- assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !loopWaiting\(/,'a waiting Goal does not hold a dev restart');
- assert.match(server,/continueLoop: run\.id/,'the boot resume reuses the run');
+ assert.match(server,/if \(goalWaiting\(run, child\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a waiting Goal resumable');
+ assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !goalWaiting\(/,'a waiting Goal does not hold a dev restart');
+ assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
  assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
- assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; run\.resumeLoop = undefined;/);
+ assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; run\.resumeGoal = undefined;/);
  assert.match(server,/const run=made\|\|Object\.assign\(waited,\{status:'running'/);
- assert.match(server,/run\.loop=run\.loopStage==='rounds'&&run\.loop\?\{\.\.\.run\.loop,state:'working'\}/,'rounds and promotion survive');
+ assert.match(server,/run\.goal=run\.goalStage==='rounds'&&run\.goal\?\{\.\.\.run\.goal,state:'working'\}/,'rounds and promotion survive');
 });
 
 test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
  const p={id:'p1',number:7},runs=[
-  {kind:'command',action:'loop',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T04:00:00Z',prIds:['p1'],loop:{rounds:[{signature:'E2E fails only on this PR: base-image-publication'}],end:{kind:'cap',reason:'Reached 5 rounds.'}}},
-  {kind:'command',action:'loop',status:'interrupted',startedAt:'2026-10-19T05:00:00Z',prIds:['p1']},
+  {kind:'command',action:'goal',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T04:00:00Z',prIds:['p1'],goal:{rounds:[{signature:'E2E fails only on this PR: base-image-publication'}],end:{kind:'cap',reason:'Reached 5 rounds.'}}},
+  {kind:'command',action:'goal',status:'interrupted',startedAt:'2026-10-19T05:00:00Z',prIds:['p1']},
   {kind:'command',action:'repair',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T03:00:00Z',prIds:['p1'],prNext:{7:{outcome:'upstream',next:'wait-maintainer',reason:'DNS failures on the runner.'}}}];
  const f=caseFile(runs,p);
  assert.match(f,/PULSAR CASE FILE for #7/);
- assert.ok(f.indexOf('repair')<f.indexOf('loop (2 rounds)'),'oldest first');
+ assert.ok(f.indexOf('repair')<f.indexOf('goal (2 rounds)'),'oldest first');
  assert.match(f,/ended cap: Reached 5 rounds\. Worked on: E2E fails only on this PR: base-image-publication/);
  assert.match(f,/upstream, next wait-maintainer: DNS failures on the runner\./);
  assert.doesNotMatch(f,/interrupted/,'a run where no agent started is left out');
@@ -364,23 +364,23 @@ test('failures the agent judged outside the PR get one Pulsar rerun before anyon
  const bad=pr([{...run('unit','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/42/job/1'}]);
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'Runner lost network.'};
  assert.deepEqual(rerunTargets(bad),[{id:'42',name:'unit'}]);
- const d=loopDecision({entry:handed,pr:bad,round:1,now});
+ const d=goalDecision({entry:handed,pr:bad,round:1,now});
  assert.deepEqual(d.rerun,[{id:'42',name:'unit'}]);assert.match(d.signature,/^rerun failed jobs on abc1234: unit$/);
  const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'pulsar'}];
- assert.equal(loopDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
+ assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
  const later=[{...rounds[0],at:'2026-10-18T10:00:00Z'}];
- assert.equal(loopDecision({entry:handed,pr:bad,round:1,now,rounds:later}).stop,'blocked','failing again after the rerun goes to a person');
+ assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds:later}).stop,'blocked','failing again after the rerun goes to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
- assert.equal(loopDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
+ assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{
  assert.equal(proven({proof:[{step:'fixed',state:'passed'}]}),true);
  assert.equal(proven({proof:[{step:'reproduce',state:'failed'}]}),false);
  const now=Date.parse('2026-10-18T11:00:00Z'),bad=pr([run('unit','FAILURE')]),entry={outcome:'nothing-to-fix',next:'wait-review'};
- const one=loopDecision({entry,pr:bad,round:2,now,rounds:[{signature:'x',unproven:true}]});
+ const one=goalDecision({entry,pr:bad,round:2,now,rounds:[{signature:'x',unproven:true}]});
  assert.equal(one.resume,true);assert.match(one.message,/^Your last push came without a passing local check/);
- const two=loopDecision({entry,pr:bad,round:3,now,rounds:[{signature:'x',unproven:true},{signature:'y',unproven:true}]});
+ const two=goalDecision({entry,pr:bad,round:3,now,rounds:[{signature:'x',unproven:true},{signature:'y',unproven:true}]});
  assert.equal(two.resume,true);assert.match(two.message,/^Your last push came without a passing local check/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/now\.headRefOid!==r\.head&&!proven\(run\.prNext\?\.\[now\.number\]\)\)r\.unproven=true;/);
@@ -389,12 +389,12 @@ test('a push without a passing local check is flagged and the Goal continues',()
 test('a Goal never closes a PR: a closing proposal waits for what runs, then stops at Approval',()=>{
  const now=Date.parse('2026-10-18T11:00:00Z'),closing={outcome:'upstream',next:'close',owner:'maintainer',reason:'No human review yet.'};
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]);
- assert.equal(loopDecision({entry:closing,pr:green,round:1,now,e2e:{state:'running',members:[]}}).wait,true,'a running E2E is waited for');
- assert.equal(loopDecision({entry:closing,pr:green,round:1,now,e2e:{state:'passed',members:[]}}).stop,'rfr','all green stops for human review');
- assert.match(LOOP_FIRST,/A Goal never proposes closing the PR/);
+ assert.equal(goalDecision({entry:closing,pr:green,round:1,now,e2e:{state:'running',members:[]}}).wait,true,'a running E2E is waited for');
+ assert.equal(goalDecision({entry:closing,pr:green,round:1,now,e2e:{state:'passed',members:[]}}).stop,'rfr','all green stops for human review');
+ assert.match(GOAL_FIRST,/A Goal never proposes closing the PR/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(\['status','repair'\]\.includes\(spec\.command\)&&!spec\.explain/,'the no-progress closing instruction is for repair sweeps, not Goals');
- assert.match(server,/run\.prNext=loopNext\(spec,parsePrNext\(/);
+ assert.match(server,/run\.prNext=goalNext\(spec,parsePrNext\(/);
 });
 
 test('a wrong review-bot finding is challenged once with evidence, never argued twice',()=>{
@@ -406,14 +406,24 @@ test('a wrong review-bot finding is challenged once with evidence, never argued 
  assert.match(book,/do not argue a second\s+time/);
  assert.match(book,/Human reviewers are\s+never challenged this way/);
  assert.doesNotMatch(book,/\u2014/,'no em dashes');
- const d=loopDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
+ const d=goalDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
  assert.match(d.message,/challenged once on its thread with evidence/);
 });
 test('every Goal round carries the goal: all stations green, each failure analyzed and fixed in one batched push',()=>{
- for(const p of [LOOP_FIRST,resumePrompt({round:3,message:'x'})]){
+ for(const p of [GOAL_FIRST,resumePrompt({round:3,message:'x'})]){
   assert.match(p,/THE GOAL: fix the issue this PR exists for/);
   assert.match(p,/CI, images, PR Advisor, CodeRabbit, E2E/);
   assert.match(p,/batch every fix into one repair, one commit and one push/);
   assert.match(p,/comes back is analyzed and fixed again, not handed back/);
  }
+});
+
+test('runs, PRs and queued work saved under loop load as Goal',async()=>{
+ const {renameLoop}=await import('../lib/store.js');
+ const state={runs:[{action:'loop',loop:{round:3},loopStage:'rounds',resumeLoop:true},{action:'repair'}],prs:[{mode:'loop',repairPush:{action:'loop'}}],prQueue:{items:[{command:'loop'}]},batches:[{command:'loop'}]};
+ renameLoop(state);
+ assert.deepEqual(state.runs[0],{action:'goal',goal:{round:3},goalStage:'rounds',resumeGoal:true});
+ assert.equal(state.runs[1].action,'repair');
+ assert.equal(state.prs[0].mode,'goal');assert.equal(state.prs[0].repairPush.action,'goal');
+ assert.equal(state.prQueue.items[0].command,'goal');assert.equal(state.batches[0].command,'goal');
 });

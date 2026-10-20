@@ -13,7 +13,7 @@ test('a run is filed under each PR it names, or under the project when it names 
  assert.deepEqual(runTargets({prIds:['p1','p2']},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'12490'},{project:'nvidia--nemoclaw',pr:'12491'}]);
  assert.deepEqual(runTargets({reviewUrls:['https://github.com/NVIDIA/NemoClaw/pull/12763'],command:'pulsar review https://github.com/NVIDIA/NemoClaw/pull/12763'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'12763'}]);
  assert.deepEqual(runTargets({scope:['NVIDIA/NemoClaw'],command:'pulsar status NemoClaw'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'project'}]);
- assert.equal(runWord({kind:'command',action:'loop'}),'loop');
+ assert.equal(runWord({kind:'command',action:'goal'}),'goal');
  assert.equal(runWord({kind:'review',action:'status'}),'review');
  assert.equal(runWord({kind:'command',action:'learn',intent:'self-improve'}),'self-improve');
 });

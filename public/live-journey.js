@@ -49,7 +49,7 @@ export function failingChecks(pr){
 }
 
 // Write-capable runs; read-only runs (Reload, Explain, Learn) cannot push, so they get no per-PR outcome.
-const WRITES=['repair','loop','autopilot','chain'];
+const WRITES=['repair','goal','autopilot','chain'];
 export const PR_OUTCOMES=['nothing-to-fix','local','blocked','tooling','upstream'];
 export const PR_NEXTS=['retry-repair','comment','close','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];
 const OWNERS=['you','maintainer','reviewer','upstream'];

@@ -57,8 +57,7 @@ remain unchanged; do not confuse a contribution queue with dependent PRs.
 ## Agent execution
 
 Autopilot, Goal and Chain are the primary delivery commands. Accept `auto pilot`
-and `auto-pilot` as aliases for `autopilot`, `loop` as an alias for `goal`, and
-`stack` as an alias for `chain`.
+and `auto-pilot` as aliases for `autopilot`, and `stack` as an alias for `chain`.
 Read [delivery command execution](delivery-commands.md) when one is invoked.
 Execute the requested workflow with the current coding agent's available tools;
 do not respond with only a plan, simulation, or a request for an API key when
