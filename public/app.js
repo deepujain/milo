@@ -3640,7 +3640,7 @@ function gateJobLanes(x,run){
  // A specialist that asked for E2E ran fine too; its recommendation is what the E2E station runs next, so it reads as a warning.
  return run.jobs.list.map((j,k)=>{const done=/^Specialist\b/i.test(j.name)&&j.state==='success',found=done&&blockedBy(j.name,areas),asked=done&&!found&&blockedBy(j.name,asks);
   const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
-  const state=found||waits?'fail':asked?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
+  const state=found?'fail':asked||waits?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
   const word=found?'blocking finding':asked?'E2E recommended':waits?`${x.tally.e2e} E2E recommended`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
   return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Loop dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
@@ -3901,7 +3901,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
- else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`${gate.tally.e2e} E2E recommended`;subTones[JS.review]='fail';}
+ else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`${gate.tally.e2e} E2E recommended`;subTones[JS.review]='warn';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
     ran on this head and an approval stay. */
@@ -3924,9 +3924,9 @@ function liveFrame(pr,run,local,worktree=local){
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
   // A Loop waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
   const waiting=run.loop?.state==='waiting'&&run.loop.waitingFor;
-  if(waiting){const w=waiting,at=/E2E/i.test(w)?JS.e2e:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
+  if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),at=/E2E/i.test(w)?JS.e2e:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
-   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`The agent is paused; Pulsar checks GitHub every 2 minutes at no model cost. Loop round ${run.loop.round} of ${run.loop.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
+   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Loop round ${run.loop.round} of ${run.loop.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
@@ -3969,11 +3969,11 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,...lap,station:trouble===JS.images?JS.images:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
  if(checks.pending)return {...base,...lap,station:own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
- // The Advisor run failed on GitHub, so the orb stops there whatever it asks for; the Loop still dispatches E2E after it.
- if(gate&&(gate.state==='failed'||gate.tally?.e2e>0))return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
+ // E2E recommendations alone are what E2E runs next, so only findings stop the orb at the Advisor.
+ if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':`Everything a draft runs is green.${projectOf(pr)?.draftExitOptIn?' A Loop takes it out of draft and carries it on through CodeRabbit and E2E.':' Mark it ready for review so maintainers see it.'}`,detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':projectOf(pr)?.draftExitOptIn?'All green. A Loop takes it out of draft next.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
@@ -4331,7 +4331,7 @@ function pushedTag(pr){
 }
 function lastRunLine(run,pr){
  const label=ACTIONS[runAction(run)]?.label||'Pulsar',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
- return `${outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runState(run)[0].toLowerCase()} ${at}.`}${runReason(run,pr)}`;
+ return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Pulsar ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
 }
 // The agent's own reason for where it stopped, while it still describes the PR's current head.
 function runReason(run,pr){

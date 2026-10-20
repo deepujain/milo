@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loopDecision,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
+import {loopDecision,loopOnly,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,LOOP_MAX_ROUNDS,LOOP_FIRST} from '../lib/loop.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -186,7 +186,10 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  assert.equal(loopDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
  // A real finding, or a failing check, still lets the hand-back stand.
  assert.equal(loopDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
- assert.equal(loopDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
+ // A no-progress closing proposal does not end it either while only the Loop's own E2E is left.
+ assert.equal(loopDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
+ assert.equal(loopOnly({pr:green,gates:asks,now,e2e:{state:'pending',members:[]}}),true);
+ assert.equal(loopOnly({pr:pr([run('unit','FAILURE')]),gates:asks,now,e2e:{state:'pending',members:[]}}),false);
  assert.doesNotMatch(LOOP_FIRST,/Do not dispatch E2E in this round:/);assert.match(LOOP_FIRST,/E2E recommendations are not a blocker to hand back/);
 });
 
@@ -210,13 +213,13 @@ test('a cancelled check that passed on its rerun is not a failure for the Loop',
  assert.deepEqual(failedChecks(pr([lint('CANCELLED','2026-10-19T04:46:45Z')])).map(f=>f.name),['commit-lint']);
 });
 
-test('a green draft leaves draft only with permission, then waits for what ready for review starts',()=>{
+test('a green draft leaves draft only with permission, then waits for CodeRabbit',()=>{
  const green=pr([run('unit','SUCCESS')],{isDraft:true}),now=Date.parse('2026-10-19T06:00:00Z');
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
  assert.match(loopDecision({entry:ready,pr:green,round:1,now}).reason,/Every station is green.*still a draft/);
  assert.equal(loopDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
  const promoted=pr([run('unit','SUCCESS')]);
- assert.match(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for what ready for review starts/);
+ assert.match(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for CodeRabbit on/);
  assert.equal(loopDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
  // A failing check on a draft is repaired first; promotion waits for green.
  assert.equal(loopDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
@@ -274,7 +277,9 @@ test('a Loop started while checks run and nothing failed waits for them before s
  assert.equal(loopPrewait({...pr([run]),reviewDecision:'CHANGES_REQUESTED'}),'','requested changes are the agent\'s now');
  assert.equal(loopPrewait(pr([run]),{e2eFailed:true}),'','a failed E2E is the agent\'s now');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const code=await once\(cmd,/,'the wait comes before the agent starts');
+ assert.match(server,/if\(spec\.command==='loop'&&spec\.prs\.length===1\)await loopWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\?0:await once\(cmd,/,'the wait comes before the agent starts');
+ assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Loop that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function loopPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
  assert.equal((server.match(/await loopPoll\(pr\);/g)||[]).length,2,'both Loop waits refresh the stations');

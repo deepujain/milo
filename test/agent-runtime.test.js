@@ -143,7 +143,7 @@ test('a Launch that published one PR carries it on as a Loop that may leave draf
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.openedPRs\?\.length!==1\|\|run\.savedWork\)return null;/);
  assert.match(server,/markReady:spec\.scope\.every\(p=>p\.draftExitOptIn\)/);
- assert.match(server,/spec:launched\?\.spec\|\|spec,worker,once,refreshScoped:launched\?\.refresh\|\|refreshScoped/);
+ assert.match(server,/spec:launched\?\.spec\|\|spec,worker,once,fresh:launched\?null:fresh,refreshScoped:launched\?\.refresh\|\|refreshScoped/);
 });
 
 test('the PR a Launch opened keeps that Launch, so its timeline starts with the local work',async()=>{
