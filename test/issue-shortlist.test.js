@@ -1,9 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {parseShortlist} from '../lib/issue-shortlist.js';
+import {parseShortlist,requirePrioritySource} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
 const block=issues=>'```pulsar-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
+test('a NemoClaw triage that neither read nor reported its QA source carries the gap',()=>{
+ const nemo=extra=>'```pulsar-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,url:'https://github.com/NVIDIA/NemoClaw/issues/1'}],...extra})+'\n```';
+ const silent=requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ assert.equal(silent.accessGaps.length,1);assert.match(silent.accessGaps[0].what,/SWQA status post/);assert.match(silent.accessGaps[0].reason,/lanes come from labels/);
+ const read=requirePrioritySource(parseShortlist(nemo({sources:[{what:'Daily QA post',read:'October 20'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ assert.deepEqual(read.accessGaps,[]);assert.deepEqual(read.sources,[{what:'Daily QA post',read:'October 20'}]);
+ const told=requirePrioritySource(parseShortlist(nemo({accessGaps:[{what:'Slack',reason:'not signed in',fix:'sign in'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ assert.equal(told.accessGaps[0].what,'Slack','a reported gap stands as reported');
+ assert.deepEqual(requirePrioritySource(parseShortlist(block([issue]),'owner/repo'),'owner/repo').accessGaps,[],'a project without an outside source needs none');
+ const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
+ assert.match(p,/Read it with that service's own tool, such as a Slack tool for a Slack post: the rule against GitHub connectors covers GitHub only\. Never stand in a label for it/);
+ assert.match(p,/"sources":\[\{"what"/);
+ assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/run\.issueShortlist=requirePrioritySource\(withSkipped/);
+});
 test('shortlist preserves blockers and rejects PR or other repository links',()=>{
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].status,'blocked');
  for(const url of ['https://github.com/owner/repo/pull/1','https://github.com/other/repo/issues/1','javascript:alert(1)'])assert.throws(()=>parseShortlist(block([{...issue,url}]),'owner/repo'));
@@ -98,7 +112,7 @@ test('access failures are errors rather than successful empty shortlists',()=>{
 test('triage screens a priority source the adapter names first, keeps it private, and shows each issue lane',async()=>{
  const spec=commandSpec({command:'status',target:'p',issueTask:'discover'},projects);
  const prompt=commandPrompt(spec,'/root',{});
- assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not Pulsar listed them, applying every gate; give each issue the lane it came from\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
+ assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not Pulsar listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
  assert.match(prompt,/"lane":"priority lane it came from, or omit"/);
  const {poolPrompt}=await import('../lib/issue-pool.js');
  assert.match(poolPrompt({listed:3,assigned:0,candidates:[]}),/except that the issues a priority source named by the project adapter lists are screened first/);
