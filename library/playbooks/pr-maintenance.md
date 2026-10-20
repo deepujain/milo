@@ -34,6 +34,18 @@ draft exit, human-review readiness, approval, and merge are distinct outcomes.
 5. Skip or defer only with a concrete reason tied to the current head (outdated
    diff, maintainer-only gate, duplicate of a fix already on head). Never leave
    valid feedback silent.
+   **Challenge a wrong bot finding once.** Validate each finding from a review
+   bot such as CodeRabbit against the current commit and the existing evidence
+   before changing code. Repair the valid defects. For a finding you dispute,
+   do not change code to satisfy it: reply once on that exact thread with the
+   precise code path, the tests that cover it and authenticated runtime
+   evidence, ask the bot to distinguish a demonstrated defect from an optional
+   improvement, and acknowledge any coverage gap that remains. Then let the bot
+   answer. If it accepts, it resolves the thread and its status follows; do not
+   resolve the thread yourself. If it still disagrees, do not argue a second
+   time: repair the finding if its new argument shows a defect, otherwise leave
+   the thread open and report it for a person to decide. Human reviewers are
+   never challenged this way; answer them on the thread and let them decide.
 6. Verify the remote head, author, and the repository's applicable DCO/signature
    requirements using its publication contract. Do not rebase solely to remove
    a behind count or amend a published commit when history rewriting is forbidden.

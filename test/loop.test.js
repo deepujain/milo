@@ -353,3 +353,16 @@ test('a Loop never closes a PR: a closing proposal waits for what runs, then sto
  assert.match(server,/if\(\['status','repair'\]\.includes\(spec\.command\)&&!spec\.explain/,'the no-progress closing instruction is for repair sweeps, not Loops');
  assert.match(server,/run\.prNext=loopNext\(spec,parsePrNext\(/);
 });
+
+test('a wrong review-bot finding is challenged once with evidence, never argued twice',()=>{
+ const book=readFileSync(new URL('../library/playbooks/pr-maintenance.md',import.meta.url),'utf8');
+ assert.match(book,/\*\*Challenge a wrong bot finding once\.\*\*/);
+ assert.match(book,/Validate each finding from a review\s+bot such as CodeRabbit against the current commit and the existing evidence\s+before changing code/);
+ assert.match(book,/reply once on that exact thread with the\s+precise code path, the tests that cover it and authenticated runtime\s+evidence, ask the bot to distinguish a demonstrated defect from an optional\s+improvement, and acknowledge any coverage gap that remains/);
+ assert.match(book,/do not\s+resolve the thread yourself/);
+ assert.match(book,/do not argue a second\s+time/);
+ assert.match(book,/Human reviewers are\s+never challenged this way/);
+ assert.doesNotMatch(book,/\u2014/,'no em dashes');
+ const d=loopDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
+ assert.match(d.message,/challenged once on its thread with evidence/);
+});

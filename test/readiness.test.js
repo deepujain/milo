@@ -79,7 +79,7 @@ test('evidence from an older head cannot make the PR green',()=>{
  assert.equal(row(green,'coderabbit').state,'passed','a green CodeRabbit check on the head is a pass even without a new written review');
  assert.match(row(green,'coderabbit').reason,/no new written review since ccccccc/);
  const pausedCheck=readiness(basePR({reviews:[{author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-09-30T00:00:00Z'}],statusCheckRollup:[rabbitCheck('SUCCESS','Review paused')]}),facts({coderabbitConfig:true}));
- assert.equal(row(pausedCheck,'coderabbit').state,'stale','a paused review is not a pass');
+ assert.equal(row(pausedCheck,'coderabbit').state,'advisory','a paused review is not a pass, and not a blocker');
 });
 
 test('optional, not applicable and unknown are distinct',async()=>{
@@ -163,10 +163,11 @@ test('a review-thread blocker outlives CI progress on the same head, but not a c
 
 test('a green CodeRabbit status with a paused review is not a pass',()=>{
  const paused=readiness(basePR({isDraft:false}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review paused'}}));
- assert.equal(row(paused,'coderabbit').state,'pending');assert.match(row(paused,'coderabbit').reason,/review is paused/);
+ assert.equal(row(paused,'coderabbit').state,'advisory');assert.match(row(paused,'coderabbit').reason,/Review paused/);
  const older={author:{login:'coderabbitai'},state:'COMMENTED',commit:{oid:'c'.repeat(40)},submittedAt:'2026-10-01T09:00:00Z'};
  const stale=readiness(basePR({isDraft:false,reviews:[older]}),facts({coderabbitConfig:true,rabbit:{state:'success',description:'Review paused'}}));
- assert.equal(row(stale,'coderabbit').state,'stale');assert.match(row(stale,'coderabbit').reason,/last review was on cccccc/);
+ assert.equal(row(stale,'coderabbit').state,'advisory');assert.match(row(stale,'coderabbit').reason,/last review was on cccccc/);
+ assert.notEqual(stale.summary.gate,'coderabbit','a paused review never becomes the failing station');
 });
 
 test('a gate seen on other PRs is expected only on PRs into the same base',async()=>{

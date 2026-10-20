@@ -147,10 +147,12 @@ function rabbitRow(pr,facts){
  else if(status&&skipped){state='skipped';reason=status.description;}
  else if(status&&['pending','queued','in_progress'].includes(status.state)){state='running';reason=status.description||'Reviewing.';}
  else if(status&&['failure','error'].includes(status.state)){state='failed';reason=status.description||'The CodeRabbit check failed.';}
- // CodeRabbit keeps its status green while its review is paused: that is not a review of this head.
- else if(status?.state==='success'&&/paus/i.test(status.description||'')){state=earlier?'stale':'pending';reason=`Status is green but the review is paused${earlier?`; last review was on ${short(earlier.commit?.oid)}`:''}.`;url=earlier?.url||url;at=earlier?.submittedAt||at;}
+ /* CodeRabbit keeps its status green while its review is paused, which it does by itself after many commits: that is not
+    a review of this head, yet no finding stands and no push resumes it, so it is advice, not a blocker. */
+ else if(status?.state==='success'&&/paus/i.test(status.description||'')){state='advisory';reason=`Review paused; its check is green on this head${earlier?` and its last review was on ${short(earlier.commit?.oid)}`:''}.`;url=earlier?.url||url;at=earlier?.submittedAt||at;}
  else if(status?.state==='success'){state='passed';reason=status.description||'Review check passed on this head.';}
  // CodeRabbit often turns its check green on a later commit without writing a new review; the check is on this head.
+ else if(rolled&&/^success$/i.test(rolled.conclusion||rolled.state||'')&&/paus/i.test(rolled.description||'')){state='advisory';reason=`Review paused; its check is green on this head${earlier?` and its last review was on ${short(earlier.commit?.oid)}`:''}.`;url=earlier?.url||rolled.detailsUrl||rolled.targetUrl||url;at=earlier?.submittedAt||rolled.completedAt||at;}
  else if(rolledGreen){state='passed';reason=`Check is green on this head; no new written review${earlier?` since ${short(earlier.commit?.oid)}`:''}.`;url=rolled.detailsUrl||rolled.targetUrl||url;at=rolled.completedAt||at;}
  else if(earlier){state='stale';reason=`Last review was on ${short(earlier.commit?.oid)}, not this head.`;url=earlier.url||'';at=earlier.submittedAt||'';}
  else {state='pending';reason='No review on this head yet.';}
