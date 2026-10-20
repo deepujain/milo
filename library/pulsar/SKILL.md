@@ -205,8 +205,8 @@ before marking Goal blocked or naming another maintainer as the next owner.
 Check effective account access and existing task authority, perform supported
 routine CI approvals when authorized, and read back the result. A role label or
 approval banner alone does not establish missing authority. Check every agreed
-workstream for remaining useful work and obey the goal service's blocked-audit
-rules; do not turn a fixable gate into a request to restart the goal.
+workstream for remaining useful work; do not turn a fixable gate into a request
+to restart the goal.
 
 For Goal, establish the finish line from the project's readiness matrix before
 acting. Satisfy all draft-exit requirements before promoting a draft. Read back

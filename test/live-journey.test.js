@@ -136,6 +136,11 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/members:\[checkKey\(x\.c\)\]/,'job lanes record their check');
   assert.match(app,/const tests=runs\.length===1&&runs\[0\]\.jobs\?\.tests\?\.total>1\?runs\[0\]\.jobs\.tests:null;\n\s*if\(frame\.status==='E2E running'&&runs\.length\)frame\.ticketStatus=tests\?`\$\{tests\.passed\|\|0\}\/\$\{tests\.total\} E2E tests passed`/,'the ticket counts the server\'s tests for one run');
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
+  // A watched PR belongs to another agent: Live offers only the read-only Explain and says so.
+  assert.match(app,/pr\.state&&pr\.state!=='OPEN'\|\|pr\.watch\)return null;/,'a watched PR never asks to start a Goal');
+  assert.match(app,/if\(pr\.watch\)return liveFailing\(entry\)&&!f\.round\?\{kind:'explain'/,'the dock offers a watched PR only Explain');
+  assert.match(app,/const s=watched\|\|f\.step\?\.kind==='review'\?null:f\.step/,'the journey hides Repair, Goal and comment actions on a watched PR');
+  assert.match(app,/Watch only · another agent owns this PR/);assert.match(app,/class="jl-watch"[^`]*watching/,'its chip says it is watched');
   assert.match(app,/caption:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed\$\{subs\[JS\.review\]\?`: \$\{subs\[JS\.review\]\}`:''\}\.`,detail:since,/,'a failed Advisor reads in one short line');
   assert.match(app,/note\.textContent='';note\.title=halt\.why\|\|'';/,'the hand-back keeps its reason on hover, not as a paragraph');
   assert.match(app,/flatMap\(\(\[k,c\]\)=>merge\(k,c\.filter\(s=>s\.tone!=='wait'\)\)\)/,'the timeline draws no paused stretches');

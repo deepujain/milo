@@ -94,7 +94,11 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   // The orb stops at the Advisor only on findings; E2E recommendations alone move it on to what runs next.
   assert.match(app,/if\(gate\?\.state==='failed'\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
   const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];
-  const chip=new Function('JS','JOURNEY_STATIONS',chipSrc+'return chipStatus;')({ci:4,images:5,review:6,e2e:9},Object.assign([],{4:['','CI'],6:['','PR Advisor'],9:['','E2E']}));
+  const chip=new Function('JS','JOURNEY_STATIONS',chipSrc+'return chipStatus;')({ci:4,images:5,review:6,e2e:9},Object.assign([],{4:['','CI'],5:['','Images'],6:['','PR Advisor'],9:['','E2E']}));
+  const run=[{state:'pass'},{state:'run'}];
+  assert.equal(chip({station:4,tone:'ruby',subTones:{5:'fail'},islands:{4:run,5:[{state:'fail'}],6:run},status:'Investigate CI failures'}),'Images failed · CI, PR Advisor running','a failure names every station still running beside it');
+  assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},islands:{6:[{state:'run',stale:true}]},status:'x'}),'CI failed','a stale lane is not running');
+  assert.equal(chip({station:4,tone:'amethyst',islands:{4:run,6:run},status:'x'}),'CI, PR Advisor running');
   assert.equal(chip({station:4,tone:'ruby',status:'Investigate CI failures'}),'CI failed');
   assert.equal(chip({station:6,tone:'ruby',status:'Goal to E2E'}),'PR Advisor failed');
   assert.equal(chip({station:4,tone:'amethyst',idle:false,status:'waiting on GitHub'}),'CI running');

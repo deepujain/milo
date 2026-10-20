@@ -91,8 +91,8 @@ investigate, not proof that someone else must act. During authorized execution:
    or unapproved environment/resources. Record the exact evidence and next owner.
 
 Before marking a goal blocked, check this gate against available authority and
-all independent workstreams, then apply the goal service's blocked-audit rules.
-Report saved goal state, live agent/process state, and hosted CI state separately.
+all independent workstreams. Report saved goal state, live agent/process state,
+and hosted CI state separately.
 A goal-control limitation does not stop work independently authorized by the
 current request; status or diagnosis requests still do not authorize a restart.
 

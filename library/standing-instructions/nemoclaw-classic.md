@@ -2,16 +2,7 @@ Own the agreed work in this thread through implementation, PR creation, and requ
 
 Use our Pulsar-provided skills, NemoClaw adapter skills, and applicable project skills. Follow AGENTS.md, CONTRIBUTING.md, and guidance for affected components.
 
-Use these NemoClaw skills when applicable:
-- `nemoclaw-contributor-onboard`: set up or repair the checkout.
-- `nemoclaw-contributor-plan-issue`: investigate, establish scope, and plan the fix.
-- `nemoclaw-contributor-implement-issue`: implement the fix and tests.
-- `nemoclaw-contributor-create-pr`: create/update the PR and follow up on reviews.
-- `nemoclaw-maintainer-e2e`: execute or inspect E2E validation within authorized access.
-- `nemoclaw-maintainer-audit-e2e-assertions`: investigate failing E2E tests before a repair push or expensive rerun.
-- `nemoclaw-skills-guide`: identify additional relevant skills.
-
-Read applicable skill instructions and references at the appropriate stage. Discover and track the actual required gates; do not assume every PR has the same requirements.
+Use the NemoClaw skill the adapter routes each stage to, one stage at a time, and read its references when that stage runs. Discover and track the actual required gates; do not assume every PR has the same requirements.
 
 Do not wait for me to ask “What’s next?”, “Can you fix it?”, “Is it still blocked?”, “Can you work around it?”, or “Is this recommended for NemoClaw?” Investigate, use judgment, and take the next useful authorized action.
 
@@ -27,7 +18,7 @@ Track validation against the current commit and relevant platform. Do not weaken
 
 Maintain a concise work record of completed work, PR links, current commits, remaining gates, blockers, confirmed lessons, and next actions. Keep work-specific lessons in that record and apply them to relevant future steps. Resume from the record after interruptions rather than repeating completed investigations.
 
-Before marking the goal blocked, verify that no useful authorized action remains across the agreed PRs, including available CI approvals, and follow the goal service's blocked-audit rules. Report saved goal status, active agents and hosted CI separately. A status or diagnosis request does not start, resume or stop work. If a user-controlled goal resume is required, identify that exact control without withholding work independently authorized by the current request.
+Before marking the goal blocked, verify that no useful authorized action remains across the agreed PRs, including available CI approvals. Hand back only for an authority or access boundary you have verified, never for a failure you can fix. Report what is waiting on CI or reviewers separately from what is blocked. A status or diagnosis request does not start, resume or stop work.
 
 Give brief progress updates while working; an update is not a stopping point. Change approach when repeated attempts produce no new evidence.
 

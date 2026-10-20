@@ -1549,6 +1549,8 @@ function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
  if(entry.saved){const own=ownWordsRepo(pr.repo);return {kind:'publish',run:entry.run.id,own,why:f.caption,head:own?'needs your PR description':'is saved locally, not published'};}
  if(entry.issue)return null;
+ // Another agent owns a watched PR, so Pulsar offers only the read-only explanation.
+ if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
@@ -4437,12 +4439,16 @@ function selfImproveDialog(pr){
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
 // One PR chip as Live draws it; the Map tab draws the same chips.
 // From CI to E2E a chip names the orb's station and its state, the same as the stage shows; elsewhere the frame's status.
+// Hosted stations run side by side, so once one fails the chip names every failed station, then every one still running.
 function chipStatus(f){
  if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
+ const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
+ const failed=hosted.filter(i=>f.subTones?.[i]==='fail'),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&c.state==='run'));
+ if(failed.length||running.length>1)return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
 }
-function livePick(e,on,attrs){const s=chipStatus(e.frame);return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN';return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Pulsar does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Pulsar could not assess
@@ -4489,7 +4495,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e))?`<div class="jl-ask" hidden><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-goal" data-do="retryRepair" data-command="goal" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('cycle')}Goal</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e)||e.pr?.watch)?`<div class="jl-ask" hidden><b class="jl-watching" hidden>${icon('eye')}Watch only · another agent owns this PR</b><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-goal" data-do="retryRepair" data-command="goal" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('cycle')}Goal</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
   ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
@@ -4542,7 +4548,7 @@ const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.goal
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
 function agentStopped(e){
- const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN')return null;
+ const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN'||pr.watch)return null;
  const mine=state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr));if(mine.some(r=>r.status==='running'))return null;
  const f=e.frame||{},run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
  // An interrupted agent left its journey unfinished: checks still running have no one to act on them unless only reviewers are left.
@@ -4631,7 +4637,8 @@ function journeyApply(animate,{from,history=false}={}){
   const ask=root.querySelector('.jl-ask');
   if(ask){
    // Request review lives only in the action bar; the passed gates on the journey already say why.
-   const s=f.step?.kind==='review'?null:f.step,failing=liveFailing(entry)&&!f.round,explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing;
+   const watched=Boolean(entry.pr?.watch&&entry.pr.state==='OPEN');ask.querySelector('.jl-watching').hidden=!watched;
+   const s=watched||f.step?.kind==='review'?null:f.step,failing=liveFailing(entry)&&!f.round,explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing&&!watched;
    explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent='Explain';
    ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
    const goalBtn=ask.querySelector('.jl-goal');goalBtn.hidden=s?.kind!=='repair';goalBtn.dataset.id=entry.pr.id;goalBtn.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);

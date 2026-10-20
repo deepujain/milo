@@ -1096,6 +1096,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-ask button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 1px 0 #ffffff30 inset,0 10px 22px -8px #059669cc}
 .jl-ask button[hidden],.jl-ask b[hidden]{display:none}
 .jl-halt{flex:none;color:var(--ink);font-size:12.5px;font-weight:650;white-space:nowrap}
+.jl-watching{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:650;white-space:nowrap}
+.jl-watching svg,.jl-watch svg{width:13px;height:13px}
 .jl-stage.replaying .jl-ask{visibility:hidden}
 .jl-ask .jl-explain{background:var(--surface-2);border-color:var(--line-strong);color:var(--text);box-shadow:none}
 .jl-ask .jl-explain:hover:not(:disabled){background:var(--surface-3,var(--surface-2));box-shadow:none}
@@ -1257,6 +1259,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-pick.idle:not(.on) b{font-weight:560}
 .jl-pick.idle.on{border-style:solid;background:color-mix(in srgb,var(--tone-soft) 55%,var(--surface))}
 .jl-idle{font-size:11px;color:var(--muted);opacity:.8;white-space:nowrap}
+.jl-watch{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap}
 .jl-stage.idle .jl-station.active .jl-gem{animation:none;box-shadow:0 0 0 4px var(--tone-soft)}
 .jl-stage.idle .jl-station.active::before{animation-duration:4.8s;animation-delay:1.2s;border-color:color-mix(in srgb,var(--tone) 45%,transparent)}
 .jl-live-dot.quiet{background:var(--muted);animation:none}
