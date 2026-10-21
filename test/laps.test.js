@@ -231,3 +231,10 @@ test('the round count the caption uses is a top-level function, not one inside t
   const at=app.indexOf('\nfunction prStarts('),tl=app.search(/\n(?:async )?function jlTimeline\(/);
   assert.ok(at>0&&at<tl,'defined before the timeline, at the top level');
 });
+
+test('a commit pushed after its pre-push checks sits at its push time, not its commit time',async()=>{
+  const {parseLaps}=await import('../lib/laps.js');
+  const node={headRefOid:'b',commits:{nodes:[{commit:{oid:'b',committedDate:'2026-10-21T20:34:37Z',parents:{totalCount:1},statusCheckRollup:{state:'PENDING'},checkSuites:{nodes:[{createdAt:'2026-10-21T20:50:12Z'},{createdAt:'2026-10-21T20:50:10Z'}]}}}]}};
+  const [lap]=parseLaps(node,'2026-10-21T00:00:00Z').laps;
+  assert.equal(lap.at,'2026-10-21T20:50:10Z');assert.equal(lap.committedAt,'2026-10-21T20:34:37Z');
+});
