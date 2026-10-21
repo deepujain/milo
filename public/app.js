@@ -4513,7 +4513,8 @@ const applyRuns=pr=>state.runs.filter(r=>r.intent==='self-apply'&&runCoversPR(r,
 const selfPicks=new Map();
 const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
 /* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
-function selfFixTable(run){
+function selfFixTable(run,pr){
+ const proj=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo?.toLowerCase()),where=f=>f.fix==='project'?`${proj?.name||'Project'} adapter`:FIX_WORD[f.fix]||f.fix||'';
  const found=selfFindings(run).sort((x,y)=>(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
  const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'',top=Math.max(1,...found.map(f=>f.costMins||0));
  const fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
@@ -4524,12 +4525,12 @@ function selfFixTable(run){
   ${found.map(f=>`<tr class="${f.pickable?'':'muted'}${picked.has(f.i)?' picked':''}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
    <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
    <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
-   <td><span class="self-where w-${esc(f.fix||'none')}">${esc(FIX_WORD[f.fix]||f.fix||'')}</span></td>
+   <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
    <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:'<span>not measured</span>'}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
-const FIX_WORD={library:'Library',project:'Project',engine:'Pulsar engine',none:'Legitimate'};
+const FIX_WORD={library:'Pulsar library',project:'Project',engine:'Pulsar engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Pulsar before the agent started, and what the agent found costing it. */
 function selfLedger(run){
  const l=run?.selfTimeline?.ledger;if(!l)return run?.selfTimeline?.error?`<p class="hint">${icon('alert')}Pulsar could not build the timeline: ${esc(run.selfTimeline.error)}</p>`:'';
@@ -4561,7 +4562,7 @@ function jlSelfPaint(root,pr){
 function selfImproveDialog(pr){
  const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
  const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and recommends a fix for each. It changes nothing: tick the fixes you want and Apply makes them in Pulsar's library or code, tests them and commits locally. It never changes the PR, its repository or GitHub.</p></div></div>
- ${s.run?selfLedger(s.run)+selfFixTable(s.run):''}
+ ${s.run?selfLedger(s.run)+selfFixTable(s.run,pr):''}
  ${(a=>a?`<section class="self-applied"><h4>${a.status==='running'?`Applying ${plural(a.fixes?.length||0,'fix','fixes')}`:'Last apply'}</h4>${runResult(a)}</section>`:'')(applyRuns(pr)[0])}
  ${s.run?runResult(s.run):''}
  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Close</button>${(n=>s.run?.status==='completed'?`<button type="button" class="button" data-do="applySelfFixes" data-id="${esc(pr.id)}" data-run="${esc(s.run.id)}" ${!n||applyRuns(pr)[0]?.status==='running'?'disabled':''}>${icon('wrench')}Apply ${n?`${plural(n,'selected fix','selected fixes')}`:'selected fixes'}</button>`:'')(selfPicks.get(s.run?.id)?.size||0)}<button type="button" class="button primary" data-do="startSelfImprove" data-id="${esc(pr.id)}" ${!landed||busy?'disabled':''}>${icon('sparkles')}${s.run?'Run again':'Start Self-improve'}</button></footer>`;
