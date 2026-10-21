@@ -4240,6 +4240,10 @@ function tlStages(run,now){
 const TL_AGENT_HUES=[208,184,28,330,46,196];
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
+// Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
+function prStarts(pr,run){
+ return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+}
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  // A landed PR's timeline ends where it landed: nothing runs on past it and the view stops following the clock.
@@ -4252,10 +4256,6 @@ function jlTimeline(pr,run=null){
  const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
  const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
- // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
-function prStarts(pr,run){
- return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
-}
 /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
     are events in the round that made them, with the checks they started; work before the first round gets its own row. */

@@ -224,3 +224,10 @@ test('the caption and the timeline count rounds the same way, over every run on 
   assert.match(app,/rounds=starts\.map\(\(s,i\)=>\(\{\.\.\.s,no:i\+1,/);assert.match(app,/`Round \$\{r\.round\.no\}`/,'a row keeps its number when earlier rounds scroll out of view');
   assert.match(app,/detail:`Round \$\{prStarts\(pr\)\.length\} · this Goal's round \$\{run\.goal\.round\} of \$\{run\.goal\.max\}\.`/);
 });
+
+test('the round count the caption uses is a top-level function, not one inside the timeline', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\nfunction prStarts\(pr,run\)\{/);
+  const at=app.indexOf('\nfunction prStarts('),tl=app.search(/\n(?:async )?function jlTimeline\(/);
+  assert.ok(at>0&&at<tl,'defined before the timeline, at the top level');
+});
