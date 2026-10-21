@@ -1232,10 +1232,9 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-link{position:absolute;box-sizing:border-box;border-left:1.5px solid var(--tl-c,var(--muted));pointer-events:auto;z-index:2;opacity:.75}
 .jl-tl-link.down{border-bottom:1.5px solid var(--tl-c,var(--muted));border-bottom-left-radius:5px}
 .jl-tl-link.up{border-top:1.5px solid var(--tl-c,var(--muted));border-top-left-radius:5px}
-.jl-tl-sha{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;transform:rotate(45deg);border-radius:2px;background:var(--surface);border:2px solid var(--muted);z-index:4}
-.jl-tl-sha.tone-pass{border-color:var(--emerald)}.jl-tl-sha.tone-fail{border-color:var(--ruby)}.jl-tl-sha.tone-run{border-color:var(--amethyst)}
-.jl-tl-sha.head{background:currentColor;color:var(--amethyst)}
-.jl-tl-sha b{position:absolute;left:10px;top:8px;transform:rotate(-45deg);transform-origin:left top;font:650 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap;background:var(--surface);padding:1px 3px;border-radius:3px}
+.jl-tl-sha{--push:#d97706;position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;transform:rotate(45deg);border-radius:3px;background:var(--surface);border:2.5px solid var(--push);box-shadow:0 0 0 2px var(--surface);z-index:4;box-sizing:border-box}
+.jl-tl-sha.head{background:var(--push)}
+.jl-tl-sha b{position:absolute;left:13px;top:11px;transform:rotate(-45deg);transform-origin:left top;font:650 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap;background:var(--surface);padding:1px 3px;border-radius:3px}
 .jl-tl-stop{position:absolute;top:3px;bottom:3px;border-left:2px solid var(--ruby);z-index:3}
 .jl-tl-stop b{position:absolute;left:4px;top:2px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--ruby) 14%,var(--surface));color:var(--ruby-ink,var(--ruby));font-size:10px;font-weight:700;white-space:nowrap}
 .jl-tl-end{position:absolute;top:3px;bottom:3px;border-left:2px dashed var(--ruby);z-index:3}.jl-tl-end.tone-pass{border-color:var(--emerald)}
