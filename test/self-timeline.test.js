@@ -59,3 +59,11 @@ test('each pushed head records per-station queue, run time and failures, and the
   const f=lifeFacts({runs:[],heads:[{head:'a',at:'2026-10-21T10:00:00Z',stations:s,failed:['unit']},{head:'b',at:'2026-10-21T11:00:00Z',stations:{ci:{checks:2,queueMins:0,runMins:15,failed:[]}},failed:[]}]});
   assert.deepEqual(f.stations.ci,{heads:2,runMins:35,queueMins:1,failedHeads:1,failures:{unit:1}});
 });
+
+test('each run carries what filled its context, and the PR totals guidance read again across runs',async()=>{
+  const {contextFacts,lifeFacts}=await import('../lib/self-timeline.js');
+  const c=contextFacts({window:400000,peak:200000,compactions:1,requests:50,totals:{prompt:10000,pulsar:30000,adapter:20000,project:40000,github:5000,checks:3000,code:15000,agent:9000},cuts:[{cmd:'cat a',original:9000,kept:4000}],repeats:[{cmd:'gh pr view',count:3,tokens:1200}]});
+  assert.deepEqual([c.peakPct,c.guidance,c.evidence,c.code,c.cuts,c.cutTokens,c.compactions],[50,100000,8000,15000,1,5000,1]);
+  const f=lifeFacts({runs:[{folder:'d/goal-1',startedAt:'2026-10-21T10:00:00Z',finishedAt:'2026-10-21T11:00:00Z',context:{window:400000,peak:200000,totals:{pulsar:30000}}},{folder:'d/goal-2',startedAt:'2026-10-21T12:00:00Z',finishedAt:'2026-10-21T13:00:00Z',context:{window:400000,peak:300000,totals:{pulsar:30000}}}]});
+  assert.deepEqual(f.context,{runs:2,guidanceTokens:60000,maxPeakPct:75,compactions:0,cutTokens:0});
+});
