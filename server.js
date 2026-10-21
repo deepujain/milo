@@ -798,7 +798,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    for(const d of dirs){
     try{gitDirs.push((await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim());}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
-    try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!dirs.includes(w)&&!saved.includes(w))saved.push(w);}catch{}
+    /* A worktree listed as its own writable root gets its git metadata made read-only by Codex, so one already inside a
+       writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
+    try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!saved.includes(w)&&!dirs.some(x=>w===x||w.startsWith(x+'/'))){saved.push(w);try{gitDirs.push((await exec('git',['-C',w,'rev-parse','--absolute-git-dir'],{timeout:10000})).stdout.trim());}catch{}}}catch{}
    }
    const command=prompt=>scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt});
    const cmd=command(prompt);
@@ -1802,6 +1804,7 @@ setTimeout(() => { void resumeGoals(); }, 8000).unref();
 /* A Goal or Launch that ended on an error, not a decision, leaves its open PR with no one moving it. Pulsar starts the
    Goal again with the same permissions, at most CARRY_MAX times a day per PR, so a persistent error does not loop. */
 const CARRY_MAX = 3, CARRY_DAY = 864e5;
+const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|sandbox|filesystem profile|EPERM/i;
 async function carryOnGoals() {
   if (shuttingDown) return;
   const now = Date.now(), active = r => ['running', 'queued'].includes(r.status);
@@ -1815,15 +1818,17 @@ async function carryOnGoals() {
     const atDraft = last?.goal?.end?.kind === 'draft' && pr.isDraft && exits && last.permissions?.publish;
     // A Goal that ran out of rounds was still moving; a fresh one picks up where it stopped.
     const atCap = last?.goal?.end?.kind === 'cap';
-    if (!last || !(last.status === 'failed' || atDraft || atCap) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
+    // Pulsar's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
+    const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
+    if (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     last.carriedOn = true; store.save();
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id; store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }
