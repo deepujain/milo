@@ -146,3 +146,15 @@ test('a branch project triage, such as v1, never reads or misses the default bra
  dropBranchSourceGaps(state);
  assert.deepEqual(state.runs.map(r=>r.issueShortlist.accessGaps.map(g=>g.what)),[['Project fields'],['Daily NemoClaw SWQA status post in Slack']]);
 });
+
+test('triage keeps screening until enough are ready, never stopping at a number screened',async()=>{
+ const {poolPrompt,READY_TARGET}=await import('../lib/issue-pool.js');
+ const pool={listed:700,assigned:660,hasPR:0,checkedBefore:0,candidates:Array.from({length:40},(_,i)=>({number:i+1,linked:[]})),blank:[],skipped:[]};
+ assert.match(poolPrompt(pool),new RegExp(`until ${READY_TARGET} are ready or the candidates run out; never stop at a number screened`));
+ assert.doesNotMatch(poolPrompt(pool),/are screened or/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib'),/are screened or/);
+ const many=Array.from({length:120},(_,i)=>({...issue,url:`https://github.com/owner/repo/issues/${i+1}`}));
+ assert.equal(parseShortlist(block(many),'owner/repo').issues.length,120,'a long screening still returns its shortlist');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/screened, \$\{issues\.filter\(i=>i\.status==='ready'\)\.length\} of \$\{TRIAGE_READY\} ready so far/,'the live count is what was screened, not what was skipped');
+});

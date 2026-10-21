@@ -1418,7 +1418,7 @@ function issueHeroLine(run,ready,selected,unsure=[]){
  if(selected.length)return unsure.length?`${plural(selected.length,'issue')} selected. Research rechecks each one on current main and pauses with a brief before anything changes.`:`${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
  if(ready.length)return `${plural(ready.length,'issue')} ready to work on. Select them in the results below, then Launch.`;
  if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
- return `Pulsar skips issues assigned to others and checks up to ${TRIAGE_BATCH} open issues for ownership, overlap and readiness. Read-only.`;
+ return `Pulsar skips issues assigned to others and keeps screening open issues for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
 }
 /* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
 function triageWorkspace(p){
@@ -1428,7 +1428,7 @@ function triageWorkspace(p){
  const researchOnly=selected.some(url=>unsure.some(i=>i.url===url));
  return `<div class="review-top issue-top solo"><section class="issue-hero panel">
   <header class="issue-hero-head"><p class="issue-hero-line">${issueHeroLine(lastTriage,ready,selected,researchOnly?selected:unsure)}</p></header>
-  <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Check the next ${Math.min(TRIAGE_BATCH,triageLeft(more))} of the ${triageLeft(more)} issues the last triage did not reach">${icon('search')}Triage ${Math.min(TRIAGE_BATCH,triageLeft(more))} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
+  <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
  </section></div>
  ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
@@ -1649,7 +1649,7 @@ function issuePickPanel(p,busy,block){
   ${card}
  </aside>`;
 }
-const TRIAGE_BATCH=25;
+const TRIAGE_READY=3;
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
  if(run.status==='running')return 'In progress';
@@ -1745,7 +1745,7 @@ function issueRunDetails(run,p){
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const read=run.issueShortlist?.sources||[],ranked=read.length?`<p class="issue-ranked hint">${icon("check")}Ranked by ${read.map(r=>esc(r.what+(r.read?` (${r.read})`:""))).join(", ")}</p>`:"";
- const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${plural(issues.length,'issue')} so far</p>`:'';
+ const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${(n=>`${n} screened, ${issues.filter(i=>i.status==='ready').length} of ${TRIAGE_READY} ready so far`)(own.filter(i=>!i.skipped).length)}${(n=>n?` · ${n} skipped as already taken`:'')(own.filter(i=>i.skipped).length)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[PULSAR_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report and log stay folded until asked for.
