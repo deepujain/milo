@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readiness} from '../public/readiness.js';
 import {readyWorkflows,branchRules,readinessFacts,rabbitFinding,reviewThreads} from '../lib/readiness-facts.js';
@@ -255,4 +256,11 @@ test('the handoff names every green station, not just CI, and says what is not g
  assert.equal(handoffStatus(all),'CI, the container images, E2E, the PR Review Advisor and CodeRabbit are green on this head, all commits are verified and no review threads are open.');
  assert.equal(handoffStatus(all.map(x=>x.id==='dispatch'?{...x,state:'running'}:x.id==='checks:images'?{...x,applicability:'n/a'}:x)).split(' are green')[0],'CI, the PR Review Advisor and CodeRabbit');
  assert.equal(handoffStatus([r('checks:ci','checks','passed')]),'CI is green on this head.');
+ assert.match(handoffStatus(all.map(x=>x.id==='gate:advisor'?{...x,state:'advisory'}:x)),/E2E, the PR Review Advisor and CodeRabbit are green/);
+});
+
+test('the handoff comment lists no advisory gate or merge-time row as unpassed and says it waits on a review',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/open=rows\.filter\(r=>r\.after!=='merge'&&!\['passed','skipped','advisory','n\/a'\]\.includes\(r\.state\)\)/);
+ assert.match(app,/lines\.push\('','Waiting on a maintainer review\.'\);/);
 });

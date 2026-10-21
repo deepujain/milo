@@ -2654,12 +2654,14 @@ function prOutcome(body){
  return text.match(/^.{20,320}?[.!?](?=\s|$)/)?.[0]||'';
 }
 function handoffComment(pr,x,{focus=''}={}){
- const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>!['passed','skipped','n/a'].includes(r.state));
+ // Merge-time rows such as branch protection wait on the review this comment asks for, so they are not listed as unpassed.
+ const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>r.after!=='merge'&&!['passed','skipped','advisory','n/a'].includes(r.state));
  const issues=linkedIssues(pr).map(i=>`#${i.number}`);
  const lines=[`Ready for review at \`${x.head.slice(0,7)}\`${issues.length?`, fixing ${issues.join(', ')}`:''}.`];
  const what=prOutcome(pr.body);if(what)lines.push('',what);
  const status=handoffStatus(rows);if(status)lines.push('',status);
  if(focus)lines.push('',`Worth a close look: ${focus.replace(/^worth a close look:\s*/i,'').replace(/\.?$/,'.')}`);
+ lines.push('','Waiting on a maintainer review.');
  if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');
 }

@@ -313,7 +313,8 @@ export function readiness(pr,facts={}){
 /* The one status line of a review handoff: every station that is green on this head, named the way the timeline names
    them, then the facts that hold. A station is named only when all of its applicable rows passed. */
 export function handoffStatus(rows){
- const ok=r=>['passed','skipped'].includes(r.state),live=(rows||[]).filter(r=>r.applicability!=='n/a'&&r.id!=='human');
+ // An advisory gate found no code problems; its E2E asks are the E2E station's to meet, so it counts as green here.
+ const ok=r=>['passed','skipped','advisory'].includes(r.state),live=(rows||[]).filter(r=>r.applicability!=='n/a'&&r.id!=='human');
  const station=(label,of)=>{const x=live.filter(of);return x.length&&x.every(ok)?label:'';};
  const e2e=r=>r.id==='checks:e2e'||r.kind==='dispatch';
  const green=[station('CI',r=>r.kind==='checks'&&r.id!=='checks:images'&&!e2e(r)),station('the container images',r=>r.id==='checks:images'),station('E2E',e2e),
