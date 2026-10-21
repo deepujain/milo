@@ -28,5 +28,5 @@ test('a Goal or Launch that ended on an error is carried on by Pulsar, a few tim
 
 test('an E2E setup failure says what to do in one short sentence', () => {
   const src=readFileSync(new URL('../public/pr-status.js',import.meta.url),'utf8');
-  assert.match(src,/label:'E2E setup failed',detail:'It failed before its tests started: rerun it or fix its setup\.'/);
+  assert.match(src,/label:'E2E setup failed',detail:'Its setup failed before its tests started; rerun it or fix the setup\.'/);
 });

@@ -2906,6 +2906,8 @@ const JOURNEY_MODES={
 /* Issue, repair and the commit happen locally; the push (after its pre-push hooks), CI, automated review, dispatched E2E
    and approval on GitHub. Repairing and testing locally are one loop, so local checks are lanes at Repair, and the hooks
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
+/* Every station failure reads the same: "<Station> failed - <what>. Next: <step>." Next is left out when there is none. */
+const failLine=(station,what,next='')=>`${station} failed - ${String(what).replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}.${next?` Next: ${next}.`:''}`;
 const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 // A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit and the qualification that waits for it.
 const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,queue:10,main:11},PARALLEL=[JS.ci,JS.images];
@@ -4010,7 +4012,7 @@ function liveFrame(pr,run,local,worktree=local){
  const ready=nextAction(pr),readyNow=ready.fromReadiness&&currentReadiness(pr);
  if(readyNow?.state==='blocked'){
   const gate=readyNow.gate||'',station=gate==='findings'&&journeyTrouble(pr)==='rabbit'?JS.rabbit:JS[READINESS_STATION[gate]||(gate.startsWith('gate:')?'review':'push')];
-  return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,marks:['bad'],note:checkNote,fresh};
+  return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
  if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaiting CI approval',tone:'amethyst',caption:`CI is waiting for a maintainer to approve the workflows. Next: ${n.label}.`,detail:since+finished,note:checkNote,fresh};}
@@ -4019,21 +4021,22 @@ function liveFrame(pr,run,local,worktree=local){
   const gates=(checks.linkedFailed||[]).map(n=>({name:n.split(/\s+(?:PR\s+)?#\d/)[0],url:''}));
   const failing=[...failingChecks(pr),...gates],short=siblingLabels(failing.map(c=>c.name)),label=c=>short.get(c.name)||c.name,named=failing.length?nameList(failing.map(label)):'';
   const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
-  const still=checks.pending?` ${plural(checks.pending,'check')} still running.`:'';
-  const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.name)}">${esc(label(c))}</a>`:esc(label(c))).join(' and ')}${more} failed on the pushed head.${esc(still)}`:'';
-  return {...base,...lap,station:[JS.images,JS.e2e].includes(trouble)?trouble:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+  const still=checks.pending?`, ${checks.pending} still running`:'',at=[JS.images,JS.e2e].includes(trouble)?trouble:JS.ci,where=JOURNEY_STATIONS[at][1];
+  const what=failing.length===1?label(failing[0]):plural(failing.length||checks.failed,'failed check');
+  const captionHtml=failing.length?`${esc(where)} failed - ${failing.length===1?(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.name)}">${esc(label(c))}</a>`:esc(label(c)))(failing[0]):esc(what)}${esc(still)}.`:'';
+  return {...base,...lap,station:at,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:failLine(where,`${what}${still}`),captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
  if(checks.pending)return (at=>({...base,...lap,station:at,status:at===JS.e2e?'E2E running':at===JS.images?'Images building':'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh}))(own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci);
  // E2E recommendations alone are what E2E runs next, so only findings stop the orb at the Advisor.
- if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
+ if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings'),detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
   return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':projectOf(pr)?.draftExitOptIn?'All green. A Goal takes it out of draft next.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
- if(e2eRow?.state==='failed'){const jobs=/^\d+ failed$/.test(subs[JS.e2e]||'')?`: ${subs[JS.e2e]} jobs`:'',next=nextAction(pr);
-  return {...base,...lap,station:JS.e2e,status:'E2E failed',tone:'ruby',caption:`Dispatched E2E failed on the pushed head${jobs}. Next: ${next.label}.`,detail:since+finished,marks:['bad'],note:checkNote,fresh};}
+ if(e2eRow?.state==='failed'){const jobs=/^\d+ failed$/.test(subs[JS.e2e]||'')?`${subs[JS.e2e]} jobs`:'its jobs failed',next=nextAction(pr);
+  return {...base,...lap,station:JS.e2e,status:'E2E failed',tone:'ruby',caption:failLine('E2E',jobs,next.label),detail:since+finished,marks:['bad'],note:checkNote,fresh};}
  if(readyNow?.state==='review-running'){const rows=readyRows(pr),dispatch=rows.find(r=>r.id==='dispatch')?.state,e2e=['running','pending'].includes(dispatch)&&!rows.some(r=>STATION_OF(r)===JS.review&&['running','pending'].includes(r.state));
   // A pending dispatch row means the selected E2E have not started on this head, not that they are running.
   return {...base,...lap,station:e2e?JS.e2e:JS.review,status:e2e?(dispatch==='running'?'E2E running':'E2E not started'):'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}

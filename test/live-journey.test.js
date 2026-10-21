@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 
@@ -120,7 +121,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/tabs\.push\(\['live','activity','PR Journey',shown\.length\|\|''\]\)/,'the PR Journey tab counts the PRs on the journey, like Pull requests');
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
-  assert.match(app,/failed on the pushed head\./);
+  assert.match(app,/caption:failLine\(where,`\$\{what\}\$\{still\}`\)/,'a failing check reads as its station failing');
   assert.match(app,/if\(t\.closest\('\.jl-ask'\)\)\{[^}]*ui\.selectedPRs=\[pr\.id\];\}\n  else actions\.workOnPR\(t\);/,'Goal and Repair from a journey open their dialog without leaving the tab');
   assert.match(app,/if\(ui\.tab!=='live'\)window\.scrollTo/,'starting a run from Live keeps the journey in view');
   assert.match(app,/const focus=p&&ui\.page==='workspace'&&focusParam\(p\);if\(focus\)url\.searchParams\.set/,'the URL names the open PR or issue');
@@ -154,7 +155,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/if\(pr\.watch\)return liveFailing\(entry\)&&!f\.round\?\{kind:'explain'/,'the dock offers a watched PR only Explain');
   assert.match(app,/const s=watched\|\|f\.step\?\.kind==='review'\?null:f\.step/,'the journey hides Repair, Goal and comment actions on a watched PR');
   assert.match(app,/Watch only · another agent owns this PR/);assert.match(app,/class="jl-watch"[^`]*watching/,'its chip says it is watched');
-  assert.match(app,/caption:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed\$\{subs\[JS\.review\]\?`: \$\{subs\[JS\.review\]\}`:''\}\.`,detail:since,/,'a failed Advisor reads in one short line');
+  assert.match(app,/caption:failLine\(JOURNEY_STATIONS\[JS\.review\]\[1\],subs\[JS\.review\]\|\|'blocking findings'\),detail:since,/,'a failed Advisor reads in one short line');
   assert.match(app,/note\.textContent='';note\.title=halt\.why\|\|'';/,'the hand-back keeps its reason on hover, not as a paragraph');
   assert.match(app,/flatMap\(\(\[k,c\]\)=>merge\(k,c\.filter\(s=>s\.tone!=='wait'\)\)\)/,'the timeline draws no paused stretches');
   assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="goal"[^`]*<span>Goal<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Goal is the primary action, Repair second');
@@ -251,4 +252,14 @@ test('a launched issue\'s timeline starts with the agent\'s local stages before 
     [['preparing','15:40:00','15:40:30'],['reading the issue','15:40:30','15:41:00'],['implementing','15:41:00','15:43:57'],['testing locally','15:43:57',null]],'one segment per stage, the current one open');
   assert.match(app,/const d=pr\.issue\?\(run\?\.startedAt\?\{laps:\[\{oid:'',title:pr\.title,at:run\.startedAt\}\],since:run\.startedAt\}:null\):lapsFor\(pr\);/,'no push history is asked for an issue with no PR');
   assert.match(app,/jlTimeline\(entry\.pr,entry\.run\)/);
+});
+
+test('every station failure reads "<Station> failed - <what>. Next: <step>.", with Next only when there is one', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=/const failLine=\(station,what,next=''\)=>`[^\n]*`;/.exec(app)?.[0];assert.ok(src,'one helper writes them');
+  const failLine=new Function(`${src} return failLine;`)();
+  assert.equal(failLine('E2E','2 failed jobs','Await required review'),'E2E failed - 2 failed jobs. Next: Await required review.');
+  assert.equal(failLine('CI','1 failed check, 3 still running'),'CI failed - 1 failed check, 3 still running.');
+  assert.equal(failLine('E2E','Its setup failed before its tests started; rerun it or fix the setup.'),'E2E failed - its setup failed before its tests started; rerun it or fix the setup.');
+  for(const c of ["caption:failLine('E2E',jobs,next.label)","caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings')"])assert.ok(app.includes(c),c);
 });

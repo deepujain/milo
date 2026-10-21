@@ -185,8 +185,8 @@ test('each check on the timeline has its own color, and how it ended shows on to
   const hue=h=>{const [r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);
     const x=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return (x*60+360)%360;};
   assert.ok(colors.every(c=>{const h=hue(c);return h>15&&!(h>=90&&h<=165)&&h<345;}),'no check is green or red, so its color never reads as pass or fail');
-  assert.match(css,/\.jl-tl-seg:is\(\.k-ci,\.k-images,\.k-advisor,\.k-rabbit,\.k-e2e\)\.tone-fail\{box-shadow:none;/,'a failed check has no red glow');
-  assert.match(css,/\.tone-fail::after\{content:"";position:absolute;top:0;right:0;bottom:0;width:5px;background:var\(--ruby\)\}/,'only a small cap at its end marks a failure');
+  assert.match(css,/\.jl-tl-seg:is\(\.k-ci,\.k-images,\.k-advisor,\.k-rabbit,\.k-e2e\)\.tone-fail\{box-shadow:none\}/,'a failed check has no red glow');
+  assert.doesNotMatch(css,/\.k-e2e\)\.tone-fail::after/,'no red on a failed bar: the stop line marks the failure');
 });
 
 test('the future is plain grey, marked only at the axis ticks', () => {
