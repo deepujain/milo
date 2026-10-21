@@ -191,3 +191,11 @@ test('the future is plain grey, marked only at the axis ticks', () => {
   assert.doesNotMatch(future,/repeating-linear-gradient/,'no stripes ahead of now');
   assert.match(app,/ticks\.filter\(t=>t>now\)\.map\(t=>`<i class="jl-tl-future-tick"/);
 });
+
+test('jobs of a workflow named for E2E are E2E on the timeline, not CI, wherever they were started from', () => {
+  const c=(name,flow,a,b)=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion:'SUCCESS',startedAt:a,completedAt:b,checkSuite:{workflowRun:{workflow:{name:flow}}}});
+  const x=[c('unit','CI','2026-10-21T14:07:00Z','2026-10-21T14:24:00Z'),c('llama.cpp on generic NVIDIA GPU','E2E / Self-Hosted PR Qualification','2026-10-21T14:34:03Z','2026-10-21T14:44:32Z')];
+  assert.deepEqual(lapStations(x),{ci:'passed',images:null,rabbit:null,e2e:'passed'});
+  assert.deepEqual(lapSpans(x).ci,[{from:'2026-10-21T14:07:00Z',to:'2026-10-21T14:24:00Z'}],'CI ends with its own run');
+  assert.deepEqual(lapSpans(x).e2e,[{from:'2026-10-21T14:34:03Z',to:'2026-10-21T14:44:32Z'}]);
+});

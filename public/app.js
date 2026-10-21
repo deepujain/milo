@@ -2724,7 +2724,7 @@ function requestReviewDialog(id,prefill=null){
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Pulsar requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
-   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${picked.length?'Checked: suggested by the decision. Others: most active approvers on PRs merged in the last 7 days.':'Most active approvers on PRs merged in the last 7 days.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
+   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${(src=>picked.length?`Checked: suggested by the decision. Others: ${src[0].toLowerCase()}${src.slice(1)}`:src)(human?.suggestedBy==='github'?'Suggested by GitHub for this PR.':'Most active approvers on PRs merged in the last 7 days.')}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
   </section>
   <section class="dialog-section"><h3>Handoff comment</h3>
@@ -4235,7 +4235,7 @@ function jlTimeline(pr,run=null){
  // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
  const fails=pr.issue?[]:dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)),busyE2E=!pr.issue&&dispatchMembers(pr).some(m=>['running','pending'].includes(m.state));
- const e2eOf=l=>l.e2e?.verdict||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
+ const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
  const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
  /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run

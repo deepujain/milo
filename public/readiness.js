@@ -254,10 +254,12 @@ const askedOf=pr=>[...new Set((pr.reviewRequests||[]).map(r=>r?.login||r?.name||
 function humanRow(pr,facts){
  const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
  const state=d==='APPROVED'?'passed':d==='CHANGES_REQUESTED'?'failed':'pending';
- const suggested=state==='pending'&&!asked.length?(facts.recentReviewers||[]).filter(r=>r.login!==pr.author?.login).slice(0,3):[];
- const hint=suggested.length?` Most active approvers on PRs merged in the last 7 days: ${suggested.map(r=>`${r.login} (${r.approvals})`).join(', ')}.`:'';
+ // GitHub's own suggestions for this PR come first, as in its reviewer picker; recent approvers fill in when it has none.
+ const fromGitHub=(facts.githubSuggested||[]).filter(l=>l!==pr.author?.login).map(login=>({login}));
+ const suggested=state==='pending'&&!asked.length?(fromGitHub.length?fromGitHub:(facts.recentReviewers||[]).filter(r=>r.login!==pr.author?.login)).slice(0,3):[];
+ const hint=!suggested.length?'':fromGitHub.length?` GitHub suggests: ${suggested.map(r=>r.login).join(', ')}.`:` Most active approvers on PRs merged in the last 7 days: ${suggested.map(r=>`${r.login} (${r.approvals})`).join(', ')}.`;
  const who=changers(pr);
- return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),...(state==='failed'?{changers:who}:{}),
+ return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),suggestedBy:fromGitHub.length?'github':'recent',...(state==='failed'?{changers:who}:{}),
   reason:state==='passed'?'Approved.':state==='failed'?`Changes requested${who.length?` by ${who.join(', ')}`:''}.${who.some(l=>asked.includes(l))?' Re-review requested.':''}`:asked.length?`Requested from ${asked.join(', ')}.`:pr.isDraft?`Starts after promotion. Reviewer requests are a separate step.${hint}`:`No reviewer requested yet.${hint}`};
 }
 

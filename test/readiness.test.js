@@ -149,6 +149,18 @@ test('recent reviewers count members once per PR and skip bots, authors and outs
  assert.deepEqual(got,[{login:'ann',approvals:2},{login:'bo',approvals:1}]);
 });
 
+test('human review suggests the reviewers GitHub suggests, falling back to recent approvers only when it has none',async()=>{
+ const {githubSuggested}=await import('../lib/readiness-facts.js');
+ const pr=basePR({isDraft:false,repo:'o/r',author:{login:'me'}});
+ const recent=[{login:'rsliter',approvals:9},{login:'hunglp6d',approvals:4}];
+ const x=readiness(pr,facts({githubSuggested:['cv','me','ericksoa'],recentReviewers:recent}));
+ assert.deepEqual(row(x,'human').suggested,['cv','ericksoa']);assert.equal(row(x,'human').suggestedBy,'github');assert.match(row(x,'human').reason,/GitHub suggests: cv, ericksoa/);
+ assert.deepEqual(row(readiness(pr,facts({githubSuggested:[],recentReviewers:recent})),'human').suggested,['rsliter','hunglp6d']);
+ const out={data:{repository:{pullRequest:{author:{login:'me'},suggestedReviewers:[{reviewer:{login:'cv'}},{reviewer:{login:'me'}},{reviewer:{login:'coderabbitai[bot]'}},{reviewer:{login:'ericksoa'}}]}}}};
+ let asked;assert.deepEqual(await githubSuggested(async a=>{asked=a.join(' ');return JSON.stringify(out);},{repo:'o/r',number:7}),['cv','ericksoa']);
+ assert.match(asked,/pullRequest\(number:7\).*suggestedReviewers/);
+});
+
 test('a review-thread blocker outlives CI progress on the same head, but not a conflict or a new head',async()=>{
  const {currentReadiness,agentStateKey}=await import('../public/pr-status.js');
  const pr=basePR({isDraft:false,statusCheckRollup:[run('unit','RUNNING')]});
