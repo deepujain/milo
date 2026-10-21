@@ -3,7 +3,7 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
-import {archiveRun,learningFile,recordLearning,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {archiveRun,learningFile,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
@@ -721,7 +721,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
- const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
@@ -786,6 +786,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     const tl=await writeTimeline(dir,pr,gh).catch(e=>({error:e.message})),rollup=learningFile(dataDir,pr,projects);
     run.selfTimeline=tl.ledger?{ledger:tl.ledger,...(tl.note&&{note:tl.note})}:{error:tl.error};store.save();
     prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});}
+   if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes);}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
@@ -795,6 +796,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
+   // Applying Self-improve fixes commits in Pulsar's own checkout, so its git metadata must be writable too.
+   if(spec.selfApply)for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',root,'rev-parse','--path-format=absolute',flag],{timeout:10000})).stdout.trim());}catch{}
    for(const d of dirs){
     try{gitDirs.push((await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim());}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.

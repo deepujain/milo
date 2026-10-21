@@ -4505,11 +4505,23 @@ function jlTrack({key,arcs,at,chain=false}){
    <div class="jl-rider" style="--x:${jlFrac(at)*100}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
 }
-/* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become at most three
-   guidance edits. Its own runs are learn runs scoped to that PR. */
+/* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become findings the user
+   picks fixes from; a self-apply run makes the picked fixes in Pulsar. Both are learn runs scoped to that PR. */
 const selfRuns=pr=>state.runs.filter(r=>r.intent==='self-improve'&&runCoversPR(r,pr));
+const applyRuns=pr=>state.runs.filter(r=>r.intent==='self-apply'&&runCoversPR(r,pr));
+// Findings the user ticked to apply, by Self-improve run.
+const selfPicks=new Map();
+const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
+/* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
+function selfFixTable(run){
+ const found=selfFindings(run);if(!found.length)return '';
+ const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'';
+ return `<section class="self-fixes"><h4>Findings</h4><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Time lost</th></tr></thead><tbody>
+  ${found.map(f=>`<tr class="${f.pickable?'':'muted'}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
+   <td>${esc(f.problem)}${f.evidence?`<small>${esc(f.evidence)}</small>`:''}</td><td>${esc(f.proposal||'')}${f.file?`<small><code>${esc(f.file)}</code></small>`:''}</td><td>${esc(FIX_WORD[f.fix]||f.fix||'')}</td><td>${esc(m(f.costMins))}</td></tr>`).join('')}
+ </tbody></table></section>`;
+}
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
-const selfLessons=run=>{const b=selfBlock(run);return b?b.lessons||[]:null;};
 const FIX_WORD={library:'Library',project:'Project',engine:'Pulsar engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Pulsar before the agent started, and what the agent found costing it. */
 function selfLedger(run){
@@ -4517,14 +4529,15 @@ function selfLedger(run){
  const m=n=>n==null?'not recorded':tlDur(n*6e4);
  const rows=[['Opened to Pulsar clear',m(l.toClearMins)],['Agent working',`${m(l.agentMins)} over ${plural(l.runs,'run')}`],['Idle after hand-backs',m(l.idleAfterHandbackMins)],['Reviewer wait',m(l.humanWaitMins)],['Opened to landed',m(l.totalMins)]];
  const flags=[l.stalemateRuns&&`${plural(l.stalemateRuns,'run')} in stalemates`,l.busyHandbacks&&`${plural(l.busyHandbacks,'hand-back')} while checks still ran`,l.carriedPushes&&`${plural(l.carriedPushes,'push','pushes')} carried a failure`,l.earlyPushes&&`${plural(l.earlyPushes,'push','pushes')} before results were in`].filter(Boolean);
- const found=selfBlock(run)?.findings||[],groups=Object.keys(FIX_WORD).map(k=>[k,found.filter(f=>f.fix===k)]).filter(([,f])=>f.length);
  return `<section class="self-ledger"><h4>Where the time went</h4><dl>${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${flags.length?`<p class="hint">${esc(flags.join(' · '))}</p>`:''}${run.selfTimeline.note?`<p class="hint">${esc(run.selfTimeline.note)}</p>`:''}
-  ${groups.map(([k,f])=>`<h5>${esc(FIX_WORD[k])}</h5><ul>${f.map(x=>`<li><strong>${esc(x.kind||'finding')}</strong>${x.costMins?` · ${esc(m(x.costMins))}`:''}: ${esc(x.cause||'')}${x.proposal?`<br><small>${esc(x.proposal)}</small>`:''}</li>`).join('')}</ul>`).join('')}</section>`;
+</section>`;
 }
 function selfState(pr){
  const run=selfRuns(pr)[0],landed=pr.state!=='OPEN';
  if(run?.status==='running')return {cls:'active where',sub:'learning',run};
- if(run?.status==='completed'){const l=selfLessons(run),n=l?l.filter(x=>x.state==='adopted'||x.state==='merged').length:null;return {cls:'done where',sub:n==null?'reviewed':n?`${n} adopted`:'no new rules',run};}
+ const applied=applyRuns(pr)[0];
+ if(applied?.status==='running')return {cls:'active where',sub:'applying fixes',run};
+ if(run?.status==='completed'){const n=selfFindings(run).filter(f=>f.pickable).length;return {cls:'done where',sub:applied?.status==='completed'?`${plural(applied.fixes?.length||0,'fix','fixes')} applied`:n?`${plural(n,'fix','fixes')} to pick`:'no fixes found',run};}
  if(run&&landed)return {cls:'fail where',sub:'stopped, retry',run};
  return landed?{cls:'ready where',sub:'ready'}:{cls:'off',sub:''};
 }
@@ -4537,8 +4550,10 @@ function jlSelfPaint(root,pr){
 function selfImproveDialog(pr){
  const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
  const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and makes at most three edits to the Pulsar library under the regularized learning rules. Changes Pulsar's own behavior needs are proposed, not made. It never changes the PR, its repository or GitHub.</p></div></div>
- ${s.run?selfLedger(s.run)+runResult(s.run):''}
- <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Close</button><button type="button" class="button primary" data-do="startSelfImprove" data-id="${esc(pr.id)}" ${!landed||busy?'disabled':''}>${icon('sparkles')}${s.run?'Run again':'Start Self-improve'}</button></footer>`;
+ ${s.run?selfLedger(s.run)+selfFixTable(s.run):''}
+ ${(a=>a?`<section class="self-applied"><h4>${a.status==='running'?`Applying ${plural(a.fixes?.length||0,'fix','fixes')}`:'Last apply'}</h4>${runResult(a)}</section>`:'')(applyRuns(pr)[0])}
+ ${s.run?runResult(s.run):''}
+ <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Close</button>${(n=>s.run?.status==='completed'?`<button type="button" class="button" data-do="applySelfFixes" data-id="${esc(pr.id)}" data-run="${esc(s.run.id)}" ${!n||applyRuns(pr)[0]?.status==='running'?'disabled':''}>${icon('wrench')}Apply ${n?`${plural(n,'selected fix','selected fixes')}`:'selected fixes'}</button>`:'')(selfPicks.get(s.run?.id)?.size||0)}<button type="button" class="button primary" data-do="startSelfImprove" data-id="${esc(pr.id)}" ${!landed||busy?'disabled':''}>${icon('sparkles')}${s.run?'Run again':'Start Self-improve'}</button></footer>`;
  openModal(draw(),{label:'dialog-title',render:draw});
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
@@ -5314,6 +5329,12 @@ const actions={
    onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
+ applySelfFixes:async t=>{
+  const pr=state.prs.find(p=>p.id===t.dataset.id),run=state.runs.find(r=>r.id===t.dataset.run),project=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo.toLowerCase());if(!run||!project)return;
+  const picked=selfPicks.get(run.id)||new Set(),fixes=selfFindings(run).filter(f=>f.pickable&&picked.has(f.i)).map(({fix,problem,proposal,file,evidence})=>({fix,problem,proposal,file:file||'',evidence:Array.isArray(evidence)?evidence.join(', '):evidence||''}));
+  if(!fixes.length)return;
+  try{await api('/api/commands',{command:'learn',target:project.id,prIds:[pr.id],intent:'self-apply',fixes});selfPicks.delete(run.id);toast(`Applying ${plural(fixes.length,'fix','fixes')} from #${pr.number}.`);await load();refreshModal();}catch(e){toast(e.message,'error');}
+ },
  startSelfImprove:async t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),project=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo.toLowerCase());if(!project)return;
   t.disabled=true;
@@ -5593,6 +5614,7 @@ const changes={
  project:t=>{setProject(t.value);writeRoute();render();},
  onboardingRun:t=>{ui.onboardingRunId=t.value;render();},
  selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
+ selfPick:t=>{const set=selfPicks.get(t.dataset.run)||new Set();t.checked?set.add(Number(t.value)):set.delete(Number(t.value));selfPicks.set(t.dataset.run,set);refreshModal();},
  bulkPR:t=>{ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,t.value])]:ui.bulkPRs.filter(id=>id!==t.value);render();},
  bulkAll:t=>{const ids=[...document.querySelectorAll('[data-change="bulkPR"]:not(:disabled)')].map(x=>x.value);ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,...ids])]:ui.bulkPRs.filter(id=>!ids.includes(id));render();},
  selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
