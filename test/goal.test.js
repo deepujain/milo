@@ -147,7 +147,16 @@ test('a hand-back given while the head is still evaluated waits for the results,
  const failedAdvisor=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/7',blockers:{count:1,areas:['security'],e2e:{count:0,areas:[]}}}];
  const after=goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,settled:true});
  assert.equal(after.resume,true,'the Advisor failure goes back to the agent');assert.match(after.message,/PR Advisor/);
- assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).stop,'blocked','a hand-back on finished results still stands');
+ const over=goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor});
+ assert.equal(over.resume,true,'a hand-back over a failed gate whose results are in goes back to the agent');
+ assert.match(over.signature,/^Overruled hand-back on abc1234: PR Advisor/);assert.match(over.message,/Read every failed job's log and every blocking finding's report/);
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:3,rounds:[{round:2,signature:over.signature}],now,gates:failedAdvisor}).stop,'blocked','the same hand-back again on that head stands');
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'blocked','a hand-back with nothing failing stands');
+ const runners={outcome:'blocked',next:'wait-maintainer',owner:'maintainer',reason:'HTTP 403 listing repository runners prevents verifying an approved WSL execution environment; repository policy requires stopping until access is corrected.'};
+ const wsl=goalDecision({entry:runners,pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor});
+ assert.equal(wsl.resume,true,'a 403 on an admin-only read over valid findings is not a reason to stop');
+ assert.match(wsl.message,/commit-lint/);assert.match(wsl.message,/runs-on labels.*runner_name/s);assert.match(wsl.message,/Rerun a cancelled or infrastructure-failed job once/);
+ assert.equal(goalDecision({entry:{...runners,outcome:'tooling'},pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor}).stop,'blocked','a broken environment still stops');
  assert.equal(goalDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).stop,'blocked','a broken environment is not waited out');
  assert.equal(GOAL_MAX_ROUNDS,12);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -231,8 +240,10 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'E2E dispatch is excluded from this round.'};
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
  assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true,markReady:true}).promote,true);
- // A real finding, or a failing check, still lets the hand-back stand.
- assert.equal(goalDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
+ // A failing check is the agent's to repair: the hand-back is overruled once on that head, then stands.
+ const failing=goalDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true});
+ assert.match(failing.signature,/^Overruled hand-back on abc1234: unit$/);
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','FAILURE')]),round:2,rounds:[{signature:failing.signature}],now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).stop,'blocked');
  // A no-progress closing proposal does not end it either while only the Goal's own E2E is left.
  assert.equal(goalDecision({entry:{...handed,next:'close'},pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
  assert.equal(goalOnly({pr:green,gates:asks,now,e2e:{state:'pending',members:[]}}),true);
@@ -374,7 +385,9 @@ test('failures the agent judged outside the PR get one Pulsar rerun before anyon
  const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'pulsar'}];
  assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
  const later=[{...rounds[0],at:'2026-10-18T10:00:00Z'}];
- assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds:later}).stop,'blocked','failing again after the rerun goes to a person');
+ const look=goalDecision({entry:handed,pr:bad,round:1,now,rounds:later});
+ assert.match(look.signature,/^Overruled hand-back on abc1234: unit$/,'failing again after the rerun goes back to the agent with its log');
+ assert.equal(goalDecision({entry:handed,pr:bad,round:2,now,rounds:[...later,{signature:look.signature}]}).stop,'blocked','and after that look, to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
  const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'pulsar'}];

@@ -4348,7 +4348,7 @@ function jlTimeline(pr,run=null){
       ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
-    ${done?`<i class="jl-tl-now landed" style="left:${x(now)}%" title="${esc(`Landed ${tlClock(now)}`)}"><b>Landed ${esc(tlClock(now))}</b></i>`:`<i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>
+    ${done?`<i class="jl-tl-now landed" style="left:${x(now)}%" title="${esc(`Landed ${tlClock(now)}`)}"><b>Landed ${esc(tlClock(now))}</b></i>`:`<i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>${ticks.filter(t=>t>now).map(t=>`<i class="jl-tl-future-tick" style="left:${x(t)}%"></i>`).join('')}
     <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>`}<i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>
    </div></div>
   </div>
@@ -4612,24 +4612,6 @@ function agentStopped(e){
 }
 const EXPLAIN_MAIN={failing:'Also fails on',passing:'Passes on',pending:'Running on','not-run':'Not run on',gate:'Review gate, not compared with'};
 const EXPLAIN_AGENT={'wait-upstream':'blocked upstream','wait-maintainer':'waiting on a maintainer','retry-repair':'worth another Repair','comment':'needs a maintainer comment','close':'superseded and ready to close','wait-review':'waiting for review','mark-ready':'ready to mark for review'};
-// A short note the author can paste to maintainers or a channel: the PR, what blocks it, and whether others see it.
-function explainMessage(pr,x){
- const base=x.base.ref,names=list=>list.map(c=>c.name).join(', '),verb=(list,one,many)=>list.length===1?one:many;
- const by=s=>x.checks.filter(c=>c.main===s),failingMain=by('failing'),passingMain=by('passing');
- const kind=/^\w+(?:\([^)]*\))?!?(?=:)/.exec(pr.title||'')?.[0]||pr.title;
- const issues=linkedIssues(pr).map(i=>`#${i.number}`);
- const cause=x.agent?.sameHead&&x.agent.reason?x.agent.reason.replace(/\s+/g,' ').trim().split(/(?<=\.)\s/)[0]:'';
- const gates=by('gate');
- const state=gates.length===x.checks.length&&gates.length?`is blocked by ${names(gates)} findings on head ${x.head.slice(0,7)}; CI itself passed.`
-  :failingMain.length?`is blocked on ${names(failingMain)}, which also ${verb(failingMain,'fails','fail')} on ${base} at ${x.base.sha.slice(0,7)}.`
-  :passingMain.length?`is failing ${names(passingMain)}, which ${verb(passingMain,'passes','pass')} on ${base}, so I am looking into it.`
-  :x.checks.some(c=>c.peerState==='passing')?`is failing ${names(x.checks.filter(c=>c.peerState==='passing'))}, which ${verb(x.checks.filter(c=>c.peerState==='passing'),'passes','pass')} on other recent PRs into ${base}, so I am looking into it.`
-  :x.checks.length&&x.checks.every(c=>c.peerState==='failing')?`is failing ${names(x.checks)}, which also ${verb(x.checks,'fails','fail')} on other recent PRs into ${base}.`
-  :`is failing ${names(x.checks)}, which ${verb(x.checks,'does','do')} not run on ${base}.`;
- const ask=gates.length===x.checks.length&&gates.length?(x.agent?.sameHead&&x.agent.next==='comment'?'The findings conflict with earlier review feedback. Could a maintainer confirm which behavior to keep so I can repair them?':'I am repairing the findings.')
-  :failingMain.length?'Anyone else seeing this, or is a fix in progress I can rebase on?':'Anyone else seeing this on their PRs?';
- return `The ${pr.isDraft?'draft ':''}PR #${pr.number} ${kind}${issues.length?` for issue ${issues.join(', ')}`:''} ${state}${cause&&cause.length<=220?` ${cause}`:''}\n\n${ask}`;
-}
 // The pushed commit a local repair round started from; its failure is history, the repair is not pushed yet.
 const repairRoundOf=pr=>(jlLiveNow()||[]).find(e=>e.pr.id===pr.id)?.frame?.round===pr.headRefOid?pr.headRefOid:null;
 const explainTitle=pr=>{const r=repairRoundOf(pr);return r?`Why commit ${r.slice(0,7)} failed`:`Why #${pr.number} is failing`;};
@@ -4661,8 +4643,7 @@ function explainView(pr,x){
  <h3 class="explain-h">Stations</h3>
  <div class="explain-stations">${explainStations(pr,x,peerNote)}</div>${x.more?`<p class="muted">and ${plural(x.more,'more failing check')}</p>`:''}
  <h3 class="explain-h">Last Repair</h3><p class="explain-last">${last}</p>
- ${(share=>v.worth==='no'?`<h3 class="explain-h">Message to share</h3>${share}`:`<details class="explain-share-toggle"><summary>Message to share</summary>${share}</details>`)(`<div class="explain-share"><textarea id="explain-message" readonly rows="4" aria-label="Message to share">${esc(explainMessage(pr,x))}</textarea><button type="button" class="button small" data-do="copyExplain">${icon('copy')}Copy</button></div>`)}
- <footer class="dialog-actions"><a class="button ghost" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">${icon('external')}Open checks on GitHub</a>${x.checks.some(c=>c.main==='gate')?`<button type="button" class="button ghost" data-do="gatherEvidence" data-id="${esc(pr.id)}" title="${esc(ACTIONS.evidence.desc)}">${icon('scan')}Gather evidence</button>`:''}${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="goal" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('cycle')}Goal</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
+ <footer class="dialog-actions">${v.worth==='no'||pr.watch?`<button type="button" class="button primary" data-do="closeModal">Close</button>`:`<button type="button" class="button ghost" data-do="retryRepair" data-command="goal" data-id="${esc(pr.id)}" title="Repair, push and recheck until the PR is clear or blocked">${icon('cycle')}Goal</button><button type="button" class="button primary" data-do="retryRepair" data-id="${esc(pr.id)}">${icon('wrench')}Repair</button>`}</footer>`;
 }
 function journeyApply(animate,{from,history=false}={}){
  tlMount();
@@ -5471,10 +5452,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,all);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
  },
  copyReview:async t=>{const run=state.runs.find(r=>r.id===t.dataset.run),x=run?.reviewResults?.reviews?.find(v=>String(v.number)===t.dataset.number);if(!x)return;try{await navigator.clipboard.writeText(document.getElementById(`rc-${run.id}-${x.number}`)?.value||x.comment);toast('Review copied.');}catch{toast('Select the review text and copy it.','error');}},
- copyExplain:async t=>{const text=document.getElementById('explain-message')?.value||'';try{await navigator.clipboard.writeText(text);toast('Message copied.');}catch{document.getElementById('explain-message')?.select();toast('Select the message and copy it.','error');}},
  explainFailure:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;
-  let x=null;openModal(explainView(pr,null),{label:'dialog-title',render:()=>explainView(pr,x)});
+  let x=null;openModal(explainView(pr,null),{kind:'wide',label:'dialog-title',render:()=>explainView(pr,x)});
   api(`/api/prs/${pr.id}/explain`).then(r=>{x=r;refreshModal();}).catch(e=>{x={error:e.message||'GitHub could not be reached.'};refreshModal();});
  },
  retryRepair:t=>{
@@ -5486,7 +5466,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const sandboxed=/sandbox/i.test(lastText)&&!last?.permissions?.fullAccess;
   actionDialog(t.dataset.command==='goal'?'goal':'repair',sandboxed?{publish:Boolean(last?.permissions?.publish),fullAccess:true,sandboxNote:'Full access is on because the last Repair was blocked without it.'}:{publish:Boolean(last?.permissions?.publish)});
  },
- gatherEvidence:t=>{actions.workOnPR(t);if(ui.selectedPRs.includes(t.dataset.id))actionDialog('evidence');},
  requestReview:t=>requestReviewDialog(t.dataset.id),
  rerunGate:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;const n=nextAction(pr);
   openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('refresh')}</span><div><h2 id="dialog-title">${esc(n.label)} on #${esc(pr.number)}?</h2><p>${esc(n.detail)}</p></div></div>

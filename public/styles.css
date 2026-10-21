@@ -1139,9 +1139,6 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .explain-checks em.main-passing,.explain-checks em.peers-passing{color:var(--ruby);background:color-mix(in srgb,var(--ruby) 14%,transparent)}
 .explain-checks em.peers-failing{color:var(--topaz);background:color-mix(in srgb,var(--topaz) 14%,transparent)}
 .explain-last{margin:0;font-size:13px;line-height:1.5}
-.explain-share{position:relative}
-.explain-share textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;padding:12px 14px 44px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:12.5px/1.55 var(--mono);white-space:pre-wrap}
-.explain-share .button{position:absolute;right:10px;bottom:10px}
 .ask-body{min-height:110px;resize:vertical;line-height:1.5;font:inherit}
 @keyframes jl-swap{from{opacity:0;transform:translateY(6px)}}
 /* Agent timeline: one row per push on one clock; a row's runs stack into sub-lanes, idle stretches cross every row. */
@@ -1255,7 +1252,8 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-more{display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:0 10px;border:1px dashed var(--line-strong);border-radius:8px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .jl-tl-more:hover{color:var(--text);border-style:solid}
 .jl-tl-more svg{width:13px;height:13px}
-.jl-tl-future{position:absolute;top:0;bottom:16px;right:0;border-radius:0 10px 10px 0;background:repeating-linear-gradient(90deg,transparent 0 11px,color-mix(in srgb,var(--muted) 12%,transparent) 11px 12px),linear-gradient(90deg,color-mix(in srgb,var(--amethyst) 6%,transparent),transparent);pointer-events:none;z-index:2}
+.jl-tl-future{position:absolute;top:0;bottom:16px;right:0;border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--muted) 10%,var(--surface));pointer-events:none;z-index:2}
+.jl-tl-future-tick{position:absolute;top:0;bottom:16px;width:1px;background:color-mix(in srgb,var(--muted) 28%,transparent);pointer-events:none;z-index:2}
 .jl-tl-now{position:absolute;top:20px;bottom:16px;width:2px;margin-left:-1px;border-radius:2px;background:var(--amethyst);box-shadow:0 0 12px var(--amethyst);z-index:4;animation:gem-pulse 2.4s ease-in-out infinite}
 @media (max-width:900px){.jl-tl-body{grid-template-columns:150px 1fr}}
 @media (prefers-reduced-motion:reduce){.jl-tl-seg.tone-run,.jl-tl-now{animation:none}}
@@ -1665,9 +1663,6 @@ body:has(.action-dock) #toast{bottom:96px}
 .review-comment summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
 .review-comment pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;margin:8px 0;padding:10px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px}
 .review-result-table td:first-child{white-space:nowrap}
-.explain-share-toggle{margin-top:16px}
-.explain-share-toggle>summary{cursor:pointer;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.explain-share-toggle>summary:hover{color:var(--text)}
 .review-rec{--rc:var(--topaz);margin:2px 0 10px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--rc) 45%,transparent);border-left:3px solid var(--rc);border-radius:10px;background:color-mix(in srgb,var(--rc) 9%,transparent)}
 .review-rec.tone-emerald{--rc:var(--emerald)}.review-rec.tone-ruby{--rc:var(--ruby)}
 .review-rec-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

@@ -184,3 +184,10 @@ test('each check on the timeline has its own color, and how it ended shows on to
   assert.equal(new Set(colors).size,5,'no two checks share a color');
   assert.match(css,/\.jl-tl-seg:is\(\.k-ci,\.k-images,\.k-advisor,\.k-rabbit,\.k-e2e\)\.tone-fail\{box-shadow:inset 0 0 0 2px var\(--ruby\)/,'a failure is still red at a glance');
 });
+
+test('the future is plain grey, marked only at the axis ticks', () => {
+  const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  const future=/\.jl-tl-future\{[^}]*\}/.exec(css)[0];
+  assert.doesNotMatch(future,/repeating-linear-gradient/,'no stripes ahead of now');
+  assert.match(app,/ticks\.filter\(t=>t>now\)\.map\(t=>`<i class="jl-tl-future-tick"/);
+});
