@@ -50,7 +50,7 @@ test('self-improve takes one landed PR and points the agent at its archive',asyn
  const text=selfImprovePrompt(dir,prs[0],'/pulsar',{timeline:join(dir,'timeline.json'),rollup:'/data/learning/nvidia--nemoclaw.jsonl'});
  assert.match(text,/has merged/);assert.match(text,/continuous-learning\.md/);assert.match(text,/pulsar-learn/);
  assert.match(text,/timeline\.json first/);assert.match(text,/nvidia--nemoclaw\.jsonl/);
- for(const lens of [/Stalemates/,/Early hand-backs/,/Unbatched repairs/,/Speed is the lesson/,/engine \(Pulsar's own Goal behavior/,/Findings \(one line each: problem, recommended fix/,/Never change Pulsar's code/])assert.match(text,lens);
+ for(const lens of [/Stalemates/,/Early hand-backs/,/Unbatched repairs/,/Speed is the lesson/,/engine \(Pulsar's own Goal behavior/,/Findings \(one line each: problem, recommended fix/,/what its fix saves/,/savesTokens/,/under a tenth of its finding's cost/,/Never change Pulsar's code/])assert.match(text,lens);
  assert.match(selfImprovePrompt(dir,prs[0],'/pulsar'),/could not build a timeline/);
  assert.doesNotMatch(text,/\u2014/);
 });

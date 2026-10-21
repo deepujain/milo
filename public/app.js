@@ -4513,6 +4513,15 @@ const applyRuns=pr=>state.runs.filter(r=>r.intent==='self-apply'&&runCoversPR(r,
 const selfPicks=new Map();
 const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
 /* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
+/* What a finding cost and what its fix would save, in the same unit: a bar of the cost with the saved share filled. */
+function selfCost(f,tok,m,top){
+ const mins=Boolean(f.costMins),cost=mins?f.costMins:tok;if(!cost)return '<span>not measured</span>';
+ const saves=mins?f.savesMins:f.savesTokens,word=mins?m:n=>`${kTok(n)} tokens`,pct=saves!=null?Math.min(100,Math.round(100*saves/cost)):null;
+ const width=mins?Math.max(8,Math.round(100*cost/top)):100;
+ return `<strong>${esc(word(cost))}</strong><small>${mins?'lost':'guidance read'}</small>
+  <span class="self-cost-bar${mins?'':' tok'}" style="width:${width}%"${f.saving?` title="${esc(f.saving)}"`:''}><b style="width:${pct??0}%"></b></span>
+  <small class="${pct==null?'':pct<10?'low':'good'}">${pct==null?'saving not estimated':saves?`fix saves ${esc(word(saves))} (${pct<1?'under 1':pct}%)`:'fix saves nothing measurable'}</small>`;
+}
 function selfFixTable(run,pr){
  const proj=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo?.toLowerCase()),where=f=>f.fix==='project'?`${proj?.name||'Project'} adapter`:FIX_WORD[f.fix]||f.fix||'';
  const found=selfFindings(run).sort((x,y)=>y.pickable-x.pickable||(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
@@ -4526,7 +4535,7 @@ function selfFixTable(run,pr){
    <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
    <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
    <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
-   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:tokens(f)?`<strong>${esc(kTok(tokens(f)))} tokens</strong><small>guidance read</small><i class="tok" style="width:100%"></i>`:'<span>not measured</span>'}</td></tr>`).join('')}
+   <td class="self-cost">${selfCost(f,tokens(f),m,top)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
