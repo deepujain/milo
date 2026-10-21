@@ -4515,7 +4515,7 @@ const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,probl
 /* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
 function selfFixTable(run,pr){
  const proj=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo?.toLowerCase()),where=f=>f.fix==='project'?`${proj?.name||'Project'} adapter`:FIX_WORD[f.fix]||f.fix||'';
- const found=selfFindings(run).sort((x,y)=>(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
+ const found=selfFindings(run).sort((x,y)=>y.pickable-x.pickable||(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
  const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'',top=Math.max(1,...found.map(f=>f.costMins||0));
  const fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
  const ev=e=>Array.isArray(e)?e.join(', '):e||'';
@@ -4526,7 +4526,7 @@ function selfFixTable(run,pr){
    <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
    <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
    <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
-   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:'<span>not measured</span>'}</td></tr>`).join('')}
+   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:`<span>${f.kind==='context'?'context on every run':'not measured'}</span>`}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
