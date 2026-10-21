@@ -908,7 +908,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane .jl-gem .icon{width:13px;height:13px}
 .jl-lane-label{position:absolute;left:calc(var(--tw,300px) + 22px);top:-18px;display:grid;justify-items:start;gap:2px;white-space:nowrap}
 .jl-lane-label b{max-width:212px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
-.jl-lane.has-area .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
+.jl-lane.has-area:not(.on) .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
 .jl-area{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--area);vertical-align:1px}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
@@ -931,7 +931,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
 .jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
 .jl-lane.is-skip .jl-lane-lit{background:var(--line-strong);box-shadow:none}
-.jl-lane.has-area.is-pass .jl-lane-lit,.jl-lane.has-area.is-run .jl-lane-lit{background:var(--area);box-shadow:0 0 6px var(--area)}
+/* An area's color carries the orb along its lane; when the orb reaches the gem the lane takes its result's color. */
+.jl-lane-lit{transition:background .35s,box-shadow .35s}
+.jl-lane.has-area:not(.on) .jl-lane-lit{background:var(--area);box-shadow:0 0 6px var(--area)}
+.jl-lane-dot[style*="--area-tone"]:not(.rest){--tone:var(--area-tone)}
 .jl-lane-dot.is-pass{--tone:var(--emerald)}.jl-lane-dot.is-fail{--tone:var(--ruby)}.jl-lane-dot.is-warn{--tone:var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
 .jl-island.flip .jl-island-pill{left:calc(-242px - var(--tw,300px));transform-origin:calc(242px + var(--tw,300px)) 0}

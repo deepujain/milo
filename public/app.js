@@ -3036,7 +3036,7 @@ const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new 
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
  return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
-const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor&&['pass','run'].includes(c.state)?` style="--tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
+const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
 const lanesRunning=cats=>Boolean(cats?.some(c=>c.state==="run")&&!cats.some(c=>c.state==="fail"));
@@ -3117,7 +3117,9 @@ function islandPrev(root,station,cats,t){
 }
 function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  jlIslandClose(root);
- cats=cats&&[...cats].sort((a,b)=>laneRank(a)-laneRank(b));
+ // Lanes of one E2E area stay together; within a group, and everywhere else, they sort by state.
+ const groups=[...new Set((cats||[]).map(c=>c.area).filter(Boolean))],group=c=>c.area?1+groups.indexOf(c.area):0;
+ cats=cats&&[...cats].sort((a,b)=>group(a)-group(b)||laneRank(a)-laneRank(b));
  // One lane only repeats its station, so lanes open when there are several or when each is a finding worth reading.
  if(!root.querySelector(".jl-island")||!(cats?.length>1||cats?.some(c=>c.finding))||reducedMotion())return 0;
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
