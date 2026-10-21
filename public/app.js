@@ -4514,23 +4514,34 @@ const selfPicks=new Map();
 const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
 /* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
 function selfFixTable(run){
- const found=selfFindings(run);if(!found.length)return '';
- const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'';
- return `<section class="self-fixes"><h4>Findings</h4><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Time lost</th></tr></thead><tbody>
-  ${found.map(f=>`<tr class="${f.pickable?'':'muted'}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
-   <td>${esc(f.problem)}${f.evidence?`<small>${esc(f.evidence)}</small>`:''}</td><td>${esc(f.proposal||'')}${f.file?`<small><code>${esc(f.file)}</code></small>`:''}</td><td>${esc(FIX_WORD[f.fix]||f.fix||'')}</td><td>${esc(m(f.costMins))}</td></tr>`).join('')}
- </tbody></table></section>`;
+ const found=selfFindings(run).sort((x,y)=>(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
+ const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'',top=Math.max(1,...found.map(f=>f.costMins||0));
+ const fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
+ const ev=e=>Array.isArray(e)?e.join(', '):e||'';
+ return `<section class="self-fixes"><div class="self-fixes-head"><div><h4>Findings</h4><p>${esc(plural(found.length,'finding'))} · ${esc(plural(fixable.length,'fix','fixes'))} you can apply${lost?` · ${esc(m(lost))} lost in total`:''}</p></div>
+  ${fixable.length?`<label class="self-all"><input type="checkbox" data-change="selfPickAll" data-run="${esc(run.id)}" ${all?'checked':''}>Select all fixable</label>`:''}</div>
+  <div class="self-table-wrap"><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Time lost</th></tr></thead><tbody>
+  ${found.map(f=>`<tr class="${f.pickable?'':'muted'}${picked.has(f.i)?' picked':''}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
+   <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
+   <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
+   <td><span class="self-where w-${esc(f.fix||'none')}">${esc(FIX_WORD[f.fix]||f.fix||'')}</span></td>
+   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:'<span>not measured</span>'}</td></tr>`).join('')}
+ </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
 const FIX_WORD={library:'Library',project:'Project',engine:'Pulsar engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Pulsar before the agent started, and what the agent found costing it. */
 function selfLedger(run){
  const l=run?.selfTimeline?.ledger;if(!l)return run?.selfTimeline?.error?`<p class="hint">${icon('alert')}Pulsar could not build the timeline: ${esc(run.selfTimeline.error)}</p>`:'';
- const m=n=>n==null?'not recorded':tlDur(n*6e4);
- const rows=[['Opened to Pulsar clear',m(l.toClearMins)],['Agent working',`${m(l.agentMins)} over ${plural(l.runs,'run')}`],['Idle after hand-backs',m(l.idleAfterHandbackMins)],['Reviewer wait',m(l.humanWaitMins)],['Opened to landed',m(l.totalMins)]];
+ const m=n=>n==null?'not recorded':tlDur(n*6e4),total=l.totalMins||0;
+ const parts=[['agent','Agent working',l.agentMins],['wait','Reviewer wait',l.humanWaitMins],['idle','Idle after hand-backs',l.idleAfterHandbackMins]].filter(([, ,v])=>v>0);
+ const rest=Math.max(0,total-parts.reduce((n,[, ,v])=>n+v,0));if(rest)parts.push(['rest','Checks and queues',rest]);
+ const stats=[['Opened to landed',m(l.totalMins),''],['Opened to Pulsar clear',m(l.toClearMins),''],['Agent working',m(l.agentMins),plural(l.runs,'run')],['Reviewer wait',m(l.humanWaitMins),''],['Idle after hand-backs',m(l.idleAfterHandbackMins),'']];
  const flags=[l.stalemateRuns&&`${plural(l.stalemateRuns,'run')} in stalemates`,l.busyHandbacks&&`${plural(l.busyHandbacks,'hand-back')} while checks still ran`,l.carriedPushes&&`${plural(l.carriedPushes,'push','pushes')} carried a failure`,l.earlyPushes&&`${plural(l.earlyPushes,'push','pushes')} before results were in`].filter(Boolean);
- return `<section class="self-ledger"><h4>Where the time went</h4><dl>${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${flags.length?`<p class="hint">${esc(flags.join(' · '))}</p>`:''}${run.selfTimeline.note?`<p class="hint">${esc(run.selfTimeline.note)}</p>`:''}
-</section>`;
+ return `<section class="self-ledger"><h4>Where the time went</h4>
+  <div class="self-stats">${stats.map(([k,v,sub],i)=>`<div class="self-stat${i?'':' lead'}"><span>${esc(k)}</span><strong>${esc(v)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</div>`).join('')}</div>
+  ${total&&parts.length?`<div class="self-bar" role="img" aria-label="Time breakdown">${parts.map(([k,t,v])=>`<i class="k-${k}" style="flex:${v}" title="${esc(`${t}: ${m(v)}`)}"></i>`).join('')}</div><div class="self-legend">${parts.map(([k,t,v])=>`<span><i class="k-${k}"></i>${esc(t)} ${esc(m(v))}</span>`).join('')}</div>`:''}
+  ${flags.length?`<div class="self-flags">${flags.map(f=>`<span>${icon('alert')}${esc(f)}</span>`).join('')}</div>`:''}${run.selfTimeline.note?`<p class="hint">${esc(run.selfTimeline.note)}</p>`:''}</section>`;
 }
 function selfState(pr){
  const run=selfRuns(pr)[0],landed=pr.state!=='OPEN';
@@ -5614,6 +5625,7 @@ const changes={
  project:t=>{setProject(t.value);writeRoute();render();},
  onboardingRun:t=>{ui.onboardingRunId=t.value;render();},
  selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
+ selfPickAll:t=>{const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;selfPicks.set(run.id,new Set(t.checked?selfFindings(run).filter(f=>f.pickable).map(f=>f.i):[]));refreshModal();},
  selfPick:t=>{const set=selfPicks.get(t.dataset.run)||new Set();t.checked?set.add(Number(t.value)):set.delete(Number(t.value));selfPicks.set(t.dataset.run,set);refreshModal();},
  bulkPR:t=>{ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,t.value])]:ui.bulkPRs.filter(id=>id!==t.value);render();},
  bulkAll:t=>{const ids=[...document.querySelectorAll('[data-change="bulkPR"]:not(:disabled)')].map(x=>x.value);ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,...ids])]:ui.bulkPRs.filter(id=>!ids.includes(id));render();},
