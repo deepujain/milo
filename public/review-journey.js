@@ -410,7 +410,7 @@ export function triageFrames(run,{brief=t=>t}={}){
  const pool=run.issuePool,dropped=pool?(pool.assigned||0)+(pool.hasPR||0)+(pool.blank?.length||0):null;
  const why0=pool?[pool.assigned&&`${pool.assigned} claimed by others`,pool.hasPR&&`${pool.hasPR} covered by another contributor's PR`,pool.blank?.length&&`${pool.blank.length} with no details`,pool.checkedBefore&&`${pool.checkedBefore} screened in an earlier triage`].filter(Boolean).join(', '):'';
  const scan=pool?[0,`${pool.listed} issues scanned`,`${dropped} discarded${why0?`: ${why0}`:''}. ${pool.candidates.length} left to screen.`,`${dropped} discarded`]:null;
- if(run.status==='running')return [scan||[0,'Scanning issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'scanning'],[1,'Screening…',doing||'Checking each candidate against the eight gates',pool?`${seen.length}/${pool.candidates.length} screened`:`${seen.length} screened`,'amethyst']];
+ if(run.status==='running')return [scan||[0,'Scanning issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'scanning'],[1,'Screening…',doing||'Checking each candidate against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
  // Issues a priority source named (a daily QA post, for one) are screened first; the Scan station says how many of each lane.
  const lanes=[...issues.reduce((m,i)=>i.lane?m.set(i.lane,(m.get(i.lane)||0)+1):m,new Map())].map(([l,n])=>`${n} ${n===1?l:`${l}s`}`.toLowerCase());

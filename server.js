@@ -532,16 +532,18 @@ async function tidyText(text){
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.PULSAR_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
-   A write run without selected PRs (Launch, project Repair) holds the whole repository. At most MAX_AGENTS run at
+   A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
-const MAX_AGENTS=10;
-const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
+// How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
+const AGENT_LIMITS={min:1,max:20,default:10};
+const maxAgents=()=>Number.isInteger(store.state.settings.maxAgents)?store.state.settings.maxAgents:AGENT_LIMITS.default;
+const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start this when one finishes.`;
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
- if(processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
+ if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
  const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));
  if(!clash)return;
@@ -685,7 +687,7 @@ function drainPRQueue(){
  prQueueDrain=drainQueue(queue,{
   start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true}),
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
-  full:()=>processes.size>=MAX_AGENTS,save:()=>{store.save();broadcast();},
+  full:()=>processes.size>=maxAgents(),save:()=>{store.save();broadcast();},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,
  }).catch(e=>console.error('PR queue stopped:',e.message)).finally(()=>{prQueueDrain=null;if(store.state.prQueue!==queue)drainPRQueue();});
 }
@@ -693,7 +695,7 @@ function drainPRQueue(){
 async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  if(shuttingDown)throw new Error('Pulsar is shutting down.');
- if(batchId===null&&processes.size>=MAX_AGENTS)throw busyError(agentLimitMessage());
+ if(batchId===null&&processes.size>=maxAgents())throw busyError(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  // A Goal that was waiting on GitHub when Pulsar restarted carries on in the same run.
  const waited=data.continueGoal?store.state.runs.find(r=>r.id===data.continueGoal&&r.resumeGoal):null,waitedNext=waited?.prNext;
@@ -716,7 +718,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Pulsar owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Pulsar work on ${watchedPRs.length>1?'them':'it'}.`);
- if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=MAX_AGENTS)throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Pulsar is shutting down.':agentLimitMessage());
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
@@ -1211,6 +1213,7 @@ const server = http.createServer(async(req,res)=>{
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
+      if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
@@ -1346,7 +1349,7 @@ const server = http.createServer(async(req,res)=>{
       free:item=>freeSlots(store.state.projects.find(p=>p.id===item.projectId),store.state.prs),
       triage:item=>startCommand({command:'status',target:item.projectId,issueTask:'discover',issueUrls:[]},batch.id,{projectReport:false}),
       launch:(item,url)=>startCommand({command:'launch',target:item.projectId,issueTask:'implement',issueUrls:[url],publish:batch.publish,merge:false},batch.id,{projectReport:false}),
-      wait:run=>until(()=>run.finishedAt),waitSlot:()=>until(()=>processes.size<MAX_AGENTS),
+      wait:run=>until(()=>run.finishedAt),waitSlot:()=>until(()=>processes.size<maxAgents()),
       save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
      return json(res,202,batch);
     }

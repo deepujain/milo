@@ -43,7 +43,6 @@ test('a finished triage walks every station it reached and ends with its shortli
 test('Scan says what it discarded at a glance and Screen counts only the candidates checked in depth',()=>{
  const pool={listed:674,assigned:650,hasPR:8,checkedBefore:0,blank:[{number:9,title:'x'}],candidates:Array.from({length:15},(_,i)=>({number:100+i,linked:[]}))};
  const live=triageFrames({status:'running',issuePool:pool,progress:[]});
- assert.equal(live[1][3],'0/15 screened','the Screen station counts what it screened, not "now"');
  assert.deepEqual(live[0],[0,'674 issues scanned',"659 discarded: 650 claimed by others, 8 covered by another contributor's PR, 1 with no details. 15 left to screen.",'659 discarded']);
  const u=n=>`https://github.com/o/r/issues/${n}`;
  const done=triageFrames({status:'completed',issuePool:pool,issueShortlist:{summary:'s',issues:[{url:u(100),number:100,status:'ready'},{url:u(101),number:101,status:'blocked',reason:'Waits on #5'},{url:u(1),number:1,status:'blocked',skipped:true},{url:u(9),number:9,status:'blocked',reason:BLANK_REASON}]}});

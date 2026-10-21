@@ -250,8 +250,8 @@ const projectPRs=p=>state.prs.filter(pr=>inProject(pr,p));
 const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(String(a.updatedAt||a.observedAt||''));
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
-// Mirrors the server: one write agent per repository, at most MAX_AGENTS at once.
-const MAX_AGENTS=10;
+// Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
+const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
 // Mirrors the server: a project run holds only its projects that have not finished; All projects views are held while it runs.
@@ -267,7 +267,7 @@ function holdsWork(r,want,prIds,issueUrls,issueTask){
 function agentBlocker(repos=viewRepos(),prIds){
  if(batchHolds(repos))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns();
- if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
+ if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
  const r=runs.find(r=>holdsWork(r,want,prIds));
  if(!r)return '';
@@ -284,7 +284,7 @@ function busyRun(repos=viewRepos(),prIds){
 function busyShort(repos,prIds){
  if(batchHolds(repos))return 'Project run in progress';
  const r=busyRun(repos,prIds);
- if(!r)return `${MAX_AGENTS} agents running`;
+ if(!r)return `${maxAgents()} agents running`;
  const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
@@ -293,16 +293,16 @@ const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
 function issueBlocker(repo,url,task='implement'){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns(),want=String(repo).toLowerCase();
- if(runs.length>=MAX_AGENTS)return `${MAX_AGENTS} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
+ if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Pulsar runs at once. Actions unlock when one finishes.`;
  const r=runs.find(r=>holdsWork(r,new Set([want]),[],url?[url]:[],task));
  if(!r)return '';
  return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
 }
 const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 // Reviews are read-only in a scratch clone, so as on the server only the agent cap holds them back.
-const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<MAX_AGENTS)return null;
+const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())return null;
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
- return {long:`${MAX_AGENTS} agents are running (${what.join(', ')}), the most Pulsar runs at once. Review unlocks when one finishes.`,short:`${MAX_AGENTS} agents busy`};};
+ return {long:`${maxAgents()} agents are running (${what.join(', ')}), the most Pulsar runs at once. Review unlocks when one finishes.`,short:`${maxAgents()} agents busy`};};
 function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
@@ -1210,7 +1210,7 @@ function actionAvailability(action,selected,p){
  if(['repair','goal','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
- if(action==='goal'){const free=MAX_AGENTS-activeRuns().length;if(selected.length>free)return free>0?`Pulsar runs ${MAX_AGENTS} agents at once, one Goal per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
+ if(action==='goal'){const free=maxAgents()-activeRuns().length;if(selected.length>free)return free>0?`Pulsar runs ${maxAgents()} agents at once, one Goal per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
  if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
  return '';
 }
@@ -2371,7 +2371,7 @@ function batchDialog(action){
    </section>
   </div><div class="dialog-col">
    ${writes?`<section class="dialog-section"><h3>Permissions</h3>
-    ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most '+MAX_AGENTS+' agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
+    ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most '+maxAgents()+' agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
    ${action==='status'?standingSection('status',null,d.standing):''}
@@ -2527,7 +2527,7 @@ function bulkDialog(){
  const serial=ui.bulkMode==='serial',label=ACTIONS[ui.bulkFix].label,comments=[...close,...ask];
  const row=({pr,step},i)=>{const p=projectOf(pr);return `<li><span>${serial?`<b class="bulk-step">${i+1}</b>`:''}${esc(p?.name||pr.repo)} #${pr.number}</span><span class="bulk-what">${esc(BULK_WHAT[step.kind]||label)}</span><small>${esc(step.kind==='fix'?prNext(pr).label:step.ask.title)}</small></li>`;};
  const how=serial?`One agent takes these in order. Each ${esc(label)} finishes before the next step starts.`
-  :`${fix.length?`${esc(label)} runs one agent per PR, up to ${MAX_AGENTS} at once; the rest wait their turn on this page.`:''}${comments.length?' Comments post right away.':''}`;
+  :`${fix.length?`${esc(label)} runs one agent per PR, up to ${maxAgents()} at once; the rest wait their turn on this page.`:''}${comments.length?' Comments post right away.':''}`;
  openModal(`<form id="bulk-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('zap')}</span><div><h2 id="dialog-title">Start on ${plural(all.length,'PR')}</h2><p>${how} ${comments.length?'Each comment is posted as you, and is checked again when its turn comes.':''}</p></div></header>
   <ul class="bulk-list">${(serial?all:[...fix,...close,...ask]).map(row).join('')}</ul>
   ${comments.length?`<details class="advanced bulk-comments"><summary>Comments to post (${comments.length})</summary>${comments.map(({pr,step})=>`<p class="hint"><strong>#${pr.number}</strong> ${esc(step.ask.text)}</p>`).join('')}</details>`:''}
@@ -5049,6 +5049,7 @@ function settingsPage(){
    <p class="hint pad agent-intro">Pick the agent Pulsar starts for reviews, fixes and commands. The choice applies to new runs.</p>
    <div class="agent-list" role="radiogroup" aria-label="Agent Pulsar runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
    <p class="hint pad">Both agents get the same permissions. Nothing is pushed unless you allow Push for that run.</p>
+   <div class="setting-row"><span><strong>Agents at once</strong><small>The most agents Pulsar runs together, 1 to 20. Others wait for a free slot.</small></span><input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once"></div>
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
@@ -5295,7 +5296,7 @@ const actions={
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
  launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:pickableIssues(p),mustResearch=!one&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
-  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?`#${esc(one.number)}`:plural(urls.length,'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?'':(mustResearch?switchRow('researchFirst',true,'Research first, then pause','Triage could not confirm every selected issue is ready, so Research rechecks them on current main first. Nothing changes until you read the brief and move forward.',true):switchRow('researchFirst',true,'Research first, then pause','On: the agent explains the issue and writes a checklist without changing anything. You read it and choose to move forward. Off: it implements straight away.'))}${mustResearch?'':switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}${plan&&one?claimSection(p,one):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||activeRuns().length>=MAX_AGENTS:urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?`#${esc(one.number)}`:plural(urls.length,'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Pulsar rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">#${esc(i?.number)}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?'':(mustResearch?switchRow('researchFirst',true,'Research first, then pause','Triage could not confirm every selected issue is ready, so Research rechecks them on current main first. Nothing changes until you read the brief and move forward.',true):switchRow('researchFirst',true,'Research first, then pause','On: the agent explains the issue and writes a checklist without changing anything. You read it and choose to move forward. Off: it implements straight away.'))}${mustResearch?'':switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}${plan&&one?claimSection(p,one):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||activeRuns().length>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=(run&&runProjects(run)[0])||project(),has=id=>(p?.policy||[]).some(x=>x.id===id);
   const own=has('ai-no-replies'),w=run?.savedWork;
@@ -5550,6 +5551,7 @@ const changes={
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
+ maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Pulsar now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
