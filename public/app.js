@@ -3031,9 +3031,12 @@ const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.na
 const E2E_AREA_COLORS=['#7c3aed','#0891b2','#d97706','#2563eb','#c026d3','#0d9488','#4f46e5','#a16207'];
 // An E2E job named "Area: test" belongs to that area; its lane shows the area as a colored tag and the test as its label.
 const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|Dispatched) E2E/i.test(c.name||''))return c;const m=/^([A-Z][^:]{1,29}):\s*(.+)$/.exec(c.name||'');if(!m)return c;const rest=m[2].replace(/\s+\/\s+.*$/,'');return {...c,area:m[1],label:rest.length>36?`${rest.slice(0,35)}…`:rest};};
-const islandLanes=st=>{const cats=st.cats.map(c=>withArea(c,st.station)),areas=[...new Set(cats.map(c=>c.area).filter(Boolean))],color=a=>E2E_AREA_COLORS[areas.indexOf(a)%E2E_AREA_COLORS.length];
+// E2E lanes grouped by area, in the order areas first appear, each lane carrying its area's color.
+const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
+ return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
+const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
  return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
-const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
+const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor&&['pass','run'].includes(c.state)?` style="--tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
 const lanesRunning=cats=>Boolean(cats?.some(c=>c.state==="run")&&!cats.some(c=>c.state==="fail"));
@@ -3767,7 +3770,7 @@ function e2eLanes(pr,now=Date.now()){
  const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
  return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)),[JS.queue]:gateLanes(pr,JS.queue)});
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr))),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */

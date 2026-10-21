@@ -931,6 +931,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.on.is-warn .jl-gem{border-color:var(--topaz);color:var(--topaz-ink)}
 .jl-lane.is-warn .jl-lane-lit{background:var(--topaz);box-shadow:0 0 6px var(--topaz)}
 .jl-lane.is-skip .jl-lane-lit{background:var(--line-strong);box-shadow:none}
+.jl-lane.has-area.is-pass .jl-lane-lit,.jl-lane.has-area.is-run .jl-lane-lit{background:var(--area);box-shadow:0 0 6px var(--area)}
 .jl-lane-dot.is-pass{--tone:var(--emerald)}.jl-lane-dot.is-fail{--tone:var(--ruby)}.jl-lane-dot.is-warn{--tone:var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
 .jl-island.flip .jl-island-pill{left:calc(-242px - var(--tw,300px));transform-origin:calc(242px + var(--tw,300px)) 0}
