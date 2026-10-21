@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -167,4 +167,10 @@ test('Settings sets one worktree folder for every project, not one project check
  assert.match(app,/api\('\/api\/settings',\{worktreeRoot:data\.get\('worktreeRoot'\)/);
  assert.match(server,/store\.state\.settings\.worktreeRoot\|\|=worktreeBase\(\);/);
  assert.equal((server.match(/dataDir,worktrees:worktreeBase\(\),/g)||[]).length,3,'every checkout lookup clones under the worktree folder');
+});
+
+test('a Codex stream retry is progress, not the run error; a real error still is',()=>{
+  assert.equal(agentEvent('codex',{type:'error',message:'Reconnecting... 1/5 (stream disconnected before completion: An error occurred)'}).kind,'retry');
+  assert.equal(agentEvent('codex',{type:'error',message:'stream disconnected before completion'}).kind,'error');
+  assert.equal(agentEvent('codex',{type:'turn.failed',error:{message:'Reconnecting... 5/5'}}).kind,'error');
 });
