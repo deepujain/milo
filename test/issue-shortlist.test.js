@@ -12,6 +12,8 @@ test('a NemoClaw triage that neither read nor reported its QA source carries the
  assert.deepEqual(read.accessGaps,[]);assert.deepEqual(read.sources,[{what:'Daily QA post',read:'October 20'}]);
  const told=requirePrioritySource(parseShortlist(nemo({accessGaps:[{what:'Slack',reason:'not signed in',fix:'sign in'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
  assert.equal(told.accessGaps[0].what,'Slack','a reported gap stands as reported');
+ assert.deepEqual(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw',branchOf:'nvidia--nemoclaw'}).accessGaps,[],'a branch project such as v1 has no daily QA post to read');
+ assert.equal(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw'}).accessGaps.length,1);
  assert.deepEqual(requirePrioritySource(parseShortlist(block([issue]),'owner/repo'),'owner/repo').accessGaps,[],'a project without an outside source needs none');
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.match(p,/Read it with that service's own tool, such as a Slack tool for a Slack post: the rule against GitHub connectors covers GitHub only\. Never stand in a label for it/);
@@ -133,4 +135,14 @@ test('triage screens a priority source the adapter names first, keeps it private
  assert.match(adapter,/Slack `#nemoclaw-situation-room` \(channel `C0ALN454EH4`\)/);
  assert.match(adapter,/test blockers, then release blockers, then VDR scope/);
  assert.match(adapter,/never quote, link or cite it, its channel, its bug-tracker IDs or its go\/no-go call in any issue, PR, commit or comment/);
+});
+
+test('a branch project triage, such as v1, never reads or misses the default branch QA post',async()=>{
+ const {dropBranchSourceGaps}=await import('../lib/issue-shortlist.js');
+ const p={id:'v',repo:'NVIDIA/NemoClaw',branch:'v1',branchOf:'m'},t=commandPrompt({issueTask:'discover',scope:[p]},'/r');
+ assert.match(t,/v1 branch project: .*do not read it, do not report it as an access gap/);assert.doesNotMatch(t,/read it first/);
+ assert.match(commandPrompt({issueTask:'discover',scope:[{id:'m',repo:'NVIDIA/NemoClaw'}]},'/r'),/read it first/);
+ const gap=w=>({what:w,reason:'r',fix:'f'}),state={projects:[{id:'m'},p],runs:[{projectIds:['v'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack'),gap('Project fields')]}},{projectIds:['m'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack')]}}]};
+ dropBranchSourceGaps(state);
+ assert.deepEqual(state.runs.map(r=>r.issueShortlist.accessGaps.map(g=>g.what)),[['Project fields'],['Daily NemoClaw SWQA status post in Slack']]);
 });
