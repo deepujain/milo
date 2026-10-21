@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {transientAgentError,AGENT_RETRY_MINUTES} from '../lib/agent-runtime.js';
+
+test('a model service outage is worth another try; a failure of the work is not', () => {
+  assert.equal(transientAgentError('Selected model is at capacity. Please try a different model.'),true);
+  for(const t of ['Overloaded','429 Too Many Requests','HTTP 503 Service Unavailable','stream disconnected before completion','read ECONNRESET'])assert.equal(transientAgentError(t),true,t);
+  for(const t of ['Run timed out after 60 minutes.','The agent did not return a decision.','HTTP 403 listing repository runners',''])assert.equal(transientAgentError(t),false,t);
+  assert.ok(AGENT_RETRY_MINUTES.reduce((a,b)=>a+b,0)>=90,'tries span well over an hour');
+});
+
+test('an agent turn cut off by the model service resumes the same conversation after a wait', () => {
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/if\(code===0\|\|run\.status==='stopped'\|\|shuttingDown\|\|!transientAgentError\(why\)\|\|n>=AGENT_RETRY_MINUTES\.length\)return code;/);
+  assert.match(server,/if\(run\.threadId\)c=agentResumeCommand\(/);
+});
+
+test('a Goal or Launch that ended on an error is carried on by Pulsar, a few times a day at most', () => {
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
+  assert.match(server,/if \(!last \|\| last\.status !== 'failed' \|\| last\.carriedOn \|\| last\.resumeGoal/,'only an error, once per dead run');
+  assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
+});

@@ -12,7 +12,7 @@ import {postReview,PostError} from './lib/review-post.js';
 import {goalDecision,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity} from './lib/local-activity.js';
@@ -800,8 +800,24 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const cmd=command(prompt);
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
    const fresh=message=>command(`${stall?prompt.replace(stall,''):prompt}\n\nPULSAR GOAL: ${message}`);
-   // One agent turn. A Goal calls it again to resume the same conversation for the next round.
+   /* One agent turn. A Goal calls it again to resume the same conversation for the next round. A turn the model's
+      service cut off (capacity, overload, a dropped stream) is tried again after a wait, resuming the conversation, so
+      one outage does not end the work. */
    const once=async(c,label)=>{
+    for(let n=0;;n++){
+     const code=await turn(c,label);
+     const why=String(run.error||run.diagnostics||'');
+     if(code===0||run.status==='stopped'||shuttingDown||!transientAgentError(why)||n>=AGENT_RETRY_MINUTES.length)return code;
+     const mins=AGENT_RETRY_MINUTES[n];
+     addProgress(run,'review',`${worker.label} stopped on a model error: ${why.replace(/\s+/g,' ').slice(0,200)}. Pulsar tries again in ${mins} minute${mins>1?'s':''} (try ${n+2} of ${AGENT_RETRY_MINUTES.length+1}), resuming the same conversation.`);store.save();broadcast();
+     for(const until=Date.now()+mins*60000;Date.now()<until&&run.status!=='stopped'&&!shuttingDown;)await new Promise(r=>setTimeout(r,5000));
+     if(run.status==='stopped'||shuttingDown)return code;
+     run.error=undefined;run.diagnostics='';
+     if(run.threadId)c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,prompt:'Your last turn was cut off by a model service error before it finished. Continue from where you stopped. Check the current state first (git status, the PR head, what already ran and was pushed) and do not repeat a step that already completed. Then finish the turn as it asked, ending with the same report and pulsar-prs block.'});
+     label=`Resumed ${worker.label} after a model error`;
+    }
+   };
+   const turn=async(c,label)=>{
    const child=spawn(runtime.binary,c.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    let buffer='';const track=reportTracker();clearTimeout(timer);timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
@@ -1776,6 +1792,31 @@ async function resumeGoals() {
   }
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();
+/* A Goal or Launch that ended on an error, not a decision, leaves its open PR with no one moving it. Pulsar starts the
+   Goal again with the same permissions, at most CARRY_MAX times a day per PR, so a persistent error does not loop. */
+const CARRY_MAX = 3, CARRY_DAY = 864e5;
+async function carryOnGoals() {
+  if (shuttingDown) return;
+  const now = Date.now(), active = r => ['running', 'queued'].includes(r.status);
+  for (const pr of store.state.prs.filter(p => p.state === 'OPEN' && !p.watch)) {
+    const mine = store.state.runs.filter(r => r.kind === 'command' && (r.prIds || []).includes(pr.id));
+    if (mine.some(active)) continue;
+    const last = mine.find(r => r.action === 'goal' || r.action === 'launch');
+    if (!last || last.status !== 'failed' || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
+    if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
+    const target = last.projectIds?.[0] || store.state.projects.find(p => p.repo === last.scope?.[0] && !p.branchOf)?.id;
+    const markReady = last.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : last.permissions?.markReady;
+    last.carriedOn = true; store.save();
+    try {
+      const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
+        direction: `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+      run.carriedFrom = last.id; store.save(); broadcast();
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ended on an error, so Pulsar started the Goal again.`, pr.id);
+    } catch (e) { last.carryError = e.message; store.save(); }
+  }
+}
+setInterval(() => { void carryOnGoals(); }, 120000).unref();
+setTimeout(() => { void carryOnGoals(); }, 20000).unref();
 
 function shutdown() {
   if (shuttingDown) return;
