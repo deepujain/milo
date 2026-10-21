@@ -47,7 +47,7 @@ test('no candidates says what to do next, and a running triage shows where it is
  assert.equal(live.at(-1)[1],'Screening…');assert.equal(live.at(-1)[2],'Checking #12');
  const line=JSON.stringify({url:'https://github.com/o/r/issues/7',title:'Seven',status:'blocked',reason:'x'});
  const counted=triageFrames({status:'running',scope:['o/r'],output:`[PULSAR_ISSUE] ${line}\n`,progress:[{kind:'message',text:`[PULSAR_ISSUE] ${line}`}]});
- assert.equal(counted.at(-1)[2],'1 screened so far. Latest: #7 Seven','raw issue lines never show as the caption');
+ assert.equal(counted.at(-1)[2],'1 checked in depth so far. Latest: #7 Seven','raw issue lines never show as the caption');
 });
 
 test('the ruled-out caption breaks the count down by reason',()=>{

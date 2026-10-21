@@ -403,7 +403,7 @@ export function triageFrames(run,{brief=t=>t}={}){
  const said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
  // The agent's per-issue lines are data for the table; the caption counts them instead of printing them.
  const seen=run.status==='running'?liveIssues(run.output,run.scope?.[0]):[],latest=seen.at(-1);
- const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
+ const doing=latest?`${seen.length} checked in depth so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
  if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',doing||'Checking each issue against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
  // Issues a priority source named (a daily QA post, for one) are screened first; the List station says how many of each lane.

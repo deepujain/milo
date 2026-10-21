@@ -1418,7 +1418,7 @@ function issueHeroLine(run,ready,selected,unsure=[]){
  if(selected.length)return unsure.length?`${plural(selected.length,'issue')} selected. Research rechecks each one on current main and pauses with a brief before anything changes.`:`${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
  if(ready.length)return `${plural(ready.length,'issue')} ready to work on. Select them in the results below, then Launch.`;
  if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
- return `Pulsar skips issues assigned to others and keeps screening open issues for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
+ return `Pulsar screens all open issues: it rules out those already taken, then checks the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
 }
 /* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
 function triageWorkspace(p){
@@ -1650,6 +1650,11 @@ function issuePickPanel(p,busy,block){
  </aside>`;
 }
 const TRIAGE_READY=3;
+// Screening is the whole pass: every open issue listed, those already taken or blank ruled out at once, the rest checked in depth.
+function screeningLine(pool,own,issues){
+ const ruled=own.filter(i=>i.skipped).length+(pool?.blank?.length||0),deep=own.filter(i=>!i.skipped).length,ready=issues.filter(i=>i.status==='ready').length;
+ return [`Screening ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} ruled out as taken`:'',`${deep} checked in depth, ${ready} of ${TRIAGE_READY} ready`].filter(Boolean).join(' · ');
+}
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
  if(run.status==='running')return 'In progress';
@@ -1745,7 +1750,7 @@ function issueRunDetails(run,p){
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const read=run.issueShortlist?.sources||[],ranked=read.length?`<p class="issue-ranked hint">${icon("check")}Ranked by ${read.map(r=>esc(r.what+(r.read?` (${r.read})`:""))).join(", ")}</p>`:"";
- const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> Screening · ${(n=>`${n} screened, ${issues.filter(i=>i.status==='ready').length} of ${TRIAGE_READY} ready so far`)(own.filter(i=>!i.skipped).length)}${(n=>n?` · ${n} skipped as already taken`:'')(own.filter(i=>i.skipped).length)}</p>`:'';
+ const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[PULSAR_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report and log stay folded until asked for.
