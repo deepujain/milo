@@ -3026,7 +3026,13 @@ const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped
  return !failed?`${c.passed}/${c.ran}${u} passed`:c.passed?`${c.passed}/${c.ran}${u} · ${failed} failed`:`${failed}${u} failed`;};
 const islandTitle=c=>c.finding?c.reason:c.whereNote||"";
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
-const islandLanes=st=>st.cats.map((c,k)=>`<li class="jl-lane is-${c.state}" style="top:${islandLaneY(k)}px" title="${esc(islandTitle(c))}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");
+// Lanes in one E2E area share a color, so the tests that cover an area read as one group.
+// Not red or green: those already mean failed and passed on the same lane.
+const E2E_AREA_COLORS=['#7c3aed','#0891b2','#d97706','#2563eb','#c026d3','#0d9488','#4f46e5','#a16207'];
+// An E2E job named "Area: test" belongs to that area; its lane shows the area as a colored tag and the test as its label.
+const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|Dispatched) E2E/i.test(c.name||''))return c;const m=/^([A-Z][^:]{1,29}):\s*(.+)$/.exec(c.name||'');if(!m)return c;const rest=m[2].replace(/\s+\/\s+.*$/,'');return {...c,area:m[1],label:rest.length>36?`${rest.slice(0,35)}…`:rest};};
+const islandLanes=st=>{const cats=st.cats.map(c=>withArea(c,st.station)),areas=[...new Set(cats.map(c=>c.area).filter(Boolean))],color=a=>E2E_AREA_COLORS[areas.indexOf(a)%E2E_AREA_COLORS.length];
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3730,7 +3736,8 @@ function dispatchLanes(pr){
  // One run alone would only repeat the station, so it opens as one lane per test it runs, failed setup included.
  const only=members.length===1&&members[0].state!=='stale'?members[0]:null,list=only?.list||[],tests=list.some(j=>'test' in j)?list.filter(j=>j.test):list.filter(j=>j.state!=='skipped'&&(j.phase==='runtime'||j.state==='failed'));
  if(tests.length>1)return tests.map((j,k)=>{const state=GATE_STATE[j.state]||'warn',short=j.name.replace(/\s+\/\s+.*$/,'');
-  return {...plainLane(`dispatch-${only.id}:${k}`,j.name,'rocket',state,{pass:'passed',fail:'failed',run:j.state==='pending'?'queued':'running'}[state]||j.state,`${j.name}.\nPart of ${only.name}.`),gate:false,label:short.length>36?`${short.slice(0,35)}…`:short,waiting:j.state==='pending'};});
+  const [,area,rest]=/^([^:]{2,30}):\s*(.+)$/.exec(short)||[],text=rest||short;
+  return {...plainLane(`dispatch-${only.id}:${k}`,j.name,'rocket',state,{pass:'passed',fail:'failed',run:j.state==='pending'?'queued':'running'}[state]||j.state,`${j.name}.\n${area?`E2E area: ${area}. `:''}Part of ${only.name}.`),gate:false,area,label:text.length>36?`${text.slice(0,35)}…`:text,waiting:j.state==='pending'};});
  return members.map(m=>{const state=GATE_STATE[m.state]||'run',all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
   const plumb=unit==='tests'?(all.passed||0)+(all.failed||0)+(all.running||0)-total:0,attempt=m.attempt>1?` Attempt ${m.attempt}.`:'';
   const note=[m.note||'',plumb?`Plus ${plural(plumb,'setup or summary job')} (${all.passed||0}/${(all.passed||0)+(all.failed||0)+(all.running||0)} jobs passed in all).`:'',attempt.trim()].filter(Boolean).join(' ');

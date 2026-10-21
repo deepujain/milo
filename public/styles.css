@@ -908,6 +908,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane .jl-gem .icon{width:13px;height:13px}
 .jl-lane-label{position:absolute;left:calc(var(--tw,300px) + 22px);top:-18px;display:grid;justify-items:start;gap:2px;white-space:nowrap}
 .jl-lane-label b{max-width:212px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:620;color:var(--muted);transition:color .3s}
+.jl-lane.has-area .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
+.jl-area{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--area);vertical-align:1px}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
