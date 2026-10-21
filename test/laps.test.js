@@ -203,3 +203,17 @@ test('jobs of a workflow named for E2E are E2E on the timeline, not CI, wherever
   assert.deepEqual(lapSpans(x).ci,[{from:'2026-10-21T14:07:00Z',to:'2026-10-21T14:24:00Z'}],'CI ends with its own run');
   assert.deepEqual(lapSpans(x).e2e,[{from:'2026-10-21T14:34:03Z',to:'2026-10-21T14:44:32Z'}]);
 });
+
+test('one rule places every hosted check: image jobs are Images even in an E2E workflow, its other jobs E2E, the rest CI', async () => {
+  const {hostedStation}=await import('../public/readiness.js');
+  const flow='E2E / Self-Hosted PR Qualification';
+  assert.equal(hostedStation({workflowName:flow,name:'build-sandbox-images'}),'images');
+  assert.equal(hostedStation({workflowName:flow,name:'llama.cpp on generic NVIDIA GPU'}),'e2e');
+  assert.equal(hostedStation({workflowName:'CI / Pull Request',name:'checks'}),'ci');
+  const c=(name,wf,st,a,b)=>({__typename:'CheckRun',name,status:st,conclusion:st==='COMPLETED'?'SUCCESS':null,startedAt:a,completedAt:b,checkSuite:{workflowRun:{workflow:{name:wf}}}});
+  const x=[c('build-sandbox-images',flow,'COMPLETED','2026-10-21T15:20:00Z','2026-10-21T15:35:00Z'),c('llama.cpp on generic NVIDIA GPU',flow,'QUEUED','2026-10-21T15:41:41Z','')];
+  assert.deepEqual(lapStations(x),{ci:null,images:'passed',rabbit:null,e2e:'running'},'images finished; only E2E still runs');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/list=all\.filter\(x=>hostedStation\(x\.c\)!=='e2e'\)/,'the CI and Images stations leave E2E jobs to the E2E station');
+  assert.match(app,/named&&hostedStation\(named\)==='e2e'\?JS\.e2e/,'waiting on an E2E job lights the E2E station');
+});

@@ -20,6 +20,10 @@ const CATEGORIES=[
 const QUALIFY=new Set(['e2e','images']);
 export const CHECK_CATEGORIES=CATEGORIES.map(([id,name])=>[id,name]);
 const E2E_CATEGORY=CATEGORIES.find(([id])=>id==='e2e');
+/* The station a hosted check reports to, the same on the timeline, the stations and the ticket: image jobs are Images
+   wherever they run, other jobs of a workflow named for E2E (a self-hosted PR qualification, say) are E2E, the rest CI. */
+export const E2E_FLOW=/^E2E\b/i;
+export const hostedStation=c=>category(c)[0]==='images'?'images':E2E_FLOW.test(c.workflowName||'')?'e2e':'ci';
 export const category=c=>c.e2e?E2E_CATEGORY:CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
 /* Marks the checks a project's adapter names as its E2E: e2e is the suite a check belongs to, or "select" for the job
    that picks the suites. Returns new check objects; checks of a project without such lines come back unmarked. */

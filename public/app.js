@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
@@ -3598,7 +3598,7 @@ function groupLane(id,name,list,at,now){
  return gated.length?{...lane,where:`${gated.length} need approval`,whereNote:`Waiting for a maintainer to approve: ${[...new Set(gated.map(x=>x.c.workflowName))].join(', ')}.`}:lane;
 }
 function hostedLanes(pr,images,now=Date.now()){
- const {at,list}=hostedJobs(pr,now),fam=new Map();
+ const {at,list:all}=hostedJobs(pr,now),fam=new Map(),list=all.filter(x=>hostedStation(x.c)!=='e2e');
  for(const x of list){const f=familyOf(x.c.workflowName||(x.c.context?'':x.c.name));if(!fam.has(f))fam.set(f,[]);fam.get(f).push(x);}
  /* A workflow that is mostly image jobs belongs to Images whole; in any other workflow its image jobs still go to Images and
     the rest to CI, the way the timeline splits them, so a station never misses checks its timeline bar shows. */
@@ -3714,6 +3714,12 @@ function gateLanes(pr,station,{jobs=true}={}){
 /* One lane per dispatched E2E run, counted in jobs. Runs that started from the default branch say so, because they are
    matched to the head by PR number and time rather than by commit. */
 const PHASE_WHERE={runtime:'tests failed','image build':'image build failed',cleanup:'cleanup failed'};
+// Jobs of a workflow named for E2E sit on the E2E station, one lane per workflow, as on the timeline's E2E row.
+function hostedE2ELanes(pr,now=Date.now()){
+ const {at,list}=hostedJobs(pr,now),fam=new Map();
+ for(const x of list.filter(x=>hostedStation(x.c)==='e2e')){const f=familyOf(x.c.workflowName);if(!fam.has(f))fam.set(f,[]);fam.get(f).push(x);}
+ return [...fam].map(([f,l])=>groupLane(`e2e:${f}`,f,l,at,now));
+}
 function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
  if(!members.length)return row?[plainLane('dispatch-none','Dispatched E2E','rocket','warn',row.state==='needs-assessment'?'activity unknown':'not run yet',row.reason)]:[];
@@ -3750,7 +3756,7 @@ function e2eLanes(pr,now=Date.now()){
  const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
  return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??dispatchLanes(pr),[JS.queue]:gateLanes(pr,JS.queue)});
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
@@ -3915,8 +3921,8 @@ function launchedFrom(pr){
 const STATION_NAME={pr:'push'};
 function imagesTrouble(pr,at,states=['failed','blocked']){
  if(at!==JS.ci)return at;
- const bad=ownChecks(pr).filter(c=>states.includes(checkState(c)));
- return bad.length&&bad.every(c=>IMAGE_CATS.includes(category(c)[0]))?JS.images:at;
+ const bad=ownChecks(pr).filter(c=>states.includes(checkState(c))),where=new Set(bad.map(hostedStation));
+ return bad.length&&where.size===1&&!where.has('ci')?JS[[...where][0]]:at;
 }
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
@@ -3973,7 +3979,7 @@ function liveFrame(pr,run,local,worktree=local){
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
   // A Goal waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
-  if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),at=/E2E/i.test(w)?JS.e2e:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
+  if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Goal round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
@@ -4015,9 +4021,9 @@ function liveFrame(pr,run,local,worktree=local){
   const shown=failing.length>2?failing.slice(0,1):failing,more=failing.length>2?` and ${failing.length-1} more`:'';
   const still=checks.pending?` ${plural(checks.pending,'check')} still running.`:'';
   const captionHtml=failing.length?`${shown.map(c=>c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.name)}">${esc(label(c))}</a>`:esc(label(c))).join(' and ')}${more} failed on the pushed head.${esc(still)}`:'';
-  return {...base,...lap,station:trouble===JS.images?JS.images:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
+  return {...base,...lap,station:[JS.images,JS.e2e].includes(trouble)?trouble:JS.ci,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:`${named?`${named} failed on the pushed head.`:`${plural(checks.failed,'check')} failing on the pushed head.`}${still}`,captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
- if(checks.pending)return {...base,...lap,station:own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci,status:'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh};
+ if(checks.pending)return (at=>({...base,...lap,station:at,status:at===JS.e2e?'E2E running':at===JS.images?'Images building':'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh}))(own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci);
  // E2E recommendations alone are what E2E runs next, so only findings stop the orb at the Advisor.
  if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:`${JOURNEY_STATIONS[JS.review][1]} failed${subs[JS.review]?`: ${subs[JS.review]}`:''}.`,detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
