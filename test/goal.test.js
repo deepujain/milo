@@ -351,6 +351,7 @@ test('a Goal waiting on GitHub when Pulsar restarts carries on in the same run',
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
  assert.match(server,/if \(goalWaiting\(run, child\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a waiting Goal resumable');
+ assert.match(server,/else if \(goalTurn\(run\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a Goal stopped mid-turn resumable too');
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !goalWaiting\(/,'a waiting Goal does not hold a dev restart');
  assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
  assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');

@@ -1789,6 +1789,7 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 // A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
+function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal); }
 async function resumeGoals() {
   for (const run of store.state.runs.filter(r => r.resumeGoal)) {
     // A server already stopping again leaves the Goal for the next one to pick up.
@@ -1840,7 +1841,9 @@ function shutdown() {
   shuttingDown = true;
   for (const [id, child] of processes) {
     const run = store.state.runs.find(r => r.id === id);
-    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Pulsar restarted while the Goal waited on GitHub; it carries on when Pulsar starts.'; } }
+    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Pulsar restarted while the Goal waited on GitHub; it carries on when Pulsar starts.'; }
+      // A Goal stopped mid-turn keeps its worktree and history, so it carries on rather than waiting for someone to restart it.
+      else if (goalTurn(run)) { run.resumeGoal = true; run.direction = String(run.direction || '').includes('Pulsar restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Pulsar restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Pulsar restarted during an agent turn; the Goal carries on when Pulsar starts.'; } }
     child?.kill('SIGTERM');
   }
   store.save();store.flush();
