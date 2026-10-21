@@ -33,3 +33,24 @@ test('an E2E setup failure says what to do in one short sentence', () => {
   const src=readFileSync(new URL('../public/pr-status.js',import.meta.url),'utf8');
   assert.match(src,/label:'E2E setup failed',detail:'Its setup failed before its tests started; rerun it or fix the setup\.'/);
 });
+
+test('capacity recovery executes the saved-session retry and reconciles completed publication',async()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
+ const {agentResumeCommand}=await import('../lib/agent-runtime.js');
+ for(const agent of ['codex','cursor']){
+  const run={threadId:'published-session',status:'running'},calls=[];
+  let clock=0;
+  const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
+  // Execute the server's retry closure, advancing its wait without wall-clock delay.
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[]);
+  assert.equal(await once({args:['first'],input:'initial'},'start'),0);
+  assert.equal(calls.length,2);
+  assert.ok(calls[1].args.includes('published-session'));
+  const prompt=agent==='codex'?calls[1].input:calls[1].args.at(-1);
+  assert.match(prompt,/git status, the PR head, what already ran and was pushed/);
+  assert.match(prompt,/do not repeat a step that already completed/);
+  assert.equal(run.error,undefined);
+ }
+});

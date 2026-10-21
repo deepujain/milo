@@ -257,12 +257,12 @@ test('after an E2E repair push the agent leaves the next dispatch to Pulsar',()=
  assert.match(src,/After a push, do not dispatch E2E yourself/);
 });
 
-test('each round repairs in one evidence-based batch and pushes once',()=>{
- const p=resumePrompt({round:2,message:'x'});
- assert.match(p,/Repair in one evidence-based batch/);
- assert.match(p,/cancelled, superseded, flaky or infrastructure ones, which need a rerun or a note, not code/);
- assert.match(p,/reproduce each one this PR caused locally/);
- assert.match(p,/push once.*never push a partial fix/s);
+test('resumes reuse lifecycle guidance instead of repeating the initial instructions',()=>{
+ const p=resumePrompt({round:2,message:'The unit job failed on abc1234'});
+ assert.match(p,/saved stage guidance and any policy refresh/);
+ assert.match(p,/The unit job failed on abc1234/);
+ assert.doesNotMatch(p,/THE GOAL:|Before reporting blocked|Read .*SKILL/);
+ assert.ok(p.length<1000);
 });
 
 test('a cancelled check that passed on its rerun is not a failure for the Goal',()=>{
@@ -435,13 +435,11 @@ test('a wrong review-bot finding is challenged once with evidence, never argued 
  assert.match(d.message,/challenged once on its thread with evidence/);
  assert.match(d.message,/PR Review Advisor reads no PR comments, so never answer it on the PR/);
 });
-test('every Goal round carries the goal: all stations green, each failure analyzed and fixed in one batched push',()=>{
- for(const p of [GOAL_FIRST,resumePrompt({round:3,message:'x'})]){
-  assert.match(p,/THE GOAL: fix the issue this PR exists for/);
-  assert.match(p,/CI, images, PR Advisor, CodeRabbit, E2E/);
-  assert.match(p,/batch every fix into one repair, one commit and one push/);
-  assert.match(p,/comes back is analyzed and fixed again, not handed back/);
- }
+test('the initial Goal carries the lifecycle contract and later rounds retain it by reference',()=>{
+ assert.match(GOAL_FIRST,/THE GOAL: fix the issue this PR exists for/);
+ assert.match(GOAL_FIRST,/CI, images, PR Advisor, CodeRabbit, E2E/);
+ assert.match(GOAL_FIRST,/batch every fix into one repair, one commit and one push/);
+ assert.match(resumePrompt({round:3,message:'x'}),/same permissions, same standing instructions and direction/);
 });
 
 test('runs, PRs and queued work saved under loop load as Goal',async()=>{

@@ -1,3 +1,4 @@
+import {stageGuidance} from './lib/stage-guidance.js';
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
@@ -827,12 +828,19 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     }
    };
    const turn=async(c,label)=>{
+    const guidance=await stageGuidance({root,scope:spec.scope,dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
+    c={...c,args:[...c.args]};
+    const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;
+    if(worker.agent==='cursor')c.args[c.args.length-1]=c.args.at(-1).replace(duplicate,'Apply the attached stage guidance.');else c.input=c.input.replace(duplicate,'Apply the attached stage guidance.');
+    if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
+    appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
    const child=spawn(runtime.binary,c.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    let buffer='';const track=reportTracker();clearTimeout(timer);timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[PULSAR_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
+   if(code===0){run.stageManifest=guidance.manifest;store.save();}
    processes.set(run.id,null);return code;
    };
    const kept=waited?.goalStage==='rounds';
