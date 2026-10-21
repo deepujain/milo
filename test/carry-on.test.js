@@ -19,6 +19,7 @@ test('an agent turn cut off by the model service resumes the same conversation a
 test('a Goal or Launch that ended on an error is carried on by Pulsar, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
-  assert.match(server,/if \(!last \|\| last\.status !== 'failed' \|\| last\.carriedOn \|\| last\.resumeGoal/,'only an error, once per dead run');
+  assert.match(server,/if \(!last \|\| !\(last\.status === 'failed' \|\| atDraft\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'only an error or a draft stop, once per run');
+  assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Pulsar take the PR out');
   assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
 });

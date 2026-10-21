@@ -30,6 +30,21 @@ test('a branch project adapter becomes its own project next to the repository pr
  assert.equal(next.name,'Widget next');assert.equal(next.branch,'next');assert.equal(next.branchOf,'acme--widget');
  assert.equal(next.contributionLimit,4);assert.equal(next.url,'https://github.com/acme/widget/tree/next');
  assert.equal(next.adapter,join(root,'projects/widget-next/SKILL.md'));
+ assert.equal(next.draftExitOptIn,false,'a repository that does not opt in to draft exit does not opt its branch in');
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('a branch project leaves draft wherever its repository does, unless its own adapter keeps drafts manual',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pulsar-branch-draft-'));
+ try{
+ const open='Canonical repository: https://github.com/acme/widget\n- Draft exit: eligible for opt-in automation after a clean repair';
+ for(const [slug,content] of [['widget',open],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nPulsar discovery: branch project'],['widget-lts','Canonical repository: https://github.com/acme/widget\nTarget branch: `lts`\nPulsar discovery: branch project\n- Draft exit: manual']]){
+  const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
+ }
+ const projects=await discoverProjects(root),by=id=>projects.find(p=>p.id===id);
+ assert.equal(by('acme--widget').draftExitOptIn,true);
+ assert.equal(by('acme--widget--next').draftExitOptIn,true,'the branch inherits it');
+ assert.equal(by('acme--widget--lts').draftExitOptIn,false,'its own adapter can keep drafts manual');
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('project discovery joins registry and nested adapters, deduplicates, and preserves provider/scope',async()=>{
