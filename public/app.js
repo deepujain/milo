@@ -251,6 +251,13 @@ const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(Strin
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
 // Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
+// Where each project's checkout is, the source every worktree branches from; one outside the worktree folder is marked.
+function checkoutList(){
+ const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,''),rows=Object.entries(state.settings.workspaces||{}).sort(([a],[b])=>a.localeCompare(b));
+ if(!rows.length)return '';
+ const out=rows.filter(([,d])=>root&&!String(d).startsWith(root+'/')).length;
+ return `<details class="checkout-list"><summary>Project checkouts · ${plural(rows.length,'project')}${out?` · ${out} outside the worktree folder`:''}</summary><ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong> <code>${esc(d)}</code>${root&&!String(d).startsWith(root+'/')?' <small class="muted">outside the worktree folder</small>':''}</li>`).join('')}</ul></details>`;
+}
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
@@ -5056,9 +5063,10 @@ function settingsPage(){
    <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
-    <label class="field-label" for="settings-workspace">Local checkout${p?` for <strong>${esc(p.name)}</strong>`:' · default'}</label>
-    <input class="field" id="settings-workspace" name="workspace" value="${esc(state.settings.workspaces?.[p?.repo.toLowerCase()]||state.settings.workspace||'')}" placeholder="/Users/you/projects/repository">
-    <p class="hint">Pulsar verifies the repository remote and uses a separate worktree for each run. ${p?'Choose “All projects” in Workspace to edit the default.':'Pick a project in Workspace to set its own path.'}</p>
+    <label class="field-label" for="settings-worktrees">Worktree folder · all projects</label>
+    <input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees">
+    <p class="hint">Every run gets its own worktree at &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/pr-N or issue-N, and a project Pulsar has to clone goes to &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/checkout.</p>
+    ${checkoutList()}
     <p class="error-text" role="alert" data-form-error></p>
     <div class="row-actions"><button class="button primary" type="submit">${icon('check')}Save settings</button></div>
    </form>
@@ -5671,7 +5679,7 @@ const submits={
  }),
  'settings-form':form=>submitForm(form,async()=>{
   const data=new FormData(form);
-  await api('/api/settings',{workspace:data.get('workspace'),repo:project()?.repo,reducedMotion:data.has('reducedMotion')});
+  await api('/api/settings',{worktreeRoot:data.get('worktreeRoot'),reducedMotion:data.has('reducedMotion')});
   await api('/api/projects/discover',{});await load();toast('Settings saved.');
   form.querySelector('[type="submit"]').disabled=false;
  })

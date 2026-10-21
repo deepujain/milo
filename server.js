@@ -530,6 +530,8 @@ async function tidyText(text){
 // Defaults to the folder holding Pulsar's own checkout, so project worktrees sit beside it. A separate data folder
 // (tests, sandboxes) keeps its worktrees inside it.
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.PULSAR_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
+// Settings shows the one folder every project's worktrees and fresh clones live under, so it is saved from the start.
+store.state.settings.worktreeRoot||=worktreeBase();
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':''};}
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
@@ -578,7 +580,7 @@ async function startRun(pr, action) {
     let timer;
     try {
       const workspace = store.state.settings.workspaces?.[pr.repo.toLowerCase()] || store.state.settings.workspace;
-      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,dataDir,exec,you});
+      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,dataDir,worktrees:worktreeBase(),exec,you});
       const directory=checkout.directory;
       const work = join(worktreeHome(worktreeBase(),pr.repo),`pr-${pr.number}-review-${run.id.slice(0,8)}`);
       await mkdir(dirname(work),{recursive:true});
@@ -745,7 +747,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const dirs=[];
    if(!spec.readOnly&&spec.command!=='bootstrap')for(const p of spec.scope){
      const override=spec.scope.length===1&&data.workspace,configured=override||store.state.settings.workspaces?.[p.repo.toLowerCase()];
-     const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,adapter:p.adapter,dataDir,exec,you,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
+     const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,adapter:p.adapter,dataDir,worktrees:worktreeBase(),exec,you,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
      dirs.push(checkout.directory);
      store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=checkout.directory;
      addProgress(run,'prepare',`Checkout ready: ${p.repo}`);run.output+=`Checkout ready: ${p.repo}\n`;store.save();broadcast();
@@ -1066,7 +1068,7 @@ async function liveActivity(){
       if(saved)return saved;
       const project=repoProject(repo);
       const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
-      return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,exec:noClone,you}).catch(()=>null))?.directory;
+      return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,worktrees:worktreeBase(),exec:noClone,you}).catch(()=>null))?.directory;
     }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
     if(!liveCache.at)await liveCache.pending;
     else if(stale)await Promise.race([liveCache.pending,new Promise(r=>setTimeout(r,10000))]);
@@ -1214,6 +1216,8 @@ const server = http.createServer(async(req,res)=>{
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
+      if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
+       if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
