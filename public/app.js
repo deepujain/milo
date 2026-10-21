@@ -1651,9 +1651,10 @@ function issuePickPanel(p,busy,block){
 }
 const TRIAGE_READY=3;
 // Scan discards the issues settled at a glance; Screen checks the candidates left in depth.
-function screeningLine(pool,own,issues){
- const ruled=own.filter(i=>i.skipped).length+(pool?.blank?.length||0),deep=own.filter(i=>!i.skipped).length,ready=issues.filter(i=>i.status==='ready').length;
- return [`Scanned ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} discarded`:'',`${deep} screened, ${ready} of ${TRIAGE_READY} ready`].filter(Boolean).join(' · ');
+function screeningLine(pool,own,issues,done){
+ const blank=new Set((pool?.blank||[]).map(b=>b.number)),ruled=own.filter(i=>i.skipped).length+blank.size,deep=own.filter(i=>!i.skipped&&!blank.has(i.number)).length;
+ const picked=issues.filter(i=>i.status==='ready'||done&&i.status==='needs-assessment').length;
+ return [`${done?'Scanned':'Screening'} ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} ruled out as taken`:'',`${deep} checked in depth, ${picked} of ${TRIAGE_READY} ${done?'shortlisted':'ready'}`].filter(Boolean).join(' · ');
 }
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
@@ -1750,7 +1751,7 @@ function issueRunDetails(run,p){
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const read=run.issueShortlist?.sources||[],ranked=read.length?`<p class="issue-ranked hint">${icon("check")}Ranked by ${read.map(r=>esc(r.what+(r.read?` (${r.read})`:""))).join(", ")}</p>`:"";
- const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues)}</p>`:'';
+ const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[PULSAR_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report and log stay folded until asked for.

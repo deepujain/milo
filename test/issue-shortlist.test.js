@@ -156,5 +156,5 @@ test('triage keeps screening until enough are ready, never stopping at a number 
  const many=Array.from({length:120},(_,i)=>({...issue,url:`https://github.com/owner/repo/issues/${i+1}`}));
  assert.equal(parseShortlist(block(many),'owner/repo').issues.length,120,'a long screening still returns its shortlist');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/`Scanned \$\{plural\(pool\?\.listed\|\|own\.length,'issue'\)\}`,ruled\?`\$\{ruled\} discarded`:'',`\$\{deep\} screened, \$\{ready\} of \$\{TRIAGE_READY\} ready`/,'screening covers every listed issue: those ruled out at once and those checked in depth');
+ assert.match(app,/\$\{done\?'Scanned':'Screening'\} \$\{plural\(pool\?\.listed\|\|own\.length,'issue'\)\}`,ruled\?`\$\{ruled\} ruled out as taken`:'',`\$\{deep\} checked in depth, \$\{picked\} of \$\{TRIAGE_READY\} \$\{done\?'shortlisted':'ready'\}`/,'Screening … ready while it runs, Scanned … shortlisted once done');
 });
