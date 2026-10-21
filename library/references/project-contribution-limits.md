@@ -19,6 +19,7 @@ repository-specific live cap overrides this registry when lower.
 | Inspect AI | UKGovernmentBEIS/inspect_ai | 4 | None stated | Upstream removed its former cap; accepted-issue policy still applies |
 | Inspect Petri | meridianlabs-ai/inspect_petri | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | Inspect Evals | UKGovernmentBEIS/inspect_evals | 5 | Unknown | Pulsar default; dashboard restored by user decision 2026-10-16. Upstream accepts PRs only from contributors listed in `APPROVED_CONTRIBUTORS.md`; check eligibility before any launch. |
+| Kubernetes | kubernetes/kubernetes | 5 | Unknown | Pulsar default; AGENTS.md and CONTRIBUTING.md inspected 2026-10-21; delegated community policy and full Prow requirements unverified. Bootstrap only, local preparation; no publication or schedule authorized. |
 | Leaflet | Leaflet/Leaflet | 5 | Unknown | No lower public cap found |
 | Megatron-LM | NVIDIA/Megatron-LM | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | NAT | NVIDIA/NeMo-Agent-Toolkit | 5 | Unknown | `docs/source/resources/contributing/index.md` and `AGENTS.md` have no numeric cap; checked 2026-09-17 |
