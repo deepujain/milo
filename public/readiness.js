@@ -114,7 +114,7 @@ function gateRows(pr,facts){
   if(raw==='skipped')return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,reason:'Skipped this head, so it has not evaluated it yet. It usually runs once CI passes.',url:w.url,at:w.updatedAt||w.startedAt};
   const b=w.blockers,n=b?.count,areas=b?.areas?.length?` (${b.areas.join(', ')})`:'',e2e=b?.e2e,failed=state==='failed';
   const incomplete=failed&&w.incomplete,coverage=failed&&!incomplete&&e2e?.count>0;
-  const e2eText=coverage?`${e2e.count} E2E ${e2e.count===1?'recommendation':'recommendations'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''} for the E2E station to run on this head`:'';
+  const e2eText=coverage?`E2E coverage asked for in ${e2e.count} ${e2e.count===1?'area':'areas'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''}; the E2E station runs the suites that cover ${e2e.count===1?'it':'them'} on this head`:'';
   /* No code findings, only recommended E2E: the gate job goes red, yet PRs merge on it, so it is advice that picks what
      the E2E station runs after the Advisor, not a blocker. */
   const recommends=coverage&&!n;

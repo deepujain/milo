@@ -2999,7 +2999,7 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
  if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Pulsar evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running'),waiting=cats.filter(c=>c.state==='run'&&c.waiting).length;
- if(failed)return `${failed} failed`;
+ if(failed)return total?`${failed} of ${total} failed`:`${failed} failed`;
  const stale=cats.filter(c=>c.stale).length;
  if(stale&&!failed&&!running)return `${stale} need rerun${passed?`, ${passed}/${total} passed`:''}`;
  // Once every counted lane passed, lanes that did not run are left to the hover.
@@ -3692,7 +3692,7 @@ function gateJobLanes(x,run){
  return run.jobs.list.map((j,k)=>{const done=/^Specialist\b/i.test(j.name)&&j.state==='success',found=done&&blockedBy(j.name,areas),asked=done&&!found&&blockedBy(j.name,asks);
   const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
   const state=found?'fail':asked||waits?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
-  const word=found?'blocking finding':asked?'E2E recommended':waits?`${x.tally.e2e} E2E recommended`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
+  const word=found?'blocking finding':asked?'asked for E2E':waits?`no findings · ${plural(x.tally.e2e,'E2E area')}`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
   return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Goal dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
@@ -3958,7 +3958,8 @@ function liveFrame(pr,run,local,worktree=local){
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
- else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`${gate.tally.e2e} E2E recommended`;subTones[JS.review]='warn';}
+ // No code findings is a pass; its E2E recommendations are areas the E2E station's suites cover, not a count of tests.
+ else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`passed · ${plural(gate.tally.e2e,'E2E area')}`;subTones[JS.review]='pass';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
     ran on this head and an approval stay. */

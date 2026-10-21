@@ -12,7 +12,7 @@ test('a gate blocked on E2E coverage or a crashed reviewer is not a code repair'
  const {nextAction}=await import('../public/pr-status.js');
  const g={name:`Advisor after CI PR #1 head ${H} base x gate true`,status:'completed',conclusion:'failure',url:'https://run/1',id:7};
  const coverage=readiness(basePR({evidence:{head:H,linked:[{...g,jobs:{total:15,passed:14,failed:1,failedNames:['Require no Advisor blockers']},blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}}),facts());
- assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. 2 E2E recommendations \(a, b\) for the E2E station/);
+ assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. E2E coverage asked for in 2 areas \(a, b\); the E2E station runs the suites that cover them/);
  // Its gate job is red, yet PRs merge on it: only recommended E2E is advice for the E2E station, not a blocker.
  assert.equal(row(coverage,'gate:Advisor after CI').state,'advisory');assert.equal(row(coverage,'gate:Advisor after CI').owner,null);
  assert.deepEqual(row(coverage,'gate:Advisor after CI').tally.e2eAreas,['a','b']);

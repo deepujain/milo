@@ -73,7 +73,7 @@ test('Related work at Issue skips other repositories and the epic, and is not co
 
 test('the PR Advisor station shows one lane per job its run created, with how each ended', async () => {
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  const src=['const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/const blockedBy=[\s\S]*?\nfunction gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
+  const src=['const plural=','const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/const blockedBy=[\s\S]*?\nfunction gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
   const lanes=new Function('clockMins',src+';return gateJobLanes;')(ms=>`${Math.round(ms/6e4)}m`)({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[
     {name:'Specialist / Security',state:'success',startedAt:'2026-10-13T20:00:00Z',completedAt:'2026-10-13T20:04:00Z'},
     {name:'Specialist / Delivery',state:'failure'},{name:'Publish report',state:'skipped'},{name:'Require no Advisor blockers',state:'in_progress'}]}});
@@ -88,9 +88,9 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   const asked=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:0,areas:[],e2e:2}},{blockers:{count:0,e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}},jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
-  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['warn','E2E recommended'],['warn','E2E recommended'],['pass','passed'],['warn','2 E2E recommended']]);
+  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['warn','asked for E2E'],['warn','asked for E2E'],['pass','passed'],['warn','no findings · 2 E2E areas']]);
   assert.match(asked[3].reason,/found no code problems.*the Goal dispatches that E2E next/);
-  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking\)\{subs\[JS\.review\]=`\$\{gate\.tally\.e2e\} E2E recommended`;subTones\[JS\.review\]='warn';\}/);
+  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking\)\{subs\[JS\.review\]=`passed · \$\{plural\(gate\.tally\.e2e,'E2E area'\)\}`;subTones\[JS\.review\]='pass';\}/);
   // The orb stops at the Advisor only on findings; E2E recommendations alone move it on to what runs next.
   assert.match(app,/if\(gate\?\.state==='failed'\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
   const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];
