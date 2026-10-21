@@ -255,3 +255,10 @@ test('the repair runs on the middle lane, along the rail into its push marker',(
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/if\(items\.some\(it=>it\.k==='agent'\)\)\{if\(count%2===0\)count\+\+;const m=\(count-1\)\/2;/);
 });
+
+test('a repair tooltip says what it was fixing and what the agent reported doing',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const tip=\(k,r,s\)=>k==='agent'&&s\.tone!=='wait'\?repairTip\(r,s\):/);
+  assert.match(app,/review comments from \$\{people\.join\(', '\)\}\$\{asked\?' \(changes requested\)':''\}/);
+  assert.match(app,/\$\{why\?`\\nFixing: \$\{why\}`:''\}\$\{did\?`\\nDone: \$\{did\}`:''\}/);
+});

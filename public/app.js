@@ -4309,7 +4309,18 @@ function jlTimeline(pr,run=null){
  // Where each agent ended: its last round's row, unless it is still running.
  rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
   if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.goal?.end?.kind==='rfr'?'pass':'stop',why:run.goal?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
- const tip=(k,r,s)=>`${name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ /* A repair says what it was for: what stood open when its round began (people's review comments, CodeRabbit, a station
+    that failed in the round before, failing CI), and what the agent reported doing once its round ended. */
+ const fixing=r=>{const i=rows.indexOf(r),prev=rows[i-1],from=prev?prev.from:r.from-864e5,bot=l=>/coderabbit/i.test(l||''),robot=l=>/\[bot\]$/.test(l||'');
+  const rv=(pr.reviews||[]).filter(v=>{const t=Date.parse(v.submittedAt);return t>=from&&t<=r.from&&['CHANGES_REQUESTED','COMMENTED'].includes(v.state)&&!robot(v.author?.login);});
+  const people=[...new Set(rv.filter(v=>!bot(v.author?.login)).map(v=>`@${v.author.login}`))],asked=rv.some(v=>v.state==='CHANGES_REQUESTED'&&!bot(v.author?.login));
+  const last=prev?.pushes.at(-1);
+  return [...new Set([...(people.length?[`review comments from ${people.join(', ')}${asked?' (changes requested)':''}`]:[]),...(rv.some(v=>bot(v.author?.login))?['CodeRabbit findings']:[]),
+   ...(prev?prev.stops.map(st=>st.label):[]),...(last&&ciTone(last.l)==='fail'?[`failing CI on ${last.l.oid.slice(0,7)}`]:[])])].join('; ');};
+ const reported=(r,s)=>{if(!s.run?.report||rows.filter(x=>x.round?.run===s.run).at(-1)!==r||s.open)return '';
+  return String(s.run.report).split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/`/g,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').replace(/\s+/g,' ').trim().slice(0,260);};
+ const repairTip=(r,s)=>{const why=fixing(r),did=reported(r,s);return `Repair${s.open?' (still running)':s.tone==='fail'?' (failed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${why?`\nFixing: ${why}`:''}${did?`\nDone: ${did}`:''}`;};
+ const tip=(k,r,s)=>k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
  // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
