@@ -4344,9 +4344,13 @@ function jlTimeline(pr,run=null){
   if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&tlGroup(p.tone)===tlGroup(s.tone)){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
   return out.map(s=>({k,s}));};
  // A paused agent is not drawn: the hosted runs it waits on already fill that stretch.
- const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c.filter(s=>s.tone!=='wait'))).sort((a,b)=>a.s.a-b.s.a),ends=[];
+ /* The agent's work is packed first and its lane then swapped with the middle one, so the repair runs along the round's
+    rail into its push marker and the checks branch above and below it. */
+ const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c.filter(s=>s.tone!=='wait'))).sort((a,b)=>(a.k==='agent')===(b.k==='agent')?a.s.a-b.s.a:a.k==='agent'?-1:1),ends=[];
   for(const it of items){const a=x(it.s.a),b=Math.max(a+1.2/z,x(it.s.b));let i=ends.findIndex(e=>e+0.4/z<=a);if(i<0){i=ends.length;ends.push(0);}ends[i]=b;it.lane=i;it.l=a;it.w=b-a;}
-  return {items,count:Math.max(1,ends.length)};};
+  let count=Math.max(1,ends.length);
+  if(items.some(it=>it.k==='agent')){if(count%2===0)count++;const m=(count-1)/2;for(const it of items)it.lane=it.lane===0?m:it.lane===m?0:it.lane;}
+  return {items,count};};
  const runSeg=(r,{k,s,lane,l,w})=>{if(s.parts){const what=k==='agent'?'Repair':name(k),tones=worst.filter(t=>s.parts.some(q=>q.tone===t)).map(t=>`${s.parts.filter(q=>q.tone===t).length} ${TL_WORD[t]||t}`).join(', ');
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
@@ -4354,10 +4358,7 @@ function jlTimeline(pr,run=null){
   return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  /* Each check run on a push branches from that push's marker to where the run starts, so a glance shows every check
     started after the push and ran on that commit. Lane geometry follows the .jl-tl-seg and .jl-tl-sha rules. */
- const TL_LANE_PX=16,laneY=lane=>11+lane*TL_LANE_PX+(TL_LANE_PX-3)/2;
- // A push sits on the lane of the repair it ends, so the repair, its push and the checks it starts read as one line.
- const pushY=(r,items,count,at)=>{const rep=items.filter(it=>it.k==='agent'&&it.s.tone!=='wrap').sort((a,b)=>Math.abs(a.s.b-at)-Math.abs(b.s.b-at))[0];return rep?laneY(rep.lane):(count*TL_LANE_PX+22)/2;};
- const links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=pushY(r,items,count,p.at);return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
+ const TL_LANE_PX=16,links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=(count*TL_LANE_PX+22)/2;return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
    const y=11+it.lane*TL_LANE_PX+(TL_LANE_PX-3)/2,down=y>=mid,top=Math.min(y,mid),h=Math.max(1,Math.abs(y-mid)),after=Math.max(0,(it.s.a-p.at));
    return `<i class="jl-tl-link ${down?'down':'up'} k-${it.k}" style="left:${px}%;width:${it.l-px}%;top:${top}px;height:${h}px" title="${esc(`${name(it.k)} on ${p.l.oid.slice(0,7)} started ${after<6e4?'under a minute':tlDur(after)} after the push`)}"></i>`;});}).join('');
  // The orb takes the color of the agent on the latest round, in that round's shade.
@@ -4380,11 +4381,11 @@ function jlTimeline(pr,run=null){
     ${shown.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
      return `<div class="jl-tl-lane ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,count)}">
       ${r.idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${(x(b)-x(a))*z>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
-      <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%;top:${pushY(r,items,count,r.to)}px"></i>
+      <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
       <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${roundName(r)} started ${tlClock(r.from)}`)}"></i>
       ${links(r,items,count)}
       ${items.map(it=>runSeg(r,it)).join('')}
-      ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%;top:${pushY(r,items,count,p.at)}px" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
+      ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
       ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
       ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
