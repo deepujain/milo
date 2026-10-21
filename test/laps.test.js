@@ -244,3 +244,9 @@ test('an agent turn is drawn as repair up to its last push and as wrap-up after 
   assert.match(app,/r\.cells\.agent\.push\(\{\.\.\.seg,b:last,open:false\},\{a:last,b,open,tone:'wrap',run:s\.r,label:'wrap-up'\}\)/);
   assert.match(app,/const tlGroup=t=>t==='wait'\|\|t==='wrap'\?t:'work';/);
 });
+
+test('each check on a push branches from that push marker to where the check starts',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\$\{links\(r,items,count\)\}\n\s*\$\{items\.map\(it=>runSeg\(r,it\)\)\.join\(''\)\}/);
+  assert.match(app,/items\.filter\(it=>it\.k!=='agent'&&\(it\.s\.oid\|\|it\.s\.parts\?\.\[0\]\?\.oid\)===p\.l\.oid&&it\.l>px\)/);
+});

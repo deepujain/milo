@@ -1229,6 +1229,9 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-event.draft::after{border-color:color-mix(in srgb,var(--amethyst) 40%,transparent)}
 .jl-event b{display:block;padding:2px 8px;border-radius:999px;background:var(--surface);border:1px solid color-mix(in srgb,var(--emerald) 45%,transparent);color:var(--emerald-ink,var(--emerald));font-size:10px;font-weight:650;white-space:nowrap}
 .jl-event.draft b{border-color:color-mix(in srgb,var(--amethyst) 40%,transparent);color:color-mix(in srgb,var(--amethyst) 80%,var(--muted))}
+.jl-tl-link{position:absolute;box-sizing:border-box;border-left:1.5px solid var(--tl-c,var(--muted));pointer-events:auto;z-index:2;opacity:.75}
+.jl-tl-link.down{border-bottom:1.5px solid var(--tl-c,var(--muted));border-bottom-left-radius:5px}
+.jl-tl-link.up{border-top:1.5px solid var(--tl-c,var(--muted));border-top-left-radius:5px}
 .jl-tl-sha{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;transform:rotate(45deg);border-radius:2px;background:var(--surface);border:2px solid var(--muted);z-index:4}
 .jl-tl-sha.tone-pass{border-color:var(--emerald)}.jl-tl-sha.tone-fail{border-color:var(--ruby)}.jl-tl-sha.tone-run{border-color:var(--amethyst)}
 .jl-tl-sha.head{background:currentColor;color:var(--amethyst)}
