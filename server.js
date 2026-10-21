@@ -1789,7 +1789,7 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 // A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
-function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal); }
+function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1); }
 async function resumeGoals() {
   for (const run of store.state.runs.filter(r => r.resumeGoal)) {
     // A server already stopping again leaves the Goal for the next one to pick up.
