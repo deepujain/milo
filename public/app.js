@@ -4549,12 +4549,12 @@ function jlSelfPaint(root,pr){
 }
 function selfImproveDialog(pr){
  const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
- const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and makes at most three edits to the Pulsar library under the regularized learning rules. Changes Pulsar's own behavior needs are proposed, not made. It never changes the PR, its repository or GitHub.</p></div></div>
+ const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and recommends a fix for each. It changes nothing: tick the fixes you want and Apply makes them in Pulsar's library or code, tests them and commits locally. It never changes the PR, its repository or GitHub.</p></div></div>
  ${s.run?selfLedger(s.run)+selfFixTable(s.run):''}
  ${(a=>a?`<section class="self-applied"><h4>${a.status==='running'?`Applying ${plural(a.fixes?.length||0,'fix','fixes')}`:'Last apply'}</h4>${runResult(a)}</section>`:'')(applyRuns(pr)[0])}
  ${s.run?runResult(s.run):''}
  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Close</button>${(n=>s.run?.status==='completed'?`<button type="button" class="button" data-do="applySelfFixes" data-id="${esc(pr.id)}" data-run="${esc(s.run.id)}" ${!n||applyRuns(pr)[0]?.status==='running'?'disabled':''}>${icon('wrench')}Apply ${n?`${plural(n,'selected fix','selected fixes')}`:'selected fixes'}</button>`:'')(selfPicks.get(s.run?.id)?.size||0)}<button type="button" class="button primary" data-do="startSelfImprove" data-id="${esc(pr.id)}" ${!landed||busy?'disabled':''}>${icon('sparkles')}${s.run?'Run again':'Start Self-improve'}</button></footer>`;
- openModal(draw(),{label:'dialog-title',render:draw});
+ openModal(draw(),{kind:'dialog wide self-improve',label:'dialog-title',render:draw});
 }
 const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="status"><i></i>GitHub rate limit low, refreshing less often</span>`:'';
 // One PR chip as Live draws it; the Map tab draws the same chips.
