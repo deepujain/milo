@@ -250,3 +250,10 @@ test('each check on a push branches from that push marker to where the check sta
   assert.match(app,/\$\{links\(r,items,count\)\}\n\s*\$\{items\.map\(it=>runSeg\(r,it\)\)\.join\(''\)\}/);
   assert.match(app,/items\.filter\(it=>it\.k!=='agent'&&\(it\.s\.oid\|\|it\.s\.parts\?\.\[0\]\?\.oid\)===p\.l\.oid&&it\.l>px\)/);
 });
+
+test('a push marker and the round rail sit on the lane of the repair the push ends',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const pushY=\(r,items,count,at\)=>\{const rep=items\.filter\(it=>it\.k==='agent'&&it\.s\.tone!=='wrap'\)/);
+  assert.match(app,/class="jl-tl-sha [^"]*" style="left:\$\{x\(p\.at\)\}%;top:\$\{pushY\(r,items,count,p\.at\)\}px"/);
+  assert.match(app,/class="jl-tl-rail" style="[^"]*top:\$\{pushY\(r,items,count,r\.to\)\}px"/);
+});

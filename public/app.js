@@ -4354,10 +4354,12 @@ function jlTimeline(pr,run=null){
   return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  /* Each check run on a push branches from that push's marker to where the run starts, so a glance shows every check
     started after the push and ran on that commit. Lane geometry follows the .jl-tl-seg and .jl-tl-sha rules. */
- const TL_LANE_PX=16,links=(r,items,count)=>{const mid=(count*TL_LANE_PX+22)/2;
-  return r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at);return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
+ const TL_LANE_PX=16,laneY=lane=>11+lane*TL_LANE_PX+(TL_LANE_PX-3)/2;
+ // A push sits on the lane of the repair it ends, so the repair, its push and the checks it starts read as one line.
+ const pushY=(r,items,count,at)=>{const rep=items.filter(it=>it.k==='agent'&&it.s.tone!=='wrap').sort((a,b)=>Math.abs(a.s.b-at)-Math.abs(b.s.b-at))[0];return rep?laneY(rep.lane):(count*TL_LANE_PX+22)/2;};
+ const links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=pushY(r,items,count,p.at);return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
    const y=11+it.lane*TL_LANE_PX+(TL_LANE_PX-3)/2,down=y>=mid,top=Math.min(y,mid),h=Math.max(1,Math.abs(y-mid)),after=Math.max(0,(it.s.a-p.at));
-   return `<i class="jl-tl-link ${down?'down':'up'} k-${it.k}" style="left:${px}%;width:${it.l-px}%;top:${top}px;height:${h}px" title="${esc(`${name(it.k)} on ${p.l.oid.slice(0,7)} started ${after<6e4?'under a minute':tlDur(after)} after the push`)}"></i>`;});}).join('');};
+   return `<i class="jl-tl-link ${down?'down':'up'} k-${it.k}" style="left:${px}%;width:${it.l-px}%;top:${top}px;height:${h}px" title="${esc(`${name(it.k)} on ${p.l.oid.slice(0,7)} started ${after<6e4?'under a minute':tlDur(after)} after the push`)}"></i>`;});}).join('');
  // The orb takes the color of the agent on the latest round, in that round's shade.
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing.
  const newest=[...rows].reverse(),foldable=newest.length>TL_SHOWN+1,unfolded=!foldable||done||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,TL_SHOWN);
@@ -4378,11 +4380,11 @@ function jlTimeline(pr,run=null){
     ${shown.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
      return `<div class="jl-tl-lane ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,count)}">
       ${r.idle.map(([a,b])=>`<i class="jl-tl-idle" style="left:${x(a)}%;width:${x(b)-x(a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}">${(x(b)-x(a))*z>6?`<b>idle ${tlDur(b-a)}</b>`:''}</i>`).join('')}
-      <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%"></i>
+      <i class="jl-tl-rail" style="left:${x(r.from)}%;width:${Math.max(.3,x(r.to)-x(r.from))}%;top:${pushY(r,items,count,r.to)}px"></i>
       <i class="jl-tl-push" style="left:${x(r.from)}%" title="${esc(`${roundName(r)} started ${tlClock(r.from)}`)}"></i>
       ${links(r,items,count)}
       ${items.map(it=>runSeg(r,it)).join('')}
-      ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
+      ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%;top:${pushY(r,items,count,p.at)}px" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
       ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
       ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
