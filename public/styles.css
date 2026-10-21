@@ -2091,3 +2091,4 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .self-cost-bar{display:block;height:6px;margin:6px 0 4px;border-radius:99px;background:var(--amethyst-soft);overflow:hidden}.self-cost-bar.tok{background:var(--sapphire-soft)}
 .self-cost-bar b{display:block;height:100%;background:var(--amethyst)}.self-cost-bar.tok b{background:var(--sapphire)}
 .self-cost small.low{color:var(--ruby-ink)}.self-cost small.good{color:var(--emerald-ink)}
+.self-saving{display:flex!important;gap:5px;align-items:flex-start}.self-saving svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--emerald-ink)}

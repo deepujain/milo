@@ -4533,7 +4533,7 @@ function selfFixTable(run,pr){
   <div class="self-table-wrap"><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Cost</th></tr></thead><tbody>
   ${found.map(f=>`<tr class="${f.pickable?'':'muted'}${picked.has(f.i)?' picked':''}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
    <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
-   <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
+   <td><p>${esc(f.proposal||'')}</p>${f.saving?`<small class="self-saving">${icon('zap')}${esc(f.saving)}</small>`:''}${f.file?`<code>${esc(f.file)}</code>`:''}</td>
    <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
    <td class="self-cost">${selfCost(f,tokens(f),m,top)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
