@@ -3,7 +3,7 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
-import {archiveRun,learningFile,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
@@ -784,7 +784,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(['repair','goal'].includes(spec.command)&&spec.prs.length===1&&!spec.explain&&!spec.decide&&!spec.reviewTask){const p=store.state.prs.find(x=>x.url===spec.prs[0].url);if(p)prompt+=caseFile(store.state.runs.filter(r=>r.id!==run.id),p);}
    if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),projects=store.state.projects,dir=await writePRRecord(pr,{dataDir,projects});
     const tl=await writeTimeline(dir,pr,gh).catch(e=>({error:e.message})),rollup=learningFile(dataDir,pr,projects);
-    run.selfTimeline=tl.ledger?{ledger:tl.ledger,...(tl.note&&{note:tl.note})}:{error:tl.error};store.save();
+    run.selfTimeline=tl.ledger?{ledger:tl.ledger,...(tl.context&&{context:tl.context}),...(tl.note&&{note:tl.note})}:{error:tl.error};store.save();
     prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});}
    if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes);}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
@@ -1805,6 +1805,9 @@ async function resumeGoals() {
   }
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();
+// Self-improve runs from before context totals were kept read them back from their PR's timeline.
+void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='self-improve'&&r.selfTimeline?.ledger&&!r.selfTimeline.context)){const pr=store.state.prs.find(p=>r.prIds?.includes(p.id));if(!pr)continue;
+ try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();
 /* A Goal or Launch that ended on an error, not a decision, leaves its open PR with no one moving it. Pulsar starts the
    Goal again with the same permissions, at most CARRY_MAX times a day per PR, so a persistent error does not loop. */
 const CARRY_MAX = 3, CARRY_DAY = 864e5;

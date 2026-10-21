@@ -4517,21 +4517,24 @@ function selfFixTable(run,pr){
  const proj=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo?.toLowerCase()),where=f=>f.fix==='project'?`${proj?.name||'Project'} adapter`:FIX_WORD[f.fix]||f.fix||'';
  const found=selfFindings(run).sort((x,y)=>y.pickable-x.pickable||(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
  const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'',top=Math.max(1,...found.map(f=>f.costMins||0));
- const fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
+ const ctx=run.selfTimeline?.context,tokens=f=>f.costTokens||(f.kind==='context'?ctx?.guidanceTokens:0)||0,fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
  const ev=e=>Array.isArray(e)?e.join(', '):e||'';
- return `<section class="self-fixes"><div class="self-fixes-head"><div><h4>Findings</h4><p>${esc(plural(found.length,'finding'))} · ${esc(plural(fixable.length,'fix','fixes'))} you can apply${lost?` · ${esc(m(lost))} lost in total`:''}</p></div>
+ return `<section class="self-fixes"><div class="self-fixes-head"><div><h4>Findings</h4><p>${esc(plural(found.length,'finding'))} · ${esc(plural(fixable.length,'fix','fixes'))} you can apply${lost?` · ${esc(m(lost))} lost in total`:''}${found.some(tokens)?` · ${esc(kTok(Math.max(...found.map(tokens))))} tokens of context`:''}</p></div>
   ${fixable.length?`<label class="self-all"><input type="checkbox" data-change="selfPickAll" data-run="${esc(run.id)}" ${all?'checked':''}>Select all fixable</label>`:''}</div>
-  <div class="self-table-wrap"><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Time lost</th></tr></thead><tbody>
+  <div class="self-table-wrap"><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Cost</th></tr></thead><tbody>
   ${found.map(f=>`<tr class="${f.pickable?'':'muted'}${picked.has(f.i)?' picked':''}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
    <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
    <td><p>${esc(f.proposal||'')}</p>${f.file?`<code>${esc(f.file)}</code>`:''}</td>
    <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
-   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:`<span>${f.kind==='context'?'context on every run':'not measured'}</span>`}</td></tr>`).join('')}
+   <td class="self-cost">${f.costMins?`<strong>${esc(m(f.costMins))}</strong><i style="width:${Math.max(6,Math.round(100*f.costMins/top))}%"></i>`:tokens(f)?`<strong>${esc(kTok(tokens(f)))} tokens</strong><small>guidance read</small><i class="tok" style="width:100%"></i>`:'<span>not measured</span>'}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```pulsar-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
 const FIX_WORD={library:'Pulsar library',project:'Project',engine:'Pulsar engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Pulsar before the agent started, and what the agent found costing it. */
+const kTok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n||0);
+/* Context is measured in tokens, not minutes: what guidance took and what output limits cut, across the PR's runs. */
+const selfContext=c=>c?.runs?`<div class="self-context"><span class="self-context-title">Context</span>${[[`${kTok(c.guidanceTokens)} tokens`,`guidance over ${plural(c.runs,'run')}`],[`${kTok(c.cutTokens)} tokens`,'cut by output limits'],[`${c.maxPeakPct??'?'}%`,'peak context window'],[String(c.compactions||0),plural(c.compactions||0,'compaction').replace(/^\d+ /,'')]].map(([v,k])=>`<span><strong>${esc(v)}</strong>${esc(k)}</span>`).join('')}</div>`:'';
 function selfLedger(run){
  const l=run?.selfTimeline?.ledger;if(!l)return run?.selfTimeline?.error?`<p class="hint">${icon('alert')}Pulsar could not build the timeline: ${esc(run.selfTimeline.error)}</p>`:'';
  const m=n=>n==null?'not recorded':tlDur(n*6e4),total=l.totalMins||0;
@@ -4542,6 +4545,7 @@ function selfLedger(run){
  return `<section class="self-ledger"><h4>Where the time went</h4>
   <div class="self-stats">${stats.map(([k,v,sub],i)=>`<div class="self-stat${i?'':' lead'}"><span>${esc(k)}</span><strong>${esc(v)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</div>`).join('')}</div>
   ${total&&parts.length?`<div class="self-bar" role="img" aria-label="Time breakdown">${parts.map(([k,t,v])=>`<i class="k-${k}" style="flex:${v}" title="${esc(`${t}: ${m(v)}`)}"></i>`).join('')}</div><div class="self-legend">${parts.map(([k,t,v])=>`<span><i class="k-${k}"></i>${esc(t)} ${esc(m(v))}</span>`).join('')}</div>`:''}
+  ${selfContext(run.selfTimeline.context)}
   ${flags.length?`<div class="self-flags">${flags.map(f=>`<span>${icon('alert')}${esc(f)}</span>`).join('')}</div>`:''}${run.selfTimeline.note?`<p class="hint">${esc(run.selfTimeline.note)}</p>`:''}</section>`;
 }
 function selfState(pr){
