@@ -48,3 +48,14 @@ test('the timeline is built from the archive alone when GitHub cannot be read, a
  assert.match(t.note,/offline/);assert.equal(t.ledger.runs,1);
  assert.equal(JSON.parse(await readFile(t.file,'utf8')).runs[0].end.kind,'blocked');
 });
+
+test('each pushed head records per-station queue, run time and failures, and the PR totals them',async()=>{
+  const {headStations,lifeFacts}=await import('../lib/self-timeline.js');
+  const ctx=(name,wf,a,b,conclusion='SUCCESS')=>({__typename:'CheckRun',name,status:'COMPLETED',conclusion,startedAt:a,completedAt:b,checkSuite:{workflowRun:{workflow:{name:wf}}}});
+  const s=headStations([ctx('lint','CI / Pull Request','2026-10-21T10:01:00Z','2026-10-21T10:11:00Z'),ctx('unit','CI / Pull Request','2026-10-21T10:05:00Z','2026-10-21T10:21:00Z','FAILURE'),
+   ctx('onboard','E2E / Self-Hosted PR Qualification','2026-10-21T10:30:00Z','2026-10-21T10:40:00Z')],'2026-10-21T10:00:00Z');
+  assert.deepEqual(s.ci,{checks:2,queueMins:1,runMins:20,failed:['unit']});
+  assert.equal(s.e2e.queueMins,30);assert.equal(s.e2e.runMins,10);
+  const f=lifeFacts({runs:[],heads:[{head:'a',at:'2026-10-21T10:00:00Z',stations:s,failed:['unit']},{head:'b',at:'2026-10-21T11:00:00Z',stations:{ci:{checks:2,queueMins:0,runMins:15,failed:[]}},failed:[]}]});
+  assert.deepEqual(f.stations.ci,{heads:2,runMins:35,queueMins:1,failedHeads:1,failures:{unit:1}});
+});
