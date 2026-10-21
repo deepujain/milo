@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {TRIAGE_GATES,dependencyLabel,skippedEntries,liveIssues,triageFrames,triageLanes,triageReason,triageReasonLabel,TJ_STATIONS,TJ_RULED} from '../public/review-journey.js';
+import {TRIAGE_GATES,dependencyLabel,skippedEntries,liveIssues,triageFrames,triageLanes,triageReason,triageReasonLabel,TJ_STATIONS,BLANK_REASON,TJ_RULED} from '../public/review-journey.js';
 import {readFile as readSource} from 'node:fs/promises';
 import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandPrompt,maintainerDirection} from '../lib/commands.js';
@@ -30,14 +30,23 @@ test('ruled-out lanes count the blocked issues by reason',()=>{
 
 test('a finished triage walks every station it reached and ends with its shortlist',()=>{
  const f=triageFrames(run);
- assert.deepEqual(TJ_STATIONS.map(x=>x[1]),['List','Screen','Shortlist'],'each station names the step, not its outcome');
+ assert.deepEqual(TJ_STATIONS.map(x=>x[1]),['Scan','Screen','Shortlist'],'each station names the step, not its outcome');
  assert.equal(TJ_RULED,1,'ruled-out reasons hang off Screen');
  assert.deepEqual(f.map(x=>x[0]),[0,1,TJ_STATIONS.length-1]);
  assert.equal(f[1][1],'4 screened, 2 ruled out');
- assert.equal(f[0][1],'50 open issues listed');
- assert.equal(f[1][3],'4 of 50');
- assert.match(f[1][2],/46 not reached/);
+ assert.equal(f[0][1],'50 issues scanned');
+ assert.equal(f[1][3],'4 screened');
+ assert.match(f[1][2],/46 candidates not reached once enough were ready/);
  assert.equal(f.at(-1)[1],'2 shortlisted');assert.equal(f.at(-1)[3],'1 ready · 1 to research');assert.equal(f.at(-1)[4],'emerald');
+});
+
+test('Scan says what it discarded at a glance and Screen counts only the candidates checked in depth',()=>{
+ const pool={listed:674,assigned:650,hasPR:8,checkedBefore:0,blank:[{number:9,title:'x'}],candidates:Array.from({length:15},(_,i)=>({number:100+i,linked:[]}))};
+ const live=triageFrames({status:'running',issuePool:pool,progress:[]});
+ assert.deepEqual(live[0],[0,'674 issues scanned',"659 discarded: 650 claimed by others, 8 covered by another contributor's PR, 1 with no details. 15 left to screen.",'659 discarded']);
+ const u=n=>`https://github.com/o/r/issues/${n}`;
+ const done=triageFrames({status:'completed',issuePool:pool,issueShortlist:{summary:'s',issues:[{url:u(100),number:100,status:'ready'},{url:u(101),number:101,status:'blocked',reason:'Waits on #5'},{url:u(1),number:1,status:'blocked',skipped:true},{url:u(9),number:9,status:'blocked',reason:BLANK_REASON}]}});
+ assert.equal(done[0][1],'674 issues scanned');assert.equal(done[1][1],'2 screened, 1 ruled out','discarded issues are not counted as screened');
 });
 
 test('no candidates says what to do next, and a running triage shows where it is',()=>{
@@ -47,7 +56,7 @@ test('no candidates says what to do next, and a running triage shows where it is
  assert.equal(live.at(-1)[1],'Screening…');assert.equal(live.at(-1)[2],'Checking #12');
  const line=JSON.stringify({url:'https://github.com/o/r/issues/7',title:'Seven',status:'blocked',reason:'x'});
  const counted=triageFrames({status:'running',scope:['o/r'],output:`[PULSAR_ISSUE] ${line}\n`,progress:[{kind:'message',text:`[PULSAR_ISSUE] ${line}`}]});
- assert.equal(counted.at(-1)[2],'1 checked in depth so far. Latest: #7 Seven','raw issue lines never show as the caption');
+ assert.equal(counted.at(-1)[2],'1 screened so far. Latest: #7 Seven','raw issue lines never show as the caption');
 });
 
 test('the ruled-out caption breaks the count down by reason',()=>{

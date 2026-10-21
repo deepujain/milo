@@ -319,7 +319,10 @@ export function rjMatrix(entry,stations){
 
 /* ── Triage journey: one triage run from the issue list to its shortlist; nothing starts until you pick from it ── */
 // Each station is a step triage takes. Ruled-out issues hang off Screen, where they failed a check.
-export const TJ_STATIONS=[['inbox','List','open issues'],['search','Screen','eight checks each'],['book','Shortlist','for you to pick']];
+// The reason Scan gives an issue it discards for having no details.
+export const BLANK_REASON='No details: the issue has no description and no comment saying what is wrong, how to reproduce it or what done looks like. Ask the reporter for details before anyone takes it.';
+// Scan reads every open issue and discards the ones settled at a glance; Screen checks the candidates left in depth.
+export const TJ_STATIONS=[['inbox','Scan','quick checks'],['search','Screen','eight checks each'],['book','Shortlist','for you to pick']];
 export const TJ_RULED=1;
 // The issue-triage skill's readiness gates, in its order, with the key each triage reports per issue. The open-PR limit
 // is not one: it is about the contributor, and Launch checks it.
@@ -403,19 +406,25 @@ export function triageFrames(run,{brief=t=>t}={}){
  const said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
  // The agent's per-issue lines are data for the table; the caption counts them instead of printing them.
  const seen=run.status==='running'?liveIssues(run.output,run.scope?.[0]):[],latest=seen.at(-1);
- const doing=latest?`${seen.length} checked in depth so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
- if(run.status==='running')return [[0,'Listing issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'listing'],[1,'Screening…',doing||'Checking each issue against the eight gates','now','amethyst']];
+ const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:said.includes('[PULSAR_ISSUE]')?'':brief(said);
+ const pool=run.issuePool,dropped=pool?(pool.assigned||0)+(pool.hasPR||0)+(pool.blank?.length||0):null;
+ const why0=pool?[pool.assigned&&`${pool.assigned} claimed by others`,pool.hasPR&&`${pool.hasPR} covered by another contributor's PR`,pool.blank?.length&&`${pool.blank.length} with no details`,pool.checkedBefore&&`${pool.checkedBefore} screened in an earlier triage`].filter(Boolean).join(', '):'';
+ const scan=pool?[0,`${pool.listed} issues scanned`,`${dropped} discarded${why0?`: ${why0}`:''}. ${pool.candidates.length} left to screen.`,`${dropped} discarded`]:null;
+ if(run.status==='running')return [scan||[0,'Scanning issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'scanning'],[1,'Screening…',doing||'Checking each candidate against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
- // Issues a priority source named (a daily QA post, for one) are screened first; the List station says how many of each lane.
+ // Issues a priority source named (a daily QA post, for one) are screened first; the Scan station says how many of each lane.
  const lanes=[...issues.reduce((m,i)=>i.lane?m.set(i.lane,(m.get(i.lane)||0)+1):m,new Map())].map(([l,n])=>`${n} ${n===1?l:`${l}s`}`.toLowerCase());
- const f=[[0,listed!=null?`${listed} open issues listed`:'Open issues listed',[lanes.length&&`Screened first: ${lanes.join(', ')}.`,skipped?`${skipped} skipped as assigned to others.`:'None skipped as assigned to others.'].filter(Boolean).join(' '),listed!=null?`${listed} listed`:'listed']];
+ const blankOut=i=>i.reason===BLANK_REASON,screened=issues.filter(i=>!i.skipped&&!blankOut(i)),total=pool?.listed??listed;
+ const f=[scan?[0,scan[1],[lanes.length&&`Screened first: ${lanes.join(', ')}.`,scan[2]].filter(Boolean).join(' '),scan[3]]
+  :[0,total!=null?`${total} issues scanned`:'Open issues scanned',[lanes.length&&`Screened first: ${lanes.join(', ')}.`,skipped?`${skipped} discarded as claimed by others.`:'None discarded as claimed by others.'].filter(Boolean).join(' '),total!=null?`${total} scanned`:'scanned']];
  const why=triageLanes(issues).filter(l=>l.count).sort((x,y)=>y.count-x.count).map(l=>`${l.miss} ${l.count}`).join(' · ');
- f.push([1,`${issues.length} screened${out.length?`, ${out.length} ruled out`:''}`,[unreached?`${unreached} not reached at the screening limit. Triage more picks up where this stopped.`:'Every listed issue was screened.',why&&`Failed: ${why}.`].filter(Boolean).join(' '),listed?`${issues.length} of ${listed}`:`${issues.length} screened`]);
+ const outScreened=screened.filter(i=>i.status==='blocked').length;
+ f.push([1,`${screened.length} screened${outScreened?`, ${outScreened} ruled out`:''}`,[unreached?`${unreached} candidates not reached once enough were ready. Find more picks up where this stopped.`:'Every candidate was screened.',why&&`Failed: ${why}.`].filter(Boolean).join(' '),`${screened.length} screened`]);
  // Triage ends by handing issues to the Research tab; research itself runs there, not here.
  const nums=l=>l.slice(0,4).map(i=>`#${i.number}`).join(', ')+(l.length>4?'…':'');
  const chip=[ready.length&&`${ready.length} ready`,unsure.length&&`${unsure.length} to research`].filter(Boolean).join(' · ');
  f.push(ready.length||unsure.length?[2,`${ready.length+unsure.length} shortlisted`,[ready.length&&`Ready to start: ${nums(ready)}.`,unsure.length&&`Research first: ${nums(unsure)}. The Research tab rechecks ${unsure.length===1?'it':'them'} on current main, then waits for you.`].filter(Boolean).join(' '),chip,ready.length?'emerald':'topaz']
-  :[2,'Nothing shortlisted',unreached?'Triage more to screen the issues not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
+  :[2,'Nothing shortlisted',unreached?'Find more to screen the candidates not reached yet.':'Nothing to launch from this triage.','none ready','muted']);
  return f;
 }
 

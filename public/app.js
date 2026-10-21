@@ -1418,7 +1418,7 @@ function issueHeroLine(run,ready,selected,unsure=[]){
  if(selected.length)return unsure.length?`${plural(selected.length,'issue')} selected. Research rechecks each one on current main and pauses with a brief before anything changes.`:`${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
  if(ready.length)return `${plural(ready.length,'issue')} ready to work on. Select them in the results below, then Launch.`;
  if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
- return `Pulsar screens all open issues: it rules out those already taken, then checks the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
+ return `Pulsar scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
 }
 /* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
 function triageWorkspace(p){
@@ -1650,10 +1650,10 @@ function issuePickPanel(p,busy,block){
  </aside>`;
 }
 const TRIAGE_READY=3;
-// Screening is the whole pass: every open issue listed, those already taken or blank ruled out at once, the rest checked in depth.
+// Scan discards the issues settled at a glance; Screen checks the candidates left in depth.
 function screeningLine(pool,own,issues){
  const ruled=own.filter(i=>i.skipped).length+(pool?.blank?.length||0),deep=own.filter(i=>!i.skipped).length,ready=issues.filter(i=>i.status==='ready').length;
- return [`Screening ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} ruled out as taken`:'',`${deep} checked in depth, ${ready} of ${TRIAGE_READY} ready`].filter(Boolean).join(' · ');
+ return [`Scanned ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} discarded`:'',`${deep} screened, ${ready} of ${TRIAGE_READY} ready`].filter(Boolean).join(' · ');
 }
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
