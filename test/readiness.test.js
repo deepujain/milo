@@ -246,3 +246,13 @@ test('an empty CodeRabbit review on the head is a thread reply, so a pending rev
  const quiet=row(readiness(pr(),{...facts(),coderabbitConfig:true}),'coderabbit');
  assert.equal(quiet.state,'stale');assert.match(quiet.reason,/^Last review was on c{7}/);
 });
+
+test('the handoff names every green station, not just CI, and says what is not green by leaving it out',async()=>{
+ const {handoffStatus}=await import('../public/readiness.js');
+ const r=(id,kind,state,name=id)=>({id,kind,state,name,applicability:'required'});
+ const all=[r('checks:ci','checks','passed'),r('checks:static','checks','passed'),r('checks:images','checks','passed'),r('checks:e2e','checks','passed'),r('dispatch','dispatch','passed'),
+  r('gate:advisor','gate','passed','PR Review Advisor after CI'),r('coderabbit','coderabbit','passed'),r('signatures','signatures','passed'),r('findings','findings','passed'),r('human','human','pending')];
+ assert.equal(handoffStatus(all),'CI, the container images, E2E, the PR Review Advisor and CodeRabbit are green on this head, all commits are verified and no review threads are open.');
+ assert.equal(handoffStatus(all.map(x=>x.id==='dispatch'?{...x,state:'running'}:x.id==='checks:images'?{...x,applicability:'n/a'}:x)).split(' are green')[0],'CI, the PR Review Advisor and CodeRabbit');
+ assert.equal(handoffStatus([r('checks:ci','checks','passed')]),'CI is green on this head.');
+});

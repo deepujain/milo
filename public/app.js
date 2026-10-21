@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,dispatchMembers,MINOR_SEVERITY,tagE2E} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
@@ -2640,17 +2640,12 @@ function prOutcome(body){
  const text=publicOnly(String(m?.[1]||'').replace(/^\s*[-*]\s+/gm,'').replace(/\s+/g,' ').trim());
  return text.match(/^.{20,320}?[.!?](?=\s|$)/)?.[0]||'';
 }
-const HANDOFF_SAYS={coderabbit:'CodeRabbit',signatures:'all commits are verified',findings:'no review threads are open'};
 function handoffComment(pr,x,{focus=''}={}){
  const rows=x.rows.filter(r=>r.applicability!=='n/a'&&r.id!=='human'),open=rows.filter(r=>!['passed','skipped','n/a'].includes(r.state));
- const ok=r=>['passed','skipped'].includes(r.state),issues=linkedIssues(pr).map(i=>`#${i.number}`);
+ const issues=linkedIssues(pr).map(i=>`#${i.number}`);
  const lines=[`Ready for review at \`${x.head.slice(0,7)}\`${issues.length?`, fixing ${issues.join(', ')}`:''}.`];
  const what=prOutcome(pr.body);if(what)lines.push('',what);
- const checks=rows.filter(r=>r.kind==='checks'),green=[checks.length&&checks.every(ok)?'CI':'',...rows.filter(r=>ok(r)&&/^gate:/i.test(r.id)).map(r=>`the ${r.name.replace(/\s+after ci$/i,'')}`),rows.find(r=>r.id==='coderabbit'&&ok(r))?HANDOFF_SAYS.coderabbit:''].filter(Boolean);
- const facts=['signatures','findings'].filter(id=>rows.find(r=>r.id===id&&ok(r))).map(id=>HANDOFF_SAYS[id]);
- const list=a=>a.length<2?a.join(''):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
- const status=[green.length?`${list(green)} ${green.length===1&&green[0]!=='CI'?'is':'are'} green on this head`:'',...facts].filter(Boolean);
- if(status.length)lines.push('',`${list(status).replace(/^./,c=>c.toUpperCase())}.`);
+ const status=handoffStatus(rows);if(status)lines.push('',status);
  if(focus)lines.push('',`Worth a close look: ${focus.replace(/^worth a close look:\s*/i,'').replace(/\.?$/,'.')}`);
  if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');

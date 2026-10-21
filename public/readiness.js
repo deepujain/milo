@@ -305,3 +305,17 @@ export function readiness(pr,facts={}){
  return {head:pr.headRefOid||'',base:{ref:pr.baseRefName||'',sha:pr.baseRefOid||''},fetchedAt:facts.fetchedAt||'',summary,rows,
   canMarkReady:pr.state==='OPEN'&&pr.isDraft&&summary.state==='eligible',passed:draftGate.filter(r=>r.state==='passed').map(r=>r.name),deferred:deferred.map(r=>r.name),unknown:unknown.map(r=>r.name)};
 }
+
+/* The one status line of a review handoff: every station that is green on this head, named the way the timeline names
+   them, then the facts that hold. A station is named only when all of its applicable rows passed. */
+export function handoffStatus(rows){
+ const ok=r=>['passed','skipped'].includes(r.state),live=(rows||[]).filter(r=>r.applicability!=='n/a'&&r.id!=='human');
+ const station=(label,of)=>{const x=live.filter(of);return x.length&&x.every(ok)?label:'';};
+ const e2e=r=>r.id==='checks:e2e'||r.kind==='dispatch';
+ const green=[station('CI',r=>r.kind==='checks'&&r.id!=='checks:images'&&!e2e(r)),station('the container images',r=>r.id==='checks:images'),station('E2E',e2e),
+  ...live.filter(r=>r.kind==='gate'&&ok(r)).map(r=>`the ${r.name.replace(/\s+after ci$/i,'')}`),station('CodeRabbit',r=>r.id==='coderabbit')].filter(Boolean);
+ const facts=[['signatures','all commits are verified'],['findings','no review threads are open']].filter(([id])=>live.some(r=>r.id===id&&ok(r))).map(([,t])=>t);
+ const list=a=>a.length<2?a.join(''):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
+ const status=[green.length?`${list(green)} ${green.length===1?'is':'are'} green on this head`:'',...facts].filter(Boolean);
+ return status.length?`${list(status).replace(/^./,c=>c.toUpperCase())}.`:'';
+}
