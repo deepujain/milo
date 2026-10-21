@@ -3389,7 +3389,7 @@ function liveStep(pr){
 /* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
 function idleFrame(pr,local){
  const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=hostedRunning(pr)?'':idleSpan(since);
- const last=state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
+ const last=state.runs.find(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
  // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
@@ -4259,9 +4259,11 @@ function tlStages(run,now){
 const TL_AGENT_HUES=[208,184,28,330,46,196];
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
+// Self-improve and its apply runs study a landed PR and change Pulsar, not the PR, so they are not its rounds.
+const prWork=r=>!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
 function prStarts(pr,run){
- return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+ return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
 }
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
