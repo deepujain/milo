@@ -217,3 +217,10 @@ test('one rule places every hosted check: image jobs are Images even in an E2E w
   assert.match(app,/list=all\.filter\(x=>hostedStation\(x\.c\)!=='e2e'\)/,'the CI and Images stations leave E2E jobs to the E2E station');
   assert.match(app,/named&&hostedStation\(named\)==='e2e'\?JS\.e2e/,'waiting on an E2E job lights the E2E station');
 });
+
+test('the caption and the timeline count rounds the same way, over every run on the PR', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const starts=prStarts\(pr,run\);/);
+  assert.match(app,/rounds=starts\.map\(\(s,i\)=>\(\{\.\.\.s,no:i\+1,/);assert.match(app,/`Round \$\{r\.round\.no\}`/,'a row keeps its number when earlier rounds scroll out of view');
+  assert.match(app,/detail:`Round \$\{prStarts\(pr\)\.length\} · this Goal's round \$\{run\.goal\.round\} of \$\{run\.goal\.max\}\.`/);
+});

@@ -3981,7 +3981,7 @@ function liveFrame(pr,run,local,worktree=local){
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
-   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Goal round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
+   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${prStarts(pr).length} · this Goal's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
@@ -4252,15 +4252,19 @@ function jlTimeline(pr,run=null){
  const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
  const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
- /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
+ // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
+function prStarts(pr,run){
+ return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+}
+/* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
     are events in the round that made them, with the checks they started; work before the first round gets its own row. */
  const agent=pr.issue?tlStages(run,now):tlAgent(pr,now);
- const starts=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+ const starts=prStarts(pr,run);
  // Start to finish: from the PR opening, or the Pulsar run that opened it, to its landing. A landed PR shows all of it.
  const began=Math.min(Date.parse(pr.createdAt)||Infinity,starts[0]?.a??Infinity);
  const since=Math.min(Date.parse(d.since||0)||0,done&&Number.isFinite(began)?began:Infinity);
- const rounds=starts.map((s,i)=>({...s,to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
+ const rounds=starts.map((s,i)=>({...s,no:i+1,to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
  const first=Math.min(...laps.map(l=>Date.parse(l.at)).filter(Number.isFinite),rounds[0]?.a??now);
  const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))].map(r=>({...r,cells:Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),pushes:[],stops:[]}));
  const within=a=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:a>=rows.at(-1).to?rows.at(-1):null);
@@ -4307,7 +4311,7 @@ function jlTimeline(pr,run=null){
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.round?`Round ${rows.filter(x=>x.round).indexOf(r)+1}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.round?`Round ${r.round.no}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
  const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:0),t1=Math.max(now,t0+36e5)+(done?TL_AFTER:TL_AHEAD);
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
