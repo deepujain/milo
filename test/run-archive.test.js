@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readdir,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {archiveRun,runTargets,runWord,writePRRecord,selfImprovePrompt} from '../lib/run-archive.js';
+import {archiveRun,runTargets,runWord,writePRRecord,selfImprovePrompt,recordLearning,learningFile,learnBlock} from '../lib/run-archive.js';
 import {commandSpec} from '../lib/commands.js';
 
 const projects=[{id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw',name:'NemoClaw'}];
@@ -47,7 +47,23 @@ test('self-improve takes one landed PR and points the agent at its archive',asyn
  const dir=await writePRRecord(prs[0],{dataDir,projects});
  assert.equal(dir,join(dataDir,'archive','nvidia--nemoclaw','12490'));
  assert.equal(JSON.parse(await readFile(join(dir,'pr.json'),'utf8')).number,12490);
- const text=selfImprovePrompt(dir,prs[0],'/pulsar');
+ const text=selfImprovePrompt(dir,prs[0],'/pulsar',{timeline:join(dir,'timeline.json'),rollup:'/data/learning/nvidia--nemoclaw.jsonl'});
  assert.match(text,/has merged/);assert.match(text,/continuous-learning\.md/);assert.match(text,/pulsar-learn/);
+ assert.match(text,/timeline\.json first/);assert.match(text,/nvidia--nemoclaw\.jsonl/);
+ for(const lens of [/Stalemates/,/Early hand-backs/,/Unbatched repairs/,/Speed is the lesson/,/engine \(Pulsar's own Goal behavior/,/Engine proposals/,/Never change Pulsar's code/])assert.match(text,lens);
+ assert.match(selfImprovePrompt(dir,prs[0],'/pulsar'),/could not build a timeline/);
  assert.doesNotMatch(text,/\u2014/);
+});
+
+test('a finished Self-improve appends its findings to the project rollup once',async()=>{
+ const dataDir=await mkdtemp(join(tmpdir(),'pulsar-learn-'));
+ const report='Done.\n```pulsar-learn\n{"pr":12490,"findings":[{"kind":"stalemate","fix":"engine","cause":"hand-back repeated on one head"}],"lessons":[]}\n```';
+ const run={id:'s1',intent:'self-improve',status:'completed',finishedAt:'2026-10-20T00:00:00Z',selfTimeline:{ledger:{agentMins:5}}};
+ assert.equal(await recordLearning(run,prs[0],{dataDir,projects,report}),true);
+ assert.equal(await recordLearning(run,prs[0],{dataDir,projects,report}),false,'written once');
+ assert.equal(await recordLearning({...run,id:'s2'},prs[0],{dataDir,projects,report:'no block'}),false);
+ const file=learningFile(dataDir,prs[0],projects);assert.equal(file,join(dataDir,'learning','nvidia--nemoclaw.jsonl'));
+ const lines=(await readFile(file,'utf8')).trim().split('\n').map(l=>JSON.parse(l));
+ assert.equal(lines.length,1);assert.equal(lines[0].findings[0].fix,'engine');assert.equal(lines[0].measured.agentMins,5);
+ assert.deepEqual(learnBlock(report).findings[0].kind,'stalemate');
 });

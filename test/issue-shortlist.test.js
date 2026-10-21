@@ -87,6 +87,13 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.equal(assess.readOnly,true);
  const prompt=commandPrompt(assess,'/root',{author:'me'});
  assert.match(prompt,/research station of a Launch the user will approve/);assert.match(prompt,/"brief":\{"explain"/);assert.match(prompt,/no file edits/);
+ assert.match(prompt,/"gates":\{"ownership":"pass\|fail\|unsure"/,'research reports the same gates as triage');assert.match(prompt,/all eight issue-triage gates in gates/);
+ assert.match(prompt,/reason starts with one sentence that names the failed gate's evidence/);assert.doesNotMatch(prompt,/"lane":/,'lanes are triage only');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),fn=/function blockedWhy\(i,repo\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ const why=new Function('failedGate',fn+'return blockedWhy;')(i=>i.gates?.competing==='fail'?'Competing PR':'');
+ assert.deepEqual(why({reason:`Competing work: open main PR #12603, head ${'651cdd30b9b0a08c95cc9bdbedf2fd18bc374781'}, implements it. A separate implementation would duplicate that work.`},'o/r'),{gate:'Competing work',why:'Open main PR #12603, head 651cdd3, implements it.'},'an old run without gates is named by its reason\'s label');
+ assert.equal(why({gates:{competing:'fail'},reason:'PR #9 already does it. More detail.'},'o/r').gate,'Competing PR');
+ assert.match(app,/`Research blocked\$\{gate\?` · \$\{gate\}`:''\}`/);assert.match(app,/gated=discover\|\|run\.issueTask==='assess'/,'research rows show the Checks column');
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
  const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
  const parsed=parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {parseLaps,lapRuns,lapsQuery,lapChecksQuery,lapStations,rabbitVerdict,bursts,lapSpans,LAP_COMMITS,LAP_GAP_MS} from '../lib/laps.js';
 
 const since='2026-10-12T23:00:00Z';
@@ -89,6 +90,26 @@ test('every page of a busy head\'s checks is read', async () => {
   assert.deepEqual(d.laps[0].spans.ci,[{from:'2026-10-19T07:01:00Z',to:'2026-10-19T07:09:00Z'}],'the timeline draws CI where it ran');
   assert.deepEqual(d.laps[0].spans.e2e,[{from:'2026-10-19T07:30:00Z',to:null}],'a running E2E run is open-ended');
   assert.deepEqual(d.draft,{createdAt:'2026-10-19T06:00:00Z',isDraft:false,events:[{at:'2026-10-19T07:20:00Z',draft:false}]});
+  const merged={repo:'NVIDIA/NemoClaw',number:9,evidence:{},state:'MERGED',mergedAt:'2026-10-19T08:00:00Z'},stub=async args=>/\/jobs\?/.test(args[1]||'')?JSON.stringify({jobs:[]}):gh(args);
+  const later=await fetchLaps(merged,stub,now+7*864e5);
+  assert.equal(later.since,d.since,'a merged PR is read back from its merge, not from today');
+  assert.equal(later.laps.length,1,'its pushes stay on the timeline after the window would have moved past them');
+  const long=await fetchLaps({...merged,createdAt:'2026-10-16T08:00:00Z'},stub,now);
+  assert.equal(long.since,'2026-10-16T08:00:00.000Z','a landed PR that lived three days is read from when it opened');
+  const old=await fetchLaps({...merged,createdAt:'2026-09-01T00:00:00Z'},stub,now);
+  assert.equal(old.since,'2026-10-12T08:00:00.000Z','up to a week back');
+});
+
+test('a landed PR\'s timeline stops at its landing and says how long it took', async () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const now=done\?endAt:Date\.now\(\)/);
+  assert.match(app,/t1=Math\.max\(now,t0\+36e5\)\+\(done\?TL_AFTER:TL_AHEAD\)/,'a landed PR shows 15 minutes past its landing, not the hour ahead');
+  assert.match(app,/Landed in <b>\$\{tlDur\(endAt-began\)\}<\/b>/);
+  assert.match(app,/const since=Math\.min\(Date\.parse\(d\.since\|\|0\)\|\|0,done&&Number\.isFinite\(began\)\?began:Infinity\)/,'a landed PR starts where its issue work started');
+  assert.match(app,/const tlHome=id=>tlLanded\.has\(id\)\?\{z:1,left:0,follow:true\}/,'and opens fitted, start to landing');
+  assert.match(app,/unfolded=!foldable\|\|done\|\|tlAllRounds/,'with every round shown');
+  assert.match(app,/\)\)\)\)-\(done\?TL_AFTER:0\),t1=/,'15 minutes before its start as after its landing');
+  assert.match(app,/\.filter\(s=>s&&!\(done&&s\.a>=endAt\)\)\.map\(s=>done&&s\.b>endAt\?\{\.\.\.s,b:endAt\}:s\)/,'a job GitHub runs because the PR merged is not part of its journey');
 });
 
 test('timeline spans merge runs close together and keep long gaps as separate bursts', () => {
@@ -154,4 +175,12 @@ test('timeline rows are repair rounds with pushes and stops as events, and a new
   assert.match(app,/for\(const l of laps\)\{const t=Date\.parse\(l\.at\),segs=hostedOf\(l\),stop=stopOf\(l,segs\);within\(t\)\?\.pushes\.push/,'a push is an event in the round that made it');
   assert.match(app,/const ahead=station<trouble,keep=o=>ahead\?Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<=station\)\):o;/);
   assert.match(app,/loop:ahead\?null:loop,\.\.\.\(ahead&&\{round:pr\.headRefOid\}\)/);
+});
+
+test('each check on the timeline has its own color, and how it ended shows on top of it', () => {
+  const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  const colors=['ci','images','advisor','rabbit','e2e'].map(k=>new RegExp(`\\.k-${k}\\{--tl-c:(#[0-9a-f]{6})`).exec(css)?.[1]);
+  assert.ok(colors.every(Boolean));
+  assert.equal(new Set(colors).size,5,'no two checks share a color');
+  assert.match(css,/\.jl-tl-seg:is\(\.k-ci,\.k-images,\.k-advisor,\.k-rabbit,\.k-e2e\)\.tone-fail\{box-shadow:inset 0 0 0 2px var\(--ruby\)/,'a failure is still red at a glance');
 });

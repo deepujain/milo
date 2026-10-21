@@ -97,6 +97,9 @@ test('a merged or closed PR ends the Goal',()=>{
 test('the round cap stops the Goal; a failure that repeats goes back to the agent',()=>{
  const entry={next:'retry-repair',owner:'you',reason:'unit fails'};
  assert.equal(goalDecision({entry,pr:pr(),round:GOAL_MAX_ROUNDS}).stop,'cap');
+ const busy=goalDecision({entry,pr:pr([run('images',null,'IN_PROGRESS')]),round:GOAL_MAX_ROUNDS});
+ assert.equal(busy.wait,true,'the cap stops new rounds, not the wait for the last push');assert.match(busy.reason,/Round limit reached; waiting for images on abc1234/);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('images','SUCCESS')]),round:GOAL_MAX_ROUNDS}).stop,'rfr','once those results are green the PR is ready, not capped');
  const rounds=[{signature:'other'},{signature:'unit fails'},{signature:'unit fails'},{signature:'unit fails'}];
  assert.equal(goalDecision({entry,pr:pr(),round:5,rounds}).resume,true);
 });
@@ -216,7 +219,9 @@ test('an Advisor that only recommends E2E is not a failure: E2E runs next with i
  assert.doesNotMatch(dispatch.message,/Checks that failed/,'the Advisor is not handed to the agent as a failure');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
  assert.match(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
- assert.equal(goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true}).stop,'rfr','no Advisor rerun: passing E2E completes the journey');
+ const done=goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true});
+ assert.equal(done.stop,'rfr','no Advisor rerun: passing E2E completes the journey');
+ assert.match(done.reason,/Advisor gate stays red on E2E for operability-recovery, verification-mistake-proofing: a reviewer decides/,'the hand-off names the red gate the reviewer must rule on');
  assert.equal(goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
 });
 

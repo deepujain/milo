@@ -84,6 +84,8 @@ test('the triage table groups issues the way the journey counts them, and says w
  assert.match(app,/'needs-assessment':\['To research','amber'\]/);
  assert.match(app,/handed=discover&&i\.status!=='blocked'&&handedOff/,'a ruled-out issue says why, even when a PR mentions it');
  assert.match(app,/linked\.state==='MERGED'\?'merged':'in Live'/);
+ assert.match(app,/landed\(pr\)\?'merged':'launched','emerald'/,'the Launch station says launched once its PR is out');
+ assert.match(app,/r\.issueTask!=='discover'&&!\(r\.issueTask==='implement'&&r\.prIds\?\.length\)/,'a Launch with its PR out no longer marks Research launching');
 });
 
 test('triage reports every gate per issue, and a failed gate rules the issue out',()=>{
@@ -103,7 +105,7 @@ test('triage reports every gate per issue, and a failed gate rules the issue out
 
 test('the triage table shows each issue\'s gate checks in the fourth column',async()=>{
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/<th>Title<\/th>\$\{discover\?'<th>Checks<\/th>':''\}<th>Status<\/th>/);
+ assert.match(app,/<th>Title<\/th>\$\{gated\?'<th>Checks<\/th>':''\}<th>Status<\/th>/);
  assert.match(app,/Not recorded/);
  assert.match(app,/legacy=k==='fits'&&!i\.gates\.upstream/);
  assert.match(app,/dependencyLabel\(i\.reason,repo\)\|\|'External dependency':'Outside the guide'/);

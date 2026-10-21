@@ -81,8 +81,8 @@ test('the timeline key shows the time each station took next to its icon', () =>
 test('the timeline picks 12, 6, 3 or 1 hours back, 1 by default and after a click outside it, always with 1 hour ahead', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/TL_SPANS=\[12,6,3,1\],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5/);
-  assert.match(app,/document\.addEventListener\('click',e=>\{if\(e\.composedPath\(\)\.some\(n=>n instanceof Element&&n\.matches\('\.jl-tl'\)\)\)return;[\s\S]{0,200}?tlView\.set\(id,\{span:TL_DEFAULT_SPAN,follow:true\}\)[\s\S]{0,80}?\},true\);/,'a click outside a timeline resets it to 1h');
-  assert.match(app,/\(t1-t0\)\/\(span\+TL_AHEAD\)/,'the chosen span plus the hour ahead fills the view');
+  assert.match(app,/document\.addEventListener\('click',e=>\{if\(e\.composedPath\(\)\.some\(n=>n instanceof Element&&n\.matches\('\.jl-tl'\)\)\)return;[\s\S]{0,200}?tlView\.set\(id,home\)[\s\S]{0,80}?\},true\);/,'a click outside a timeline resets it to 1h');
+  assert.match(app,/\(t1-t0\)\/\(span\+\(done\?TL_AFTER:TL_AHEAD\)\)/,'the chosen span plus the hour ahead fills the view, and a landed PR ends 15 minutes after it landed');
   assert.match(app,/segmented\('tlSpan',TL_SPANS\.map/,'themed buttons pick the span');
   assert.match(app,/tlSpan:t=>\{const id=t\.closest\('\[data-tl-for\]'\)/);
 });

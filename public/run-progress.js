@@ -164,3 +164,6 @@ function runActivity(run,pr){
  const report=single?full:full.split(/\n\s*\n/).map(p=>aboutPR(p)?p:prTableColumn(p,pr.number)).filter(Boolean).join('\n\n');
  return {run,logs,single,report};
 }
+
+// A rerun that only sends its output to a log, or through tail or tee, is the same check run again.
+export const sameCheck=cmd=>String(cmd).replace(/\s*\|\s*(?:tee|tail|head)\b[^|;&'"]*/g,'').replace(/\s*\d?>>?&?\s*(?:&\d|[^\s'";&|]+)/g,'').replace(/\s+/g,' ').trim();

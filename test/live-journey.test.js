@@ -37,6 +37,8 @@ test('running, then in-motion, then idle PRs, each group in a stable PR-number o
   const later=entries.map(e=>e.pr.id===3?{...e,at:ago(1e3)}:e.pr.id===12491?{...e,at:ago(9*h)}:e);
   assert.deepEqual(orderLive(later).map(e=>e.pr.id),[4,3,12491,1,12490],'new activity does not swap places');
   assert.equal(entries[0].pr.id,12490,'the input is not reordered in place');
+  const ended=[{pr:pr(13158,h),landing:true,at:ago(9*h)},{pr:pr(13355,h),landing:true,at:ago(h)},{pr:pr(13200,h),closed:true,at:ago(2*h)},{pr:pr(13600,h),motion:false},{pr:pr(13465,h),landing:true,at:ago(3*h)}];
+  assert.deepEqual(orderLive(ended).map(e=>e.pr.id),[13600,13355,13465,13158,13200],'open first, then landed newest first, then closed');
 });
 
 test('idle time is the later of the GitHub update and the last local change', ()=>{
@@ -119,6 +121,12 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/failed on the pushed head\./);
+  assert.match(app,/if\(t\.closest\('\.jl-ask'\)\)\{[^}]*ui\.selectedPRs=\[pr\.id\];\}\n  else actions\.workOnPR\(t\);/,'Goal and Repair from a journey open their dialog without leaving the tab');
+  assert.match(app,/if\(ui\.tab!=='live'\)window\.scrollTo/,'starting a run from Live keeps the journey in view');
+  assert.match(app,/const focus=p&&ui\.page==='workspace'&&focusParam\(p\);if\(focus\)url\.searchParams\.set/,'the URL names the open PR or issue');
+  assert.match(app,/jl\.livePr=t\.dataset\.id;ui\.focus=null;writeRoute\(true\);/);  assert.match(app,/const pr=Number\(q\.get\('pr'\)\),issue=Number\(q\.get\('issue'\)\);ui\.focus=/,'a shared link opens that journey');
+  assert.match(app,/short=siblingLabels\(failing\.map\(c=>c\.name\)\)/,'the headline names failing checks as short as their lanes do');
+  assert.match(app,/root\.querySelector\('\.jl-caption p'\)\?\.toggleAttribute\('hidden',Boolean\(halt\)\)/,'the caption drops its last-run line when the bar already says how the agent ended');
   assert.match(app,/\['search','Issue','origin'\],\['wrench','Repair','local \+ checks'\],\['commit','Commit','local \+ hooks'\],\['up','Push','pre-push hooks'\],\['github','CI','hosted'\],\['layers','Images','build \+ activation'\],\['eye','PR Advisor','after CI'\],\['pr','Exit draft','once per PR'\],\['scan','CodeRabbit','after ready'\],\['rocket','E2E','selected per PR'\],\['user','Approval','people and merge rules'\]/,'the journey starts locally, runs CI and Images on each push, then the Advisor, leaves draft, then CodeRabbit and the E2E selected for the PR, approval last, and problems loop back to Repair');
   assert.doesNotMatch(app,/JL_DROP|jlRowY|islandBase|jl-inner forked/,'the track stays one straight line');
   assert.match(app,/PARALLEL=\[JS\.ci,JS\.images\]/,'a push starts CI and Images together; CodeRabbit waits for ready for review');
@@ -138,6 +146,9 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
   assert.match(app,/const tag=s\.url\?'a':'i',link=s\.url\?` href="\$\{esc\(s\.url\)\}" target="_blank" rel="noopener noreferrer"`/,'a timeline bar with a run opens it on GitHub');
   assert.match(app,/\/\^https:\\\/\\\/github\\\.com\\\/\/\.test\(s\.url\|\|''\)/,'only GitHub links become bar links');
+  assert.match(app,/const newest=\[\.\.\.rows\]\.reverse\(\),foldable=newest\.length>TL_SHOWN\+1,unfolded=!foldable\|\|done\|\|tlAllRounds\.has\(pr\.id\),shown=unfolded\?newest:newest\.slice\(0,TL_SHOWN\);/,'the timeline lists the newest round first and folds the older ones');
+  assert.match(app,/<div class="jl-tl-labels">\$\{shown\.map\(/);assert.match(app,/\$\{shown\.map\(r=>\{const \{items,count\}=lanes\(r\)/,'labels and lanes list the same rounds in the same order');
+  assert.match(app,/Show \$\{plural\(newest\.length-TL_SHOWN,"earlier round"\)\}/);assert.match(app,/tlRounds:t=>\{const id=t\.dataset\.id;if\(tlAllRounds\.has\(id\)\)/,'one button shows every round and folds them again');
   // A watched PR belongs to another agent: Live offers only the read-only Explain and says so.
   assert.match(app,/pr\.state&&pr\.state!=='OPEN'\|\|pr\.watch\)return null;/,'a watched PR never asks to start a Goal');
   assert.match(app,/if\(pr\.watch\)return liveFailing\(entry\)&&!f\.round\?\{kind:'explain'/,'the dock offers a watched PR only Explain');

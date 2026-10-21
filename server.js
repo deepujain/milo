@@ -3,7 +3,9 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
-import {archiveRun,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {archiveRun,learningFile,recordLearning,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {writeTimeline} from './lib/self-timeline.js';
+import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
@@ -380,7 +382,7 @@ async function refreshCredit(project,login) {
   const enriched=[];
   for(const row of rows)enriched.push({...row,acceptance:await acceptanceCredit(project.repo,row,gh)});
   const observedAt=new Date().toISOString();
-  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'goal',observedAt,error:null,summary:summarizePR(row)};if(old)store.state.prs[store.state.prs.indexOf(old)]=pr;else store.state.prs.push(pr);}
+  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'goal',observedAt,error:null,summary:summarizePR(row)};if(old)Object.assign(old,pr);else store.state.prs.push(pr);}
   project.mergedCount=enriched.filter(p=>p.mergedAt||p.acceptance).length;delete project.linesMerged;
   project.creditedCount=enriched.filter(p=>p.acceptance).length;
   project.historyObservedAt=observedAt;project.historyIncomplete=false;
@@ -419,7 +421,7 @@ async function syncProject(project) {
     for(const row of rows){
       const existing=store.state.prs.find(p=>p.url===row.url);seen.add(row.url);
       const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null,maintainer:role||undefined};
-      if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);
+      if(existing)Object.assign(existing,pr);else store.state.prs.push(pr);
     }
     try{
       const open=store.state.prs.filter(p=>seen.has(p.url));
@@ -428,8 +430,8 @@ async function syncProject(project) {
     }catch{}
     // Missing from the open queue is not proof of a merge. Refresh those PRs explicitly.
     for(const previous of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.state==='OPEN'&&!seen.has(p.url))) {
-      try{const next=await fetchPR(previous);store.state.prs[store.state.prs.indexOf(previous)]=next;
-        if(canCelebrate(previous,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);}
+      try{const was={...previous},next=Object.assign(previous,await fetchPR(previous));
+        if(canCelebrate(was,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);}
       }catch{previous.error='Could not verify whether this PR closed. Showing its last observed state.';}
     }
     // A PR that closed since the last credit scan is checked for upstream credit once, so a maintainer-landed close
@@ -776,7 +778,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),e2e=pr&&dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
     if(e2e?.state==='failed'){const failed=headE2EFailedJobs(pr),base=await baseE2ERun(pr).catch(()=>null);prompt+=e2eBrief({split:e2eSplit(failed,base),base,ref:pr.baseRefName||'the base branch',head:String(pr.headRefOid||'').slice(0,7),failed:failed.length});}}
    if(['repair','goal'].includes(spec.command)&&spec.prs.length===1&&!spec.explain&&!spec.decide&&!spec.reviewTask){const p=store.state.prs.find(x=>x.url===spec.prs[0].url);if(p)prompt+=caseFile(store.state.runs.filter(r=>r.id!==run.id),p);}
-   if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);prompt+=selfImprovePrompt(await writePRRecord(pr,{dataDir,projects:store.state.projects}),pr,root);}
+   if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),projects=store.state.projects,dir=await writePRRecord(pr,{dataDir,projects});
+    const tl=await writeTimeline(dir,pr,gh).catch(e=>({error:e.message})),rollup=learningFile(dataDir,pr,projects);
+    run.selfTimeline=tl.ledger?{ledger:tl.ledger,...(tl.note&&{note:tl.note})}:{error:tl.error};store.save();
+    prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
@@ -875,7 +880,11 @@ async function launchedGoal(run,spec){
  if(spec.issueTask!=='implement'||!spec.publish||run.savedWork)return null;
  // Only a PR this launch opened, or an open one it continued, rides on; an earlier PR it named is prior work.
  const own=[];
- for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`,known=store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase()),pr=known||await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'});if(!launchOwnsPR(run,pr))continue;if(!known)store.state.prs.push(pr);own.push(pr);}
+ // A sync can add the same PR while it is fetched here, so the record is looked up again after the fetch.
+ const tracked=url=>store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase());
+ for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`;let pr=tracked(url);
+  if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?Object.assign(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr))store.state.prs.push(pr);}
+  if(!launchOwnsPR(run,pr))continue;own.push(pr);}
  run.openedPRs=own.map(p=>p.number);
  if(own.length!==1)return null;
  const [pr]=own;
@@ -1139,7 +1148,7 @@ const server = http.createServer(async(req,res)=>{
       const rows=JSON.parse(await gh(args));
       if(!Array.isArray(rows))throw new Error('Invalid GitHub history response');
       const observedAt=new Date().toISOString();
-      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null};if(existing)store.state.prs[store.state.prs.indexOf(existing)]=pr;else store.state.prs.push(pr);}
+      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null};if(existing)Object.assign(existing,pr);else store.state.prs.push(pr);}
       // Loading historical merges must never produce merge celebrations.
       project.historyObservedAt=observedAt;
       if(since)project.historySince=[project.historySince,since].filter(Boolean).sort()[0];
@@ -1211,7 +1220,7 @@ const server = http.createServer(async(req,res)=>{
     if(lapsMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===lapsMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      try{return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}`,()=>fetchLaps(pr,gh)));}
+      try{return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}:${pr.state}`,()=>fetchLaps(pr,gh)));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s pushes and runs.'});}
     }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
@@ -1557,7 +1566,9 @@ async function backfillRepairSizes(){
   if(changed){store.save();broadcast();}
 }
 function archive(run){
- return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}}).catch(()=>{});
+ return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
+  const pr=run.intent==='self-improve'&&store.state.prs.find(p=>(run.prIds||[]).includes(p.id));
+  if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();}).catch(()=>{});
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
 server.listen(port,'127.0.0.1',()=>{ console.log(`Pulsar is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.PULSAR_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });

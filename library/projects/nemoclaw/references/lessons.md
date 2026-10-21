@@ -44,7 +44,7 @@ selecting the final issue:
 
 ## Testing
 
-- **Testable logic: extract and add tests.** When adding logic that's hard to test end-to-end (e.g. SSH + parsing), extract a **pure function** (e.g. `parseDashboardUrlFromOutput(output)`), export it for testing, and add unit tests in a new `test/<module>.test.js`. Integration paths can stay untested.
+- **Bind configuration lookup to the fixture.** Setting a temporary `HOME` does not isolate XDG-aware service or runtime lookup. Supply the fixture's configuration root through the production environment interface, and run the affected test with a conflicting inherited `XDG_CONFIG_HOME` before publication ([#13504](https://github.com/NVIDIA/NemoClaw/pull/13504), shard 8 failure and verified fixture repair).
 - **Parser fixes should use escaped-defect fixtures.** Include the exact failed runner/output shape, validate semantic fields, and add a rejection case for unrelated lookalike output.
 - **Contract tests must consume the shipping owner.** When a manifest, registry, schema, or catalog owns the accepted values, derive positive and invalid test fixtures from that production export instead of copying literals into the test. A mirrored fixture can stay green while the shipped contract changes and creates a second maintenance owner.
 - **Fail-closed changes need a positive boundary test.** Alongside malformed-input rejection, prove a representative valid input still applies and persists through the public state boundary. After an early return narrows a value, remove downstream null guards that became unreachable so the implementation communicates the new invariant rather than preserving the old bug's assumption.

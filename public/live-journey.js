@@ -12,8 +12,9 @@ export function localInMotion(local,now=Date.now()){
 // Entries are {pr,motion,running,at}. Running PRs come first, then other in-motion PRs, then idle ones. Within a group the
 // order is by PR number, never by activity time: parallel runs log in turn, and an activity order would swap them every tick.
 export function orderLive(entries){
-  const group=e=>e.closed?4:e.landing?3:e.running?0:e.motion?1:2;
-  return [...entries].sort((a,b)=>group(a)-group(b)||String(a.pr.repo||'').localeCompare(String(b.pr.repo||''))||(a.pr.number||0)-(b.pr.number||0));
+  // Open PRs first; landed and then closed ones follow, the most recent first.
+  const group=e=>e.closed?4:e.landing?3:e.running?0:e.motion?1:2,ended=e=>e.closed||e.landing;
+  return [...entries].sort((a,b)=>group(a)-group(b)||(ended(a)?ms(b.at)-ms(a.at):0)||String(a.pr.repo||'').localeCompare(String(b.pr.repo||''))||(a.pr.number||0)-(b.pr.number||0));
 }
 
 // The last observable sign of life for an idle PR: its GitHub update or its worktree's last change.
