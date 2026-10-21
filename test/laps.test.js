@@ -238,3 +238,9 @@ test('a commit pushed after its pre-push checks sits at its push time, not its c
   const [lap]=parseLaps(node,'2026-10-21T00:00:00Z').laps;
   assert.equal(lap.at,'2026-10-21T20:50:10Z');assert.equal(lap.committedAt,'2026-10-21T20:34:37Z');
 });
+
+test('an agent turn is drawn as repair up to its last push and as wrap-up after it',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/r\.cells\.agent\.push\(\{\.\.\.seg,b:last,open:false\},\{a:last,b,open,tone:'wrap',run:s\.r,label:'wrap-up'\}\)/);
+  assert.match(app,/const tlGroup=t=>t==='wait'\|\|t==='wrap'\?t:'work';/);
+});

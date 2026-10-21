@@ -4177,7 +4177,8 @@ function churnSplit(laps,me){
 /* Agent timeline: one row per push against one clock. A row holds the agent's repair and every station's runs while that
    push was the head, so idle stretches, when neither an agent nor GitHub worked, line up across rows. */
 const TL_ROWS=[[JS.change,'agent'],[JS.ci,'ci'],[JS.images,'images'],[JS.review,'advisor'],[JS.ready,'ready'],[JS.rabbit,'rabbit'],[JS.e2e,'e2e']];
-const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
+const tlGroup=t=>t==='wait'||t==='wrap'?t:'work';
+const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={wrap:'wrapped up after the push',pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
 const tlDur=ms=>{if(!(ms>0))return '0m';const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
 const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
@@ -4285,7 +4286,14 @@ function jlTimeline(pr,run=null){
   if(m&&Number.isFinite(Date.parse(p.at)))e2eStops.push({k:'e2e',at:Date.parse(p.at)-1,oid:m[1],label:'E2E failed',why:`The Goal read it and resumed the agent. ${m[2].slice(0,240)}`});}
  for(const st of e2eStops.sort((a,b)=>a.at-b.at)){const near=rows.flatMap(r=>r.stops).find(o=>o.k==='e2e'&&Math.abs(o.at-st.at)<15*6e4);
   if(near)Object.assign(near,{label:st.label,why:st.why});else within(st.at)?.stops.push(st);}
- for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(r)r.cells.agent.push({a:s.a,b:s.b??now,open:s.r.status==='running'&&s.b==null,tone:s.wait?'wait':s.r.status==='failed'?'fail':'agent',run:s.r,...(s.label?{label:s.label,station:s.station}:{})});}
+ /* The repair ends at the turn's last push; what the agent does after it (PR description, a status read) changes no code
+    on the PR, so it is drawn apart as the wrap-up rather than as repair the checks have not seen. */
+ const pushTimes=laps.map(l=>Date.parse(l.at)).filter(Number.isFinite);
+ for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(!r)continue;
+  const b=s.b??now,open=s.r.status==='running'&&s.b==null,tone=s.wait?'wait':s.r.status==='failed'?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(s.label?{label:s.label,station:s.station}:{})};
+  const last=tone==='agent'&&!s.label?Math.max(...pushTimes.filter(t=>t>s.a&&t<b)):-Infinity;
+  if(b-last>=30000&&last-s.a>=30000)r.cells.agent.push({...seg,b:last,open:false},{a:last,b,open,tone:'wrap',run:s.r,label:'wrap-up'});
+  else r.cells.agent.push(seg);}
  // Draft until the PR leaves draft, ready after, and back to draft if it is converted again.
  const ev=[...(d.draft?.events||[])].sort((a,b)=>a.at.localeCompare(b.at));let draft=ev.length?!ev[0].draft:Boolean(d.draft?.isDraft);
  const draftAt=t=>{let v=draft;for(const e of ev)if(Date.parse(e.at)<=t)v=e.draft;return v;};
@@ -4333,7 +4341,7 @@ function jlTimeline(pr,run=null){
  // Runs of one kind that would touch at this zoom draw as one bar with a count, so a busy round stays one or two lanes tall.
  const worst=['fail','run','warn','resolved','agent','pass','wait','none'];
  const merge=(k,c)=>{const out=[];for(const s of [...c].sort((a,b)=>a.a-b.a)){const p=out.at(-1);
-  if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&(p.tone==='wait')===(s.tone==='wait')){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
+  if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&tlGroup(p.tone)===tlGroup(s.tone)){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
   return out.map(s=>({k,s}));};
  // A paused agent is not drawn: the hosted runs it waits on already fill that stretch.
  const lanes=r=>{const items=Object.entries(r.cells).filter(([k])=>k!=='ready').flatMap(([k,c])=>merge(k,c.filter(s=>s.tone!=='wait'))).sort((a,b)=>a.s.a-b.s.a),ends=[];
