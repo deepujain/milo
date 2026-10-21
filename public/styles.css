@@ -1213,11 +1213,11 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-seg.tone-wait{height:4px;margin-top:4px;padding:0;background:repeating-linear-gradient(90deg,var(--amethyst) 0 4px,transparent 4px 8px);box-shadow:none;opacity:.8}
 /* Each hosted check has its own color; how it ended shows on top of it: a red edge and cap when it failed, an amber
    edge when resolved or warned, a shimmer while running, faded when it has no result. */
-.k-ci{--tl-c:#2563eb;--tl-c2:#60a5fa}.k-images{--tl-c:#0891b2;--tl-c2:#22d3ee}.k-advisor{--tl-c:#db2777;--tl-c2:#f472b6}
-.k-rabbit{--tl-c:#ea580c;--tl-c2:#fb923c}.k-e2e{--tl-c:#059669;--tl-c2:#34d399}
+.k-ci{--tl-c:#2563eb;--tl-c2:#60a5fa}.k-images{--tl-c:#0891b2;--tl-c2:#22d3ee}.k-advisor{--tl-c:#7c3aed;--tl-c2:#a78bfa}
+.k-rabbit{--tl-c:#ea580c;--tl-c2:#fb923c}.k-e2e{--tl-c:#c026d3;--tl-c2:#e879f9}
 .jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e){background:linear-gradient(90deg,var(--tl-c2),var(--tl-c));--tl-glow:var(--tl-c)}
 .jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e).tone-run{background:linear-gradient(90deg,var(--tl-c),var(--tl-c2),var(--tl-c)) 0 0/200% 100%}
-.jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e).tone-fail{box-shadow:inset 0 0 0 2px var(--ruby),0 2px 10px -3px var(--ruby);padding-right:9px}
+.jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e).tone-fail{box-shadow:none;padding-right:9px}
 .jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e).tone-fail::after{content:"";position:absolute;top:0;right:0;bottom:0;width:5px;background:var(--ruby)}
 .jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e):is(.tone-resolved,.tone-warn){box-shadow:inset 0 0 0 2px var(--topaz)}
 .jl-tl-seg:is(.k-ci,.k-images,.k-advisor,.k-rabbit,.k-e2e).tone-none{opacity:.5;box-shadow:none}
