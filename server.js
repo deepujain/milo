@@ -534,7 +534,7 @@ function runAgent(){const agent=selectedAgent(store.state.settings);return {agen
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most MAX_AGENTS run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
-const MAX_AGENTS=3;
+const MAX_AGENTS=10;
 const agentLimitMessage=()=>`${MAX_AGENTS} agents are already running. Start this when one finishes.`;
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});

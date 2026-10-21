@@ -251,7 +251,7 @@ const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(Strin
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
 // Mirrors the server: one write agent per repository, at most MAX_AGENTS at once.
-const MAX_AGENTS=3;
+const MAX_AGENTS=10;
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
 // Mirrors the server: a project run holds only its projects that have not finished; All projects views are held while it runs.
@@ -2371,7 +2371,7 @@ function batchDialog(action){
    </section>
   </div><div class="dialog-col">
    ${writes?`<section class="dialog-section"><h3>Permissions</h3>
-    ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most three agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
+    ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most '+MAX_AGENTS+' agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
    ${action==='status'?standingSection('status',null,d.standing):''}

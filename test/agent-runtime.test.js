@@ -60,7 +60,7 @@ test('Cursor runs in print mode: read-only uses ask mode without force; writes s
 });
 test('agents run one per PR, up to three at once; runs without PRs hold the repository; read-only runs hold nothing',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(server,/const MAX_AGENTS=3;/);assert.match(app,/const MAX_AGENTS=3;/,'the UI mirrors the server limit');
+ assert.match(server,/const MAX_AGENTS=10;/);assert.match(app,/const MAX_AGENTS=10;/,'the UI mirrors the server limit');
  assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask\?spec\.issueUrls\|\|\[\]:\[\],spec\.issueTask\|\|''\)/,'unresolved PRs fall back to a repository lock; issue work holds its issues');
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
