@@ -1813,15 +1813,17 @@ async function carryOnGoals() {
     const exits = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
     // A Goal that stopped only because it could not leave draft carries on once the project lets Pulsar take it out.
     const atDraft = last?.goal?.end?.kind === 'draft' && pr.isDraft && exits && last.permissions?.publish;
-    if (!last || !(last.status === 'failed' || atDraft) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
+    // A Goal that ran out of rounds was still moving; a fresh one picks up where it stopped.
+    const atCap = last?.goal?.end?.kind === 'cap';
+    if (!last || !(last.status === 'failed' || atDraft || atCap) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     last.carriedOn = true; store.save();
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id; store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDraft ? 'stopped at draft' : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }

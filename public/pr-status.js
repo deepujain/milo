@@ -171,7 +171,7 @@ const READINESS_STEPS={
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};
   // Setup that failed in every dispatched run is the workflow's, not the PR's: a code repair cannot clear it.
   if(gate==='dispatch'&&r.stale)return {owner:'Maintainer',label:'Rerun selected E2E',detail:`${why} Their last runs were on an earlier head, so this head is not qualified until they are dispatched again on it.`,action:null};
-  if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:`${why} The runs failed before their tests started, so they need a setup fix or a rerun, not a code repair.`,action:null}
+  if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:'It failed before its tests started: rerun it or fix its setup.',action:null}
    :{owner:'You',label:'Fix dispatched E2E failures',detail:`${why} Fix the failing tests, push once, then dispatch the affected runs again on the new head.`,action:'repair'};
   // Checks that never reported are not a code failure; reloading shows whether they started.
   if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
