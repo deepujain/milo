@@ -432,6 +432,7 @@ test('a wrong review-bot finding is challenged once with evidence, never argued 
  assert.doesNotMatch(book,/\u2014/,'no em dashes');
  const d=goalDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
  assert.match(d.message,/challenged once on its thread with evidence/);
+ assert.match(d.message,/PR Review Advisor reads no PR comments, so never answer it on the PR/);
 });
 test('every Goal round carries the goal: all stations green, each failure analyzed and fixed in one batched push',()=>{
  for(const p of [GOAL_FIRST,resumePrompt({round:3,message:'x'})]){

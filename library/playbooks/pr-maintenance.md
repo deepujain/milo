@@ -46,13 +46,12 @@ draft exit, human-review readiness, approval, and merge are distinct outcomes.
    time: repair the finding if its new argument shows a defect, otherwise leave
    the thread open and report it for a person to decide. Human reviewers are
    never challenged this way; answer them on the thread and let them decide.
-   A bot with no review thread, such as an Advisor whose single comment is
-   replaced on each run, gets no thread to reply on, so the reply would read as
-   the author talking to themselves. Open that reply by naming the bot and the
-   finding it answers, linked to the bot's comment or run, for example "Reply
-   to the PR Review Advisor finding X on `abc1234`:". Once a later run on a
-   newer head no longer raises the finding, hide the reply as resolved so the
-   timeline does not keep an answer to a comment that is gone.
+   Challenge only a bot that reads replies on its own review threads, such as
+   CodeRabbit. Never post a PR comment to answer a bot that does not read
+   replies, such as a review advisor that runs after CI and posts one sticky
+   comment: it never sees the reply, which reads as the author talking to
+   themselves. Record the disputed finding, its evidence and the remaining gap
+   in the run report instead, and leave the PR silent.
 6. Verify the remote head, author, and the repository's applicable DCO/signature
    requirements using its publication contract. Do not rebase solely to remove
    a behind count or amend a published commit when history rewriting is forbidden.
