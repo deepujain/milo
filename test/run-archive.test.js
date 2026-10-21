@@ -66,7 +66,7 @@ test('Self-improve only analyzes, and the user applies the fixes they pick in a 
  assert.throws(()=>commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p2'],intent:'self-apply',fixes:[fix]},projects,'',prs),/one landed PR/);
  const apply=selfApplyPrompt(prs[0],'/pulsar',spec.fixes);
  assert.match(apply,/1\. \[engine\] Goal sat idle after a push\n   Fix: Resume the Goal when checks finish\n   File: server\.js/);
- assert.match(apply,/npm test/);assert.match(apply,/Do not push/);assert.match(apply,/never git add -A/);assert.doesNotMatch(apply,/\u2014/);
+ assert.match(apply,/pulsar-apply/);assert.match(apply,/npm test/);assert.match(apply,/Do not push/);assert.match(apply,/never git add -A/);assert.doesNotMatch(apply,/\u2014/);
 });
 
 test('a finished Self-improve appends its findings to the project rollup once',async()=>{

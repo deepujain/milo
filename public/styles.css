@@ -2098,3 +2098,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .self-cost-bar b{display:block;height:100%;background:var(--amethyst)}.self-cost-bar.tok b{background:var(--sapphire)}
 .self-cost small.low{color:var(--ruby-ink)}.self-cost small.good{color:var(--emerald-ink)}
 .self-saving{display:flex!important;gap:5px;align-items:flex-start}.self-saving svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--emerald-ink)}
+.self-done,.self-skipped{display:flex;align-items:center;gap:5px;width:fit-content;margin-bottom:6px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:99px}
+.self-done{background:var(--emerald-soft);color:var(--emerald-ink)}.self-done svg{width:12px;height:12px}
+.self-skipped{background:var(--muted-soft);color:var(--ink-2);font-weight:500;max-width:100%}
+.jl-tl-commit.self strong{color:var(--amethyst-ink)}

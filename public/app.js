@@ -4323,6 +4323,9 @@ function jlTimeline(pr,run=null){
  // Where each agent ended: its last round's row, unless it is still running.
  rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
   if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.goal?.end?.kind==='rfr'?'pass':'stop',why:run.goal?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
+ // Self-improve and its apply runs come after landing: each is its own row past Land, kept out of repair, idle and rounds.
+ if(done&&!pr.issue)rows.push(...state.runs.filter(r=>r.kind==='command'&&!prWork(r)&&r.startedAt&&runCoversPR(r,pr)).map(run=>{const a=Date.parse(run.startedAt),open=run.status==='running',b=Math.max(a,open?Date.now():Date.parse(run.finishedAt||run.lastActivityAt||run.startedAt)||a);
+  return Number.isFinite(a)?{from:a,to:b,round:null,self:run,cells:{...Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),agent:[{a,b,open,tone:open?'run':'agent',run,label:run.intent==='self-apply'?'apply fixes':'self-improve'}]},pushes:[],stops:[],idle:[],end:b}:null;}).filter(Boolean).sort((p,q)=>p.from-q.from));
  /* A repair says what it was for: what stood open when its round began (people's review comments, CodeRabbit, a station
     that failed in the round before, failing CI), and what the agent reported doing once its round ended. */
  const fixing=r=>{const i=rows.indexOf(r),prev=rows[i-1],from=prev?prev.from:r.from-864e5,bot=l=>/coderabbit/i.test(l||''),robot=l=>/\[bot\]$/.test(l||'');
@@ -4341,18 +4344,18 @@ function jlTimeline(pr,run=null){
  const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
  const GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],merged:['pass','Merged'],closed:['wait','Closed']};
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
- const endOf=r=>{const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
+ const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
    if(run.goal?.end){const [kind,text]=GOAL_END[run.goal.end.kind]||['wait','Ended'];return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?{kind:'fail',text:'Agent error',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
   return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
- const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&'pre'].filter(Boolean).join(' ');
+ const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&!r.self&&'pre',r.self&&'self'].filter(Boolean).join(' ');
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.round?`Round ${r.round.no}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
- const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:0),t1=Math.max(now,t0+36e5)+(done?TL_AFTER:TL_AHEAD);
+ const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:0),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
  if(done)tlLanded.add(pr.id);else tlLanded.delete(pr.id);
  if(!tlView.has(pr.id))tlView.set(pr.id,tlHome(pr.id));
@@ -4523,6 +4526,17 @@ function jlTrack({key,arcs,at,chain=false}){
    picks fixes from; a self-apply run makes the picked fixes in Pulsar. Both are learn runs scoped to that PR. */
 const selfRuns=pr=>state.runs.filter(r=>r.intent==='self-improve'&&runCoversPR(r,pr));
 const applyRuns=pr=>state.runs.filter(r=>r.intent==='self-apply'&&runCoversPR(r,pr));
+/* What an apply run did with each fix, in the order it was given: its pulsar-apply block, or the numbered
+   "Applied" / "Skipped" lines of a report written before the block existed. */
+function applyOutcome(run){
+ const text=runReport(run)||'',m=/```pulsar-apply\s*([\s\S]*?)```/.exec(text);let b=null;try{b=m&&JSON.parse(m[1]);}catch{}
+ const commit=b?.commit||/Commit:\s*`?([0-9a-f]{7,40})/i.exec(text)?.[1]||'';
+ const lines=[...text.matchAll(/^\s*(\d+)\.\s*\*\*\s*(Applied|Skipped)[^*]*\*\*:?\s*(.*)$/gim)].map(x=>({n:Number(x[1]),state:x[2].toLowerCase(),why:x[3].trim()}));
+ const list=b?.fixes?.length?b.fixes:lines;
+ return (run.fixes||[]).map((f,i)=>({...f,...(list.find(x=>Number(x.n)===i+1)||{}),commit,run}));
+}
+// The latest finished outcome for each problem across a PR's apply runs.
+const appliedFixes=pr=>{const out=new Map();for(const r of applyRuns(pr).filter(r=>r.status==='completed').reverse())for(const o of applyOutcome(r))if(o.state)out.set(o.problem,o);return out;};
 // Findings the user ticked to apply, by Self-improve run.
 const selfPicks=new Map();
 const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
@@ -4537,8 +4551,9 @@ function selfCost(f,tok,m,top){
   <small class="${pct==null?'':pct<10?'low':'good'}">${pct==null?'saving not estimated':saves?`fix saves ${esc(word(saves))} (${pct<1?'under 1':pct}%)`:'fix saves nothing measurable'}</small>`;
 }
 function selfFixTable(run,pr){
+ const outcomes=pr?[...appliedFixes(pr).values()]:[],outcome=f=>outcomes.find(o=>o.problem===f.problem)||outcomes.find(o=>o.fix===f.fix&&o.file&&o.file===f.file&&o.kind===f.kind);
  const proj=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo?.toLowerCase()),where=f=>f.fix==='project'?`${proj?.name||'Project'} adapter`:FIX_WORD[f.fix]||f.fix||'';
- const found=selfFindings(run).sort((x,y)=>y.pickable-x.pickable||(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
+ const found=selfFindings(run).map(f=>{const o=outcome(f);return o?{...f,outcome:o,pickable:f.pickable&&o.state!=='applied'}:f;}).sort((x,y)=>y.pickable-x.pickable||(y.costMins||0)-(x.costMins||0));if(!found.length)return '';
  const picked=selfPicks.get(run.id)||new Set(),m=n=>n?tlDur(n*6e4):'',top=Math.max(1,...found.map(f=>f.costMins||0));
  const ctx=run.selfTimeline?.context,tokens=f=>f.costTokens||(f.kind==='context'?ctx?.guidanceTokens:0)||0,fixable=found.filter(f=>f.pickable),lost=found.reduce((n,f)=>n+(f.costMins||0),0),all=fixable.length&&fixable.every(f=>picked.has(f.i));
  const ev=e=>Array.isArray(e)?e.join(', '):e||'';
@@ -4546,7 +4561,7 @@ function selfFixTable(run,pr){
   ${fixable.length?`<label class="self-all"><input type="checkbox" data-change="selfPickAll" data-run="${esc(run.id)}" ${all?'checked':''}>Select all fixable</label>`:''}</div>
   <div class="self-table-wrap"><table class="self-fix-table"><thead><tr><th></th><th>Problem</th><th>Recommended fix</th><th>Where</th><th>Cost</th></tr></thead><tbody>
   ${found.map(f=>`<tr class="${f.pickable?'':'muted'}${picked.has(f.i)?' picked':''}"><td>${f.pickable?`<input type="checkbox" data-change="selfPick" data-run="${esc(run.id)}" value="${f.i}" ${picked.has(f.i)?'checked':''} aria-label="Apply this fix">`:''}</td>
-   <td>${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
+   <td>${f.outcome?.state==='applied'?`<span class="self-done">${icon('check')}Applied${f.outcome.commit?` in ${esc(f.outcome.commit.slice(0,7))}`:''}</span>`:f.outcome?.state==='skipped'?`<span class="self-skipped" title="${esc(f.outcome.why||'')}">Skipped${f.outcome.why?`: ${esc(f.outcome.why.length>90?f.outcome.why.slice(0,89)+'…':f.outcome.why)}`:''}</span>`:''}${f.kind?`<span class="self-kind">${esc(String(f.kind).replace(/[-_]/g,' '))}</span>`:''}<p>${esc(f.problem)}</p>${ev(f.evidence)?`<small>${esc(ev(f.evidence))}</small>`:''}</td>
    <td><p>${esc(f.proposal||'')}</p>${f.saving?`<small class="self-saving">${icon('zap')}${esc(f.saving)}</small>`:''}${f.file?`<code>${esc(f.file)}</code>`:''}</td>
    <td><span class="self-where w-${esc(f.fix||'none')}">${esc(where(f))}</span></td>
    <td class="self-cost">${selfCost(f,tokens(f),m,top)}</td></tr>`).join('')}
@@ -4576,7 +4591,8 @@ function selfState(pr){
  if(run?.status==='running')return {cls:'active where',sub:'learning',run};
  const applied=applyRuns(pr)[0];
  if(applied?.status==='running')return {cls:'active where',sub:'applying fixes',run};
- if(run?.status==='completed'){const n=selfFindings(run).filter(f=>f.pickable).length;return {cls:'done where',sub:applied?.status==='completed'?`${plural(applied.fixes?.length||0,'fix','fixes')} applied`:n?`${plural(n,'fix','fixes')} to pick`:'no fixes found',run};}
+ if(run?.status==='completed'){const n=selfFindings(run).filter(f=>f.pickable).length,o=applied?.status==='completed'?applyOutcome(applied):null,done=o?.filter(x=>x.state==='applied').length||0,skip=o?.filter(x=>x.state==='skipped').length||0;
+  return {cls:'done where',sub:o?(o.some(x=>x.state)?[done&&`${done} applied`,skip&&`${skip} skipped`].filter(Boolean).join(' · '):`${plural(o.length,'fix','fixes')} run`):n?`${plural(n,'fix','fixes')} to pick`:'no fixes found',run};}
  if(run&&landed)return {cls:'fail where',sub:'stopped, retry',run};
  return landed?{cls:'ready where',sub:'ready'}:{cls:'off',sub:''};
 }

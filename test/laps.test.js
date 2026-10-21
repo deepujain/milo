@@ -103,7 +103,8 @@ test('every page of a busy head\'s checks is read', async () => {
 test('a landed PR\'s timeline stops at its landing and says how long it took', async () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const now=done\?endAt:Date\.now\(\)/);
-  assert.match(app,/t1=Math\.max\(now,t0\+36e5\)\+\(done\?TL_AFTER:TL_AHEAD\)/,'a landed PR shows 15 minutes past its landing, not the hour ahead');
+  assert.match(app,/t1=Math\.max\(now,\.\.\.rows\.map\(r=>r\.to\),t0\+36e5\)\+\(done\?TL_AFTER:TL_AHEAD\)/,'a landed PR shows 15 minutes past its landing, or past the Self-improve after it, not the hour ahead');
+  assert.match(app,/if\(done&&!pr\.issue\)rows\.push\(\.\.\.state\.runs\.filter\(r=>r\.kind==='command'&&!prWork\(r\)/,'Self-improve after landing gets its own rows');
   assert.match(app,/Landed in <b>\$\{tlDur\(endAt-began\)\}<\/b>/);
   assert.match(app,/const since=Math\.min\(Date\.parse\(d\.since\|\|0\)\|\|0,done&&Number\.isFinite\(began\)\?began:Infinity\)/,'a landed PR starts where its issue work started');
   assert.match(app,/const tlHome=id=>tlLanded\.has\(id\)\?\{z:1,left:0,follow:true\}/,'and opens fitted, start to landing');
