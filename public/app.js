@@ -4252,6 +4252,7 @@ function tlAgent(pr,now){
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
 const TL_SHOWN=3,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,tlView=new Map(),tlLanded=new Set();
+let tlByRound=(()=>{try{return localStorage.getItem('pulsar.tlByRound')==='1';}catch{return false;}})();
 // A landed PR opens on its whole life, start to landing; an open one on the last hour, following now.
 const tlHome=id=>tlLanded.has(id)?{z:1,left:0,follow:true}:{span:TL_DEFAULT_SPAN,follow:true};
 const tlAtEnd=v=>v.scrollLeft+v.clientWidth>=v.scrollWidth-4;
@@ -4263,7 +4264,11 @@ function tlZoomTo(view,z,anchorX){
  tlView.set(id,{z,left:view.scrollLeft/view.scrollWidth,follow:tlAtEnd(view)});
  clearTimeout(tlZoomTo.t);tlZoomTo.t=setTimeout(journeyRerender,160);
 }
-function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}}
+function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}
+ // The Rounds grid opens on the latest round and stays where it was scrolled back to.
+ for(const v of document.querySelectorAll('.jl-rg-scroll[data-rg]')){const left=rgScroll.get(v.dataset.rg);v.scrollLeft=left==null?v.scrollWidth:left;}}
+const rgScroll=new Map();
+document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-rg-scroll[data-rg]'))rgScroll.set(v.dataset.rg,v.scrollLeft+v.clientWidth>=v.scrollWidth-4?null:v.scrollLeft);},true);
 // Time moves the view along with now; a drag in progress or a hidden page waits for the next minute.
 setInterval(()=>{if(document.hidden||document.querySelector('.jl-tl-view.grabbing'))return;if([...document.querySelectorAll('.jl-tl-view[data-tl]')].some(v=>tlView.get(v.dataset.tl)?.follow))journeyRerender();},60000);
 // A click outside a timeline puts every timeline back where it opens (see tlHome). Capture runs before a click
@@ -4402,7 +4407,7 @@ function jlTimeline(pr,run=null){
  if(!tlView.has(pr.id))tlView.set(pr.id,tlHome(pr.id));
  const span=tlView.get(pr.id).span;if(span){const z=Math.max(1,Math.min(TL_ZOOM_MAX,(t1-t0)/(span+(done?TL_AFTER:TL_AHEAD))));tlView.set(pr.id,{z,left:1-1/z,follow:true,span});}
  // A timeline replay fits every round in view and sweeps across them; see jlTimelinePlay.
- const play=jl.tlPlay?.id===pr.id,z=play?1:tlZoomOf(pr.id);
+ const play=jl.tlPlay?.id===pr.id,fit=tlByRound&&!pr.issue&&!play,z=play?1:tlZoomOf(pr.id);
  const x=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)),step=[5,10,15,30,60,120,180,360,720].map(m=>m*6e4).find(v=>(t1-t0)/v<=9*z)||864e5,ticks=[];
  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step)ticks.push(t);
  const stationOf=k=>TL_ROWS.find(r=>r[1]===k)[0];
@@ -4435,13 +4440,31 @@ function jlTimeline(pr,run=null){
  const newest=[...rows].reverse(),foldable=newest.length>TL_SHOWN+1,unfolded=!foldable||done||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,TL_SHOWN);
  const more=foldable?`<button type="button" class="jl-tl-more" data-do="tlRounds" data-id="${esc(pr.id)}" aria-expanded="${unfolded}">${icon(unfolded?"up":"down")}${unfolded?`Show the latest ${TL_SHOWN} only`:`Show ${plural(newest.length-TL_SHOWN,"earlier round")}`}</button>`:"";
  const lastRound=newest.find(r=>r.round);jl.agentTone.set(pr.id,lastRound?{hue:hue(lastRound),k:Math.min(3,shade(lastRound))}:null);
+ /* Rounds view: one equal column per round, oldest first, and one row per station, so a short round reads as clearly as a
+    long one. Inside a column its bars keep that round's own clock; the bottom edge says when each round began. */
+ const roundGrid=()=>{
+  const at=(r,t)=>{const a=r.from,b=Math.max(r.end,a+6e4);return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
+  const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
+  const keys=TL_ROWS.filter(([,k])=>k!=='ready');
+  const cell=(r,k)=>{const segs=pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)),n=Math.max(1,...segs.map(s=>s.lane+1));
+   const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
+   const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
+   return `<div class="jl-rg-cell ${head(r)?'head':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>`<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"></i>`).join('')}${pushes}${stops}</div>`;};
+  const idleCell=r=>`<div class="jl-rg-cell ${head(r)?'head':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
+  const label=(i,k)=>`<div class="jl-rg-name k-${k}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
+  return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}"><div class="jl-rg" style="--cols:${rows.length}">
+   <div class="jl-rg-corner"></div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
+   ${keys.map(([i,k])=>label(i,k)+rows.map(r=>cell(r,k)).join('')).join('')}
+   ${sum(idle)?`<div class="jl-rg-name k-idle">${icon('moon')}Idle</div>${rows.map(idleCell).join('')}`:''}
+   <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}
+  </div></div>`;};
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify([...shown].reverse().map(r=>[x(r.from),x(Math.min(r.to,now))])))}">
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
    <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
-   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom.">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
-  <div class="jl-tl-body">
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span>${fit?'':`<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom.">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}`}</header>
+  ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
     const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}`:'';
@@ -4462,7 +4485,7 @@ function jlTimeline(pr,run=null){
     ${done?`<i class="jl-tl-now landed" style="left:${x(now)}%" title="${esc(`Landed ${tlClock(now)}`)}"><b>Landed ${esc(tlClock(now))}</b></i>`:`<i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>${ticks.filter(t=>t>now).map(t=>`<i class="jl-tl-future-tick" style="left:${x(t)}%"></i>`).join('')}
     <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>`}<i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>
    </div></div>
-  </div>
+  </div>`}
  </section>`;
 }
 function jlLapsFact(pr,round=false){
@@ -5598,6 +5621,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  tlRounds:t=>{const id=t.dataset.id;if(tlAllRounds.has(id))tlAllRounds.delete(id);else tlAllRounds.add(id);journeyRerender();},
+ tlByRound:t=>{tlByRound=t.dataset.value==='rounds';try{localStorage.setItem('pulsar.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
  tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
