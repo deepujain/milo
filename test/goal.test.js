@@ -44,6 +44,21 @@ test('a contributor-owned fix resumes right away, even while CI runs',()=>{
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);
 });
 
+test('an E2E job the base never runs, failing the same way after a rerun the agent traced upstream, stops instead of looping',()=>{
+ const base={state:'passed',at:'2026-10-21T20:50:00Z',url:'https://x/main',jobs:{all:['Install'],failed:[]}};
+ const green=pr([run('unit','SUCCESS')],{baseRefName:'main'}),failed={state:'failed',members:[{name:'E2E PR',state:'failed'}]};
+ const up={outcome:'upstream',next:'wait-review',owner:'upstream',reason:'Registry readiness failed before onboarding; #13597 is open.'};
+ const sig='E2E fails only on this PR: Portable Hermes';
+ const at=(rounds,entry=up)=>goalDecision({entry,pr:green,round:rounds.length+1,rounds,now:Date.parse('2026-10-21T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Portable Hermes']});
+ assert.equal(at([]).resume,true,'the first time, the agent diagnoses it');
+ const d=at([{signature:sig}]);
+ assert.equal(d.stop,'blocked');assert.equal(d.owner,'upstream');assert.match(d.reason,/Portable Hermes failed the same way on .* after a rerun, and main does not run it to compare\. Registry readiness/);
+ assert.equal(at([{signature:sig}],{...up,outcome:'fixed'}).resume,true,'a repair the agent pushed is still checked');
+ const passes={...base,jobs:{all:['Install','Portable Hermes'],failed:[]}},both=r=>goalDecision({entry:up,pr:green,round:3,rounds:r,now:Date.parse('2026-10-21T21:00:00Z'),e2e:failed,baseE2E:passes,e2eFailedJobs:['Portable Hermes']});
+ assert.equal(both([{signature:sig}]).resume,true,'when the base passes the job, the agent gets a second look');
+ assert.equal(both([{signature:sig},{signature:sig}]).stop,'blocked');
+});
+
 test('failed E2E jobs that pass on the base go back to the agent to repair, even after it called them upstream',()=>{
  const base={state:'failed',at:'2026-10-19T20:50:00Z',url:'https://x/main',jobs:{all:['Install','MCP bridge','Perf'],failed:['Install','Perf']}};
  assert.deepEqual(e2eSplit(['Install','MCP bridge','Resume  setup'],base),{both:['Install'],passes:['MCP bridge'],unrun:['Resume  setup']});
