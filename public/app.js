@@ -4719,6 +4719,8 @@ function prLoop(pr){
  const counts=new Map();for(const g of rounds)counts.set(g.signature,[...(counts.get(g.signature)||[]),g]);
  const [signature,same]=[...counts].sort((a,b)=>b[1].length-a[1].length||Date.parse(b[1].at(-1).at)-Date.parse(a[1].at(-1).at))[0]||[];
  if(!same||same.length<LOOP_ROUNDS)return null;
+ // A Goal started with new direction after the last repeat is a different approach; it loops again only if the failure recurs.
+ if(state.runs.some(r=>r.kind==='command'&&prWork(r)&&String(r.direction||'').trim()&&runCoversPR(r,pr)&&Date.parse(r.startedAt)>Date.parse(same.at(-1).at)))return null;
  // Over once the failure clears on the current head: its E2E passed, or none of the checks it named fail there.
  if(/^E2E /.test(signature)){const m=dispatchMembers(pr);if(m.length&&m.every(x=>x.state==='passed'))return null;}
  else if(!signature.split(', ').some(n=>(pr.statusCheckRollup||[]).some(c=>c.name===n&&/FAIL|ERROR|TIMED_OUT/.test(c.conclusion||c.state||''))))return null;
