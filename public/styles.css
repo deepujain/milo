@@ -2129,3 +2129,5 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .row-menu-pop>button:disabled{opacity:.45;cursor:not-allowed}
 .row-menu-pop>button.danger,.row-menu-pop>button.danger .icon{color:var(--ruby)}
 .row-menu-pop>button.danger:hover{background:color-mix(in srgb,var(--ruby) 10%,transparent)}
+.run-checks{min-width:240px;max-width:380px}
+.run-checks .gate-list{margin:0}
