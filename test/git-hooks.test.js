@@ -159,3 +159,12 @@ test('the timeline reads the push history again when a check settles or a round 
   assert.match(app, /const lapsKey=pr=>\{[^\n]*\n return `\$\{pr\.headRefOid\}:\$\{pr\.state\}:\$\{c\.length\}:\$\{done\}:\$\{bad\}:\$\{pr\.issue\?0:prStarts\(pr,null\)\.length\}`;\};/);
   assert.match(app, /if\(!c\?\.loading&&\(!c\|\|c\.head!==key\|\|Date\.now\(\)-c\.at>300000\)\)/);
 });
+test('a PR whose same failure came back three rounds running is shown as looping, with a way to stop its Goal', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const LOOP_ROUNDS=3,LOOP_STEP=\/\^\(dispatch E2E\|rerun failed jobs\|Overruled hand-back\|merge conflict\|Advisor after CI\$\)\//, 'a Goal\'s normal steps are not a failure that came back');
+  assert.match(app, /if\(!same\|\|same\.length<LOOP_ROUNDS\)return null;/);
+  assert.match(app, /if\(\/\^E2E \/\.test\(signature\)\)\{const m=dispatchMembers\(pr\);if\(m\.length&&m\.every\(x=>x\.state==='passed'\)\)return null;\}/, 'the loop ends once the failure clears on the current head');
+  assert.match(app, /<small class="jl-loop-tag"[^\n]*?>\$\{icon\('cycle'\)\}looping<\/small>/, 'the PR chip says looping');
+  assert.match(app, /data-do="stopRun" data-id="\$\{esc\(l\.run\.id\)\}"[^>]*>\$\{icon\('stop'\)\}Stop the loop<\/button>/, 'the banner stops the running Goal');
+  assert.match(app, /\$\{pr\.issue\?'':loopBanner\(pr\)\}/, 'the banner sits on the timeline');
+});

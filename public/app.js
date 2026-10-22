@@ -4483,6 +4483,7 @@ function jlTimeline(pr,run=null){
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
    ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
+  ${pr.issue?'':loopBanner(pr)}
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
@@ -4707,7 +4708,27 @@ function chipStatus(f){
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
 }
-function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN';return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Pulsar does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+/* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
+   getting closer to ready for review. Dispatches, reruns, merges and the Advisor's re-review after each push are a
+   Goal's normal steps, not a failure that came back, so they are not counted. */
+const LOOP_ROUNDS=3,LOOP_STEP=/^(dispatch E2E|rerun failed jobs|Overruled hand-back|merge conflict|Advisor after CI$)/;
+function prLoop(pr){
+ if(!pr||pr.issue||pr.state!=='OPEN')return null;
+ const runs=state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.goal?.rounds?.length&&runCoversPR(r,pr));
+ const rounds=runs.flatMap(r=>r.goal.rounds.map(g=>({...g,run:r}))).filter(g=>g.signature&&!LOOP_STEP.test(g.signature)&&Date.now()-Date.parse(g.at)<3*864e5).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+ const counts=new Map();for(const g of rounds)counts.set(g.signature,[...(counts.get(g.signature)||[]),g]);
+ const [signature,same]=[...counts].sort((a,b)=>b[1].length-a[1].length||Date.parse(b[1].at(-1).at)-Date.parse(a[1].at(-1).at))[0]||[];
+ if(!same||same.length<LOOP_ROUNDS)return null;
+ // Over once the failure clears on the current head: its E2E passed, or none of the checks it named fail there.
+ if(/^E2E /.test(signature)){const m=dispatchMembers(pr);if(m.length&&m.every(x=>x.state==='passed'))return null;}
+ else if(!signature.split(', ').some(n=>(pr.statusCheckRollup||[]).some(c=>c.name===n&&/FAIL|ERROR|TIMED_OUT/.test(c.conclusion||c.state||''))))return null;
+ const running=state.runs.find(r=>r.status==='running'&&r.kind==='command'&&prWork(r)&&runCoversPR(r,pr));
+ return {signature,rounds:same.length,heads:[...new Set(same.map(g=>String(g.head||'').slice(0,7)).filter(Boolean))],since:same[0].at,run:running||null};
+}
+const loopText=l=>`${l.signature.replace(/^E2E fails only on this PR: /,'E2E ')} failed the same way in ${l.rounds} rounds${l.heads.length>1?` on ${l.heads.length} pushes`:''} over ${tlDur(Date.now()-Date.parse(l.since))}`;
+const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
+ return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Goal on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Goal is running on it now.</small>'}</div>`;};
+function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN';return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Pulsar does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Pulsar could not assess
