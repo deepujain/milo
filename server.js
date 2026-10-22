@@ -10,7 +10,7 @@ import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {goalDecision,dependencyComment,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {goalDecision,dependencyComment,dependencyFrom,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -198,7 +198,12 @@ function event(type, message, id, extra) { store.event(type, message, id, extra)
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
-async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+// A dependency holds for the head it was noted on; a new head drops it, and one read from a comment keeps what Pulsar knows.
+function keptDependency(pr, result) {
+  const read = dependencyFrom(result.comments, result.headRefOid), had = pr.dependsOn?.head === result.headRefOid ? pr.dependsOn : null;
+  return read ? { ...read, ...(had || {}) } : had || undefined;
+}
 // A Repair's own size, only when it is exact: every commit between the two heads is the PR author's own non-merge
 // commit. A branch that merged main also carries every upstream change, so there it is left out and Live shows the PR
 // total before and after instead.
@@ -1836,6 +1841,7 @@ async function noteDependency(run, pr, d) {
   const project = store.state.projects.find(p => p.repo.toLowerCase() === pr.repo.toLowerCase() && !p.branchOf);
   const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
   const waits = open.map(x => `#${x.number}`).join(', ');
+  if (open.length) record.dependsOn = { head: pr.headRefOid, numbers: open.map(x => x.number), jobs: d.jobs || [], at: new Date().toISOString() };
   if (!open.length || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
     if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
     store.save(); broadcast(); return;
@@ -1863,16 +1869,16 @@ async function carryOnGoals() {
     const atCap = last?.goal?.end?.kind === 'cap';
     // Pulsar's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
-    // A Goal that stopped on other open PRs or issues carries on once every one of them has closed.
-    const deps = last?.goal?.end?.kind === 'blocked' && !last.carriedOn && !last.resumeGoal ? last.goal.end.dependsOn || [] : [];
-    const atDependency = deps.length > 0 && (await depStates(pr.repo, deps)).every(x => x && x.state !== 'open');
-    if (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox || atDependency) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > (deps.length ? DEP_DAYS * CARRY_DAY : CARRY_DAY)) continue;
+    // A PR waiting on other open PRs or issues carries on once every one of them has closed, however its last Goal ended.
+    const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried && now - Date.parse(pr.dependsOn.at || 0) < DEP_DAYS * CARRY_DAY ? pr.dependsOn : null;
+    const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && (await depStates(pr.repo, deps)).every(x => x && x.state !== 'open');
+    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
-    last.carriedOn = true; store.save();
+    last.carriedOn = true; if (atDependency) dep.carried = true; store.save();
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: atDependency ? `The previous Goal stopped because ${(last.goal.end.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, which ${deps.length > 1 ? 'have' : 'has'} now closed. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: atDependency ? `The previous Goal stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, which ${deps.length > 1 ? 'have' : 'has'} now closed. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id; store.save(); broadcast();
       event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }

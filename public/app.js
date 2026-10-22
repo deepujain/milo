@@ -4743,6 +4743,8 @@ const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
 function agentStopped(e){
  const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN'||pr.watch)return null;
+ // A PR waiting on another open PR or issue has no step for anyone here; Pulsar carries the Goal on when that closes.
+ if(pr.dependsOn?.head===pr.headRefOid&&!pr.dependsOn.carried&&pr.dependsOn.numbers?.length)return null;
  const mine=state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr));if(mine.some(r=>r.status==='running'))return null;
  const f=e.frame||{},run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
  // An interrupted agent left its journey unfinished: checks still running have no one to act on them unless only reviewers are left.

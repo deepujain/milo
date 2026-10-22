@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,dependencies,dependencyComment,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,dependencies,dependencyComment,dependencyFrom,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -477,5 +477,19 @@ test('a Goal blocked on another open PR names it once on the PR and carries on w
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(d\.dependsOn\?\.length\)await noteDependency\(run,pr,d\)/);
  assert.match(server,/policy\.some\(l => l\.id === 'ai-no-replies'\) \|\| record\.dependencyNote === key/);
- assert.match(server,/const atDependency = deps\.length > 0 && \(await depStates\(pr\.repo, deps\)\)\.every\(x => x && x\.state !== 'open'\)/);
+ assert.match(server,/atDependency = Boolean\(last\) && deps\.length > 0 && \(await depStates\(pr\.repo, deps\)\)\.every\(x => x && x\.state !== 'open'\)/);
+});
+
+test('a PR keeps the dependency its comment names for that head, and its next step waits on it',async()=>{
+ const body="E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 the same way after a rerun, outside this change. It depends on #13597, which is still open. I'll rerun E2E here once it lands.";
+ const comments=[{body:'unrelated'},{body,createdAt:'2026-10-22T02:40:00Z'}];
+ assert.deepEqual(dependencyFrom(comments,'c79eb30c566549df'),{head:'c79eb30c566549df',numbers:[13597],jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],at:'2026-10-22T02:40:00Z'});
+ assert.equal(dependencyFrom(comments,'aaaaaaa1'),null,'a new head drops it');
+ assert.deepEqual(dependencyFrom([{body:dependencyComment({jobs:['A','B'],head:'abcdef12',open:[{number:1},{number:2}]})}],'abcdef12').numbers,[1,2]);
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),status=readFileSync(new URL('../public/pr-status.js',import.meta.url),'utf8');
+ assert.match(status,/if\(dep&&\(gate==='dispatch'\|\|gate\.startsWith\('checks:'\)\)\)\{[^]*?label:`Waiting on \$\{list\}`/);
+ assert.match(app,/if\(pr\.dependsOn\?\.head===pr\.headRefOid&&!pr\.dependsOn\.carried&&pr\.dependsOn\.numbers\?\.length\)return null;/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/dependsOn: keptDependency\(pr, result\)/);
+ assert.match(server,/if \(!atDependency && \(!last \|\|/);
 });
