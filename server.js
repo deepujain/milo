@@ -1014,7 +1014,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
-  let d=goalDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.

@@ -330,6 +330,10 @@ test('an E2E failure the agent called upstream and reran is waited on, and stops
  assert.match(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'running',members:[]}}).reason,/Waiting for the dispatched E2E/);
  const same=goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job('https://x/attempts/2')]}});
  assert.equal(same.stop,'blocked');assert.equal(same.owner,'upstream');assert.match(same.reason,/rerun failed the same way/);
+ const local={outcome:'local',next:'wait-maintainer',owner:'maintainer',reason:'Validated repair is saved locally.'};
+ const kept=goalDecision({entry:local,pr:pr([run('unit','FAILURE')]),round:2,now,publish:false});
+ assert.equal(kept.stop,'local','a Goal that may not publish is not told to push its saved repair');assert.equal(kept.owner,'you');
+ assert.notEqual(goalDecision({entry:local,pr:pr([run('unit','FAILURE')]),round:2,now}).stop,'local','with publishing allowed the saved repair is pushed');
  const early=goalDecision({entry:upstream,pr:green,round:3,rounds,now,settling:true,e2e:{state:'failed',members:[job('https://x/attempts/1')]}});
  assert.equal(early.wait,true,'right after the round, the PR still lists the attempt that failed before the agent queued its rerun');
  assert.match(early.reason,/Waiting for the rerun on/);

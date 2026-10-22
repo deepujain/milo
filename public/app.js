@@ -4255,7 +4255,7 @@ function tlAgent(pr,now){
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
-const TL_SHOWN=3,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,tlView=new Map(),tlLanded=new Set();
+const TL_SHOWN=3,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,tlView=new Map(),tlLanded=new Set();
 let tlByRound=(()=>{try{return localStorage.getItem('pulsar.tlByRound')==='1';}catch{return false;}})();
 // A landed PR opens on its whole life, start to landing; an open one on the last hour, following now.
 const tlHome=id=>tlLanded.has(id)?{z:1,left:0,follow:true}:{span:TL_DEFAULT_SPAN,follow:true};
@@ -4403,7 +4403,7 @@ function jlTimeline(pr,run=null){
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
  const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
- const GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],merged:['pass','Merged'],closed:['wait','Closed']};
+ const GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],local:['wait','Saved, not pushed'],merged:['pass','Merged'],closed:['wait','Closed']};
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
  const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
@@ -4416,7 +4416,7 @@ function jlTimeline(pr,run=null){
  const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before Pulsar',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Pulsar'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
- const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:0),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
+ const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:TL_LEAD),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
  if(done)tlLanded.add(pr.id);else tlLanded.delete(pr.id);
  if(!tlView.has(pr.id))tlView.set(pr.id,tlHome(pr.id));
@@ -4460,7 +4460,7 @@ function jlTimeline(pr,run=null){
  const roundGrid=()=>{
   // Every round is drawn; the hour range sets the column width so the rounds in it fill the view, and earlier ones are a scroll or drag to the left.
   const vis=Math.max(1,(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
-  const at=(r,t)=>{const a=r.from,b=Math.max(r.end,a+6e4);return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
+  const at=(r,t)=>{const b=Math.max(r.end,r.from+6e4),a=r.from-Math.min(TL_LEAD,Math.max(6e4,(b-r.from)*.05));return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
   const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
   const keys=TL_ROWS.filter(([,k])=>k!=='ready');
   const cell=(r,k)=>{const segs=pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)),n=Math.max(1,...segs.map(s=>s.lane+1));
@@ -5707,7 +5707,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   if(t.closest('.jl-ask')){const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectOf(pr);if(!p)return;setProject(p.id);ui.selectedPRs=[pr.id];}
   else actions.workOnPR(t);
   if(!ui.selectedPRs.includes(t.dataset.id))return;
-  const pr=state.prs.find(p=>p.id===t.dataset.id),last=pr&&state.runs.find(r=>r.kind==='command'&&r.status!=='running'&&r.permissions&&runCoversPR(r,pr)),lastText=`${pr?.agentNext?.reason||''} ${last?.error||''}`;
+  // A PR no run has touched yet takes its permissions from your last run on the same repository, so a first Goal on a
+  // new PR can push like the ones before it.
+  const pr=state.prs.find(p=>p.id===t.dataset.id),last=pr&&(state.runs.find(r=>r.kind==='command'&&r.status!=='running'&&r.permissions&&runCoversPR(r,pr))||state.runs.find(r=>r.kind==='command'&&r.permissions&&['goal','repair','launch'].includes(r.action)&&(r.prIds||[]).some(id=>state.prs.find(x=>x.id===id)?.repo===pr.repo))),lastText=`${pr?.agentNext?.reason||''} ${last?.error||''}`;
   const sandboxed=/sandbox/i.test(lastText)&&!last?.permissions?.fullAccess;
   actionDialog(t.dataset.command==='goal'?'goal':'repair',sandboxed?{publish:Boolean(last?.permissions?.publish),fullAccess:true,sandboxNote:'Full access is on because the last Repair was blocked without it.'}:{publish:Boolean(last?.permissions?.publish)});
  },
