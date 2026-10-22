@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,dependencies,dependencyComment,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -53,6 +53,8 @@ test('an E2E job the base never runs, failing the same way after a rerun the age
  assert.equal(at([]).resume,true,'the first time, the agent diagnoses it');
  const d=at([{signature:sig}]);
  assert.equal(d.stop,'blocked');assert.equal(d.owner,'upstream');assert.match(d.reason,/Portable Hermes failed the same way on .* after a rerun, and main does not run it to compare\. Registry readiness/);
+ assert.deepEqual(d.dependsOn,[13597]);assert.deepEqual(d.jobs,['Portable Hermes']);
+ assert.equal(at([{signature:sig}],{...up,reason:'Registry readiness failed.'}).dependsOn,undefined,'no PR named, nothing to wait on');
  assert.equal(at([{signature:sig}],{...up,outcome:'fixed'}).resume,true,'a repair the agent pushed is still checked');
  const passes={...base,jobs:{all:['Install','Portable Hermes'],failed:[]}},both=r=>goalDecision({entry:up,pr:green,round:3,rounds:r,now:Date.parse('2026-10-21T21:00:00Z'),e2e:failed,baseE2E:passes,e2eFailedJobs:['Portable Hermes']});
  assert.equal(both([{signature:sig}]).resume,true,'when the base passes the job, the agent gets a second look');
@@ -465,4 +467,15 @@ test('runs, PRs and queued work saved under loop load as Goal',async()=>{
  assert.equal(state.runs[1].action,'repair');
  assert.equal(state.prs[0].mode,'goal');assert.equal(state.prs[0].repairPush.action,'goal');
  assert.equal(state.prQueue.items[0].command,'goal');assert.equal(state.batches[0].command,'goal');
+});
+test('a Goal blocked on another open PR names it once on the PR and carries on when it closes',()=>{
+ assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);
+ const one=dependencyComment({jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],head:'c79eb30aa',open:[{number:13597}]});
+ assert.equal(one,'E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 the same way after a rerun, outside this change. It depends on #13597, which is still open. I\'ll rerun E2E here once it lands.');
+ assert.doesNotMatch(one,/[\u2014\u2013]|Pulsar/);
+ assert.match(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),/`A`, `B` fail on abc .* They depend on #1 and #2, which are still open\. I'll rerun E2E here once they land\./);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(d\.dependsOn\?\.length\)await noteDependency\(run,pr,d\)/);
+ assert.match(server,/policy\.some\(l => l\.id === 'ai-no-replies'\) \|\| record\.dependencyNote === key/);
+ assert.match(server,/const atDependency = deps\.length > 0 && \(await depStates\(pr\.repo, deps\)\)\.every\(x => x && x\.state !== 'open'\)/);
 });

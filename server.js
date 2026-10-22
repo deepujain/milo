@@ -10,7 +10,7 @@ import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {goalDecision,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {goalDecision,dependencyComment,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -1034,9 +1034,11 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   delete run.goal.waitingFor;
   if(d.stop){
-   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs};
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
-   store.save();broadcast();return;
+   store.save();broadcast();
+   if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
+   return;
   }
   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
@@ -1819,7 +1821,32 @@ void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='se
  try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();
 /* A Goal or Launch that ended on an error, not a decision, leaves its open PR with no one moving it. Pulsar starts the
    Goal again with the same permissions, at most CARRY_MAX times a day per PR, so a persistent error does not loop. */
-const CARRY_MAX = 3, CARRY_DAY = 864e5;
+/* A Goal that stopped on another open PR or issue says so once on the PR, for this head and those dependencies, and is
+   started again by carryOnGoals when they close. Projects that allow no AI-written comments get no comment. */
+const depMemo = new Map();
+const depStates = (repo, numbers) => Promise.all(numbers.map(async n => {
+  const key = `${repo}#${n}`, hit = depMemo.get(key);
+  if (hit && Date.now() - hit.at < 6e5) return hit.value;
+  const value = await gh(['api', `repos/${repo}/issues/${n}`, '--jq', '{number,title,state}']).then(JSON.parse).catch(() => null);
+  depMemo.set(key, { at: Date.now(), value }); return value;
+}));
+async function noteDependency(run, pr, d) {
+  const open = (await depStates(pr.repo, d.dependsOn)).filter(x => x?.state === 'open');
+  const record = store.state.prs.find(p => p.id === pr.id) || pr, key = `${pr.headRefOid}:${open.map(x => x.number).join(',')}`;
+  const project = store.state.projects.find(p => p.repo.toLowerCase() === pr.repo.toLowerCase() && !p.branchOf);
+  const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
+  const waits = open.map(x => `#${x.number}`).join(', ');
+  if (!open.length || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
+    if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
+    store.save(); broadcast(); return;
+  }
+  await gh(['pr', 'comment', String(pr.number), '-R', pr.repo, '--body', dependencyComment({ jobs: d.jobs, head: pr.headRefOid, open })]);
+  record.dependencyNote = key;
+  addProgress(run, 'result', `Commented on #${pr.number} that it waits on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
+  event('goal', `Commented on #${pr.number}: it waits on ${waits}.`, pr.id);
+  store.save(); broadcast();
+}
+const CARRY_MAX = 3, CARRY_DAY = 864e5, DEP_DAYS = 14;
 const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|sandbox|filesystem profile|EPERM/i;
 async function carryOnGoals() {
   if (shuttingDown) return;
@@ -1836,15 +1863,18 @@ async function carryOnGoals() {
     const atCap = last?.goal?.end?.kind === 'cap';
     // Pulsar's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
-    if (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY) continue;
+    // A Goal that stopped on other open PRs or issues carries on once every one of them has closed.
+    const deps = last?.goal?.end?.kind === 'blocked' && !last.carriedOn && !last.resumeGoal ? last.goal.end.dependsOn || [] : [];
+    const atDependency = deps.length > 0 && (await depStates(pr.repo, deps)).every(x => x && x.state !== 'open');
+    if (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox || atDependency) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > (deps.length ? DEP_DAYS * CARRY_DAY : CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     last.carriedOn = true; store.save();
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: atDependency ? `The previous Goal stopped because ${(last.goal.end.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, which ${deps.length > 1 ? 'have' : 'has'} now closed. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id; store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }
