@@ -3412,6 +3412,8 @@ function idleFrame(pr,local){
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
  if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Pulsar'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
+ // Waiting on another PR is not idling: its frame keeps its own headline and detail.
+ if(f.waiting)return {...f,at:since,idle:false,idleFor:'',fresh:false};
  return {...f,at:since,idle:!hostedRunning(pr),idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
 }
 /* A PR at rest reads the same in Live as in its PR row: the row's next step, then its failing check count. Only a
@@ -4045,6 +4047,9 @@ function liveFrame(pr,run,local,worktree=local){
  const ready=nextAction(pr),readyNow=ready.fromReadiness&&currentReadiness(pr);
  if(readyNow?.state==='blocked'){
   const gate=readyNow.gate||'',station=gate==='findings'&&journeyTrouble(pr)==='rabbit'?JS.rabbit:JS[READINESS_STATION[gate]||(gate.startsWith('gate:')?'review':'push')];
+  // Waiting on another PR or issue: the headline names it, the line beneath says which jobs and what happens next.
+  if(ready.dependsOn){const link=n=>`<a href="https://github.com/${esc(pr.repo)}/issues/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>`;
+   return {...base,station,status:`waiting on ${ready.dependsOn.map(n=>'#'+n).join(', ')}`,tone:'amethyst',caption:`${ready.label}.`,captionHtml:`Waiting on ${ready.dependsOn.map(link).join(', ')}`,detail:ready.detail,waiting:true,marks:[],note:checkNote,fresh};}
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
@@ -4689,7 +4694,7 @@ function journeyLive({compact=false,project=null}={}){
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
-  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e)||e.pr?.watch)?`<div class="jl-ask" hidden><b class="jl-watching" hidden>${icon('eye')}Watch only · another agent owns this PR</b><b class="jl-halt" hidden></b><small></small><button class="button small ghost jl-explain" data-do="explainFailure" hidden>${icon('search')}Explain</button><button class="button small ghost jl-goal" data-do="retryRepair" data-command="goal" hidden title="Repair, push and recheck until the PR is clear or blocked">${icon('cycle')}Goal</button><button class="button small jl-act" data-do="askComment"></button></div>`:''}
+  ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e)||e.pr?.watch)?`<div class="jl-ask" hidden><b class="jl-watching" hidden>${icon('eye')}Watch only · another agent owns this PR</b><b class="jl-halt" hidden></b><small></small></div>`:''}
   ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
@@ -4815,23 +4820,16 @@ function journeyApply(animate,{from,history=false}={}){
   if(ask){
    // Request review lives only in the action bar; the passed gates on the journey already say why.
    const watched=Boolean(entry.pr?.watch&&entry.pr.state==='OPEN');ask.querySelector('.jl-watching').hidden=!watched;
-   const s=watched||f.step?.kind==='review'?null:f.step,failing=liveFailing(entry)&&!f.round,explain=ask.querySelector('.jl-explain');ask.hidden=!s&&!failing&&!watched;
-   explain.hidden=!failing;explain.dataset.id=entry.pr.id;explain.lastChild.textContent='Explain';
-   ask.querySelector('.jl-act').hidden=!s;if(!s)ask.querySelector('small').textContent='';
-   const goalBtn=ask.querySelector('.jl-goal');goalBtn.hidden=s?.kind!=='repair';goalBtn.dataset.id=entry.pr.id;goalBtn.disabled=s?.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
-   const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;goalBtn.classList.toggle('primary',Boolean(halt));goalBtn.classList.toggle('ghost',!halt);
+   // The line only says where things stand; Goal, Repair and Explain live in the action dock below the journey.
+   const s=watched||f.step?.kind==='review'?null:f.step,note=ask.querySelector('small');ask.hidden=!s&&!watched;
+   if(!s)note.textContent='';
+   const halt=agentStopped(entry),haltEl=ask.querySelector('.jl-halt');haltEl.hidden=!halt;
    // The bar says how the last agent ended, so the caption's own last-run line would only repeat it.
    root.querySelector('.jl-caption p')?.toggleAttribute('hidden',Boolean(halt));
-   if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;goalBtn.hidden=false;goalBtn.disabled=isBusy([entry.pr.repo],[entry.pr.id]);goalBtn.lastChild.textContent='Start Goal';
+   if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;
     // The station and caption already say what is left; the agent's own reason stays on hover.
-    if(!s){const note=ask.querySelector('small');note.textContent='';note.title=halt.why||'';}}
-   else goalBtn.lastChild.textContent='Goal';
-   if(s){
-    const b=ask.querySelector('.jl-act'),note=ask.querySelector('small');
-    const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);
-    note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;b.hidden=s.kind==='note';b.disabled=busy;
-    if(s.kind!=='note'){b.dataset.id=entry.pr.id;b.dataset.do=s.kind==='repair'?'retryRepair':s.kind==='review'?'openRequestReview':s.kind==='rerun'?'rerunGate':'askComment';b.innerHTML=`${icon(s.kind==='repair'?'wrench':s.kind==='review'?'eye':s.kind==='rerun'?'refresh':'message')}${esc(s.label)}`;}
-   }
+    if(!s){note.textContent='';note.title=halt.why||'';}}
+   if(s){const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;}
   }
  }else{
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];

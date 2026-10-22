@@ -98,11 +98,12 @@ test('a Goal round resumed on its last push is repairing, so Live does not show 
   assert.match(app,/if\(ahead&&!pr\.isDraft\)\{\n  if\(!\(base\.islands\[JS\.e2e\]\|\|\[\]\)\.some\(c=>!c\.stale/,'an E2E failure on an earlier head does not color E2E while this head still runs');
 });
 
-test('an interrupted agent offers Start Goal while checks still run, unless only reviewers are left', () => {
+test('an interrupted agent is named on the status line while checks still run, unless only reviewers are left', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const cut=run\.status==='stopped'&&!\/\^Reviewer\/\.test\(nextAction\(pr\)\?\.owner\|\|''\)/);
   assert.match(app,/if\(!cut&&!failing\)return null;/);
-  assert.match(app,/goalBtn\.lastChild\.textContent='Start Goal'/);
+  assert.match(app,/haltEl\.textContent=`\$\{halt\.label\} \$\{relative\(new Date\(halt\.at\)\.toISOString\(\)\)\}`/,'the status line says how the last agent ended; Goal and Repair stay in the action dock');
+  assert.doesNotMatch(app,/class="button small ghost jl-goal"/);
 });
 
 test('Record replays the stations, then the timeline from round 1 to the last, faster when there are more rounds', () => {

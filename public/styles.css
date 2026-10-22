@@ -1105,8 +1105,6 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-watching{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:650;white-space:nowrap}
 .jl-watching svg,.jl-watch svg{width:13px;height:13px}
 .jl-stage.replaying .jl-ask{visibility:hidden}
-.jl-ask .jl-explain{background:var(--surface-2);border-color:var(--line-strong);color:var(--text);box-shadow:none}
-.jl-ask .jl-explain:hover:not(:disabled){background:var(--surface-3,var(--surface-2));box-shadow:none}
 .explain-verdict{margin:14px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface-2)}
 .explain-verdict strong{display:block;font-size:14px;margin-bottom:4px}
 .explain-verdict p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}

@@ -137,7 +137,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/const busy=i=>i===JS\.change\?Boolean\(f\.localWork\)/,'unpushed local repair glows at Repair while remote checks run');
   assert.doesNotMatch(app,/<span>Replay<\/span>/,'the Live card has no Replay button');
   assert.match(app,/if\(liveFailing\(entry\)&&!f\.round\)return \{kind:'explain'/,'during a local repair round the bar offers no Explain');
-  assert.match(app,/failing=liveFailing\(entry\)&&!f\.round,explain=/,'nor does the Live card');
+  assert.doesNotMatch(app,/class="button small ghost jl-explain"/,'nor does the status line under the journey, which holds no buttons');
   assert.doesNotMatch(app,/`Why \$\{[af]\.round\.slice\(0,7\)\} failed`/,'no "Why <commit> failed" button');
   assert.match(app,/const EXPLAIN_STATIONS=\[JS\.ci,JS\.images,JS\.rabbit,JS\.review,JS\.e2e\]/,'Explain walks the journey stations from CI to E2E');
   assert.match(app,/subs\[i\]\|\|'did not run'/,'a station with nothing on this head says it did not run');
