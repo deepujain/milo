@@ -2129,3 +2129,6 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .row-menu-pop>button.danger:hover{background:color-mix(in srgb,var(--ruby) 10%,transparent)}
 .run-checks{min-width:240px;max-width:380px}
 .run-checks .gate-list{margin:0}
+.run-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:340px;margin-top:6px;color:var(--muted);font-size:12px;line-height:1.4}
+.run-news{display:flex;align-items:center;gap:5px;-webkit-line-clamp:unset;color:var(--amethyst-ink,var(--amethyst));font-weight:600}
+.run-news .icon{width:13px;height:13px;flex:none}

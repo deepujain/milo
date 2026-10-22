@@ -1496,6 +1496,20 @@ const server = http.createServer(async(req,res)=>{
       try{return json(res,200,await assignedIssues(projects.map(p=>p.repo),fresh,line.issue,line.pr));}
       catch(e){return json(res,502,{error:`GitHub could not list your assigned issues. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
     }
+    // What others said on issues since a launch stopped on them: a blocked launch is worth retrying only on new information.
+    if(url.pathname==='/api/issues/since'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      const me=(await githubIdentity().catch(()=>'')).toLowerCase(),out={};
+      for(const it of (Array.isArray(data.items)?data.items:[]).slice(0,20)){
+        const n=Number(it.number),since=Date.parse(it.since);if(!n||!since)continue;
+        const rows=await gh(['api',`repos/${p.repo}/issues/${n}/comments?since=${new Date(since).toISOString()}&per_page=100`,'--jq','[.[]|{login:.user.login,bot:(.user.type=="Bot"),at:.created_at,url:.html_url}]']).then(JSON.parse,()=>null);
+        if(!rows)continue;
+        const fresh=rows.filter(c=>!c.bot&&c.login.toLowerCase()!==me&&Date.parse(c.at)>since);
+        out[n]={comments:fresh.length,by:[...new Set(fresh.map(c=>c.login))],url:fresh.at(-1)?.url||''};
+      }
+      return json(res,200,out);
+    }
     if(url.pathname==='/api/issues/lookup'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
       if(!p)return json(res,404,{error:'Project not found.'});

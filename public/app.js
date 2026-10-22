@@ -1696,8 +1696,23 @@ function launchResult(run,p){
  if(run.status==='running')return '<span class="run-status-running" role="status"><i aria-hidden="true"></i>Implementing</span>';
  if(run.savedWork&&!run.abandonedAt)return `<span title="Built and checked locally. Publishing needs your PR description.">${badge('Succeeded','green')}</span>`;
  if(run.status==='stopped'||run.status==='interrupted')return badge('Stopped','muted');
- const why=(run.issueShortlist?.issues||[]).map(i=>i.reason).filter(Boolean).join('\n')||run.error||'';
- return `<span title="${esc(why)}">${badge('Failed','red')}</span>`;
+ const checked=run.issueShortlist?.issues||[],why=checked.map(i=>i.reason).filter(Boolean).join('\n')||run.error||'';
+ // A launch that finished and judged every issue blocked made a decision; only one that ended on an error failed.
+ const blocked=run.status==='completed'&&checked.length&&checked.every(i=>i.status==='blocked'),news=launchNews.get(run.id)?.data;
+ const fresh=news?.comments?`<small class="run-why run-news">${icon('message')}${plural(news.comments,'new comment')} from ${news.by.map(l=>'@'+esc(l)).join(', ')} since. Worth a retry.</small>`:'';
+ return `${badge(blocked?'Blocked':'Failed',blocked?'amber':'red')}${why?`<small class="run-why" title="${esc(why)}">${esc(clipText(why,170))}</small>`:''}${fresh}`;
+}
+const clipText=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?`${t.slice(0,n-1)}…`:t;};
+/* A blocked launch is worth retrying once someone has said something new on its issue; a launch that errored or was
+   stopped always is. New comments are read from GitHub once per run every ten minutes. */
+const launchNews=new Map();
+const launchBlocked=r=>r.issueTask==='implement'&&r.status==='completed'&&(r.issueShortlist?.issues||[]).length&&r.issueShortlist.issues.every(i=>i.status==='blocked');
+function loadLaunchNews(p,runs){
+ const due=runs.filter(r=>launchBlocked(r)&&r.finishedAt&&!(Date.now()-(launchNews.get(r.id)?.at||0)<6e5));if(!due.length)return;
+ for(const r of due)launchNews.set(r.id,{at:Date.now(),data:launchNews.get(r.id)?.data});
+ const items=due.flatMap(r=>(r.issueUrls||[]).map(u=>({number:Number(u.split('/').pop()),since:r.finishedAt,run:r.id})));
+ api('/api/issues/since',{project:p.id,items}).then(out=>{for(const r of due){const ns=(r.issueUrls||[]).map(u=>out[Number(u.split('/').pop())]).filter(Boolean);
+  launchNews.set(r.id,{at:Date.now(),data:{comments:ns.reduce((a,x)=>a+x.comments,0),by:[...new Set(ns.flatMap(x=>x.by))]}});}render();}).catch(()=>{});
 }
 /* Triage runs list in the Triage tab; research and launch runs in the Research tab, one row per issue with its PR. */
 function issueRunTable(runs,p,{key,title,first}){
@@ -1708,6 +1723,8 @@ function issueRunTable(runs,p,{key,title,first}){
  const canDelete=r=>r.status!=='running'&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt)&&!launchPRs(r,p).length);
  // A finished Research run can be run again on the same issues, one row at a time or every ticked row at once.
  const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=issueBlocker(p.repo,'','assess')||issueLaunchBlock(p);
+ const canRelaunch=r=>r.issueTask==='implement'&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
+ if(launch)loadLaunchNews(p,shown);
  const tickable=r=>launch&&(canRetry(r)||canDelete(r)),picked=shown.filter(r=>tickable(r)&&retryPicks.has(r.id)),retry=picked.filter(canRetry),drop=picked.filter(canDelete);
  const deletable=launch?[]:runs.filter(canDelete).map(r=>r.id),retryOff=hold?`disabled title="${esc(hold)}"`:'',allOn=shown.filter(tickable);
  const head=launch?`<th class="issue-tick">${allOn.length?`<input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" aria-label="Select every run shown" ${picked.length&&picked.length===allOn.length?'checked':''}>`:''}</th><th>Issue</th><th>Checks</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>`:'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>',cols=launch?6:5;
@@ -1718,6 +1735,7 @@ function issueRunTable(runs,p,{key,title,first}){
  const result=r=>launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:launch?(t=>badge(t,/blocked|could not|stopped/i.test(t)?'amber':/ready/i.test(t)?'green':'muted'))(issueRunResult(r)):esc(issueRunResult(r));
  const menu=(r,i,expanded)=>{const items=launch?[]:[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide details':'Details'}</button>`];
   if(canRetry(r))items.push(`<button type="button" role="menuitem" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry research</button>`);
+  if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="retryLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('rocket')}Retry launch</button>`);
   if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
   if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
   if(!items.length)return '';
@@ -5409,6 +5427,11 @@ const actions={
   try{await api('/api/commands',{command:'learn',target:project.id,prIds:[pr.id],intent:'self-apply',fixes});selfPicks.delete(run.id);toast(`Applying ${plural(fixes.length,'fix','fixes')} from #${pr.number}.`);await load();refreshModal();}catch(e){toast(e.message,'error');}
  },
  clearRetryPicks:()=>{retryPicks.clear();render();},
+ retryLaunch:async t=>{
+  const p=project(),run=state.runs.find(r=>r.id===t.dataset.id);if(!p||!run?.issueUrls?.length)return;
+  t.disabled=true;
+  try{const next=await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:run.issueUrls,publish:Boolean(run.permissions?.publish),...(run.planRunId?{planRunId:run.planRunId}:{})},`Launching ${run.issueUrls.map(u=>'#'+u.split('/').pop()).join(', ')} again.`);launchNews.delete(run.id);expandedIssueRuns.add(next.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
+ },
  retryResearch:async t=>{
   const p=project(),ids=t.dataset.ids.split(' '),urls=[...new Set(state.runs.filter(r=>ids.includes(r.id)).flatMap(r=>r.issueUrls||[]))];if(!p||!urls.length)return;
   t.disabled=true;
