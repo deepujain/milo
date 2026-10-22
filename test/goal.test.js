@@ -330,6 +330,9 @@ test('an E2E failure the agent called upstream and reran is waited on, and stops
  assert.match(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'running',members:[]}}).reason,/Waiting for the dispatched E2E/);
  const same=goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job('https://x/attempts/2')]}});
  assert.equal(same.stop,'blocked');assert.equal(same.owner,'upstream');assert.match(same.reason,/rerun failed the same way/);
+ const early=goalDecision({entry:upstream,pr:green,round:3,rounds,now,settling:true,e2e:{state:'failed',members:[job('https://x/attempts/1')]}});
+ assert.equal(early.wait,true,'right after the round, the PR still lists the attempt that failed before the agent queued its rerun');
+ assert.match(early.reason,/Waiting for the rerun on/);
  assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
  assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
  assert.equal(goalDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Goal');
