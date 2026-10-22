@@ -154,3 +154,8 @@ test('the timeline switches between rounds as rows on one clock and rounds as co
   assert.match(css, /\.jl-rg \.jl-tl-seg\{[^}]*container-type:inline-size/, 'a bar sizes its own label');
   assert.match(css, /@container \(max-width:\d+px\)\{\.jl-rg-bar span\{display:none\}\}/, 'a narrow bar shows only its icon');
 });
+test('the timeline reads the push history again when a check settles or a round starts', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const lapsKey=pr=>\{[^\n]*\n return `\$\{pr\.headRefOid\}:\$\{pr\.state\}:\$\{c\.length\}:\$\{done\}:\$\{bad\}:\$\{pr\.issue\?0:prStarts\(pr,null\)\.length\}`;\};/);
+  assert.match(app, /if\(!c\?\.loading&&\(!c\|\|c\.head!==key\|\|Date\.now\(\)-c\.at>300000\)\)/);
+});

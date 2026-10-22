@@ -4197,11 +4197,15 @@ function tlSyncStations(id,data){
  const key=`${pr.headRefOid}:${newest}`;if(stationSynced.get(id)===key)return;stationSynced.set(id,key);
  stationsRefresh(id,['ci','images','review','rabbit','e2e']);
 }
+// The push history is read again when the head moves, a check on it settles or fails, or an agent starts a round, so a
+// round never starts on a failure the timeline does not show yet.
+const lapsKey=pr=>{const c=pr.statusCheckRollup||[],done=c.filter(x=>x.status==='COMPLETED'||x.state&&x.state!=='PENDING').length,bad=c.filter(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||'')).length;
+ return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}`;};
 function lapsFor(pr){
- const c=lapsCache.get(pr.id);
- if(!c?.loading&&(!c||c.head!==`${pr.headRefOid}:${pr.state}`||Date.now()-c.at>300000)){
+ const c=lapsCache.get(pr.id),key=lapsKey(pr);
+ if(!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
   lapsCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:`${pr.headRefOid}:${pr.state}`,at:Date.now()});render();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:`${pr.headRefOid}:${pr.state}`,at:Date.now()}));
+  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:key,at:Date.now()});render();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
  }
  return c?.data||null;
 }
