@@ -4269,6 +4269,17 @@ function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl
  for(const v of document.querySelectorAll('.jl-rg-scroll[data-rg]')){const left=rgScroll.get(v.dataset.rg);v.scrollLeft=left==null?v.scrollWidth:left;}}
 const rgScroll=new Map();
 document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-rg-scroll[data-rg]'))rgScroll.set(v.dataset.rg,v.scrollLeft+v.clientWidth>=v.scrollWidth-4?null:v.scrollLeft);},true);
+// The grid moves through time three ways: a wheel or trackpad over it, a drag, and the arrow keys. A wheel that has no
+// further to go in the grid scrolls the page as usual.
+document.addEventListener('wheel',e=>{const v=e.target.closest?.('.jl-rg-scroll[data-rg]');if(!v||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+ const max=v.scrollWidth-v.clientWidth;if(max<=0||(e.deltaY<0&&v.scrollLeft<=0)||(e.deltaY>0&&v.scrollLeft>=max-1))return;e.preventDefault();v.scrollLeft+=e.deltaY;},{passive:false});
+document.addEventListener('pointerdown',e=>{const v=e.target.closest?.('.jl-rg-scroll[data-rg]');if(!v||e.button!==0||e.target.closest('a,button')||v.scrollWidth<=v.clientWidth)return;
+ const x0=e.clientX,left=v.scrollLeft;let moved=false;
+ const move=m=>{const dx=m.clientX-x0;if(!moved&&Math.abs(dx)<4)return;moved=true;v.classList.add('grabbing');v.scrollLeft=left-dx;};
+ const up=()=>{v.classList.remove('grabbing');removeEventListener('pointermove',move);removeEventListener('pointerup',up);if(moved)addEventListener('click',c=>{c.preventDefault();c.stopPropagation();},{capture:true,once:true});};
+ addEventListener('pointermove',move);addEventListener('pointerup',up);});
+document.addEventListener('keydown',e=>{const v=e.target.closest?.('.jl-rg-scroll[data-rg]');if(!v||e.metaKey||e.ctrlKey||e.altKey)return;
+ const col=v.querySelector('.jl-rg-round')?.offsetWidth||120,d={ArrowLeft:-col,ArrowRight:col,Home:-v.scrollWidth,End:v.scrollWidth}[e.key];if(d==null)return;e.preventDefault();v.scrollBy({left:d,behavior:'smooth'});});
 // Time moves the view along with now; a drag in progress or a hidden page waits for the next minute.
 setInterval(()=>{if(document.hidden||document.querySelector('.jl-tl-view.grabbing'))return;if([...document.querySelectorAll('.jl-tl-view[data-tl]')].some(v=>tlView.get(v.dataset.tl)?.follow))journeyRerender();},60000);
 // A click outside a timeline puts every timeline back where it opens (see tlHome). Capture runs before a click
@@ -4443,19 +4454,23 @@ function jlTimeline(pr,run=null){
  /* Rounds view: one equal column per round, oldest first, and one row per station, so a short round reads as clearly as a
     long one. Inside a column its bars keep that round's own clock; the bottom edge says when each round began. */
  const roundGrid=()=>{
+  // Every round is drawn; the hour range sets the column width so the rounds in it fill the view, and earlier ones are a scroll or drag to the left.
+  const vis=Math.max(1,(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
   const at=(r,t)=>{const a=r.from,b=Math.max(r.end,a+6e4);return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
   const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
   const keys=TL_ROWS.filter(([,k])=>k!=='ready');
   const cell=(r,k)=>{const segs=pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)),n=Math.max(1,...segs.map(s=>s.lane+1));
    const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
    const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
-   return `<div class="jl-rg-cell ${head(r)?'head':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>`<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"></i>`).join('')}${pushes}${stops}</div>`;};
+   return `<div class="jl-rg-cell ${head(r)?'head':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
+    // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
+    return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${pushes}${stops}</div>`;};
   const idleCell=r=>`<div class="jl-rg-cell ${head(r)?'head':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
   const label=(i,k)=>`<div class="jl-rg-name k-${k}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
-  return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}"><div class="jl-rg" style="--cols:${rows.length}">
-   <div class="jl-rg-corner"></div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
+  return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
+   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before the last ${span/36e5}h. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
    ${keys.map(([i,k])=>label(i,k)+rows.map(r=>cell(r,k)).join('')).join('')}
-   ${sum(idle)?`<div class="jl-rg-name k-idle">${icon('moon')}Idle</div>${rows.map(idleCell).join('')}`:''}
+   ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle">${icon('moon')}Idle</div>${rows.map(idleCell).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}
   </div></div>`;};
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify([...shown].reverse().map(r=>[x(r.from),x(Math.min(r.to,now))])))}">
@@ -4463,7 +4478,7 @@ function jlTimeline(pr,run=null){
    <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
-   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span>${fit?'':`<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom.">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}`}</header>
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
@@ -5622,7 +5637,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  tlRounds:t=>{const id=t.dataset.id;if(tlAllRounds.has(id))tlAllRounds.delete(id);else tlAllRounds.add(id);journeyRerender();},
  tlByRound:t=>{tlByRound=t.dataset.value==='rounds';try{localStorage.setItem('pulsar.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
- tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
+ tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){rgScroll.delete(id);tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
