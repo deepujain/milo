@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 
 test('issue runs use one result status, an agent report and a collapsed agent log',()=>{
- assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th>Action<\/th>/);
+ assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
  assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
  assert.match(source,/<h4>Agent report<\/h4>/);
@@ -30,12 +30,15 @@ test('issue results render only inside each run as a table',()=>{
  assert.doesNotMatch(source,/<th>Issue discussed<\/th><th>Why it cannot be picked<\/th>/);
 });
 
-test('finished triage runs can be deleted one at a time or all at once after a confirmation',()=>{
- assert.match(source,/const canDelete=r=>r\.issueTask==='discover'&&r\.status!=='running'/);
+test('finished triage, research and launch runs can be deleted from the row menu after a confirmation',async()=>{
+ assert.match(source,/const canDelete=r=>r\.status!=='running'&&\(r\.issueTask==='discover'\|\|r\.issueTask==='assess'\|\|r\.issueTask==='implement'&&!\(r\.savedWork&&!r\.abandonedAt\)&&!launchPRs\(r,p\)\.length\)/);
  assert.match(source,/data-do="deleteTriage" data-ids="\$\{esc\(deletable\.join\(' '\)\)\}">\$\{icon\('trash'\)\}Delete all<\/button>/);
- assert.match(source,/\$\{canDelete\(r\)\?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="\$\{esc\(r\.id\)\}">Delete<\/button>`:''\}/);
+ assert.match(source,/if\(canDelete\(r\)\)items\.push\(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="\$\{esc\(r\.id\)\}">/);
+ assert.match(source,/<details class="row-menu" data-key="rmenu-/);
  assert.match(source,/<form id="triage-delete-form"[\s\S]*?Nothing on GitHub changes\./);
  assert.match(source,/'triage-delete-form':form=>submitForm\(form,async\(\)=>\{.*?api\('\/api\/runs\/delete',\{ids\}\)/);
+ const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/r\.issueTask==='implement'&&!\(r\.savedWork&&!r\.abandonedAt\)\)&&!processes\.has\(r\.id\)/);
 });
 
 test('a running launch says its stage in one plain line, not the agent narration',()=>{

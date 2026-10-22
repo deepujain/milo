@@ -46,6 +46,7 @@ const ICONS={
  left:'<path d="m15 18-6-6 6-6"/>',
  up:'<path d="m18 15-6-6-6 6"/>',
  external:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+ more:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
  stop:'<rect width="14" height="14" x="5" y="5" rx="2"/>',
@@ -456,11 +457,15 @@ function render(){
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
- journeyMount();receiptMount();rjMount();codemapMount();
+ journeyMount();receiptMount();rjMount();codemapMount();placeRowMenus();
  if(state.setup?.needed&&!setupState.opened&&!modal.open)openSetup();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
-document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
+// A row menu floats above the table's scroll box, below its button or above it when the window has no room.
+function placeRowMenus(){for(const m of document.querySelectorAll('details.row-menu[open]')){const pop=m.querySelector('.row-menu-pop'),b=m.querySelector('summary').getBoundingClientRect(),h=pop.offsetHeight;
+ pop.style.left=`${Math.max(8,b.right-pop.offsetWidth)}px`;pop.style.top=`${b.bottom+6+h>innerHeight-8?b.top-6-h:b.bottom+6}px`;}}
+addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
+document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
 const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity']];
 function shell(){
@@ -1699,18 +1704,24 @@ function issueRunTable(runs,p,{key,title,first}){
  if(!runs.length)return '';
  const launch=key.endsWith(':launch'),showOlder=olderIssueRuns.has(key),keep=launch?Math.max(4,runs.filter(r=>r.status==='running').length):1;
  const shown=showOlder?runs:runs.slice(0,keep),older=runs.length-shown.length;
- // Finished triage runs can be deleted, one at a time or all at once, to start triage fresh.
- const canDelete=r=>r.issueTask==='discover'&&r.status!=='running',deletable=runs.filter(canDelete).map(r=>r.id);
+ // Finished triage and research runs can be deleted; a launch only while no PR or kept work in Live depends on it.
+ const canDelete=r=>r.status!=='running'&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt)&&!launchPRs(r,p).length);
  // A finished Research run can be run again on the same issues, one row at a time or every ticked row at once.
- const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=launch&&(issueBlocker(p.repo,'','assess')||issueLaunchBlock(p));
- const picked=shown.filter(r=>canRetry(r)&&retryPicks.has(r.id)),retryOff=hold?`disabled title="${esc(hold)}"`:'';
- const head=launch?'<th><span class="sr-only">Select</span></th><th>Started</th><th>Issue</th><th>Step</th><th>Result</th><th>Harness</th><th>Action</th>':'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th>Action</th>',cols=launch?7:5;
- return `<section class="panel issue-run-history ${launch?'issue-launches':''}"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${picked.length?`<span class="toolbar-spacer"></span><button class="button small retry-runs" data-do="retryResearch" data-ids="${esc(picked.map(r=>r.id).join(' '))}" ${retryOff}>${icon('refresh')}Retry research on ${plural(new Set(picked.flatMap(r=>r.issueUrls)).size,'issue')}</button>`:''}${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${shown.map((r,i)=>{const expanded=(!launch&&r.status==='running')||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));
-  const step=r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':r.issueTask==='implement'?'Launch':esc(ACTIONS[r.action]?.label||r.action);
-  const what=launch?`<td class="issue-ref">${issueRef(r,p)}</td><td>${step}</td>`:`<td>${step}</td>`;
-  const result=launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:esc(issueRunResult(r));
-  const tick=launch?`<td class="issue-tick">${canRetry(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this research run to retry" ${retryPicks.has(r.id)?'checked':''}>`:''}</td>`:'';
-  return `<tr class="${retryPicks.has(r.id)&&canRetry(r)?'selected':''}">${tick}<td>${esc(exactTime(r.startedAt))}</td>${what}<td>${result}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${r.status==='running'?`<button class="icon-button small stop" data-command-stop="${esc(r.id)}" title="Stop this run" aria-label="Stop this run">${icon('stop')}</button>`:''}${canRetry(r)?`<button class="button ghost small retry-runs" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry</button>`:''}${canDelete(r)?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(r.id)}">Delete</button>`:''}<button class="button ghost small details-button" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}" aria-controls="issue-run-${esc(r.id)}">${expanded?'Hide':'Details'}</button></td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=issueBlocker(p.repo,'','assess')||issueLaunchBlock(p);
+ const tickable=r=>launch&&(canRetry(r)||canDelete(r)),picked=shown.filter(r=>tickable(r)&&retryPicks.has(r.id)),retry=picked.filter(canRetry),drop=picked.filter(canDelete);
+ const deletable=launch?[]:runs.filter(canDelete).map(r=>r.id),retryOff=hold?`disabled title="${esc(hold)}"`:'',allOn=shown.filter(tickable);
+ const head=launch?`<th class="issue-tick">${allOn.length?`<input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" aria-label="Select every run shown" ${picked.length&&picked.length===allOn.length?'checked':''}>`:''}</th><th>Issue</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>`:'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>',cols=5;
+ const bulk=picked.length?`<div class="run-bulk" role="toolbar" aria-label="Selected runs"><span>${plural(picked.length,'run')} selected</span>${retry.length?`<button class="button small" data-do="retryResearch" data-ids="${esc(retry.map(r=>r.id).join(' '))}" ${retryOff}>${icon('refresh')}Retry research on ${plural(new Set(retry.flatMap(r=>r.issueUrls)).size,'issue')}</button>`:''}${drop.length?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(drop.map(r=>r.id).join(' '))}">${icon('trash')}Delete ${plural(drop.length,'run')}</button>`:''}<button class="link-button" data-do="clearRetryPicks">Clear</button></div>`:'';
+ const step=r=>r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':r.issueTask==='implement'?'Launch':esc(ACTIONS[r.action]?.label||r.action);
+ const result=r=>launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:launch?(t=>badge(t,/blocked|could not|stopped/i.test(t)?'amber':/ready/i.test(t)?'green':'muted'))(issueRunResult(r)):esc(issueRunResult(r));
+ const menu=(r,i,expanded)=>{const items=[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide details':'Details'}</button>`];
+  if(canRetry(r))items.push(`<button type="button" role="menuitem" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry research</button>`);
+  if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
+  if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
+  return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
+ return `<section class="panel issue-run-history ${launch?'issue-launches':''}"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${bulk?`<span class="toolbar-spacer"></span>${bulk}`:''}${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table${launch?' run-table':''}"><thead><tr>${head}</tr></thead><tbody>${shown.map((r,i)=>{const expanded=(!launch&&r.status==='running')||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id)),on=tickable(r)&&retryPicks.has(r.id);
+  const lead=launch?`<td class="issue-tick">${tickable(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this run" ${on?'checked':''}>`:''}</td><td class="run-issue"><div class="issue-ref">${issueRef(r,p)}</div><small><span class="run-step step-${esc(r.issueTask)}">${step(r)}</span>${esc(exactTime(r.startedAt))}</small></td>`:`<td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td>`;
+  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -5394,6 +5405,7 @@ const actions={
   if(!fixes.length)return;
   try{await api('/api/commands',{command:'learn',target:project.id,prIds:[pr.id],intent:'self-apply',fixes});selfPicks.delete(run.id);toast(`Applying ${plural(fixes.length,'fix','fixes')} from #${pr.number}.`);await load();refreshModal();}catch(e){toast(e.message,'error');}
  },
+ clearRetryPicks:()=>{retryPicks.clear();render();},
  retryResearch:async t=>{
   const p=project(),ids=t.dataset.ids.split(' '),urls=[...new Set(state.runs.filter(r=>ids.includes(r.id)).flatMap(r=>r.issueUrls||[]))];if(!p||!urls.length)return;
   t.disabled=true;
@@ -5423,7 +5435,10 @@ const actions={
  },
  workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectOf(pr);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter='open';ui.selectedPRs=[pr.id];go('workspace');},
  localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
- deleteTriage:t=>{const ids=t.dataset.ids.split(' ').filter(Boolean),n=ids.length;openModal(`<form id="triage-delete-form" class="dialog-form" data-ids="${esc(ids.join(' '))}"><header class="dialog-head"><span class="dialog-icon">${icon('trash')}</span><div><h2 id="dialog-title">${n>1?`Delete ${n} triage runs?`:'Delete this triage run?'}</h2><p>${n>1?'Their results and shortlists':'Its results and shortlist'} leave Pulsar, and the next triage screens every open issue again. Research and Launch runs stay. Nothing on GitHub changes.</p></div></header><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('trash')}Delete</button></footer></form>`,{label:'Delete triage runs'});},
+ deleteTriage:t=>{const ids=t.dataset.ids.split(' ').filter(Boolean),n=ids.length,runs=state.runs.filter(r=>ids.includes(r.id)),triage=runs.length&&runs.every(r=>r.issueTask==='discover');
+  const kind=triage?'triage run':runs.every(r=>r.issueTask==='assess')?'research run':runs.every(r=>r.issueTask==='implement')?'launch':'run';
+  const what=triage?`${n>1?'Their results and shortlists':'Its results and shortlist'} leave Pulsar, and the next triage screens every open issue again. Research and Launch runs stay.`:`${n>1?'Their briefs, reports and logs':'Its brief, report and log'} leave Pulsar. The issues stay in Triage, so you can research or launch them again.`;
+  openModal(`<form id="triage-delete-form" class="dialog-form" data-ids="${esc(ids.join(' '))}"><header class="dialog-head"><span class="dialog-icon">${icon('trash')}</span><div><h2 id="dialog-title">${n>1?`Delete ${plural(n,kind,kind==='launch'?'launches':undefined)}?`:`Delete this ${kind}?`}</h2><p>${what} Nothing on GitHub changes.</p></div></header><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('trash')}Delete</button></footer></form>`,{label:'Delete triage runs'});},
  stopRun:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/stop`,{});toast('Stopping the run…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  stopBatch:async t=>{t.disabled=true;try{await api(`/api/project-runs/${t.dataset.id}/stop`,t.dataset.project?{projectId:t.dataset.project}:{});toast(t.dataset.project?'Stopping that project…':'Stopping all projects…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
@@ -5668,6 +5683,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
 };
 document.addEventListener('click',async e=>{
  if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
+ for(const m of document.querySelectorAll('details.row-menu[open]'))if(!m.contains(e.target)||e.target.closest('[role="menuitem"]')){m.open=false;detailsState.set(m.dataset.key,false);}
  const t=e.target.closest('[data-do]');
  if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();await actions[t.dataset.do](t,e);return;}
  const stop=e.target.closest('[data-command-stop]');
@@ -5686,6 +5702,7 @@ const changes={
  // The whole row ticks its issue; its links, buttons and the box itself keep their own clicks.
  tickIssue:(t,e)=>{if(e?.target?.closest('a,button,input,summary,label,.issue-more'))return;const p=project();if(!p)return;const set=new Set(issueSelections.get(p.id)||[]);set.has(t.dataset.url)?set.delete(t.dataset.url):set.add(t.dataset.url);issueSelections.set(p.id,[...set]);render();},
  pickRetry:t=>{t.checked?retryPicks.add(t.value):retryPicks.delete(t.value);render();},
+ pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
  selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
@@ -5743,7 +5760,7 @@ const submits={
   }else await startCommand(payload,`${ACTIONS[action].label} started for ${plural(ui.selectedPRs.length,'PR')}.`);
   ui.selectedPRs=[];modal.close();render();if(ui.tab!=='live')window.scrollTo({top:0,behavior:reducedMotion()?'auto':'smooth'});
  }),
- 'triage-delete-form':form=>submitForm(form,async()=>{const ids=form.dataset.ids.split(' ').filter(Boolean),{deleted}=await api('/api/runs/delete',{ids});modal.close();toast(deleted>1?`Deleted ${deleted} triage runs.`:'Deleted the triage run.');await load();}),
+ 'triage-delete-form':form=>submitForm(form,async()=>{const ids=form.dataset.ids.split(' ').filter(Boolean),{deleted}=await api('/api/runs/delete',{ids});modal.close();ids.forEach(id=>retryPicks.delete(id));toast(deleted>1?`Deleted ${deleted} runs.`:'Deleted the run.');await load();}),
  'issue-pick-form':async form=>{
   const p=project();if(!p)return;const query=form.elements.issue.value.trim(),pick={query,loading:true};issuePicks.set(p.id,pick);render();
   try{pick.issue=await api('/api/issues/lookup',{project:p.id,issue:query});}catch(e){pick.error=e.message;}

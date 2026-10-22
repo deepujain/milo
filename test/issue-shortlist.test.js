@@ -161,6 +161,6 @@ test('triage keeps screening until enough are ready, never stopping at a number 
 test('a finished Research run can be ticked and retried on the same issues',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/canRetry=r=>r\.issueTask==='assess'&&r\.status!=='running'&&r\.issueUrls\?\.length/);
- assert.match(app,/data-change="pickRetry"/);
+ assert.match(app,/data-change="pickRetry"/);assert.match(app,/data-do="retryResearch" data-ids="\$\{esc\(r\.id\)\}" \$\{retryOff\}>\$\{icon\('refresh'\)\}Retry research<\/button>/);
  assert.match(app,/retryResearch:async t=>\{[^]*?new Set\([^]*?flatMap\(r=>r\.issueUrls\|\|\[\]\)[^]*?startCommand\(\{command:'status',target:p\.id,issueTask:'assess',issueUrls:urls\}/);
 });

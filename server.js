@@ -1560,8 +1560,9 @@ const server = http.createServer(async(req,res)=>{
     // Finished triage runs can be deleted so a project can start triage fresh; nothing on GitHub changes.
     if(url.pathname==='/api/runs/delete'&&req.method==='POST'){
       const ids=new Set((await body(req)).ids||[]);
-      const gone=store.state.runs.filter(r=>ids.has(r.id)&&r.issueTask==='discover'&&!processes.has(r.id)&&r.status!=='running');
-      if(!gone.length)return json(res,400,{error:'Only finished triage runs can be deleted.'});
+      // A launch whose work is kept in Live stays: its PR and saved work point back to it.
+      const gone=store.state.runs.filter(r=>ids.has(r.id)&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt))&&!processes.has(r.id)&&r.status!=='running');
+      if(!gone.length)return json(res,400,{error:'Only finished triage, research and launch runs without kept work can be deleted.'});
       const drop=new Set(gone.map(r=>r.id));store.state.runs=store.state.runs.filter(r=>!drop.has(r.id));
       store.save();broadcast();return json(res,200,{deleted:gone.length});
     }

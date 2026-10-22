@@ -2102,3 +2102,30 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .self-done{background:var(--emerald-soft);color:var(--emerald-ink)}.self-done svg{width:12px;height:12px}
 .self-skipped{background:var(--muted-soft);color:var(--ink-2);font-weight:500;max-width:100%}
 .jl-tl-commit.self strong{color:var(--amethyst-ink)}
+/* Research and launches: issue first, its step and start time beneath, and one actions menu per row. */
+.run-table>tbody>tr:not(.issue-run-expanded)>td{vertical-align:middle;padding-top:12px;padding-bottom:12px}
+.run-table .issue-tick{width:36px}
+.run-table .issue-tick input{width:16px;height:16px;accent-color:var(--amethyst);cursor:pointer}
+.run-table>tbody>tr.selected>td{background:color-mix(in srgb,var(--amethyst) 6%,transparent)}
+.run-table>tbody>tr.open>td{border-bottom-color:transparent}
+.run-issue{min-width:260px}
+.run-issue .issue-ref{max-width:440px;font-weight:600}
+.run-issue .issue-ref-title{font-weight:400;font-size:13px;color:var(--ink);margin-top:1px}
+.run-issue>small{display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--muted);font-size:12px}
+.run-step{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.02em;background:var(--surface-3);color:var(--ink)}
+.run-step.step-assess{background:color-mix(in srgb,var(--topaz,#d97706) 14%,transparent);color:color-mix(in srgb,var(--topaz,#d97706) 80%,var(--ink))}
+.run-step.step-implement{background:color-mix(in srgb,var(--amethyst) 14%,transparent);color:var(--amethyst-ink,var(--amethyst))}
+.run-bulk{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface))}
+.run-bulk>span{font-size:12px;color:var(--muted);font-weight:600;margin-right:4px}
+.row-menu{display:inline-block;position:relative}
+.row-menu>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.row-menu>summary::-webkit-details-marker{display:none}
+.issue-run-actions .row-menu>summary.icon-button{margin-left:0}
+.row-menu[open]>summary{background:var(--surface-3)}
+.row-menu-pop{position:fixed;z-index:60;min-width:180px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);text-align:left}
+.row-menu-pop>button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.row-menu-pop>button .icon{width:15px;height:15px;color:var(--muted)}
+.row-menu-pop>button:hover:not(:disabled){background:var(--surface-3)}
+.row-menu-pop>button:disabled{opacity:.45;cursor:not-allowed}
+.row-menu-pop>button.danger,.row-menu-pop>button.danger .icon{color:var(--ruby)}
+.row-menu-pop>button.danger:hover{background:color-mix(in srgb,var(--ruby) 10%,transparent)}
