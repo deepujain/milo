@@ -992,7 +992,7 @@ async function goalShared(pr){
  if(!names.length)return null;
  const s=await sharedFailures(pr).catch(()=>null);
  if(!s?.dep||!names.every(n=>(s.checks[n]||[]).length>=SHARED_MIN))return null;
- const head=String(pr.headRefOid||'').slice(0,7),reason=`${names.join(', ')} on ${head} also ${names.length>1?'fail':'fails'} on other open PRs; ${s.dep.numbers.map(n=>`#${n}`).join(', ')} fixes it (found for #${s.dep.from})`;
+ const head=String(pr.headRefOid||'').slice(0,7),reason=`${names.join(', ')} on ${head} also ${names.length>1?'fail':'fails'} on other open PRs; ${s.dep.numbers.map(n=>`#${n}`).join(', ')} fixes it${s.dep.from!==pr.number?` (found for #${s.dep.from})`:''}`;
  return {number:pr.number,note:`${reason}, so the Goal waits on it without an agent round.`,entry:{outcome:'upstream',next:'wait-upstream',reason}};
 }
 async function goalWaitFirst(run,spec){
@@ -1940,10 +1940,12 @@ async function sharedFailures(pr) {
   const others = list.filter(o => o.number !== pr.number), checks = {};
   // Checks on a PR's own commits, title or sign-off fail for each PR's own reasons, however many fail at once.
   for (const n of names) checks[n] = PER_PR_CHECK.test(n) ? [] : others.filter(o => o.failed.includes(n)).map(o => o.number);
-  let dep = null;
-  for (const o of store.state.prs.filter(p => p.repo === pr.repo && p.number !== pr.number && p.state === 'OPEN')) {
+  // Its own open dependency first; then one another Goal found for a failure both PRs share.
+  const own = await openDependency(pr).catch(() => null);
+  let dep = own?.numbers?.length ? { numbers: own.numbers, from: pr.number } : null;
+  for (const o of dep ? [] : store.state.prs.filter(p => p.repo === pr.repo && p.number !== pr.number && p.state === 'OPEN')) {
     const theirs = others.find(x => x.number === o.number)?.failed || [];
-    if (!names.every(n => theirs.includes(n))) continue;
+    if (!names.some(n => checks[n].length && theirs.includes(n))) continue;
     const open = await openDependency(o).catch(() => null);
     if (open?.numbers?.length) { dep = { numbers: open.numbers, from: o.number }; break; }
   }
