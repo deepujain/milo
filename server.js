@@ -10,7 +10,7 @@ import {existsSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {goalDecision,dependencyComment,dependencyFrom,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {goalDecision,dependencyComment,dependencyFrom,goalOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,CODEX_WRITE_EFFORT,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -852,7 +852,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const kept=waited?.goalStage==='rounds';
    if(spec.command==='goal'&&spec.prs.length===1&&!kept)await goalWaitFirst(run,spec);
    if(run.status==='stopped'||shuttingDown)return;
-   const direct=spec.command==='goal'&&spec.prs.length===1&&!kept?goalDirect(store.state.prs.find(p=>p.url===spec.prs[0].url)):null;
+   const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
+   const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const code=direct||kept?0:await once(cmd,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
@@ -985,6 +986,15 @@ function goalDirect(pr){
  const head=String(pr.headRefOid||'').slice(0,7),reason=`Every check is green on ${head}; ${pr.isDraft?'the PR leaves draft and ':''}E2E is next`;
  return {number:pr.number,note:`${reason}, so the Goal takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
 }
+// Every check failing on the head fails on other open PRs too, and another Goal already found the open fix for it.
+async function goalShared(pr){
+ const names=pr&&!pendingChecks(pr).length?failedChecks(pr).map(f=>f.name):[];
+ if(!names.length)return null;
+ const s=await sharedFailures(pr).catch(()=>null);
+ if(!s?.dep||!names.every(n=>(s.checks[n]||[]).length>=SHARED_MIN))return null;
+ const head=String(pr.headRefOid||'').slice(0,7),reason=`${names.join(', ')} on ${head} also ${names.length>1?'fail':'fails'} on other open PRs; ${s.dep.numbers.map(n=>`#${n}`).join(', ')} fixes it (found for #${s.dep.from})`;
+ return {number:pr.number,note:`${reason}, so the Goal waits on it without an agent round.`,entry:{outcome:'upstream',next:'wait-upstream',reason}};
+}
 async function goalWaitFirst(run,spec){
  const from=Date.now();let said=false;
  for(;;){
@@ -1059,7 +1069,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   await publishSaved(run,pr,dirs);
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
-  let d=goalDecision({waitingOn,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
+  let d=goalDecision({waitingOn,shared,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1084,7 +1095,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   delete run.goal.waitingFor;
   if(d.stop){
-   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,quiet:d.quiet};
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
@@ -1910,6 +1921,34 @@ const depStates = (repo, numbers) => Promise.all(numbers.map(async n => {
   const value = await gh(['api', `repos/${repo}/issues/${n}`, '--jq', '{number,title,state}']).then(JSON.parse).catch(() => null);
   depMemo.set(key, { at: Date.now(), value }); return value;
 }));
+/* Which other open PRs of the repository fail each of this PR's failed checks on their current head, and an open fix
+   another tracked PR's Goal already tied those same failures to. Read once per repository every ten minutes. */
+const failMemo = new Map(), SHARED_WINDOW_MS = 12 * 36e5, PER_PR_CHECK = /commit|title|dco|sign-?off|label|description|changelog/i;
+async function sharedFailures(pr) {
+  const names = failedChecks(pr).map(f => f.name);
+  if (!names.length) return null;
+  const hit = failMemo.get(pr.repo);
+  let list = hit && Date.now() - hit.at < 6e5 ? hit.value : null;
+  if (!list) {
+    // All open PRs with every check is more than GitHub answers in time; the recently updated ones are where an outage shows.
+    const raw = await gh(['pr', 'list', '-R', pr.repo, '--state', 'open', '--search', 'sort:updated-desc', '--limit', '25', '--json', 'number,statusCheckRollup', '--jq', '[.[]|{number,failed:[.statusCheckRollup[]?|select((.conclusion//.state//"")|ascii_upcase|test("^(FAILURE|ERROR|TIMED_OUT|STARTUP_FAILURE)$"))|{name:(.name//.context),at:(.completedAt//.startedAt//.createdAt//"")}]}]']).then(JSON.parse).catch(() => null);
+    if (!raw) return null;
+    // A failure from days ago on a stale PR says nothing about what broke now.
+    list = raw.map(o => ({ number: o.number, failed: [...new Set(o.failed.filter(f => Date.now() - Date.parse(f.at || 0) < SHARED_WINDOW_MS).map(f => f.name))] }));
+    failMemo.set(pr.repo, { at: Date.now(), value: list });
+  }
+  const others = list.filter(o => o.number !== pr.number), checks = {};
+  // Checks on a PR's own commits, title or sign-off fail for each PR's own reasons, however many fail at once.
+  for (const n of names) checks[n] = PER_PR_CHECK.test(n) ? [] : others.filter(o => o.failed.includes(n)).map(o => o.number);
+  let dep = null;
+  for (const o of store.state.prs.filter(p => p.repo === pr.repo && p.number !== pr.number && p.state === 'OPEN')) {
+    const theirs = others.find(x => x.number === o.number)?.failed || [];
+    if (!names.every(n => theirs.includes(n))) continue;
+    const open = await openDependency(o).catch(() => null);
+    if (open?.numbers?.length) { dep = { numbers: open.numbers, from: o.number }; break; }
+  }
+  return { checks, dep };
+}
 // The fix this head waits on, while any of it is still open; null once it closed or the head moved.
 async function openDependency(pr) {
   const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried ? pr.dependsOn : null;
@@ -1924,7 +1963,8 @@ async function noteDependency(run, pr, d) {
   const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
   const waits = open.map(x => `#${x.number}`).join(', ');
   if (open.length) record.dependsOn = { head: pr.headRefOid, numbers: open.map(x => x.number), jobs: d.jobs || [], at: new Date().toISOString() };
-  if (!open.length || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
+  // An outage many PRs share is not news on any one of them, so it is recorded without a comment.
+  if (!open.length || d.quiet || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
     if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
     store.save(); broadcast(); return;
   }

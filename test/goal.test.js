@@ -189,12 +189,38 @@ test('a rerun queued before a wait-review hand-back is waited for, and a green d
  assert.equal(goalDecision({entry:{...handed,outcome:'nothing-to-fix'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  assert.equal(goalDecision({entry:{...handed,outcome:'blocked'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/await settleLocalClaim\(run,pr\);\n  const waitingOn=await openDependency\(pr\);\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
+ assert.match(server,/await settleLocalClaim\(run,pr\);\n  const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
  assert.match(server,/t\.ahead===0&&!t\.dirty\)\)return;\n  run\.prNext\[pr\.number\]=\{\.\.\.entry,outcome:'nothing-to-fix',reported:'local'\}/);
  assert.match(server,/atReview = last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/m,'a Goal that ended on such a hand-back is carried on');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/if\(worktree&&worktree\.ahead===0&&!worktree\.dirty\)return false;/,'Live does not say fixed locally when the worktree is on the pushed head');
  assert.match(app,/if\(keptLocal\(last,pr,worktree\)\)\{/);
+});
+
+test('CI failing the same way on other open PRs is tied to its fix instead of repaired or rerun',()=>{
+ const name='PR build and direct managed startup (OpenClaw, amd64)';
+ const p=pr([run(name,'FAILURE'),run('unit','SUCCESS')]),entry={outcome:'pushed',next:'wait-review',reason:'Fixed the finding.'};
+ const shared={checks:{[name]:[13651,13662]},dep:null};
+ const find=goalDecision({entry,pr:p,round:2,shared});
+ assert.equal(find.resume,true);assert.match(find.signature,/^Shared failure on abc1234: /);
+ assert.match(find.message,/fail the same way right now on other open PRs \(#13651, #13662\)/);assert.match(find.message,/name it as #N/);
+ const found=goalDecision({entry:{outcome:'upstream',next:'wait-upstream',reason:'Fixed by open #13681.'},pr:p,round:3,rounds:[{signature:find.signature}],shared});
+ assert.equal(found.stop,'blocked');assert.deepEqual(found.dependsOn,[13681]);assert.equal(found.quiet,true);
+ const reused=goalDecision({entry,pr:p,round:2,shared:{...shared,dep:{numbers:[13681],from:13662}}});
+ assert.equal(reused.stop,'blocked');assert.deepEqual(reused.dependsOn,[13681]);assert.deepEqual(reused.jobs,[name]);assert.match(reused.reason,/found for #13662/);
+ const once=goalDecision({entry,pr:p,round:2,shared:{checks:{[name]:[13651]},dep:null}});
+ assert.notEqual(once.signature,find.signature,'one other PR failing the same check is not enough');
+ const mixed=goalDecision({entry,pr:pr([run(name,'FAILURE'),run('lint','FAILURE')]),round:2,shared:{checks:{[name]:[13651,13662],lint:[]},dep:null}});
+ assert.match(mixed.message,/Also failing right now on other open PRs, so outside this PR; do not repair or rerun them: PR build/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const direct=first\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
+ assert.match(server,/if \(!open\.length \|\| d\.quiet \|\|/,'a shared outage is recorded without a PR comment');
+});
+
+test('a review gate repair sweeps the whole change against the gate before its one push',()=>{
+ const gates=[{name:'PR Review Advisor',conclusion:'failure',status:'completed',blockers:{count:2},updatedAt:new Date().toISOString()}];
+ const d=goalDecision({entry:{outcome:'pushed',next:'wait-review'},pr:pr([run('unit','SUCCESS')]),round:2,gates});
+ assert.match(d.message,/fix every instance of each finding's kind across the whole change/);
 });
 
 test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal without a rerun or an agent round',()=>{
@@ -206,7 +232,7 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e:{state:'failed',members:[{name:job,state:'failed'},{name:'other',state:'failed'}]},waitingOn}).reason,d.reason,'a job the fix does not cover is still worked on');
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn:{...waitingOn,head:'fff0000'}}).reason,d.reason,'a new head is evaluated again');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const waitingOn=await openDependency\(pr\);\n  let d=goalDecision\(\{waitingOn,/);
+ assert.match(server,/const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision\(\{waitingOn,shared,/);
  assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
 });
 
@@ -390,7 +416,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
+ assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
  assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
