@@ -168,7 +168,8 @@ test('a hand-back given while the head is still evaluated waits for the results,
  assert.equal(over.resume,true,'a hand-back over a failed gate whose results are in goes back to the agent');
  assert.match(over.signature,/^Overruled hand-back on abc1234: PR Advisor/);assert.match(over.message,/Read every failed job's log and every blocking finding's report/);
  assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:3,rounds:[{round:2,signature:over.signature}],now,gates:failedAdvisor}).stop,'blocked','the same hand-back again on that head stands');
- assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'blocked','a hand-back with nothing failing stands');
+ assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'rfr','a wait-review hand-back with nothing failing goes on to Approval');
+ assert.equal(goalDecision({entry:{...handed,next:'wait-maintainer'},pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'blocked','a hand-back to a maintainer stands');
  const runners={outcome:'blocked',next:'wait-maintainer',owner:'maintainer',reason:'HTTP 403 listing repository runners prevents verifying an approved WSL execution environment; repository policy requires stopping until access is corrected.'};
  const wsl=goalDecision({entry:runners,pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor});
  assert.equal(wsl.resume,true,'a 403 on an admin-only read over valid findings is not a reason to stop');
@@ -179,6 +180,21 @@ test('a hand-back given while the head is still evaluated waits for the results,
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/settled:Boolean\(run\.goal\.settled\),pushed:/);assert.match(server,/if\(d\.verdict\)run\.goal\.settled=true;/);
  assert.match(server,/run\.goal\.round\+\+;run\.goal\.state='working';delete run\.goal\.settled;/,'each agent round gives a new hand-back');
+});
+
+test('a rerun queued before a wait-review hand-back is waited for, and a green draft then leaves draft instead of stopping',()=>{
+ const now=Date.parse('2026-10-23T10:56:00Z');
+ const handed={outcome:'local',next:'wait-review',owner:'reviewer',reason:'Infrastructure image-pull failure retried once; unchanged head awaits the result.'};
+ assert.match(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,settling:true,markReady:true}).reason,/Waiting for the rerun to show on abc1234/);
+ assert.equal(goalDecision({entry:{...handed,outcome:'nothing-to-fix'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
+ assert.equal(goalDecision({entry:{...handed,outcome:'blocked'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/await settleLocalClaim\(run,pr\);\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
+ assert.match(server,/t\.ahead===0&&!t\.dirty\)\)return;\n  run\.prNext\[pr\.number\]=\{\.\.\.entry,outcome:'nothing-to-fix',reported:'local'\}/);
+ assert.match(server,/atReview = last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/,'a Goal that ended on such a hand-back is carried on');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/if\(worktree&&worktree\.ahead===0&&!worktree\.dirty\)return false;/,'Live does not say fixed locally when the worktree is on the pushed head');
+ assert.match(app,/if\(keptLocal\(last,pr,worktree\)\)\{/);
 });
 
 test('Codex resumes the same session with the sandbox as config, not -s, -C or --add-dir',()=>{

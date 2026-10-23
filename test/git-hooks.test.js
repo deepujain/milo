@@ -142,7 +142,8 @@ test('the timeline switches between rounds as rows on one clock and rounds as co
   assert.match(app, /segmented\('tlByRound',\[\['clock','Clock'\],\['rounds','Rounds'\]\]/);
   assert.match(app, /\$\{fit\?roundGrid\(\):`<div class="jl-tl-body">/, 'the Rounds view replaces the clock body');
   assert.match(app, /<div class="jl-rg" style="--cols:\$\{rows\.length\};--vis:\$\{vis\}">/, 'one column per round');
-  assert.match(app, /keys\.map\(\(\[i,k\]\)=>label\(i,k\)\+rows\.map\(r=>cell\(r,k\)\)/, 'one row per station');
+  assert.match(app, /keys\.map\(\(\[i,k\],j\)=>label\(i,k,j\)\+rows\.map\(r=>cell\(r,k,j\)\)/, 'one row per station');
+  assert.match(app, /class="jl-rg-cell \$\{head\(r\)\?'head':''\} \$\{j%2\?'alt':''\}"/, 'rows alternate light and dark');
   assert.match(app, /class="jl-rg-time">\$\{tlClock\(r\.from\)\}/, 'the bottom edge gives each round its start time');
   assert.match(app, /localStorage\.setItem\('pulsar\.tlByRound'/, 'the choice is remembered');
   assert.match(app, /const vis=Math\.max\(1,\(span\?rows\.filter\(r=>r\.to>=now-span\|\|head\(r\)\):rows\)\.length\)/, 'the hour range sets how many rounds fill the view');
@@ -170,6 +171,34 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   assert.equal(noCode(repair,10,Infinity),false);
   assert.equal(noCode({status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]},10,Infinity),false,'a turn still working keeps its round until it is clear it changed no code');
   assert.match(app, /return at\.filter\(\(a,i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
+});
+test('the Rounds view puts Repair in the middle row and branches each check from its push diamond', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const src=app.slice(app.indexOf("  const keys=['ci','images','agent'"),app.indexOf('  const cell=(r,k,j)=>'));
+  const TL_ROWS=[[1,'agent'],[4,'ci'],[5,'images'],[6,'advisor'],[7,'ready'],[8,'rabbit'],[9,'e2e']];
+  const at=(r,t)=>t,pack=(r,segs)=>segs.map(s=>({s,l:s.a,w:s.b-s.a,lane:s.lane||0}));
+  const {keys,mid,links}=new Function('TL_ROWS','at','pack',src+'return {keys,mid,links};')(TL_ROWS,at,pack);
+  assert.deepEqual(keys.map(([,k])=>k),['ci','images','agent','advisor','rabbit','e2e']);
+  assert.equal(mid,2);
+  const r={from:0,pushes:[{at:10,l:{oid:'abc'}}],cells:{ci:[{a:12,b:20,oid:'abc',tone:'pass'}],images:[],advisor:[{a:15,b:30,oid:'abc',tone:'pass'}],rabbit:[],e2e:[{a:40,b:50,oid:'old',tone:'pass'}]}};
+  assert.match(links(r,0,'ci'),/jl-rg-thru k-ci" style="left:10%;top:13px;bottom:0"/,'the stem reaches a check above without a line across to its bar');
+  assert.doesNotMatch(links(r,0,'ci')+links(r,3,'advisor'),/jl-tl-link|width:/,'no horizontal connector');
+  assert.match(links(r,1,'images'),/jl-rg-thru" style="left:10%;top:0;bottom:0"/,'a row in between carries the stem through');
+  assert.match(links(r,2,'agent'),/top:0;height:50%[\s\S]*top:50%;bottom:0/,'the stem leaves the diamond both ways');
+  assert.match(links(r,3,'advisor'),/jl-rg-thru k-advisor" style="left:10%;top:0;height:13px"/);
+  assert.equal(links(r,4,'rabbit'),'','no stem runs past the last check that branched');
+  assert.equal(links(r,5,'e2e'),'','a run on another commit does not branch from this push');
+});
+test('a Launch stage bar ends when the agent pauses after its push and the next round opens a new one', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const pause=/const TURN_PAUSE=[^\n]*\n/.exec(app)[0],fn=/function tlStages\(run,now\)\{[\s\S]*?\n return out;\n\}\n/.exec(app)[0];
+  const tlStages=new Function('ISSUE_STAGE',pause+fn+'return tlStages;')({review:['i','reading the issue'],repair:['c','implementing'],checks:['l','testing locally']});
+  const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
+  const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; Pulsar checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
+  const segs=tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]);
+  assert.deepEqual(segs.slice(-2),[['checks',30,40],['wait',40,100]],'testing locally stops at the pause');
+  run.progress.push(p(60,'review','Round 6 of 12: resumed'),p(70,'repair','Fixing again'));
+  assert.deepEqual(tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]).slice(-3),[['wait',40,60],['review',60,70],['repair',70,null]]);
 });
 test('when a PR left draft on another day, the marker gives the date', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');

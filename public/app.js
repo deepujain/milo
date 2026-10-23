@@ -3509,9 +3509,11 @@ function liveDiff(pr,worktree,{repairing,repaired}){
 const prTotalDiff=pr=>pr.additions||pr.deletions?{additions:pr.additions||0,deletions:pr.deletions||0,label:'PR total'}:null;
 /* A frame places the PR on a station. loop is the station whose problem sent the work back to Repair (the repair lap);
    subs replace station captions with facts from this PR. */
-/* The run's verified fix exists only locally: it reported outcome local and the PR head did not move. */
-function keptLocal(run,pr){
+/* The run's verified fix exists only locally: it reported outcome local and the PR head did not move. A worktree on the
+   pushed head with no edits has nothing unpushed, whatever the report says. */
+function keptLocal(run,pr,worktree){
  if(!run||run.status!=='completed'||run.prNext?.[pr.number]?.outcome!=='local')return false;
+ if(worktree&&worktree.ahead===0&&!worktree.dirty)return false;
  const r=(run.prResults||[]).find(x=>x.prId===pr.id);
  return !(r?.pushed>0)&&(!r?.headAfter||r.headAfter===pr.headRefOid);
 }
@@ -4053,7 +4055,7 @@ function liveFrame(pr,run,local,worktree=local){
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
  const fresh=Boolean(local&&Date.now()-Date.parse(local.lastActivityAt)<LIVE_FRESH);
  const lap=pushed?{loop:trouble}:{};
- if(keptLocal(last,pr)){
+ if(keptLocal(last,pr,worktree)){
   const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
   // The chip names what holds the saved fix back, the same words as the PR row's next step.
   const held=currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?nextAction(pr):null;
@@ -4324,8 +4326,13 @@ function tlStages(run,now){
  const end=run.status==='running'?now:Date.parse(run.finishedAt||run.lastActivityAt)||now,out=[];
  const add=(stage,t)=>{const last=out.at(-1);if(last?.stage===stage)return;if(last)last.b=t;const [station,label]=ISSUE_STAGE[stage]||ISSUE_STAGE.review;out.push({a:t,b:null,stage,station,label,wait:false,r:run});};
  add('prepare',Date.parse(run.startedAt));
- for(const p of run.progress||[]){const t=Date.parse(p.at);if(p.stage&&Number.isFinite(t))add(p.stage,t);}
- if(out.length)out.at(-1).b=run.status==='running'?null:end;
+ // After its push a Launch waits on checks like a Goal does: the stage bar ends at the pause and the next round's resume
+ // opens a new one, so the commit diamond closes the bar instead of sitting inside it.
+ for(const p of run.progress||[]){const t=Date.parse(p.at),text=String(p.text||''),last=out.at(-1);if(!Number.isFinite(t))continue;
+  if(!last?.wait&&TURN_PAUSE.test(text)){if(last)last.b=t;out.push({a:t,b:null,wait:true,r:run});continue;}
+  if(last?.wait){if(!/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text))continue;last.b=t;}
+  if(p.stage)add(p.stage,t);}
+ if(out.length&&out.at(-1).b==null)out.at(-1).b=out.at(-1).wait||run.status!=='running'?end:null;
  return out;
 }
 // No purple: the timeline itself sits on a purple wash.
@@ -4482,19 +4489,29 @@ function jlTimeline(pr,run=null){
   const vis=Math.max(1,(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
   const at=(r,t)=>{const b=Math.max(r.end,r.from+6e4),a=r.from-Math.min(TL_LEAD,Math.max(6e4,(b-r.from)*.05));return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
   const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
-  const keys=TL_ROWS.filter(([,k])=>k!=='ready');
-  const cell=(r,k)=>{const segs=pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)),n=Math.max(1,...segs.map(s=>s.lane+1));
+  /* Repair sits in the middle row, as it runs along the rail in the Clock view, and each check that started on a push
+     branches from that push's diamond: a stem leaves the diamond and runs up or down to the furthest row it reached. */
+  const keys=['ci','images','agent','advisor','rabbit','e2e'].map(k=>TL_ROWS.find(r=>r[1]===k)),mid=keys.findIndex(([,k])=>k==='agent');
+  const packs=new Map(),packed=(r,k)=>{const key=`${r.from}:${k}`;if(!packs.has(key))packs.set(key,pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)));return packs.get(key);};
+  const branches=r=>r.pushes.filter(p=>p.l.oid).map(p=>{const x=at(r,p.at),rows=keys.map(([,k],j)=>j===mid?[]:packed(r,k).filter(g=>g.s.oid===p.l.oid&&g.l>=x));
+   const on=rows.map((g,j)=>g.length?j:null).filter(j=>j!=null);return {x,rows,above:Math.min(mid,...on),below:Math.max(mid,...on)};});
+  const links=(r,j,k)=>branches(r).map(b=>{const y=g=>6+g.lane*17+7;
+   if(j===mid)return `${b.above<mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:0;height:50%"></i>`:''}${b.below>mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:50%;bottom:0"></i>`:''}`;
+   const thru=j<mid?b.above<j:b.below>j,g=b.rows[j];if(thru)return `<i class="jl-rg-thru" style="left:${b.x}%;top:0;bottom:0"></i>`;if(!g.length)return '';
+   const reach=j<mid?Math.min(...g.map(y)):Math.max(...g.map(y));
+   return `<i class="jl-rg-thru k-${k}" style="left:${b.x}%;${j<mid?`top:${reach}px;bottom:0`:`top:0;height:${reach}px`}"></i>`;}).join('');
+  const cell=(r,k,j)=>{const segs=packed(r,k),n=Math.max(1,...segs.map(s=>s.lane+1));
    const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
    const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
-   return `<div class="jl-rg-cell ${head(r)?'head':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
+   return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
     // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
-    return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${pushes}${stops}</div>`;};
-  const idleCell=r=>`<div class="jl-rg-cell ${head(r)?'head':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
-  const label=(i,k)=>`<div class="jl-rg-name k-${k}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
+    return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${links(r,j,k)}${pushes}${stops}</div>`;};
+  const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
+  const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
    <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before the last ${span/36e5}h. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
-   ${keys.map(([i,k])=>label(i,k)+rows.map(r=>cell(r,k)).join('')).join('')}
-   ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle">${icon('moon')}Idle</div>${rows.map(idleCell).join('')}`:''}
+   ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
+   ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}
   </div></div>`;};
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify([...shown].reverse().map(r=>[x(r.from),x(Math.min(r.to,now))])))}">

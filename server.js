@@ -998,6 +998,17 @@ async function goalWaitFirst(run,spec){
   for(let t=0;t<GOAL_POLL_MS&&run.status!=='stopped'&&!shuttingDown;t+=5000)await new Promise(r=>setTimeout(r,5000));
  }
 }
+/* An agent that reports its fix as kept locally while every worktree on the PR branch sits on the pushed head with no
+   edits has nothing unpushed: what it did (a rerun, a finding cleared) is on GitHub, so the Goal goes on with the
+   stations instead of ending, and Live does not say a fix waits locally. */
+async function settleLocalClaim(run,pr){
+  const entry=run.prNext?.[pr.number];
+  if(entry?.outcome!=='local')return;
+  const trees=await localActivity({prs:[pr],exec,checkoutFor:liveCheckout}).catch(()=>[]);
+  if(!trees.length||!trees.every(t=>t.ahead===0&&!t.dirty))return;
+  run.prNext[pr.number]={...entry,outcome:'nothing-to-fix',reported:'local'};
+  store.save();
+}
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
@@ -1014,6 +1025,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
+  await settleLocalClaim(run,pr);
   let d=goalDecision({entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady:Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase()),promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
@@ -1080,16 +1092,17 @@ function stateDelta(url){
 }
 // Local worktree activity and GitHub's live status for Live. Both answer from their last reading while a newer one runs,
 // unless that reading is old enough to mislead (nobody asked for a while), when the new one is waited for, briefly.
+async function liveCheckout(repo){
+  const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
+  if(saved)return saved;
+  const project=repoProject(repo);
+  const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
+  return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,worktrees:worktreeBase(),exec:noClone,you}).catch(()=>null))?.directory;
+}
 async function liveActivity(){
   if(!liveCache.at||Date.now()-liveCache.at>20000){
     const stale=liveCache.at&&Date.now()-liveCache.at>120000;
-    liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:async repo=>{
-      const saved=store.state.settings.workspaces?.[repo.toLowerCase()];
-      if(saved)return saved;
-      const project=repoProject(repo);
-      const noClone=(cmd,args,opts)=>cmd==='gh'?Promise.reject(new Error('Live activity never clones.')):exec(cmd,args,opts);
-      return (await resolveCheckout({repo,adapter:project?.adapter,dataDir,worktrees:worktreeBase(),exec:noClone,you}).catch(()=>null))?.directory;
-    }}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
+    liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:liveCheckout}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
     if(!liveCache.at)await liveCache.pending;
     else if(stale)await Promise.race([liveCache.pending,new Promise(r=>setTimeout(r,10000))]);
   }
@@ -1898,10 +1911,12 @@ async function carryOnGoals() {
     const atCap = last?.goal?.end?.kind === 'cap';
     // Pulsar's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
+    // A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them.
+    const handed = last?.prNext?.[pr.number], atReview = last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && handed.outcome !== 'tooling' && last.permissions?.publish;
     // A PR waiting on other open PRs or issues carries on once every one of them has closed, however its last Goal ended.
     const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried && now - Date.parse(pr.dependsOn.at || 0) < DEP_DAYS * CARRY_DAY ? pr.dependsOn : null;
     const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && (await depStates(pr.repo, deps)).every(x => x && x.state !== 'open');
-    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
+    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox || atReview) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     last.carriedOn = true; if (atDependency) dep.carried = true; store.save();
@@ -1909,7 +1924,7 @@ async function carryOnGoals() {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
         direction: atDependency ? `The previous Goal stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, which ${deps.length > 1 ? 'have' : 'has'} now closed. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because Pulsar could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Pulsar's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id; store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Pulsar's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Pulsar started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }
