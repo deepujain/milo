@@ -94,11 +94,16 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   // The orb stops at the Advisor only on findings; E2E recommendations alone move it on to what runs next.
   assert.match(app,/if\(gate\?\.state==='failed'\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
   const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];
-  const chip=new Function('JS','JOURNEY_STATIONS',chipSrc+'return chipStatus;')({ci:4,images:5,review:6,ready:7,e2e:9},Object.assign([],{4:['','CI'],5:['','Images'],6:['','PR Advisor'],7:['','Exit draft'],9:['','E2E']}));
+  const earlierSrc=/const e2eFailedEarlier=[^\n]*\n/.exec(app)[0];
+  const chip=new Function('JS','JOURNEY_STATIONS',earlierSrc+chipSrc+'return chipStatus;')({ci:4,images:5,review:6,ready:7,e2e:9},Object.assign([],{4:['','CI'],5:['','Images'],6:['','PR Advisor'],7:['','Exit draft'],9:['','E2E']}));
   const run=[{state:'pass'},{state:'run'}];
   assert.equal(chip({station:5,tone:'ruby',subTones:{5:'fail'},islands:{5:[{state:'fail'}],7:[{state:'run'}]},status:'x'}),'Images failed','leaving draft is a step, never a running check');
   assert.equal(chip({station:4,tone:'ruby',subTones:{5:'fail'},islands:{4:run,5:[{state:'fail'}],6:run},status:'Investigate CI failures'}),'Images failed · CI, PR Advisor running','a failure names every station still running beside it');
   assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},islands:{6:[{state:'run',stale:true}]},status:'x'}),'CI failed','a stale lane is not running');
+  const oldE2E=[{id:'dispatch-a',state:'stale',stale:true,lastState:'failed'}];
+  assert.equal(chip({station:9,tone:'ruby',subTones:{9:'fail'},islands:{4:run,5:run,9:oldE2E},status:'x'}),'CI, Images running','the chip reports this head, not an E2E failure on an earlier head');
+  assert.equal(chip({station:9,tone:'ruby',subTones:{9:'fail'},islands:{4:run,9:oldE2E},status:'x'}),'CI running');
+  assert.equal(chip({station:9,tone:'ruby',idle:true,subTones:{9:'fail'},islands:{9:oldE2E},status:'x'}),'E2E waiting','E2E not yet rerun on this head waits');
   assert.equal(chip({station:4,tone:'amethyst',islands:{4:run,6:run},status:'x'}),'CI, PR Advisor running');
   assert.equal(chip({station:4,tone:'ruby',status:'Investigate CI failures'}),'CI failed');
   assert.equal(chip({station:6,tone:'ruby',status:'Goal to E2E'}),'PR Advisor failed');

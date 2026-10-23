@@ -1517,6 +1517,21 @@ const server = http.createServer(async(req,res)=>{
       try{return json(res,200,await liveIssue(p.repo,n));}
       catch(e){return json(res,e.status||(/Not Found|HTTP 404/.test(e.stderr||e.message)?404:502),{error:e.status?e.message:/Not Found|HTTP 404/.test(e.stderr||e.message)?`#${n} was not found in ${p.repo}.`:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
     }
+    // Launch candidates are read again because triage is hours old: a closed issue, another assignee or an open PR
+    // that closes it means it is no longer free. One read at a time keeps GitHub's secondary limit away.
+    if(url.pathname==='/api/issues/recheck'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      const numbers=[...new Set((Array.isArray(data.numbers)?data.numbers:[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))].slice(0,20);
+      const me=String(await githubIdentity().catch(()=>'')).toLowerCase(),issues=[];
+      for(const n of numbers){
+        try{const i=JSON.parse(await gh(['issue','view',String(n),'-R',p.repo,'--json','state,assignees,closedByPullRequestsReferences']));
+          const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===p.repo.toLowerCase()),others=(i.assignees||[]).map(a=>a.login).filter(a=>a&&a.toLowerCase()!==me);
+          issues.push({number:n,taken:i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:''});}
+        catch(e){issues.push({number:n,error:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+      }
+      return json(res,200,{issues});
+    }
     // Dropping is local: the issue leaves Research and later triage, and nothing on GitHub changes. undo brings it back.
     if(url.pathname==='/api/issues/drop'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');

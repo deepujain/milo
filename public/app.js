@@ -754,7 +754,7 @@ function workspaceTabs(prCount,p=null){
  // the two views that stand apart from it.
  const merged=mergedWeekCount(p);
  const running=p?issueRuns(p).filter(r=>r.status==='running'):[];
- const triageNow=running.some(r=>r.issueTask==='discover')?'triaging':p&&eligibleIssues(p).length?`${eligibleIssues(p).length} ready`:'';
+ const triageNow=running.some(r=>r.issueTask==='discover')?'triaging':p&&goodToLaunch(p).good.length?`${goodToLaunch(p).good.length} to launch`:'';
  // A Launch whose PR is out is Goal fixing it in Live, so Research is no longer launching it.
  const launchRun=running.find(r=>r.issueTask!=='discover'&&!(r.issueTask==='implement'&&r.prIds?.length)),launchNow=launchRun?(launchRun.issueTask==='assess'?'researching':'launching'):'';
  const reviewing=p&&reviewRuns(p).some(r=>r.status==='running');
@@ -1426,46 +1426,44 @@ function policyChips(p,list=p.policy){
  const all=[...scope,...(list||[])];if(!all.length)return '';
  return `<ul class="policy-chips" aria-label="Project policy">${all.map(l=>`<li><button type="button" class="policy-chip ${l.ai?'ai':''}" data-do="policyInfo" data-label="${esc(l.label)}" data-meaning="${esc(l.meaning||'')}" data-evidence="${esc(l.evidence||'')}" data-ai="${l.ai?'1':''}">${esc(l.label)}</button></li>`).join('')}</ul>`;
 }
-function issueHeroLine(run,ready,selected,unsure=[]){
- if(selected.length)return unsure.length?`${plural(selected.length,'issue')} selected. Research rechecks each one on current main and pauses with a brief before anything changes.`:`${plural(selected.length,'issue')} selected. Launch implements and validates; PRs are published only if you allow it.`;
- if(ready.length)return `${plural(ready.length,'issue')} ready to work on. Select them in the results below, then Launch.`;
- if(unsure.length)return `No issue is confirmed ready, but ${plural(unsure.length,'issue')} ${unsure.length===1?'needs':'need'} assessment. Select them below and Research checks whether current main still has the problem.`;
- return `Pulsar scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
+/* What is good to launch: the latest research that found an issue ready, then the latest triage's ready candidates,
+   leaving out anything already launched, being researched, dropped or covered by a PR. GitHub is read again for each
+   one, so an issue someone else took since triage drops out. */
+const issueWork=(p,url)=>state.runs.filter(r=>runInProject(r,p)&&['assess','implement'].includes(r.issueTask)&&r.issueUrls?.includes(url)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)));
+function launchCandidates(p){
+ if(issueLaunchBlock(p))return [];
+ const out=[],seen=new Set(),gone=url=>droppedIssue(url)||Boolean(issuePR(url,p.repo))||issueWork(p,url).some(r=>r.issueTask==='implement'||r.status==='running');
+ for(const r of issueRuns(p).filter(r=>r.issueTask==='assess'&&r.status==='completed'))for(const i of r.issueShortlist?.issues||[])if(!seen.has(i.url)&&seen.add(i.url)&&i.status==='ready'&&!gone(i.url))out.push({...i,plan:r.id});
+ for(const i of eligibleIssues(p))if(!seen.has(i.url)&&seen.add(i.url))out.push(i);
+ return out;
 }
-/* Triage screens issues and ends with candidates. Starting work on them hands them to the Research tab. */
+const issueChecks=new Map(),issueChecking=new Set(),ISSUE_CHECK_MS=5*60*1000;
+const issueCheck=url=>{const c=issueChecks.get(url);return c&&Date.now()-c.at<ISSUE_CHECK_MS?c:null;};
+async function recheckIssues(p,list){
+ const due=list.filter(i=>!issueCheck(i.url)&&!issueChecking.has(i.url));if(!due.length)return;
+ due.forEach(i=>issueChecking.add(i.url));
+ try{const {issues}=await api('/api/issues/recheck',{project:p.id,numbers:due.map(i=>i.number)}),at=Date.now();
+  for(const i of due){const c=issues.find(x=>x.number===Number(i.number));issueChecks.set(i.url,{at,taken:c?.taken||'',error:c?.error||(c?'':'GitHub did not answer for this issue.')});}}
+ catch(e){const at=Date.now();due.forEach(i=>issueChecks.set(i.url,{at,taken:'',error:e.message}));}
+ finally{due.forEach(i=>issueChecking.delete(i.url));render();}
+}
+function goodToLaunch(p){const all=launchCandidates(p);recheckIssues(p,all);return {checking:all.some(i=>!issueCheck(i.url)),good:all.filter(i=>issueCheck(i.url)&&!issueCheck(i.url).taken)};}
+/* Triage screens issues; this panel is the one place to launch what it found. */
 function triageWorkspace(p){
- const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),ready=eligibleIssues(p),unsure=researchableIssues(p),busy=issueBlocker(p.repo,'','discover'),block=issueLaunchBlock(p);
- const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null;
- const selected=(issueSelections.get(p.id)||[]).filter(url=>ready.some(i=>i.url===url)||unsure.some(i=>i.url===url));issueSelections.set(p.id,selected);
- const researchOnly=selected.some(url=>unsure.some(i=>i.url===url));
+ const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),busy=issueBlocker(p.repo,'','discover'),block=issueLaunchBlock(p);
+ const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null,{checking,good}=goodToLaunch(p);
+ const line=block?'':checking?'Checking each candidate on GitHub…':good.length?`${plural(good.length,'issue')} good to launch. Each is still open, unclaimed and without a PR on GitHub.`:triage.length?'':`Pulsar scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
+ const list=good.length?`<ul class="launch-list">${good.map(i=>`<li><a class="num" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><span class="title">${esc(i.title||'')}</span><span class="muted">${i.plan?'Researched on current main':'Passed every triage check'}${issueCheck(i.url)?.error?' · GitHub recheck failed, Launch reads it again':''}</span></li>`).join('')}</ul>`:'';
+ const find=more?`<button class="button ${good.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${good.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`;
  return `<div class="review-top issue-top solo"><section class="issue-hero panel">
-  <header class="issue-hero-head"><p class="issue-hero-line">${issueHeroLine(lastTriage,ready,selected,researchOnly?selected:unsure)}</p></header>
-  <div class="issue-actions">${more?`<button class="button ${ready.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${ready.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`}<button class="button primary" data-do="launchIssues" ${!selected.length||busy||block?'disabled':''}>${researchOnly?`${icon('search')}Research ${selected.length} selected`:`${icon('rocket')}Launch${selected.length?` ${selected.length} selected`:''}`}</button></div>
+  ${line?`<header class="issue-hero-head"><p class="issue-hero-line">${esc(line)}</p></header>`:''}
+  ${list}
+  <div class="issue-actions">${find}${good.length?`<button class="button primary" data-do="launchGood" ${checking||block?'disabled':''}>${icon('rocket')}Launch ${good.length===1?`#${esc(good[0].number)}`:plural(good.length,'issue')}</button>`:''}</div>
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
  </section></div>
  ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
  ${triageJourney(triage,p)}
- ${triageDock(p,lastTriage,ready,unsure)}
  ${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}`;
-}
-/* What the latest triage leaves you to do: launch what is ready, research what it could not confirm, or screen the rest. */
-const triageDockDismissed=new Set();
-function triageDock(p,last,ready,unsure){
- if(!last||last.status!=='completed'||triageDockDismissed.has(last.id))return '';
- const busy=issueBlocker(p.repo,'','assess'),block=issueLaunchBlock(p),dis=busy||block?`disabled title="${esc(block||busy)}"`:'',nums=l=>l.slice(0,3).map(i=>`#${i.number}`).join(', ')+(l.length>3?'…':'');
- const acts=[];
- // Ticked candidates are the launch; with none ticked it launches every ready one.
- const ticked=ready.filter(i=>(issueSelections.get(p.id)||[]).includes(i.url)),go=ticked.length?ticked:ready;
- if(ready.length)acts.push(`<button class="dock-action primary" data-do="triagePick" data-kind="ready" ${dis} title="${esc(`Launch ${nums(go)}. Launch rechecks ownership, overlap and gates first.`)}">${icon('rocket')}<span>Launch ${ticked.length?nums(ticked):plural(ready.length,'candidate')}</span></button>`);
- if(unsure.length)acts.push(`<button class="dock-action ${ready.length?'':'primary'}" data-do="triagePick" data-kind="research" ${dis} title="${esc(`Research ${nums(unsure)} on current main. Read-only; it pauses with a brief for you.`)}">${icon('search')}<span>Research ${nums(unsure)}</span></button>`);
- // Triage more, or again, stays with the Triage button above, so the dock holds only what follows from this triage.
- if(!acts.length)return '';
- const what='Continue in Research';
- return `<div class="action-dock issue-dock triage-dock" role="toolbar" aria-label="Next step after triage">
-  <div class="dock-count"><strong>Next</strong><span>${esc(what)}</span></div>
-  <div class="dock-actions">${acts.join('')}</div>
-  <button class="link-button dock-close" data-do="dismissTriageDock" data-id="${esc(last.id)}" aria-label="Dismiss">${icon('x')}</button>
- </div>`;
 }
 /* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it shortlists ── */
 const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
@@ -1775,8 +1773,15 @@ function gateChecks(i,repo){
  const order={fail:0,unsure:1,pass:2},mark={pass:['✓','green'],fail:['✗','red'],unsure:['?','amber']};
  return `<ul class="gate-list">${TRIAGE_GATES.filter(([k])=>i.gates[k]).sort((a,b)=>order[i.gates[a[0]]]-order[i.gates[b[0]]]).map(([k,gate,yes,no])=>{const r=i.gates[k],[m,tone]=mark[r],legacy=k==='fits'&&!i.gates.upstream,miss=legacy?legacyFits(i,repo):k==='upstream'?dependencyLabel(i.reason,repo)||no:k==='ownership'&&i.who?.length?claimedBy(i):no,text=r==='pass'?yes:r==='fail'?miss:`${miss}?`;return `<li class="gate tone-${tone}" title="${esc(`${gate}: ${r==='pass'?'passed':r==='fail'?'failed':'unsure'}`)}"><b aria-hidden="true">${m}</b>${esc(text)}</li>`;}).join('')}</ul>`;
 }
+// Where an issue went after triage handed it on, in the words the user acts on.
+function issueStage(p,url){
+ const r=issueWork(p,url)[0];if(!r)return ['Handed on','muted'];
+ if(r.status==='running')return [r.issueTask==='implement'?'Launching':'Researching','purple'];
+ if(r.issueTask==='implement')return ['Launched','purple'];
+ const v=(r.issueShortlist?.issues||[]).find(i=>i.url===url);
+ return v?.status==='ready'?['Researched · good to launch','green']:v?.status==='blocked'?[`Researched · ${failedGate(v,p.repo)||triageReasonLabel(v.reason)}`,'muted']:['Researched','muted'];
+}
 function issueRunDetails(run,p){
- const selected=new Set(issueSelections.get(p.id)||[]),latest=currentIssueRuns(p).some(r=>r.id===run.id),block=issueLaunchBlock(p);
  const running=run.status==='running',out=run.output||'',live=running&&run.issueTask==='discover'&&!run.issueShortlist;
  const own=run.issueShortlist?.issues||(live?[...liveIssues(out,p.repo),...skippedEntries(run.issuePool?.skipped,p.repo)]:[]),ownUrls=new Set(own.map(i=>i.url));
  const chain=new Set(run.triageChain||[]),carried=state.runs.filter(r=>chain.has(r.id)).flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&!ownUrls.has(i.url)&&ownUrls.add(i.url)).map(i=>({...i,carried:true}));
@@ -1784,18 +1789,18 @@ function issueRunDetails(run,p){
  const discover=run.issueTask==='discover',gated=discover||run.issueTask==='assess';
  // A triage table uses the journey's words: shortlisted, either ready or to research first, or ruled out and why.
  const STATUS=discover?{ready:['Ready to start','green'],'needs-assessment':['To research','amber']}:{ready:['Available','green'],blocked:['Blocked','amber']};
- const unsure=new Set(researchableIssues(p).map(i=>i.url)),launchRun=run.issueTask==='implement',research=launchRun||run.issueTask==='assess'&&run.status==='completed';
+ const launchRun=run.issueTask==='implement',research=launchRun||run.issueTask==='assess'&&run.status==='completed';
  const bare=s=>String(s).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,'');
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
- const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),pickable=!live&&!research&&!handed&&(i.status==='ready'||unsure.has(i.url))&&!block&&latest,[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:['In Launch','purple']):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
+ const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const key=`irow-${run.id}-${i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
   const more=open?`<tr class="issue-row-more"><td colspan="${gated?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row${pickable?' pickable':''}${pickable&&selected.has(i.url)?' selected':''}"${pickable?` data-do="tickIssue" data-url="${esc(i.url)}"`:''}><td class="issue-tick">${pickable?`<input type="checkbox" data-change="selectIssue" value="${esc(i.url)}" aria-label="Select issue ${esc(i.number)}" ${selected.has(i.url)?'checked':''}>`:gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}${i.lane?` ${badge(i.lane,/blocker/i.test(i.lane)?'red':'amber')}`:''}</td>${gated?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-tick">${gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a></td><td class="issue-name">${esc(i.title)}${i.lane?` ${badge(i.lane,/blocker/i.test(i.lane)?'red':'amber')}`:''}</td>${gated?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(i.number)}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const read=run.issueShortlist?.sources||[],ranked=read.length?`<p class="issue-ranked hint">${icon("check")}Ranked by ${read.map(r=>esc(r.what+(r.read?` (${r.read})`:""))).join(", ")}</p>`:"";
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
- const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>`<tr class="issue-group"><th colspan="6">${esc(title)} · ${list.length}</th></tr>${list.map(row).join('')}`).join(''):issues.map(row).join('')}</tbody></table></div>`:''}${!latest&&run.issueTask==='discover'&&issues.some(i=>i.status==='ready')?'<p class="hint">Only the latest triage can be launched. Triage again for fresh results.</p>':''}`:'';
+ const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
  const said=out.split(/\n(?=\[PULSAR_STAGE:)/).filter(t=>/^\[PULSAR_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[PULSAR_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report and log stay folded until asked for.
  const lastSaid=said.at(-1)||'';
@@ -3781,7 +3786,9 @@ function dispatchLanes(pr){
  if(tests.length>1)return tests.map((j,k)=>{const state=GATE_STATE[j.state]||'warn',short=j.name.replace(/\s+\/\s+.*$/,'');
   const [,area,rest]=/^([^:]{2,30}):\s*(.+)$/.exec(short)||[],text=rest||short;
   return {...plainLane(`dispatch-${only.id}:${k}`,j.name,'rocket',state,{pass:'passed',fail:'failed',run:j.state==='pending'?'queued':'running'}[state]||j.state,`${j.name}.\n${area?`E2E area: ${area}. `:''}Part of ${only.name}.`),gate:false,area,label:text.length>36?`${text.slice(0,35)}…`:text,waiting:j.state==='pending'};});
- return members.map(m=>{const state=GATE_STATE[m.state]||'run',all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
+ return members.map(m=>{const all=m.jobs||{},j=all.tests?.total?all.tests:all,unit=all.tests?.total?'tests':'jobs',good=j.passed||0,fail=j.failed||0,busy=j.running||0,total=good+fail+busy;
+  // A job that already failed fails the run, even while its other jobs still run.
+  const state=(GATE_STATE[m.state]||'run')==='run'&&fail>0?'fail':GATE_STATE[m.state]||'run';
   const plumb=unit==='tests'?(all.passed||0)+(all.failed||0)+(all.running||0)-total:0,attempt=m.attempt>1?` Attempt ${m.attempt}.`:'';
   const note=[m.note||'',plumb?`Plus ${plural(plumb,'setup or summary job')} (${all.passed||0}/${(all.passed||0)+(all.failed||0)+(all.running||0)} jobs passed in all).`:'',attempt.trim()].filter(Boolean).join(' ');
   const a=Date.parse(m.startedAt),b=state==='run'?Date.now():Date.parse(m.updatedAt);
@@ -4004,7 +4011,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
  // Leaving draft happens once, as an event on the line: when it happened, or that the PR is still a draft.
  const exit=draftExit(pr);
- base.skips=[JS.ready];base.draftEvent=exit.state==='never'?'opened ready':exit.state==='draft'?'still a draft':exit.at?`left draft ${tlClock(exit.at)}`:pr.isDraft?'still a draft':'out of draft';
+ base.skips=[JS.ready];base.draftEvent=exit.state==='never'?'opened ready':exit.state==='draft'?'still a draft':exit.at?`left draft ${tlWhen(exit.at)}`:pr.isDraft?'still a draft':'out of draft';
  // An Advisor-style gate reports its specialists; its workflow's other jobs are plumbing around them.
  const gate=readyRows(pr).find(x=>x.kind==='gate'&&STATION_OF(x)===JS.review),spec=gateRun(pr,gate||{})?.specialists,blocking=gate?.tally?.blocking||0;
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
@@ -4238,6 +4245,8 @@ const tlGroup=t=>t==='wait'||t==='wrap'?t:'work';
 const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={wrap:'wrapped up after the push',pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
 const tlDur=ms=>{if(!(ms>0))return '0m';const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
 const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+// A moment on another day carries its date, so a PR running past a day does not read yesterday's time as today's.
+const tlWhen=t=>new Date(t).toDateString()===new Date().toDateString()?tlClock(t):`${new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}, ${tlClock(t)}`;
 function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
 // A Goal's agent works, then pauses while Pulsar waits on GitHub at no model cost, then resumes for the next round.
 function tlAgent(pr,now){
@@ -4250,6 +4259,9 @@ function tlAgent(pr,now){
    if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Pulsar took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
    else if(from==null&&/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
+  // A turn whose stage markers never reached repair changed no code, so it is named for what it did.
+  for(const s of out.filter(s=>!s.wait)){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=s.a&&t<(s.b??end);});
+   if(ps.length&&ps.every(p=>p.stage&&p.stage!=='repair'))Object.assign(s,ps.some(p=>/^Dispatched \[?E2E/.test(String(p.text||'')))?{label:'dispatch E2E',station:JS.e2e}:{label:'checks',station:JS.ci});}
   return out;});
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
@@ -4323,8 +4335,16 @@ const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" ari
 // Self-improve and its apply runs study a landed PR and change Pulsar, not the PR, so they are not its rounds.
 const prWork=r=>!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
+/* A round is a repair attempt. A finished turn whose stage markers never reached repair (dispatching E2E, reading checks)
+   changed no code, so it stays in the round it served instead of opening one. */
+const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Pulsar took the PR out of draft/;
+function noCodeTurn(r,a,b){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
+ const ended=b<Infinity||r.status!=='running'||ps.some(p=>TURN_PAUSE.test(String(p.text||'')));
+ return ended&&ps.length>0&&ps.every(p=>p.stage&&p.stage!=='repair');}
 function prStarts(pr,run){
- return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite).map((a,i)=>({a,run:r,n:i+1}))).sort((p,q)=>p.a-q.a);
+ return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
+  const at=[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite);
+  return at.filter((a,i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity)).map((a,i)=>({a,run:r,n:i+1}));}).sort((p,q)=>p.a-q.a);
 }
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):lapsFor(pr);if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
@@ -4336,7 +4356,7 @@ function jlTimeline(pr,run=null){
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
  const fails=pr.issue?[]:dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)),busyE2E=!pr.issue&&dispatchMembers(pr).some(m=>['running','pending'].includes(m.state));
  const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
- const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid}))].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
+ const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks'})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
 /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
@@ -4398,7 +4418,7 @@ function jlTimeline(pr,run=null){
  const reported=(r,s)=>{if(!s.run?.report||rows.filter(x=>x.round?.run===s.run).at(-1)!==r||s.open)return '';
   return String(s.run.report).split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/`/g,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').replace(/\s+/g,' ').trim().slice(0,260);};
  const repairTip=(r,s)=>{const why=fixing(r),did=reported(r,s);return `Repair${s.open?' (still running)':s.tone==='fail'?' (failed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${why?`\nFixing: ${why}`:''}${did?`\nDone: ${did}`:''}`;};
- const tip=(k,r,s)=>k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ const tip=(k,r,s)=>k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
  // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
@@ -4444,7 +4464,7 @@ function jlTimeline(pr,run=null){
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   const tag=s.url?'a':'i',link=s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:'',open=s.url?`\nClick to open it on GitHub${s.tone==='fail'?', at the failed run':''}.`:'';
-  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
+  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label&&k==='agent'?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  /* Each check run on a push branches from that push's marker to where the run starts, so a glance shows every check
     started after the push and ran on that commit. Lane geometry follows the .jl-tl-seg and .jl-tl-sha rules. */
  const TL_LANE_PX=16,links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=(count*TL_LANE_PX+22)/2;return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
@@ -4703,8 +4723,11 @@ function chipStatus(f){
  if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
  // Exit draft is a step Pulsar takes once the rest is green, not a check that runs or fails.
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
- const failed=hosted.filter(i=>f.subTones?.[i]==='fail'),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&c.state==='run'));
- if(failed.length||running.length>1)return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
+ // The chip reports this head's round; a failure only on an earlier head stays in the station's history.
+ const old=i=>Boolean(e2eFailedEarlier(f.islands?.[i]))&&!f.islands[i].some(c=>!c.stale&&c.state==='fail');
+ const failed=hosted.filter(i=>f.subTones?.[i]==='fail'&&!old(i)),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&c.state==='run'));
+ if(failed.length||running.length>1||running.length&&old(f.station))return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
+ if(old(f.station))return `${name(f.station)} ${f.idle?'waiting':'running'}`;
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
 }
@@ -5668,8 +5691,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
- dismissTriageDock:t=>{triageDockDismissed.add(t.dataset.id);render();},
- triagePick:t=>{const p=project();if(!p)return;const list=t.dataset.kind==='ready'?eligibleIssues(p):researchableIssues(p),ticked=list.filter(i=>(issueSelections.get(p.id)||[]).includes(i.url));issueSelections.set(p.id,(ticked.length?ticked:list).map(i=>i.url));actions.launchIssues(t);},
+ launchGood:()=>{const p=project();if(!p)return;const {good}=goodToLaunch(p);if(!good.length)return;
+  const fresh=good.filter(i=>!i.plan).length;
+  openModal(`<form id="launch-good-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?`#${esc(good[0].number)}`:plural(good.length,'issue')}</h2><p>Pulsar reads each issue on GitHub once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">#${esc(i.number)}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${switchRow('publish',false,'Push changes and publish PRs','Off: work stays local. You can review and publish it later.')}${fresh?switchRow('researchFirst',false,'Research first, then pause',`For the ${plural(fresh,'issue')} not researched yet: on, the agent writes a brief and checklist and waits for you; off, it implements straight away.`):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
   const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked',why=t.dataset.why||'',stop=launchStop(why,i.number);
   openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
@@ -5794,10 +5818,8 @@ const changes={
  bulkAll:t=>{const ids=[...document.querySelectorAll('[data-change="bulkPR"]:not(:disabled)')].map(x=>x.value);ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,...ids])]:ui.bulkPRs.filter(id=>!ids.includes(id));render();},
  selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
  // The whole row ticks its issue; its links, buttons and the box itself keep their own clicks.
- tickIssue:(t,e)=>{if(e?.target?.closest('a,button,input,summary,label,.issue-more'))return;const p=project();if(!p)return;const set=new Set(issueSelections.get(p.id)||[]);set.has(t.dataset.url)?set.delete(t.dataset.url):set.add(t.dataset.url);issueSelections.set(p.id,[...set]);render();},
  pickRetry:t=>{t.checked?retryPicks.add(t.value):retryPicks.delete(t.value);render();},
  pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
- selectIssue:t=>{const p=project(),set=new Set(issueSelections.get(p.id)||[]);t.checked?set.add(t.value):set.delete(t.value);issueSelections.set(p.id,[...set]);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
@@ -5860,6 +5882,18 @@ const submits={
   try{pick.issue=await api('/api/issues/lookup',{project:p.id,issue:query});}catch(e){pick.error=e.message;}
   pick.loading=false;render();
  },
+ 'launch-good-form':form=>submitForm(form,async()=>{
+  const p=project(),{good}=goodToLaunch(p);if(!good.length)throw new Error('Nothing is good to launch any more.');
+  good.forEach(i=>issueChecks.delete(i.url));await recheckIssues(p,good);
+  const go=good.filter(i=>!issueCheck(i.url)?.taken),gone=good.filter(i=>issueCheck(i.url)?.taken);
+  if(!go.length)throw new Error(`GitHub shows ${gone.map(i=>`#${i.number} ${issueCheck(i.url).taken}`).join('; ')}.`);
+  const publish=form.elements.publish.checked,research=Boolean(form.elements.researchFirst?.checked),fresh=go.filter(i=>!i.plan).map(i=>i.url),started=[];
+  for(const i of go.filter(i=>i.plan))started.push(await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:[i.url],publish,planRunId:i.plan},`Launch started for #${i.number}.`));
+  if(fresh.length)started.push(await startCommand(research?{command:'status',target:p.id,issueTask:'assess',issueUrls:fresh}:{command:'launch',target:p.id,issueTask:'implement',issueUrls:fresh,publish},research?'Researching. Pulsar pauses with a brief and checklist for you.':'Launch started. Follow it in Research.'));
+  started.forEach(r=>r&&expandedIssueRuns.add(r.id));modal.close();
+  if(gone.length)toast(`Not launched: ${gone.map(i=>`#${i.number} (${issueCheck(i.url).taken})`).join(', ')}.`,'error');
+  ui.tab='issues';writeRoute(true);render();
+ }),
  'issue-launch-form':form=>submitForm(form,async()=>{
   const p=project(),picked=form.dataset.url,urls=picked?[picked]:(issueSelections.get(p.id)||[]).filter(u=>pickableIssues(p).some(i=>i.url===u));
   if(!urls.length)throw new Error('Select an available issue first.');

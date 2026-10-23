@@ -56,22 +56,36 @@ test('on a draft, CodeRabbit says it waits for ready for review instead of not s
  assert.match(source,/parLine\(f\.islands\?\.\[i\],i===JS\.rabbit&&Boolean\(f\.draft\)\)/);
 });
 
-test('the triage dock launches only the ticked candidates, and every ready one only when none is ticked', async ()=>{
+test('Triage offers one list of what is good to launch, research verdicts first, and one Launch button', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  const pick=app.match(/triagePick:t=>\{[^\n]*\},\n/)[0].replace(/,\n$/,'').replace(/^triagePick:/,'');
-  const run=(ticked)=>{const sel=new Map([['p',ticked]]),ready=[{url:'a'},{url:'b'},{url:'c'}];let launched;
-    new Function('project','eligibleIssues','researchableIssues','issueSelections','actions',`return (${pick})`)(()=>({id:'p'}),()=>ready,()=>[],sel,{launchIssues:()=>{launched=sel.get('p');}})({dataset:{kind:'ready'}});return launched;};
-  assert.deepEqual(run(['b']),['b'],'one ticked launches one');
-  assert.deepEqual(run([]),['a','b','c']);
-  assert.match(app,/<span>Launch \$\{ticked\.length\?nums\(ticked\):plural\(ready\.length,'candidate'\)\}<\/span>/,'the button names what it launches');
+  const src=app.slice(app.indexOf('function launchCandidates('),app.indexOf('const issueChecks='));
+  const url=n=>`https://github.com/o/r/issues/${n}`,iss=(n,status)=>({url:url(n),number:n,status});
+  const runs=[
+    {issueTask:'assess',status:'running',issueUrls:[url(5)],issueShortlist:null},
+    {issueTask:'assess',status:'completed',issueUrls:[url(1),url(2)],issueShortlist:{issues:[iss(1,'ready'),iss(2,'blocked')]}},
+    {id:'old',issueTask:'assess',status:'completed',issueUrls:[url(2)],issueShortlist:{issues:[iss(2,'ready')]}},
+    {issueTask:'implement',status:'completed',issueUrls:[url(3)]},
+    {issueTask:'assess',status:'completed',issueUrls:[url(3)],issueShortlist:{issues:[iss(3,'ready')]}},
+  ];
+  runs[1].id='new';
+  const all=[...runs,{issueTask:'assess',status:'completed',issueUrls:[url(5)],issueShortlist:{issues:[iss(5,'ready')]}}];
+  const launchCandidates=new Function('issueLaunchBlock','droppedIssue','issuePR','issueRuns','eligibleIssues','issueWork',`${src};return launchCandidates;`)(
+    ()=>'',u=>u===url(9),()=>null,()=>all,()=>[iss(4,'ready'),iss(1,'ready')],(p,u)=>all.filter(r=>r.issueUrls?.includes(u)));
+  const got=launchCandidates({repo:'o/r'});
+  assert.deepEqual(got.map(i=>[i.number,i.plan||null]),[[1,'new'],[4,null]],'the newest research verdict wins; launched, running and blocked issues drop out; triage-ready ones follow');
+  assert.match(app,/data-do="launchGood"/);
+  assert.doesNotMatch(app,/Nothing is good to launch right now/);
+  assert.match(app,/const fold=title==='Ruled out',k=`igrp-\$\{run\.id\}-ruled`,open=!fold\|\|isOpen\(k\)/,'ruled-out issues stay folded until asked for');
+  assert.doesNotMatch(app,/triage-dock|triagePick|data-do="tickIssue"|data-change="selectIssue"/,'no second way to launch from Triage');
+  assert.match(app,/good\.filter\(i=>!issueCheck\(i\.url\)\?\.taken\)/,'Launch reads GitHub again and skips taken issues');
 });
 
-test('a pickable row ticks as a whole and shows selected; the dock leaves Triage more to the button above', async ()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/issue-row\$\{pickable\?' pickable':''\}\$\{pickable&&selected\.has\(i\.url\)\?' selected':''\}"\$\{pickable\?` data-do="tickIssue"/);
-  assert.match(app,/tickIssue:\(t,e\)=>\{if\(e\?\.target\?\.closest\('a,button,input,summary,label,\.issue-more'\)\)return;/,'links, buttons and the box keep their own clicks');
-  assert.match(css,/tr\.issue-row\.selected>td\{background:var\(--amethyst-soft\)\}/);
-  assert.doesNotMatch(app,/<td class="issue-pick">/,'the cell no longer borrows the Pick an issue panel styles');
-  const dock=app.slice(app.indexOf('function triageDock('),app.indexOf('return `<div class="action-dock issue-dock triage-dock"'));
-  assert.doesNotMatch(dock,/triageMore|findIssues/);
+test('a triage row says where a handed-on issue went instead of a blanket In Launch', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/'In Launch'/);
+  assert.match(app,/\['Researched · good to launch','green'\]/);
+  assert.match(app,/`Researched · \$\{failedGate\(v,p\.repo\)\|\|triageReasonLabel\(v\.reason\)\}`/);
+  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/url\.pathname==='\/api\/issues\/recheck'/);
+  assert.match(server,/taken:i\.state!=='OPEN'\?'closed':pr\?`PR #\$\{pr\.number\} is open for it`/);
 });

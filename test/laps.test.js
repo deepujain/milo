@@ -88,7 +88,7 @@ test('every page of a busy head\'s checks is read', async () => {
   assert.equal(d.laps[0].stations.rabbit,'passed','CodeRabbit on the second page counts');
   assert.equal(d.laps[0].e2e.verdict,'running','a dispatched run that has not reached its jobs is running');
   assert.deepEqual(d.laps[0].spans.ci,[{from:'2026-10-19T07:01:00Z',to:'2026-10-19T07:09:00Z'}],'the timeline draws CI where it ran');
-  assert.deepEqual(d.laps[0].spans.e2e,[{from:'2026-10-19T07:30:00Z',to:null}],'a running E2E run is open-ended');
+  assert.deepEqual(d.laps[0].spans.e2e,[{from:'2026-10-19T07:30:00Z',to:null,suite:true}],'a running dispatched E2E run is open-ended and marked as the suite');
   assert.deepEqual(d.draft,{createdAt:'2026-10-19T06:00:00Z',isDraft:false,events:[{at:'2026-10-19T07:20:00Z',draft:false}]});
   const merged={repo:'NVIDIA/NemoClaw',number:9,evidence:{},state:'MERGED',mergedAt:'2026-10-19T08:00:00Z'},stub=async args=>/\/jobs\?/.test(args[1]||'')?JSON.stringify({jobs:[]}):gh(args);
   const later=await fetchLaps(merged,stub,now+7*864e5);
@@ -260,7 +260,7 @@ test('the repair runs on the middle lane, along the rail into its push marker',(
 
 test('a repair tooltip says what it was fixing and what the agent reported doing',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/const tip=\(k,r,s\)=>k==='agent'&&s\.tone!=='wait'\?repairTip\(r,s\):/);
+  assert.match(app,/:k==='agent'&&s\.tone!=='wait'\?repairTip\(r,s\):/);
   assert.match(app,/review comments from \$\{people\.join\(', '\)\}\$\{asked\?' \(changes requested\)':''\}/);
   assert.match(app,/\$\{why\?`\\nFixing: \$\{why\}`:''\}\$\{did\?`\\nDone: \$\{did\}`:''\}/);
 });

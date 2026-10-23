@@ -159,6 +159,37 @@ test('the timeline reads the push history again when a check settles or a round 
   assert.match(app, /const lapsKey=pr=>\{[^\n]*\n return `\$\{pr\.headRefOid\}:\$\{pr\.state\}:\$\{c\.length\}:\$\{done\}:\$\{bad\}:\$\{pr\.issue\?0:prStarts\(pr,null\)\.length\}`;\};/);
   assert.match(app, /if\(!c\?\.loading&&\(!c\|\|c\.head!==key\|\|Date\.now\(\)-c\.at>300000\)\)/);
 });
+test('a round is a repair attempt: a finished turn that only dispatched E2E or read checks opens none', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const src=/const TURN_PAUSE=[^\n]*\nfunction noCodeTurn[\s\S]*?\n return [^\n]*\}\n/.exec(app)[0];
+  const noCode=new Function(src+'return noCodeTurn;')();
+  const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
+  const dispatch={status:'running',progress:[p(10,'review','Round 2 of 12: resumed'),p(20,'checks','Dispatched [E2E run 1]'),p(30,'checks','Waiting for the dispatched E2E. The agent is paused; Pulsar checks GitHub')]};
+  assert.equal(noCode(dispatch,10,Infinity),true);
+  const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
+  assert.equal(noCode(repair,10,Infinity),false);
+  assert.equal(noCode({status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]},10,Infinity),false,'a turn still working keeps its round until it is clear it changed no code');
+  assert.match(app, /return at\.filter\(\(a,i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
+});
+test('when a PR left draft on another day, the marker gives the date', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const src=/const tlClock=[^\n]*\n(?:\/\/[^\n]*\n)?const tlWhen=[^\n]*\n/.exec(app)[0];
+  const when=new Function(src+'return tlWhen;')();
+  const now=new Date(),then=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,22,22);
+  assert.equal(when(now),now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'today is the time alone');
+  assert.equal(when(then),`${then.toLocaleDateString(undefined,{month:'short',day:'numeric'})}, ${then.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`);
+  assert.match(app, /exit\.at\?`left draft \$\{tlWhen\(exit\.at\)\}`/);
+});
+test('an agent turn that changed no code is named for what it did, and a dispatched E2E keeps its own bar', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /if\(ps\.length&&ps\.every\(p=>p\.stage&&p\.stage!=='repair'\)\)Object\.assign\(s,ps\.some\(p=>\/\^Dispatched \\\[\?E2E\/\.test\(String\(p\.text\|\|''\)\)\)\?\{label:'dispatch E2E',station:JS\.e2e\}:\{label:'checks',station:JS\.ci\}\);/);
+  assert.match(app, /const tip=\(k,r,s\)=>k==='agent'&&\['dispatch E2E','checks'\]\.includes\(s\.label\)\?`[^`]*no code change/);
+  const laps = readFileSync(new URL('../lib/laps.js', import.meta.url), 'utf8');
+  assert.match(laps, /const e2e=\[\.\.\.\(l\.spans\?\.e2e\|\|\[\]\),\.\.\.\(l\.e2eSpan\|\|\[\]\)\]\.sort/, 'dispatched E2E is not merged into the PR\'s own E2E checks');
+  assert.match(app, /const state=\(GATE_STATE\[m\.state\]\|\|'run'\)==='run'&&fail>0\?'fail':GATE_STATE\[m\.state\]\|\|'run';/, 'a failed job fails a run that is still running, on the chip as in the round');
+  assert.match(app, /\.map\(s=>s&&s\.open&&e2eOf\(l\)==='failed'\?\{\.\.\.s,tone:'fail'\}:s\)/, 'and on its bar');
+  assert.match(app, /seg\(s,s\.to!=null&&'fail' in s\?s\.fail\?'fail':'pass':TL_TONE\[e2eOf\(l\)\]\|\|'none',\{k:'e2e',oid:l\.oid,label:s\.suite\?'E2E suite':'E2E checks'\}\)/, 'each E2E bar has its own result and says whether it is the PR\'s checks or the dispatched suite');
+});
 test('a PR whose same failure came back three rounds running is shown as looping, with a way to stop its Goal', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /const LOOP_ROUNDS=3,LOOP_STEP=\/\^\(dispatch E2E\|rerun failed jobs\|Overruled hand-back\|merge conflict\|Advisor after CI\$\)\//, 'a Goal\'s normal steps are not a failure that came back');
