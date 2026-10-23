@@ -172,7 +172,13 @@ status report is not Goal completion.
 **Repair in evidence-based batches.** Every push restarts CI, image builds and
 review gates on the new head, so each push carries every fix the current
 evidence supports. Diagnose each failure from its own evidence on the exact head:
-the failing job's log, the gate's report or the reviewer's finding. Separate
+the failing job's log, the gate's report or the reviewer's finding. Before any
+diagnosis, fix, rerun, status report or proposed next step, pull the full log of
+every failed CI, E2E and PR Advisor job (and the Advisor's findings artifact) and
+read the lines around the first error and the setup that led to it, such as tool
+versions and the step that failed. A one-line error summary, a check name or an
+earlier report is not evidence. Never propose a diagnostic run while the failed
+job's log is available. Separate
 failures this PR caused from cancelled, superseded, flaky, infrastructure or
 base-branch failures; those need a rerun or a note, not a code change. Reproduce
 each failure this PR caused locally with the narrowest command or a failing
