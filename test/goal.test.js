@@ -189,12 +189,25 @@ test('a rerun queued before a wait-review hand-back is waited for, and a green d
  assert.equal(goalDecision({entry:{...handed,outcome:'nothing-to-fix'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  assert.equal(goalDecision({entry:{...handed,outcome:'blocked'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/await settleLocalClaim\(run,pr\);\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
+ assert.match(server,/await settleLocalClaim\(run,pr\);\n  const waitingOn=await openDependency\(pr\);\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
  assert.match(server,/t\.ahead===0&&!t\.dirty\)\)return;\n  run\.prNext\[pr\.number\]=\{\.\.\.entry,outcome:'nothing-to-fix',reported:'local'\}/);
- assert.match(server,/atReview = last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/,'a Goal that ended on such a hand-back is carried on');
+ assert.match(server,/atReview = last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/m,'a Goal that ended on such a hand-back is carried on');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/if\(worktree&&worktree\.ahead===0&&!worktree\.dirty\)return false;/,'Live does not say fixed locally when the worktree is on the pushed head');
  assert.match(app,/if\(keptLocal\(last,pr,worktree\)\)\{/);
+});
+
+test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal without a rerun or an agent round',()=>{
+ const job='Portable Hermes finalization (Podman 5.7, NVIDIA GPU)',e2e={state:'failed',members:[{name:job,state:'failed'}]};
+ const entry={outcome:'upstream',next:'wait-review',owner:'upstream',reason:'Same crun failure.'};
+ const waitingOn={head:'abc1234def',numbers:[13643],jobs:[job]};
+ const d=goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn});
+ assert.equal(d.stop,'blocked');assert.deepEqual(d.dependsOn,[13643]);assert.match(d.reason,/waits on #13643, which is still open/);
+ assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e:{state:'failed',members:[{name:job,state:'failed'},{name:'other',state:'failed'}]},waitingOn}).reason,d.reason,'a job the fix does not cover is still worked on');
+ assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn:{...waitingOn,head:'fff0000'}}).reason,d.reason,'a new head is evaluated again');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const waitingOn=await openDependency\(pr\);\n  let d=goalDecision\(\{waitingOn,/);
+ assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
 });
 
 test('Codex resumes the same session with the sandbox as config, not -s, -C or --add-dir',()=>{
