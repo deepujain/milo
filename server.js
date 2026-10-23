@@ -13,7 +13,7 @@ import {postReview,PostError} from './lib/review-post.js';
 import {goalDecision,dependencyComment,dependencyFrom,goalOnly,caseFile,proven,goalPrewait,pendingChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -477,9 +477,10 @@ async function connections() {
   return { github, codex, cursor };
 }
 // Codex does not report its model in the event stream; the run uses the top-level model of the user's Codex config.
-async function codexConfiguredModel(){
+// --ignore-user-config drops the config's reasoning effort, so only write runs, which pass their own, name one.
+async function codexConfiguredModel(readOnly){
   const text=await readFile(join(homedir(),'.codex','config.toml'),'utf8').catch(()=>'');
-  const top=text.split(/^\s*\[/m)[0],model=/^\s*model\s*=\s*"([^"\n]{1,80})"/m.exec(top)?.[1],effort=/^\s*model_reasoning_effort\s*=\s*"([\w-]{1,20})"/m.exec(top)?.[1];
+  const top=text.split(/^\s*\[/m)[0],model=/^\s*model\s*=\s*"([^"\n]{1,80})"/m.exec(top)?.[1],effort=readOnly?'':CODEX_WRITE_EFFORT;
   return model?`${model}${effort?` (${effort})`:''}`:'';
 }
 /* A skill by directory name: the user's own skills first, then the project's skills from its default branch on GitHub,
@@ -764,7 +765,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const runtime=await agentRuntime(worker.agent,exec);
    run.agent=worker.agent;run.model=worker.model;run.phase=`Starting ${worker.label}`;
-   if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel();if(m)run.agentModel=m;}
+   if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel(spec.readOnly);if(m)run.agentModel=m;}
    if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';

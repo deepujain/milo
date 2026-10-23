@@ -43,11 +43,13 @@ test('forwards verified GitHub login in environment without token in arguments',
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');}),/GitHub connection failed/);
 });
 test('agent selection defaults to Codex and Codex command construction is unchanged',async()=>{
- const {selectedAgent,agentCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
+ const {selectedAgent,agentCommand,agentResumeCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
  assert.equal(selectedAgent({}),'codex');assert.equal(selectedAgent({agent:'unknown'}),'codex');assert.equal(selectedAgent({agent:'cursor'}),'cursor');
  const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'ignored',prompt:'task'});
- assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
+ assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-c','model_reasoning_effort="high"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
  assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
+ assert.ok(!agentCommand({readOnly:true,cwd:'/w',prompt:'p'}).args.some(a=>a.startsWith('model_reasoning_effort')));
+ assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args.includes('model_reasoning_effort="high"'));
  assert.ok(agentCommand({readOnly:false,cwd:'/root',dirs:['/a'],gitDirs:['/a/.git'],prompt:'t'}).args.includes('sandbox_workspace_write.writable_roots=["/a/.git"]'));
  assert.ok(!agentCommand({readOnly:true,cwd:'/root',gitDirs:['/a/.git'],prompt:'t'}).args.some(a=>a.includes('writable_roots')));
 });
