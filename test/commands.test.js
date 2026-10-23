@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {commandSpec,commandPrompt,commandNames} from '../lib/commands.js';
+import test from 'node:test';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';import {commandSpec,commandPrompt,commandNames} from '../lib/commands.js';
 const projects=[{id:'a',name:'A',repo:'owner/a'},{id:'b',name:'B',repo:'owner/b',repairOnly:true},{id:'c',name:'C',repo:'owner/c'}],registry='| C | owner/c | Untracked | ignored |';
 test('command scopes preserve untracked and repair-only restrictions',()=>{
  assert.deepEqual(commandSpec({command:'repair',target:'all'},projects,registry).scope.map(p=>p.id),['a','b']);
@@ -159,4 +159,15 @@ test('a PR from a renamed repository runs under its project, and an unknown repo
 test('goal is the command; loop is not',()=>{
  assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'pulsar goal A');
  assert.throws(()=>commandSpec({command:'loop',target:'a'},projects,registry),/supported/);
+});
+
+test('a publishing run leaves a push the sandbox breaks to Pulsar, and Pulsar pushes only a signed fast-forward',()=>{
+ const spec={...commandSpec({command:'repair',target:'a',publish:true},projects,registry),prs:[{url:'https://github.com/owner/a/pull/1'}]};
+ assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
+ assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Pulsar pushes it with every hook/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/await publishSaved\(run,pr,dirs\);\n  await settleLocalClaim\(run,pr\);/);
+ const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('async function goalRounds'));
+ for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote','origin',`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
+ assert.doesNotMatch(fn,/--no-verify|--force/,'hooks always run and nothing is force-pushed');
 });

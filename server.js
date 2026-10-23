@@ -16,7 +16,7 @@ import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR
 import {agentResumeCommand,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
-import {localActivity} from './lib/local-activity.js';
+import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {localReference} from './public/public-text.js';
@@ -1009,6 +1009,36 @@ async function settleLocalClaim(run,pr){
   run.prNext[pr.number]={...entry,outcome:'nothing-to-fix',reported:'local'};
   store.save();
 }
+/* A signed, committed repair the agent could not push, because its sandbox broke the repository's hooks, is pushed by
+   Pulsar outside the sandbox with every hook running. Only a clean checkout whose commit fast-forwards the PR's own
+   branch as GitHub has it is pushed, each commit once; a hook that fails there fails as it would for the user. */
+async function publishSaved(run,pr,dirs){
+  const entry=run.prNext?.[pr.number];
+  if(!run.permissions?.publish||!entry||!['local','tooling','blocked'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
+  const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
+  // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
+  const trees=[...dirs||[]];
+  for(const d of dirs||[])try{trees.push(...parseWorktrees(await git(d,['worktree','list','--porcelain'])).map(w=>w.path));}catch{}
+  for(const d of [...new Set(trees)]){
+    let head;
+    try{
+      head=await git(d,['rev-parse','HEAD']);
+      if(head===pr.headRefOid||run.goal.published?.[head])continue;
+      if(await git(d,['status','--porcelain','--untracked-files=no']))continue;
+      await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);
+      if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
+      if((await git(d,['ls-remote','origin',`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
+    }catch{continue;}
+    run.goal.published={...run.goal.published,[head]:true};
+    addProgress(run,'delivery',`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Pulsar is pushing it with the repository's hooks.`);store.save();broadcast();
+    try{await exec('git',['-C',d,'push','origin',`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
+    catch(e){addProgress(run,'delivery',`Pulsar's push of ${head.slice(0,7)} failed: ${String(e.stderr||e.message||e).trim().split('\n').slice(-3).join(' ').slice(0,400)}`);store.save();broadcast();return;}
+    run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
+    addProgress(run,'delivery',`Pulsar pushed ${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
+    try{Object.assign(pr,await fetchPR(pr));}catch{}
+    store.save();broadcast();return;
+  }
+}
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
@@ -1025,6 +1055,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
+  await publishSaved(run,pr,dirs);
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   let d=goalDecision({waitingOn,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
