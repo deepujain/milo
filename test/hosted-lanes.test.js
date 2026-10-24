@@ -112,7 +112,8 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   assert.equal(chip({station:10,tone:'emerald',status:'landed'}),'landed');
   assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},roundBox:{no:10,text:'Running'},status:'x'}),'R10 Running','a PR with rounds shows its latest round box');
   assert.equal(chip({station:2,roundBox:{no:7,text:'CI failed'},status:'x'}),'R7 CI failed');
-  assert.match(app,/if\(!pr\.issue&&rows\.at\(-1\)\?\.round\)tlHeads\.set\(pr\.id,\{no:rows\.at\(-1\)\.round\.no,text:endOf\(rows\.at\(-1\)\)\?\.text\|\|''\}\);/,'the timeline records the box the chip repeats');
+  assert.match(app,/if\(!pr\.issue&&rows\.at\(-1\)\?\.round\)tlHeads\.set\(pr\.id,\{no:rows\.at\(-1\)\.round\.no,/,'the timeline records the box the chip repeats');
+  assert.match(app,/<div class="pr-signals">\$\{roundChip\(pr\)\}/,'the PR list status column leads with the same round box');
   assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
   assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
   assert.match(app,/gateLanes\(pr,JS\.review,\{jobs:false\}\)/,'the Review tab keeps one lane per gate');
