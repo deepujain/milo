@@ -263,3 +263,21 @@ test('every station failure reads "<Station> failed - <what>. Next: <step>.", wi
   assert.equal(failLine('E2E','Its setup failed before its tests started; rerun it or fix the setup.'),'E2E failed - its setup failed before its tests started; rerun it or fix the setup.');
   for(const c of ["caption:failLine('E2E',jobs,next.label)","caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings')"])assert.ok(app.includes(c),c);
 });
+
+test('commit and push hooks end the repair bar and run on to the push, or stop where they failed', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=app.slice(app.indexOf('const HOOKS_RUN='),app.indexOf('function prStarts('));
+  const tlHooks=new Function(`${src};return tlHooks;`)(),t=s=>Date.parse(`2026-10-24T${s}Z`),hhmm=x=>new Date(x).toISOString().slice(11,19);
+  const msg=(at,text,kind='message')=>({at:`2026-10-24T${at}Z`,text,kind});
+  const failed={progress:[msg('15:18:26','91 of 96 tests passed.'),msg('15:21:56','The signed commit is running the installed repository hooks inside the credential-isolated container.'),
+    msg('15:29:45','The guarded push is still running the required publication hooks.'),msg('15:37:25','Publication validation failed before transport. The source-shape scanner reached a cached Python symlink. Per your instruction, I will not retry.')]};
+  const f=tlHooks(failed,t('14:25:16'),t('15:39:12'),[]);
+  assert.deepEqual([hhmm(f.a),hhmm(f.b)],['15:21:56','15:37:25'],'hooks run from the first running-hooks message to the failure');
+  assert.equal(f.why,'Publication validation failed before transport. The source-shape scanner reached a cached Python symlink.');
+  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Pulsar is pushing it with the repository's hooks."}]};
+  const p=tlHooks(host,t('15:41:05'),t('15:46:36'),[t('15:46:27')]);
+  assert.deepEqual([hhmm(p.a),hhmm(p.b),p.why],['15:44:10','15:46:27',undefined],'a recalled hook failure is not a hook run; the run ends at the push');
+  assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
+  assert.match(app,/run\.status==='failed'\?r\.hookFail\?\{kind:'fail',text:'Push failed',why:r\.hookFail\.why\}/,'a round whose hooks failed fails at the push');
+  assert.match(app,/\(k!=='agent'\|\|p\.label===s\.label\)/,'the hooks stay a bar of their own beside the repair');
+});

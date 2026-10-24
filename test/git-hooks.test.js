@@ -212,7 +212,7 @@ test('when a PR left draft on another day, the marker gives the date', () => {
 test('an agent turn that changed no code is named for what it did, and a dispatched E2E keeps its own bar', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /if\(ps\.length&&ps\.every\(p=>p\.stage&&p\.stage!=='repair'\)\)Object\.assign\(s,ps\.some\(p=>\/\^Dispatched \\\[\?E2E\/\.test\(String\(p\.text\|\|''\)\)\)\?\{label:'dispatch E2E',station:JS\.e2e\}:\{label:'checks',station:JS\.ci\}\);/);
-  assert.match(app, /const tip=\(k,r,s\)=>k==='agent'&&\['dispatch E2E','checks'\]\.includes\(s\.label\)\?`[^`]*no code change/);
+  assert.match(app, /const tip=\(k,r,s\)=>k==='agent'&&s\.label==='hooks'\?[^\n]*?:k==='agent'&&\['dispatch E2E','checks'\]\.includes\(s\.label\)\?`[^`]*no code change/);
   const laps = readFileSync(new URL('../lib/laps.js', import.meta.url), 'utf8');
   assert.match(laps, /const e2e=\[\.\.\.\(l\.spans\?\.e2e\|\|\[\]\),\.\.\.\(l\.e2eSpan\|\|\[\]\)\]\.sort/, 'dispatched E2E is not merged into the PR\'s own E2E checks');
   assert.match(app, /const state=\(GATE_STATE\[m\.state\]\|\|'run'\)==='run'&&fail>0\?'fail':GATE_STATE\[m\.state\]\|\|'run';/, 'a failed job fails a run that is still running, on the chip as in the round');

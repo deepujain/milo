@@ -4377,6 +4377,18 @@ const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiti
 function noCodeTurn(r,a,b){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
  const ended=b<Infinity||r.status!=='running'||ps.some(p=>TURN_PAUSE.test(String(p.text||'')));
  return ended&&ps.length>0&&ps.every(p=>p.stage&&p.stage!=='repair');}
+// Hooks that are running now, not ones a message recalls from an earlier push.
+const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
+const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
+// The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
+// they let through, or to the message that says they failed.
+function tlHooks(run,a,b,pushTimes){
+ const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=a&&t<b;}),start=ps.find(p=>HOOKS_RUN.test(String(p.text||'')));
+ if(!start)return null;const h=Date.parse(start.at),push=pushTimes.filter(t=>t>h&&t<=b+6e4).sort((x,y)=>x-y)[0];
+ if(push!=null)return {a:h,b:Math.min(push,b)};
+ const fail=ps.find(p=>Date.parse(p.at)>h&&HOOKS_FAIL.test(String(p.text||'')));
+ return fail?{a:h,b:Date.parse(fail.at),why:String(fail.text).replace(/\s+/g,' ').trim().split(/(?<=\.)\s+/).slice(0,2).join(' ').slice(0,260)}:{a:h,b};
+}
 function prStarts(pr,run){
  return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
   const at=[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite);
@@ -4426,7 +4438,11 @@ function jlTimeline(pr,run=null){
     on the PR, so it is drawn apart as the wrap-up rather than as repair the checks have not seen. */
  const pushTimes=laps.map(l=>Date.parse(l.at)).filter(Number.isFinite);
  for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(!r)continue;
-  const b=s.b??now,open=s.r.status==='running'&&s.b==null,tone=s.wait?'wait':s.r.status==='failed'?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(s.label?{label:s.label,station:s.station}:{})};
+  const b=s.b??now,open=s.r.status==='running'&&s.b==null,hk=s.wait?null:tlHooks(s.r,s.a,b,pushTimes);
+  const tone=s.wait?'wait':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(s.label?{label:s.label,station:s.station}:{})};
+  // Commit and push hooks belong to the commit, not the repair: the repair bar stops where they start, and they run on to the push diamond.
+  if(hk&&hk.a-s.a>=30000){const done=hk.b<b||!open;r.cells.agent.push({...seg,b:hk.a,open:false},{a:hk.a,b:hk.b,open:open&&!done,tone:hk.why?'fail':'hooks',run:s.r,label:'hooks',station:JS.commit,why:hk.why});
+   if(hk.why)r.hookFail={at:hk.b,why:hk.why};if(b-hk.b>=30000)r.cells.agent.push({a:hk.b,b,open,tone:'wrap',run:s.r,label:'wrap-up'});continue;}
   const last=tone==='agent'&&!s.label?Math.max(...pushTimes.filter(t=>t>s.a&&t<b)):-Infinity;
   if(b-last>=30000&&last-s.a>=30000)r.cells.agent.push({...seg,b:last,open:false},{a:last,b,open,tone:'wrap',run:s.r,label:'wrap-up'});
   else r.cells.agent.push(seg);}
@@ -4459,7 +4475,7 @@ function jlTimeline(pr,run=null){
  const reported=(r,s)=>{if(!s.run?.report||rows.filter(x=>x.round?.run===s.run).at(-1)!==r||s.open)return '';
   return String(s.run.report).split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/`/g,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').replace(/\s+/g,' ').trim().slice(0,260);};
  const repairTip=(r,s)=>{const why=fixing(r),did=reported(r,s);return `Repair${s.open?' (still running)':s.tone==='fail'?' (failed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${why?`\nFixing: ${why}`:''}${did?`\nDone: ${did}`:''}`;};
- const tip=(k,r,s)=>k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ const tip=(k,r,s)=>k==='agent'&&s.label==='hooks'?`Commit and push hooks${s.open?' (still running)':s.why?' (failed, nothing pushed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${s.why?`\n${s.why}`:''}`:k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
  // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
@@ -4468,7 +4484,7 @@ function jlTimeline(pr,run=null){
  const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
    if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {kind,text,why:run.goal.end.reason};}
-   return run.status==='failed'?{kind:'fail',text:'Failed',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
+   return run.status==='failed'?r.hookFail?{kind:'fail',text:'Push failed',why:r.hookFail.why}:{kind:'fail',text:'Failed',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
   return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
  const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&!r.self&&'pre',r.self&&'self'].filter(Boolean).join(' ');
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
@@ -4491,7 +4507,7 @@ function jlTimeline(pr,run=null){
  // Runs of one kind that would touch at this zoom draw as one bar with a count, so a busy round stays one or two lanes tall.
  const worst=['fail','run','warn','resolved','agent','pass','wait','none'];
  const merge=(k,c)=>{const out=[];for(const s of [...c].sort((a,b)=>a.a-b.a)){const p=out.at(-1);
-  if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&tlGroup(p.tone)===tlGroup(s.tone)){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
+  if(p&&x(s.a)<=Math.max(x(p.b),x(p.a)+1.2/z)+.4/z&&tlGroup(p.tone)===tlGroup(s.tone)&&(k!=='agent'||p.label===s.label)){const parts=[...(p.parts||[p]),s];out[out.length-1]={a:p.a,b:Math.max(p.b,s.b),open:parts.some(q=>q.open),tone:worst.find(t=>parts.some(q=>q.tone===t))||s.tone,parts};}else out.push(s);}
   return out.map(s=>({k,s}));};
  // A paused agent is not drawn: the hosted runs it waits on already fill that stretch.
  /* The agent's work is packed first and its lane then swapped with the middle one, so the repair runs along the round's
@@ -4505,7 +4521,7 @@ function jlTimeline(pr,run=null){
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   const tag=s.url?'a':'i',link=s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:'',open=s.url?`\nClick to open it on GitHub${s.tone==='fail'?', at the failed run':''}.`:'';
-  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label&&k==='agent'?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
+  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label&&k==='agent'&&s.label!=='hooks'?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  /* Each check run on a push branches from that push's marker to where the run starts, so a glance shows every check
     started after the push and ran on that commit. Lane geometry follows the .jl-tl-seg and .jl-tl-sha rules. */
  const TL_LANE_PX=16,links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=(count*TL_LANE_PX+22)/2;return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{

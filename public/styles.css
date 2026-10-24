@@ -1209,6 +1209,7 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-seg.tone-run{background:linear-gradient(90deg,var(--amethyst),#c4b5fd,var(--amethyst)) 0 0/200% 100%;--tl-glow:var(--amethyst);animation:jl-tl-run 1.6s linear infinite}
 .jl-tl-seg.tone-none{background:var(--muted)}
 .jl-tl-seg.tone-wrap{background:#ddd6fe;color:#5b21b6;--tl-glow:#c4b5fd}
+.jl-tl-seg.tone-hooks{background:repeating-linear-gradient(135deg,#c4b5fd 0 6px,#ddd6fe 6px 12px);color:#5b21b6;--tl-glow:#a78bfa}
 .jl-tl-seg.tone-wait{height:4px;margin-top:4px;padding:0;background:repeating-linear-gradient(90deg,var(--amethyst) 0 4px,transparent 4px 8px);box-shadow:none;opacity:.8}
 /* Each hosted check has its own color; how it ended shows on top of it: a red edge and cap when it failed, an amber
    edge when resolved or warned, a shimmer while running, faded when it has no result. */
