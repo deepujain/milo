@@ -55,7 +55,7 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  const draft=readiness(basePR(),f);
  assert.equal(draft.summary.state,'eligible');assert.equal(row(draft,'promotion').state,'pending');assert.ok(draft.deferred.includes('Runs on ready for review'));
  const promoted=readiness(basePR({isDraft:false}),f);
- assert.equal(promoted.summary.label,'Out of draft · not ready yet');assert.match(row(promoted,'promotion').reason,/Not started yet: Review gate/);
+ assert.equal(promoted.summary.label,'Not ready yet');assert.match(row(promoted,'promotion').reason,/Not started yet: Review gate/);
  const done=readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);
  assert.equal(done.summary.state,'handoff');assert.equal(done.summary.label,'Human-review handoff ready');
  const asked=readiness(basePR({isDraft:false,reviewRequests:[{login:'ericksoa'},{login:'cv'}],evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);

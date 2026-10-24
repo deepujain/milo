@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,dependencies,dependencyComment,dependencyFrom,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -556,4 +556,17 @@ test('a PR keeps the dependency its comment names for that head, and its next st
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/dependsOn: keptDependency\(pr, result\)/);
  assert.match(server,/if \(!atDependency && \(!last \|\|/);
+});
+
+test('a Goal takes a draft out of draft once its draft-exit gates pass, whatever fails after',()=>{
+ const H='a'.repeat(40),pr={state:'OPEN',isDraft:true,headRefOid:H,statusCheckRollup:[{name:'images',status:'COMPLETED',conclusion:'FAILURE'}]};
+ const ready={state:'eligible',head:H};
+ assert.equal(promoteNow({pr,markReady:true,ready,decision:{stop:'blocked',dependsOn:[13681]}}),true,'blocked upstream still leaves draft');
+ assert.equal(promoteNow({pr,markReady:true,ready,decision:{resume:true}}),true);
+ assert.equal(promoteNow({pr,markReady:false,ready,decision:{stop:'blocked'}}),false,'only with permission to mark ready');
+ assert.equal(promoteNow({pr,markReady:true,ready:{...ready,head:'b'.repeat(40)},decision:{stop:'blocked'}}),false,'readiness must be for this head');
+ assert.equal(promoteNow({pr,markReady:true,ready:{state:'blocked',head:H},decision:{stop:'blocked'}}),false,'a failed draft-exit gate holds it');
+ assert.equal(promoteNow({pr,markReady:true,ready,decision:{wait:true}}),false);
+ assert.equal(promoteNow({pr:{...pr,statusCheckRollup:[{name:'unit',status:'IN_PROGRESS'}]},markReady:true,ready,decision:{stop:'blocked'}}),false,'not while checks run');
+ assert.equal(promoteNow({pr:{...pr,isDraft:false},markReady:true,ready,decision:{stop:'blocked'}}),false);
 });

@@ -43,8 +43,8 @@ test('a failed dispatched run blocks after promotion even with every attached ch
  assert.match(dispatchMembers(pr).at(-1).note,/Setup failed \(generate-matrix\), so its tests did not run.*matched to this head by PR number and start time/);
  assert.equal(x.rows.find(r=>r.id==='protection').state,'pending');
  const draft=readiness({...pr,isDraft:true},facts);
- assert.equal(draft.summary.state,'blocked','a failure already on this head blocks the draft too');
- assert.equal(draft.canMarkReady,false);assert.match(draft.summary.detail,/It blocks once the PR leaves draft\.$/);
+ assert.equal(draft.canMarkReady,true,'a failure that decides after promotion does not hold the PR in draft');
+ assert.equal(draft.summary.label,'Blocked');assert.equal(draft.summary.tone,'ruby');assert.match(draft.summary.detail,/^Dispatched E2E: /);
 });
 
 test('an E2E rerun that failed after the agent said wait for review replaces that step',()=>{
@@ -78,10 +78,10 @@ test('changes requested on an earlier commit read as a re-review, not a clear ha
 test('the readiness banner reports review state, qualification, approval and merge separately',()=>{
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',mergeStateStatus:'BLOCKED',statusCheckRollup:[check('unit')],reviews:[],
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
- assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Published (non-draft)','Qualification failed','Approval pending','Merge blocked']);
+ assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Qualification failed','Approval pending','Merge blocked']);
  const clear=readiness({...pr,evidence:{head:H,linked:[],workflows:[]}},facts).summary;
  assert.match(clear.detail,/^Every gate Pulsar read passed on this head/);
- assert.equal(clear.facets[1].label,'Qualification unverified','no E2E found is not a pass');
+ assert.equal(clear.facets[0].label,'Qualification unverified','no E2E found is not a pass');
 });
 
 test('E2E in CI and container images gate after promotion though branch rules do not require them',()=>{
@@ -91,9 +91,11 @@ test('E2E in CI and container images gate after promotion though branch rules do
  assert.equal(row.after,'qualification');assert.equal(row.draft,'advisory');
  assert.equal(x.summary.state,'blocked');assert.equal(x.summary.gate,'checks:e2e');
  const draft=readiness({...pr,isDraft:true},facts);
- assert.equal(draft.summary.state,'blocked');assert.equal(draft.summary.facets[1].label,'Qualification failed','banner and verdict agree');
- const green=readiness({...pr,isDraft:true,statusCheckRollup:[check('unit')]},facts);
- assert.equal(green.summary.state,'eligible','qualification not run yet still leaves the draft eligible');
+ assert.equal(draft.canMarkReady,true);assert.equal(draft.summary.label,'Blocked');
+ assert.equal(draft.summary.facets[0].label,'Qualification failed','banner and verdict agree');
+ assert.ok(!/draft/i.test(draft.summary.label+draft.summary.detail),'the status names the gate, not the draft');
+ const green=readiness({...pr,isDraft:true,statusCheckRollup:[check('unit')]},facts).summary;
+ assert.equal(green.label,'Not ready yet');assert.equal(green.tone,'amethyst');
 });
 
 test('a head with no dispatched E2E reads as not run when other PRs here run it',()=>{
@@ -149,7 +151,7 @@ test('a selected E2E whose last run was on an earlier head reads as not rerun, a
  assert.equal(d.state,'pending');assert.match(d.reason,/2 not rerun on this head \(Inference: native lifecycle; Exact staging Brev Launchable\)/);
  assert.match(d.members[0].note,/^Not rerun on this head\. Its last run, on an earlier head, failed:/);
  assert.equal(x.summary.state,'review-running','not failed on this head, only not qualified yet');assert.match(x.summary.detail,/Waiting on Dispatched E2E/);
- assert.equal(x.summary.facets[1].label,'Qualification not finished');
+ assert.equal(x.summary.facets[0].label,'Qualification not finished');
  assert.doesNotMatch(watchReport(pr).label,/E2E runs? failed/,'an earlier head\'s failure is not this head\'s');
  assert.match(watchReport(pr).detail,/Not rerun on this head: Inference: native lifecycle, Exact staging Brev Launchable\./);
 });
@@ -216,11 +218,11 @@ test('a category is running while any of its jobs runs, and running checks carry
  assert.equal(row.members.find(m=>m.name==='static-checks').at,'2026-10-01T10:05:00Z');
 });
 
-test('the non-draft facet and the thread row do not overclaim',()=>{
+test('the facets leave draft state out and the thread row does not overclaim',()=>{
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],evidence:{head:H,linked:[],workflows:[]},
   reviews:[{author:{login:'rsliter'},state:'CHANGES_REQUESTED',submittedAt:'2026-10-01T08:00:00Z',commit:{oid:'c'.repeat(40)}}]};
  const x=readiness(pr,facts);
- assert.deepEqual(x.summary.facets[0],{label:'Published (non-draft)',tone:'muted'});
+ assert.ok(!x.summary.facets.some(f=>/draft/i.test(f.label)));
  const t=x.rows.find(r=>r.id==='findings');
  assert.equal(t.name,'Open inline threads');assert.equal(t.reason,'No open inline threads. A review from rsliter still requests changes; see Human review.');
 });

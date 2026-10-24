@@ -273,7 +273,7 @@ function facets(pr,rows){
  const of=id=>rows.find(r=>r.id===id),qual=rows.filter(r=>r.after==='qualification'&&r.applicability!=='n/a');
  const q=qual.find(r=>BAD.includes(r.state))?['Qualification failed','red']:qual.some(r=>WAIT.includes(r.state))?['Qualification not finished','purple']:qual.length&&qual.every(r=>r.state==='passed'||r.state==='skipped')?['Qualified','green']:['Qualification unverified','amber'];
  const h=of('human'),m=of('protection');
- return [[pr.isDraft?'Draft':'Published (non-draft)','muted'],q,
+ return [q,
   h?.state==='passed'?['Approved','green']:h?.state==='failed'?['Changes requested','red']:['Approval pending','amber'],
   m?m.state==='passed'?['Mergeable','green']:m.state==='failed'?['Conflicts','red']:['Merge blocked','amber']:['Merge state unknown','amber']].map(([label,tone])=>({label,tone}));
 }
@@ -285,24 +285,26 @@ export function readiness(pr,facts={}){
  // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
  // An advisory row is advice the author may leave open, so nothing waits on it.
  const done=r=>r.state==='passed'||r.state==='advisory'||r.kind==='checks'&&r.state==='skipped';
- // A draft gate that is advice now but qualifies the runtime after promotion blocks the moment the PR leaves draft.
- const qualifies=r=>r.draft==='advisory'&&r.after==='qualification';
- const bad=(pr.isDraft?[...draftGate,...applicable.filter(qualifies)]:afterGate).find(r=>BAD.includes(r.state));
+ const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
+ // Promotion is Pulsar's own step, so a promotable draft is described by what decides it afterwards.
+ const later=pr.isDraft?afterGate.find(r=>BAD.includes(r.state)):null;
  const waiting=draftGate.filter(r=>WAIT.includes(r.state));
  const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'||r.draft==='advisory'&&r.after==='qualification'):[];
  const unknown=applicable.filter(r=>r.state==='needs-assessment'&&!draftGate.includes(r));
  const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
  let summary;
  if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No readiness work remains.'};
- else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}${pr.isDraft&&qualifies(bad)?' It blocks once the PR leaves draft.':''}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null,...(bad.incomplete?{incomplete:true,runId:bad.runId}:{}),...(bad.state==='stale'?{stale:true}:{}),...(bad.coverage?{coverage:true}:{})};
- else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Draft · needs assessment':'Draft · checks still running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
- else if(pr.isDraft)summary={state:'eligible',label:'Eligible to mark ready',detail:`Every draft-exit gate passed.${deferred.length?` After promotion: ${deferred.map(r=>r.name).join(', ')}.`:''}${unread}`};
+ else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null,...(bad.incomplete?{incomplete:true,runId:bad.runId}:{}),...(bad.state==='stale'?{stale:true}:{}),...(bad.coverage?{coverage:true}:{})};
+ else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Needs assessment':'Checks running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
+ else if(pr.isDraft){const next=deferred.filter(r=>!BAD.includes(r.state));
+  summary=later?{state:'eligible',tone:'ruby',label:'Blocked',detail:`${later.name}: ${later.reason}${unread}`,owner:later.owner||null,gate:later.id,gateName:later.name}
+   :{state:'eligible',tone:'amethyst',label:'Not ready yet',detail:`${next.length?`Still to run: ${next.map(r=>r.name).join(', ')}.`:'Every gate Pulsar read passed on this head.'}${unread}`};}
  else{
   const open=afterGate.filter(r=>!done(r));
   const asked=askedOf(pr),human=rows.find(r=>r.id==='human');
   // Changes asked for on an earlier commit that this head answers: the gates are clear, but the reviewer has to look again.
   const again=human?.state==='failed'?(human.changers?.length?human.changers:['a reviewer']):null,askedAgain=again&&again.some(l=>asked.includes(l));
-  summary=open.length?{state:'review-running',label:'Out of draft · not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
+  summary=open.length?{state:'review-running',label:'Not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
    :again?{state:'handoff',label:askedAgain?'Re-review requested':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),detail:`Every other gate Pulsar read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':'. Reply to each point, then request a re-review.'}${unread}`}
    :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every gate Pulsar read passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
    :{state:'handoff',label:'Human-review handoff ready',detail:`Every gate Pulsar read passed on this head. Human review is next.${unread}`};

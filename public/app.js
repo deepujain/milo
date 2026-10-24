@@ -1188,7 +1188,12 @@ function readinessChip(pr){
  const open=ui.readyOpen.has(pr.id),r=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
  const asked=r?.state==='handoff'?requestedReviewers(pr):[];
  const label=asked.length?'Review requested':r?.label,detail=asked.length?`Every gate Pulsar read passed on this head. Waiting on ${asked.join(', ')}.`:r?.detail;
- return `<button type="button" class="tag tone-${READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(label||'Readiness')}</button>`;
+ return `<button type="button" class="tag tone-${r?.tone||READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(label||'Readiness')}</button>`;
+}
+// Beside a round box the round is the status, so the readiness matrix is only linked, not judged again.
+function readinessLink(pr){
+ const open=ui.readyOpen.has(pr.id);
+ return `<button type="button" class="link-button" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="Readiness matrix for this head">${icon('layers')}Readiness</button>`;
 }
 // Which checks are still running or failed on the head, each linked to its GitHub run.
 function watchProgress(pr){
@@ -2681,7 +2686,7 @@ function readinessPanel(pr,x){
  const action=pr.isDraft?`<button class="button ${x.canMarkReady?'primary':'ghost'} small" data-do="markReady" data-id="${esc(pr.id)}" ${x.canMarkReady&&!busy?'':'disabled'} title="${esc(x.canMarkReady?'Mark this PR ready for review on GitHub':s.detail)}">${icon('check')}Mark ready for review</button>`
   :human&&human.state!=='passed'?(s.asked?.length?`<button class="button ghost small" data-do="requestReview" data-id="${esc(pr.id)}" ${busy?'disabled':''} title="Request more reviewers">${icon('eye')}Add reviewers</button>`:`<button class="button ${s.state==='handoff'?'primary':'ghost'} small" data-do="requestReview" data-id="${esc(pr.id)}" ${busy?'disabled':''} title="Request reviewers and post a handoff comment">${icon('eye')}Request review</button>`):'';
  return `<section class="drawer-section readiness">${head}
-  <div class="ready-summary tone-${s.rereview?'topaz':READY_TONE[s.state]||'muted'}"><div><strong>${esc(s.label)}</strong><p>${esc(s.detail)}</p>${s.facets?.length?`<p class="ready-facets">${s.facets.map(f=>`<span class="ready-facet">${gemDot(f.tone)}${esc(f.label)}</span>`).join('')}</p>`:''}${pr.parent?`<p>Stacked on <a href="${esc(pr.parent.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.parent.number)}</a>${pr.parent.author?` by @${esc(pr.parent.author)}`:''}, still open. Base-branch conflicts and failures here usually move with that PR.</p>`:''}<small>Head <code>${esc(x.head.slice(0,7))}</code> · base ${esc(x.base.ref)}${x.base.sha?` at <code>${esc(x.base.sha.slice(0,7))}</code>`:''}${x.fetchedAt?` · read ${relative(x.fetchedAt)}`:''} <button class="link-button" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Recheck</button></small></div>${action}</div>
+  <div class="ready-summary tone-${s.rereview?'topaz':s.tone||READY_TONE[s.state]||'muted'}"><div><strong>${esc(s.label)}</strong><p>${esc(s.detail)}</p>${s.facets?.length?`<p class="ready-facets">${s.facets.map(f=>`<span class="ready-facet">${gemDot(f.tone)}${esc(f.label)}</span>`).join('')}</p>`:''}${pr.parent?`<p>Stacked on <a href="${esc(pr.parent.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.parent.number)}</a>${pr.parent.author?` by @${esc(pr.parent.author)}`:''}, still open. Base-branch conflicts and failures here usually move with that PR.</p>`:''}<small>Head <code>${esc(x.head.slice(0,7))}</code> · base ${esc(x.base.ref)}${x.base.sha?` at <code>${esc(x.base.sha.slice(0,7))}</code>`:''}${x.fetchedAt?` · read ${relative(x.fetchedAt)}`:''} <button class="link-button" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Recheck</button></small></div>${action}</div>
   <div class="table-scroll"><table class="data-table readiness-table"><thead><tr><th>Check</th><th>Draft exit</th><th>After promotion</th><th>Status</th><th>Evidence</th></tr></thead><tbody>${body}</tbody></table></div>
   ${na.length?`<p class="hint">Not applicable here: ${na.map(r=>`${esc(r.name)} (${esc(r.reason.replace(/\.$/,''))})`).join(' · ')}.</p>`:''}
  </section>`;
@@ -4777,7 +4782,7 @@ function roundCells(pr){
  const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running';
  return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}</div>
   <div class="pr-next ${live?'running':''}"><small>Time in round</small><span>${esc(duration(last.a,live?null:run.finishedAt||run.updatedAt))}</span></div>
-  <div class="pr-progress round-links"><button type="button" class="link-button" data-do="followLive" data-id="${esc(pr.id)}">${icon('activity')}PR journey</button>${readinessChip(pr)}</div>`;
+  <div class="pr-progress round-links"><button type="button" class="link-button" data-do="followLive" data-id="${esc(pr.id)}">${icon('activity')}PR journey</button>${readinessLink(pr)}</div>`;
 }
 /* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
    getting closer to ready for review. Dispatches, reruns, merges and the Advisor's re-review after each push are a
