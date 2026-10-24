@@ -217,4 +217,4 @@ python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```
 
 See [page responsibilities](docs/page-contracts.md) before changing navigation
-or adding controls, and for the detailed rules each page follows.
+or adding controls.
