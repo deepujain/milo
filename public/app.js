@@ -96,7 +96,9 @@ const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(sty
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
-import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:id=>state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id))&&!state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id)&&r.goal?.state!=='waiting')}),()=>{});
+import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:id=>state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id))&&!state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id)&&r.goal?.state!=='waiting'),
+ home:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
+ line:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /^Waiting for /.test(p)?`${p.replace(/ \(.*$/,'')}. I am supervising.`:null;}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
 // from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
 const audioContext=sharedContext(window);

@@ -1,119 +1,254 @@
 // A fluffy cat that comes out on the Agent Timeline while the PR's Goal waits on GitHub, and leaves when an agent starts
-// working again. The timeline's bars are its obstacle course: it walks the floor, hops from bar to bar, pounces on a bar
-// that is still running, scratches the screen, grooms, stretches and naps. Click it to pet it, double-click it to make it
-// scratch, or drag it and let go to drop it onto a bar. It lives on <body>, so the app's re-renders never reset it; its
-// position is kept against the timeline box, so page scrolls carry it along.
+// working again. The timeline's bars are its climbing frame: it walks, crouches and hops between them under real physics
+// (cat-physics.js), climbs through lower bars to reach a high one, pounces on a bar that is still running, grooms,
+// scratches the screen and naps. Tap it to poke it, tap twice to tickle it, grab it by the scruff to carry it (it swings,
+// and a hard shake leaves it dizzy), and right-click or press and hold it for every reaction, mood and line it has.
+// It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
+// carry it along.
+import {CAT_W,CAT_H,G,STEP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,hopPoints,standingOn,platformsIn,shelves,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js';
+
+export const REACTIONS=[['hello','Hello',1900],['highfive','High five',1900],['headscratch','Head scratch',2100],['stretch','Stretch',1800],['tickle','Tickle',2300],['facepalm','Facepalm',2100],['shrug','Shrug',1700],['thumbsup','Thumbs up',1800],
+ ['dance','Dance',3000],['bellydrum','Belly drum',2300],['slowclap','Slow clap',2800],['peekaboo','Peekaboo',2300],['selfhug','Self hug',2100],['flex','Flex',2000],['laugh','Laugh',2100],['sneeze','Sneeze',1800]];
+export const MOODS=[['nap','Nap'],['thinking','Thinking'],['hype','Hype'],['sulk','Sulk'],['focus','Focus'],['sad','Sad']];
+export const TOUCH=[['poke','Poke'],['drag','Drag'],['shake','Shake'],['say','Say a line']];
+// The pose each act is done from; the stylesheet moves the paws, head, ears and tail on top of it.
+export const BASE={hello:'sit',highfive:'upright',headscratch:'sit',stretch:'stretch',tickle:'back',facepalm:'sit',shrug:'upright',thumbsup:'upright',dance:'upright',bellydrum:'upright',slowclap:'upright',peekaboo:'sit',
+ selfhug:'upright',flex:'upright',laugh:'sit',sneeze:'sit',nap:'sleep',thinking:'sit',hype:'upright',sulk:'sit',focus:'crouch',sad:'sit',poke:'stand',dizzy:'stand',groom:'sit',scratch:'upright',swat:'stand',look:'sit',say:'sit',beg:'sit'};
+// What an act shows besides the pose, at its moment: a speech bubble, a glyph that floats up from the head, a burst at
+// the paw, or a nudge to the body.
+const FX={hello:[[250,'say','Hi!']],highfive:[[650,'paw','\u2726']],headscratch:[[300,'head','~'],[1100,'head','~']],tickle:[[200,'say','hehe'],[1200,'say','hehehe!']],facepalm:[[500,'say','\u2026']],
+ shrug:[[300,'say','meh']],thumbsup:[[500,'paw','\u2726'],[700,'say','nice']],dance:[[0,'head','\u266A'],[600,'head','\u266B'],[1200,'head','\u266A'],[1800,'head','\u266B'],[2400,'head','\u266A']],
+ bellydrum:[[300,'paw','dum'],[900,'paw','dum'],[1500,'paw','dum!']],slowclap:[[700,'paw','clap'],[1400,'paw','clap'],[2100,'paw','clap']],peekaboo:[[1350,'say','boo!']],selfhug:[[400,'head','\u2665'],[900,'head','\u2665'],[1400,'head','\u2665']],
+ flex:[[500,'paw','\u2727'],[900,'paw','\u2727'],[1300,'say','strong']],laugh:[[150,'say','ha ha'],[1100,'say','ha ha ha']],sneeze:[[1150,'say','achoo!'],[1150,'push',0]],poke:[[0,'head','!']],
+ dizzy:[[0,'stars',0]],drag:[[0,'say','Grab me and drag me']],groom:[],swat:[],look:[],beg:[[200,'say','prrrt?']]};
+const LINES=['Meow.','Is it green yet?','The checks will come.','I would push it. If I had thumbs.','Waiting is my cardio.','Prrrt?','CI takes its time. I take naps.','Ready for review soon. Probably.','I sat on the CI bar. It did not help.'];
+// What it does with nothing to do, and how often.
+export const IDLE=[['wander',20],['explore',26],['pounce',10],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4]];
+export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
 
 const FUR='<circle cx="20" cy="23" r="4.4"/><circle cx="27.5" cy="20.6" r="4.8"/><circle cx="35" cy="21.4" r="4.4"/><ellipse cx="31" cy="31" rx="17" ry="11"/><circle cx="43.5" cy="30" r="6.4"/>';
-const HEAD='<path d="M39.6 15.4 41 3.8l6.6 7.6zM49.4 11.4 56 3.8l1.4 11.6z"/><circle cx="48" cy="20" r="10.6"/><circle cx="40.6" cy="24" r="4.2"/><circle cx="55.4" cy="24" r="4.2"/>';
-const LEG=(n,x)=>`<g class="ct-leg ct-l${n}"><rect x="${x}" y="33" width="6.4" height="13" rx="3.2"/><ellipse class="ct-sock" cx="${x+3.2}" cy="44.6" rx="3.4" ry="1.9"/></g>`;
-export const CAT_SVG=`<svg class="tl-cat-svg" viewBox="0 0 64 48" aria-hidden="true" focusable="false"><g class="ct-flip">
-<g class="ct-tail"><path class="ct-tail-edge" d="M16 31C8 30 4.6 21 8 11.6"/><path class="ct-tail-fur" d="M16 31C8 30 4.6 21 8 11.6"/><path class="ct-tail-tip" d="M8.6 14.6 8 11.6"/></g>
-<g class="ct-far">${LEG(1,17)}${LEG(3,39)}</g>${LEG(2,23)}${LEG(4,45)}
-<g class="ct-torso"><g class="ct-edge">${FUR}</g><g class="ct-fur">${FUR}</g><ellipse class="ct-belly" cx="33" cy="37" rx="11" ry="4"/><circle class="ct-belly" cx="44.6" cy="31.6" r="4.4"/>
-<path class="ct-stripe" d="M24.4 20.6c1.2 2.6 1.2 5 0 7.4M30.4 19.2c1.2 2.6 1.2 5.2 0 7.8M36.2 20.4c1 2.2 1 4.6 0 6.8"/></g>
-<g class="ct-head"><g class="ct-edge">${HEAD}</g><g class="ct-fur">${HEAD}</g><path class="ct-ear-in" d="M41.8 12.6 42.6 7l3.2 3.6zM51.4 10.6 54.6 7l.8 5.6z"/>
+const HEAD='<circle cx="48" cy="20" r="10.6"/><circle cx="40.6" cy="24" r="4.2"/><circle cx="55.4" cy="24" r="4.2"/>';
+const twice=s=>`<g class="ct-edge">${s}</g><g class="ct-fur">${s}</g>`;
+const LEG=n=>{const x={1:17,2:23,3:39,4:45}[n];return `<g class="ct-part ct-leg ct-l${n}"><rect x="${x}" y="33" width="6.4" height="13" rx="3.2"/><ellipse class="ct-sock" cx="${x+3.2}" cy="44.6" rx="3.4" ry="1.9"/></g>`;};
+export const CAT_SVG=`<svg class="tl-cat-svg" viewBox="0 0 64 48" aria-hidden="true" focusable="false"><g class="ct-part ct-flip">
+<g class="ct-part ct-tail"><path class="ct-tail-edge" d="M16 31C8 30 4.6 21 8 11.6"/><path class="ct-tail-fur" d="M16 31C8 30 4.6 21 8 11.6"/><path class="ct-tail-tip" d="M8.6 14.6 8 11.6"/></g>
+<g class="ct-far">${LEG(1)}</g>${LEG(2)}
+<g class="ct-part ct-torso"><g class="ct-far">${LEG(3)}</g>${twice(FUR)}<ellipse class="ct-belly" cx="33" cy="37" rx="11" ry="4"/><circle class="ct-belly" cx="44.6" cy="31.6" r="4.4"/>
+<path class="ct-stripe" d="M24.4 20.6c1.2 2.6 1.2 5 0 7.4M30.4 19.2c1.2 2.6 1.2 5.2 0 7.8M36.2 20.4c1 2.2 1 4.6 0 6.8"/>${LEG(4)}
+<g class="ct-part ct-head"><g class="ct-part ct-ear1">${twice('<path d="M39.6 15.4 41 3.8l6.6 7.6z"/>')}<path class="ct-ear-in" d="M41.8 12.6 42.6 7l3.2 3.6z"/></g>
+<g class="ct-part ct-ear2">${twice('<path d="M49.4 11.4 56 3.8l1.4 11.6z"/>')}<path class="ct-ear-in" d="M51.4 10.6 54.6 7l.8 5.6z"/></g>${twice(HEAD)}
 <ellipse class="ct-blush" cx="42.4" cy="24" rx="2.2" ry="1.3"/><ellipse class="ct-blush" cx="53.8" cy="24" rx="2.2" ry="1.3"/>
-<g class="ct-eyes"><ellipse class="ct-eye" cx="44.4" cy="19.4" rx="1.8" ry="2.4"/><ellipse class="ct-eye" cx="52" cy="19.4" rx="1.8" ry="2.4"/><circle class="ct-shine" cx="45" cy="18.5" r=".6"/><circle class="ct-shine" cx="52.6" cy="18.5" r=".6"/></g>
-<path class="ct-shut" d="M42.6 19.8q1.8-1.7 3.6 0M50.2 19.8q1.8-1.7 3.6 0"/><path class="ct-nose" d="M47 22.8h2.4l-1.2 1.4z"/><path class="ct-mouth" d="M48.2 24.2v.8M46.6 25.4q1.6 1 1.6-.4q0 1.4 1.6.4"/>
-<path class="ct-whisk" d="M41 24.4l-6.4-1.2M41 26l-6.4 1M55.4 24.4l6.4-1.2M55.4 26l6.4 1"/></g></g></svg>`;
+<g class="ct-eyes"><ellipse class="ct-pupil" cx="44.4" cy="19.4" rx="1.8" ry="2.4"/><ellipse class="ct-pupil" cx="52" cy="19.4" rx="1.8" ry="2.4"/><circle class="ct-shine" cx="45" cy="18.5" r=".6"/><circle class="ct-shine" cx="52.6" cy="18.5" r=".6"/></g>
+<path class="ct-shut" d="M42.6 19.8q1.8-1.7 3.6 0M50.2 19.8q1.8-1.7 3.6 0"/><g class="ct-dizzy"><circle cx="44.4" cy="19.4" r="2.2"/><circle cx="44.4" cy="19.4" r=".9"/><circle cx="52" cy="19.4" r="2.2"/><circle cx="52" cy="19.4" r=".9"/></g>
+<path class="ct-tear" d="M43.6 22.6c.9 1.3 1.4 2.2 1.4 2.9a1.4 1.4 0 0 1-2.8 0c0-.7.5-1.6 1.4-2.9z"/>
+<path class="ct-nose" d="M47 22.8h2.4l-1.2 1.4z"/><path class="ct-mouth" d="M48.2 24.2v.8M46.6 25.4q1.6 1 1.6-.4q0 1.4 1.6.4"/><ellipse class="ct-open" cx="48.2" cy="26.4" rx="1.9" ry="1.5"/>
+<path class="ct-whisk" d="M41 24.4l-6.4-1.2M41 26l-6.4 1M55.4 24.4l6.4-1.2M55.4 26l6.4 1"/></g></g></g></svg>`;
 const CLAW_SVG='<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 6 16 34M18 4l8 30M28 6l7 26"/></svg>';
-
-export const CAT_W=56,CAT_H=42,GRAVITY=2400,WALK=72,RUN=200,REACH=360;
-// The poses the cat picks between when it has nothing else to do, with their weights.
-export const ACTIONS=[['walk',26],['hop',30],['sit',11],['groom',9],['scratch',8],['stretch',8],['sleep',8]];
-export function pickAction(r,actions=ACTIONS){
- const total=actions.reduce((n,[,w])=>n+w,0);let at=r*total;
- for(const [name,w] of actions){if(at<w)return name;at-=w;}
- return actions.at(-1)[0];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const btn=(attr,[id,label])=>`<button type="button" class="tcm-b" ${attr}="${id}">${esc(label)}</button>`;
+export function menuMarkup(){
+ return `<div class="tcm-head"><strong>Cat</strong><button type="button" class="tcm-x" data-cat-close aria-label="Close">\u00D7</button></div>
+<button type="button" class="tcm-all" data-cat-all><span aria-hidden="true">\u25B6</span> <b>Play every animation</b></button>
+<h4><i></i>Reactions <span>\u00B7 ${REACTIONS.length}</span></h4><div class="tcm-grid c4">${REACTIONS.map(r=>btn('data-cat-act',r)).join('')}</div>
+<h4><i></i>Moods <span>\u00B7 ${MOODS.length} \u00B7 stay on until you tap again</span></h4><div class="tcm-grid c3">${MOODS.map(m=>btn('data-cat-mood',m).replace('<button','<button aria-pressed="false"')).join('')}</div>
+<h4><i></i>Touch <span>\u00B7</span> Talk</h4><div class="tcm-grid c4">${TOUCH.map(t=>btn('data-cat-touch',t)).join('')}</div>`;
 }
-// The launch that lands a ballistic hop on a point in t seconds; y grows downward.
-// Long enough to clear the bar and come down onto it, not pass its top on the way up.
-export const hopTime=(from,to,g=GRAVITY)=>Math.min(.95,Math.max(.42,Math.hypot(to.x-from.x,to.y-from.y)/560,Math.sqrt(2*Math.max(0,from.y-to.y)/g)*1.25));
-export function jumpTo(from,to,t=.55,g=GRAVITY){return {vx:(to.x-from.x)/t,vy:(to.y-from.y-.5*g*t*t)/t};}
-// The bars it can stand on, in the timeline box's coordinates: wide enough for a cat and inside the scrolled view.
-export function platformsIn(bars,view,box){
- return bars.filter(b=>b.width>=28&&b.right>view.left+10&&b.left<view.right-10&&b.top>view.top&&b.top<view.bottom-8)
-  .map(b=>({l:Math.max(b.left,view.left)-box.left,r:Math.min(b.right,view.right)-box.left,y:b.top-box.top,open:Boolean(b.open)}));
-}
-export const standingOn=(plats,x,y,tol=6)=>plats.find(p=>x>=p.l-3&&x<=p.r+3&&Math.abs(p.y-y)<=tol)||null;
-// The first bar top a fall from y0 to y1 passes through at x.
-export function landingOn(plats,x,y0,y1){return plats.filter(p=>x>=p.l&&x<=p.r&&p.y>=y0-1&&p.y<=y1).sort((a,b)=>a.y-b.y)[0]||null;}
 
-export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false}={}){
+export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,home=()=>null}={}){
  const el=doc.createElement('div');
  el.className='tl-cat';el.hidden=true;el.innerHTML=`${CAT_SVG}<span class="tl-cat-z" aria-hidden="true">z<b>z</b><i>z</i></span>`;
- el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Click to pet it, drag to carry it.');
- doc.body.append(el);
- const s={x:0,y:0,vx:0,vy:0,face:1,pose:'walk',until:0,air:false,to:null,leaving:false,carry:null,down:null,petted:0};
- let force=false,pointer=null,last=0,sc=null;
- const rand=(a,b)=>a+Math.random()*(b-a),now=()=>win.performance.now();
- const pose=(p,ms=0)=>{s.pose=p;s.until=ms?now()+ms:0;el.dataset.pose=p;};
+ el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap to poke it, drag to carry it, right-click for its tricks.');
+ const bubble=doc.createElement('div');bubble.className='tl-cat-say';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
+ const menu=doc.createElement('div');menu.className='tl-cat-menu';menu.hidden=true;menu.setAttribute('role','dialog');menu.setAttribute('aria-label','Cat tricks');menu.innerHTML=menuMarkup();
+ doc.body.append(el,bubble,menu);
+ const b={x:0,y:0,vx:0,vy:0};
+ const s={mode:'idle',face:1,tilt:0,surf:null,walk:null,hop:null,route:null,goal:null,prepUntil:0,landUntil:0,act:null,mood:null,leaving:false,carry:null,down:null,shakes:0,after:null,nextThink:0};
+ let force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,playing=null,taps=[];
+ const now=()=>win.performance.now(),rand=(a,c)=>a+Math.random()*(c-a),later=(ms,f)=>{const t=win.setTimeout(f,ms);timers.push(t);return t;};
+ const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
+ const pose=p=>set('pose',p);
  function scene(){
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
-  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(b=>{const r=b.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:b.classList.contains('open')};});
-  return {id:tl.dataset.tlId,box,plats:platformsIn(bars,v,box),floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
+  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open')};});
+  const plats=platformsIn(bars,v,box),rows=[...view.querySelectorAll('.jl-tl-lane,.jl-rg-cell')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width};});
+  return {id:tl.dataset.tlId,box,plats:[...plats,...shelves(rows,v,box,plats)],floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
  }
- const surface=()=>standingOn(sc.plats,s.x,s.y)||(Math.abs(s.y-sc.floor)<6?{l:sc.left,r:sc.right,y:sc.floor,floor:true}:null);
- function hop(to,t){const v=jumpTo(s,to,t);Object.assign(s,{vx:v.vx,vy:v.vy,air:true});s.face=to.x>=s.x?1:-1;pose('jump');}
- function scratch(){pose('scratch',2200);
-  for(let i=0;i<2;i++)win.setTimeout(()=>{if(s.pose!=='scratch'||!sc)return;const m=doc.createElement('i');m.className='tl-cat-claw';m.innerHTML=CLAW_SVG;
-   m.style.left=`${sc.box.left+s.x+s.face*(CAT_W/2+2)-20+rand(-6,6)}px`;m.style.top=`${sc.box.top+s.y-CAT_H-18+rand(-6,6)}px`;doc.body.append(m);win.setTimeout(()=>m.remove(),2600);},300+i*800);}
- function next(){
-  const here=surface()||{l:sc.left,r:sc.right,y:sc.floor,floor:true},a=pickAction(Math.random());
-  if(a==='hop'){
-   const open=sc.plats.filter(p=>p.open&&p!==here&&p.y>=s.y-REACH),pool=open.length&&Math.random()<.5?open:sc.plats.filter(p=>p!==here&&p.y>=s.y-REACH&&p.y<sc.floor-10);
-   const p=pool[Math.floor(Math.random()*pool.length)];
-   // A running bar is pounced on at its growing end; any other bar is landed on anywhere along it.
-   if(p){const x=p.open?Math.max(p.l+8,p.r-12):rand(p.l+12,Math.max(p.l+12,p.r-12));s.pounce=p.open;return hop({x,y:p.y},hopTime(s,{x,y:p.y}));}
-   if(!here.floor)return hop({x:Math.max(sc.left,Math.min(sc.right,s.x+s.face*rand(60,140))),y:sc.floor},.5);
-  }
-  if(a==='walk'||a==='hop'){s.to=Math.max(here.l+6,Math.min(here.r-6,rand(here.l,here.r)));s.face=s.to>=s.x?1:-1;s.run=Math.random()<.25;return pose(s.run?'run':'walk');}
-  if(a==='scratch')return scratch();
-  pose(a,{sit:rand(2500,5000),groom:rand(2800,4200),stretch:1700,sleep:rand(8000,14000)}[a]);
+ // Effects, placed against the cat's head or paw on the page.
+ const headAt=()=>({x:sc.box.left+b.x+s.face*14,y:sc.box.top+b.y-CAT_H+(['upright','back'].includes(el.dataset.pose)?-10:4)});
+ const pawAt=()=>({x:sc.box.left+b.x+s.face*(CAT_W/2-2),y:sc.box.top+b.y-CAT_H*.75});
+ function glyph(kind,text,at){if(!sc)return;const g=doc.createElement('i');g.className=`tl-cat-fx fx-${kind}`;g.textContent=text;const p=at||headAt();g.style.left=`${p.x+rand(-6,6)}px`;g.style.top=`${p.y}px`;doc.body.append(g);win.setTimeout(()=>g.remove(),2200);}
+ function say(text,ms=2200,think=false){bubble.textContent=text;bubble.classList.toggle('think',think);bubble.hidden=false;bubbleUntil=think?Infinity:now()+ms;}
+ const hush=()=>{bubble.hidden=true;bubbleUntil=0;};
+ function claws(){if(!sc)return;for(let i=0;i<2;i++)later(250+i*700,()=>{if(s.act?.name!=='scratch'||!sc)return;const m=doc.createElement('i');m.className='tl-cat-claw';m.innerHTML=CLAW_SVG;const p=pawAt();
+  m.style.left=`${p.x-20+s.face*10+rand(-5,5)}px`;m.style.top=`${p.y-30+rand(-5,5)}px`;doc.body.append(m);win.setTimeout(()=>m.remove(),2600);});}
+ function stars(){if(!sc)return;const g=doc.createElement('i');g.className='tl-cat-stars';g.innerHTML='<b>\u2605</b><b>\u2605</b><b>\u2605</b>';doc.body.append(g);
+  const follow=()=>{if(!g.isConnected||!sc)return;const p=headAt();g.style.left=`${p.x-16}px`;g.style.top=`${p.y-6}px`;win.requestAnimationFrame(follow);};follow();win.setTimeout(()=>g.remove(),2600);}
+ function fx(name){for(const [ms,kind,text] of FX[name]||[])later(ms,()=>{if(s.act?.name!==name&&s.mood!==name)return;
+  if(kind==='say')say(text,1300);else if(kind==='head')glyph('head',text);else if(kind==='paw')glyph('paw',text,pawAt());else if(kind==='stars')stars();else if(kind==='push'&&s.mode==='idle')b.vx=-s.face*110;});}
+ function clearTimers(){for(const t of timers)win.clearTimeout(t);timers=[];}
+ // An act holds the cat still for its length; a mood holds until it is tapped off.
+ function act(name,ms){if(['air','carry','peek'].includes(s.mode))return false;
+  clearTimers();s.route=null;s.goal=null;s.walk=null;s.mode='idle';s.act={name,until:now()+ms};set('act',name);pose(BASE[name]||'stand');fx(name);if(name==='scratch')claws();return true;}
+ function endAct(){s.act=null;set('act',null);if(!s.mood)pose('stand');}
+ function mood(name){
+  const off=s.mood===name||!name;clearTimers();hush();s.mood=off?null:name;set('mood',s.mood);s.act=null;set('act',null);s.route=null;s.walk=null;s.hop=null;if(s.mode==='walk'||s.mode==='prep')s.mode='idle';
+  pose(s.mood?BASE[s.mood]:'stand');paintMenu();
+  if(s.mood==='thinking')say('\u00B7 \u00B7 \u00B7',0,true);
+  if(s.mood==='sulk'){s.face=pointer&&pointer.x>b.x?-1:1;later(400,()=>s.mood==='sulk'&&say('hmph',1400));}
+  if(s.mood==='hype')hype();if(s.mood==='sad')tears();
  }
- function enter(){Object.assign(s,{x:sc.left-CAT_W,y:sc.floor,air:false,leaving:false,face:1,to:sc.left+rand(40,160)});el.hidden=false;pose('run');}
- function step(dt){
-  if(s.carry){Object.assign(s,{x:s.carry.x,y:s.carry.y+CAT_H*.55});return;}
-  if(reducedMotion()){if(s.y!==sc.floor||s.pose!=='sleep'){Object.assign(s,{y:sc.floor,air:false,x:Math.max(sc.left,Math.min(sc.right,s.x||sc.left+60))});pose('sleep');}return;}
-  if(s.air){const y0=s.y;s.vy+=GRAVITY*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
-   if(s.x<sc.left||s.x>sc.right){s.x=Math.max(sc.left,Math.min(sc.right,s.x));s.vx*=-.3;}
-   const p=s.vy>0&&landingOn(sc.plats,s.x,y0,s.y);
-   if(p||s.y>=sc.floor){s.y=p?p.y:sc.floor;s.air=false;s.vx=0;s.vy=0;if(s.pounce){s.pounce=false;pose('swat',900);}else pose('land',220);}
-   return;}
-  const here=surface();if(!here){Object.assign(s,{air:true,vx:s.face*40,vy:0});pose('jump');return;}
-  if(s.leaving){s.face=1;s.x+=RUN*dt;if(s.x>sc.right+CAT_W){el.hidden=true;s.leaving=false;}return;}
-  if(s.pose==='walk'||s.pose==='run'){const v=(s.pose==='run'?RUN:WALK)*dt;
-   if(Math.abs(s.to-s.x)<=v){s.x=s.to;pose('sit',rand(600,1600));return;}
-   s.x+=s.face*v;if(!here.floor&&(s.x<here.l-2||s.x>here.r+2)){Object.assign(s,{air:true,vx:s.face*60,vy:-120});pose('jump');}return;}
-  // A pointer close by gets a look and now and then a swat, unless the cat is asleep or being petted.
-  if(pointer&&!['sleep','pet','scratch'].includes(s.pose)){const dx=pointer.x-s.x,dy=pointer.y-(s.y-CAT_H/2);
-   if(Math.hypot(dx,dy)<110){s.face=dx>=0?1:-1;if(s.pose!=='swat'&&Math.random()<dt*1.5)pose('swat',700);}}
-  if(s.until&&now()>s.until)next();else if(!s.until&&!['walk','run'].includes(s.pose))next();
+ function hype(){if(s.mood!=='hype')return;if(s.mode==='idle'&&s.surf){b.vy=-Math.sqrt(2*G*rand(10,22));s.mode='air';}if(Math.random()<.6)glyph('head','\u2726');later(rand(520,760),hype);}
+ function tears(){if(s.mood!=='sad')return;el.classList.remove('crying');void el.offsetWidth;el.classList.add('crying');later(1800,tears);}
+ function poke(){
+  if(s.mood){mood(null);return;}
+  if(el.dataset.pose==='sleep'){endAct();act('stretch',1500);return;}
+  if(s.mode==='idle'||s.mode==='walk'){endAct();s.route=null;s.walk=null;act('poke',650);later(10,()=>{if(s.surf){b.vy=-Math.sqrt(2*G*14);b.vx=-s.face*40;s.mode='air';pose('jump');}});}
  }
- function draw(){const L=sc.box.left+s.x-CAT_W/2,T=sc.box.top+s.y-CAT_H+1;el.style.transform=`translate(${L.toFixed(1)}px,${T.toFixed(1)}px)`;el.style.setProperty('--face',s.face);}
- function frame(t){
-  const dt=Math.min(.05,last?(t-last)/1000:0);last=t;sc=scene();
+ // Walking somewhere on the surface it is on, at a pace that suits the distance.
+ function walkTo(x,pace){const t=Math.max(s.surf.l+6,Math.min(s.surf.r-6,x));if(Math.abs(t-b.x)<3)return false;s.walk={x:t,pace:pace||(Math.abs(t-b.x)>220?RUN:Math.abs(t-b.x)>90?TROT:WALK)};s.mode='walk';endAct();pose(s.walk.pace>=RUN?'run':'walk');return true;}
+ const match=k=>all.find(p=>p.key===k);
+ // The next hop of a route: walk to the takeoff, crouch, then leap with the launch the arc needs.
+ function nextHop(){
+  const next=s.route?.[0]&&(match(s.route[0].key)||all.find(p=>Math.abs(p.y-s.route[0].y)<4&&p.r>s.route[0].l&&p.l<s.route[0].r));
+  if(!next){s.route=null;return false;}
+  const hp=hopPoints(s.surf,next,b.x);
+  if(Math.abs(hp.from-b.x)>3&&walkTo(hp.from,TROT)){s.walk.then='hop';return true;}
+  const to={x:s.goal?.pounce&&s.route.length===1?Math.max(next.l+10,next.r-14):hp.to,y:next.y};
+  s.hop={to,key:next.key};s.mode='prep';s.prepUntil=now()+crouchFor(b,to)+(s.goal?.pounce&&s.route.length===1?900:0);s.face=to.x>=b.x?1:-1;pose('crouch');set('act',s.goal?.pounce&&s.route.length===1?'stalk':null);
+  return true;
+ }
+ function goTo(target,goal={}){const r=route(all,s.surf,target);if(!r?.length)return false;s.route=r;s.goal=goal;return nextHop();}
+ function think(){
+  const a=pickWeighted(Math.random());
+  if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
+  if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf);
+   const t=pool[Math.floor(Math.random()*pool.length)];if(t&&goTo(t,{pounce:a==='pounce'&&t.open}))return true;
+   return walkTo(rand(s.surf.l,s.surf.r));}
+  if(a==='sit')return act('look',rand(2200,4200));
+  if(a==='nap')return act('nap',rand(7000,12000));
+  if(a==='react'){const [name,,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];return act(name,ms);}
+  return act(a,{groom:rand(2600,4000),headscratch:2100,stretch:1800,scratch:2200,look:2000}[a]);
+ }
+ function land(hit,vy){
+  s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
+  if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
+  if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
+ }
+ function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();}
+ function tick(dt){
+  const t=now(),edgeL=s.leaving?-Infinity:sc.left,edgeR=s.leaving?Infinity:sc.right;
+  if(s.mode==='peek'){peekStep();return;}
+  if(s.mode==='carry'){carryStep(b,dt,s.carry);b.y=Math.min(b.y,sc.floor);s.tilt=Math.max(-28,Math.min(28,b.vx*.035));return;}
+  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
+   if(!hit&&b.y>sc.floor+1){b.y=sc.floor;land(all[0],vy);s.tilt=0;return;}
+   if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
+  s.tilt=0;const on=standingOn(all,b.x,b.y);
+  if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
+  s.surf=on;b.y=on.y;
+  if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){el.hidden=true;hide();}return;}
+  if(s.mode==='walk'){const r=walkStep(b.x,b.vx,s.walk.x,s.walk.pace,dt);b.x=r.x;b.vx=r.v;if(Math.abs(r.v)>8)s.face=r.v>0?1:-1;if(r.done)arrived();return;}
+  b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;
+  if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to);set('act',null);
+   if(!L){s.route=null;s.hop=null;s.mode='idle';act('look',1400);return;}
+   b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
+  if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(!s.after&&Math.random()<.5)act('look',1500);}return;}
+  if(s.act){if(t<s.act.until)return;endAct();}
+  if(s.mood){if(s.mood==='focus'&&pointer)s.face=pointer.x>=b.x?1:-1;return;}
+  if(reducedMotion()){if(el.dataset.pose!=='sleep'){set('act','nap');pose('sleep');}return;}
+  // A pointer close by gets a look and now and then a swat.
+  if(pointer&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<110){s.face=pointer.x>=b.x?1:-1;if(Math.random()<dt*.8)act('swat',700);return;}
+  if(t>=s.nextThink){s.nextThink=t+rand(200,900);think();}
+ }
+ function draw(){
+  el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
+  el.style.setProperty('--face',s.face);if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
+  if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12).toFixed(1)}px)`;}}
+ }
+ function hide(){el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.route=null;s.walk=null;s.mode='idle';}
+ // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
+// the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
+ const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
+ const PEEK={rise:600,look:1500,turn:2300,crouch:2900,jump:3300};
+ function peekAt(r,lift){b.x=r.left+r.width/2-sc.box.left-s.face*14;b.y=r.top+r.height/2-sc.box.top-CAT_H*16.6/42+CAT_H-1+lift;}
+ function peekStep(){
+  const r=gemRect(),t=now()-s.peek.t0;if(!r){el.style.clipPath='';s.mode='air';s.peek=null;pose('jump');return;}
+  if(t<PEEK.rise){peekAt(r,(1-Math.sin(t/PEEK.rise*Math.PI/2))*16);return;}
+  if(t<PEEK.look){if(el.dataset.act!=='look')set('act','look');peekAt(r,0);return;}
+  if(t<PEEK.turn){if(s.peek.turned!==1){s.peek.turned=1;s.face=-s.face;set('act',null);win.requestAnimationFrame(()=>set('act','look'));}peekAt(r,0);return;}
+  if(t<PEEK.crouch){if(s.peek.turned!==2){s.peek.turned=2;s.face=-s.face;}set('act',null);pose('crouch');peekAt(r,2);return;}
+  if(t<PEEK.jump){peekAt(r,3);return;}
+  // Out it goes: toward the timeline, onto the first thing under it.
+  const below=all.filter(p=>p.y>b.y+20&&!p.floor),aim=below.sort((p,q)=>Math.abs((p.l+p.r)/2-b.x)-Math.abs((q.l+q.r)/2-b.x))[0]||all[0];
+  const to={x:Math.max(aim.l+14,Math.min(aim.r-14,b.x+s.face*rand(30,110))),y:aim.y},L=launch(b,to,{maxVx:700});
+  el.style.clipPath='';s.peek=null;s.face=to.x>=b.x?1:-1;b.vx=L?L.vx:s.face*120;b.vy=L?L.vy:-260;s.mode='air';s.surf=null;pose('jump');
+ }
+ function clipToGem(){const r=gemRect();if(!r)return;const L=sc.box.left+b.x-CAT_W/2,T=sc.box.top+b.y-CAT_H+1,cx=r.left+r.width/2-L,cy=r.top+r.height/2-T,hw=r.width/2-3,hh=r.height/2-3;
+  el.style.clipPath=`polygon(${cx}px ${cy-hh}px,${cx+hw}px ${cy}px,${cx}px ${cy+hh}px,${cx-hw}px ${cy}px)`;}
+ function enter(){
+  const r=!reducedMotion()&&gemRect();
+  if(r){Object.assign(b,{vx:0,vy:0});Object.assign(s,{mode:'peek',peek:{t0:now()},face:1,leaving:false,surf:null,walk:null});peekAt(r,16);el.hidden=false;pose('stand');clipToGem();return;}
+  Object.assign(b,{x:sc.left-CAT_W,y:sc.floor,vx:0,vy:0});Object.assign(s,{surf:all[0],mode:'walk',face:1,leaving:false,walk:{x:sc.left+rand(40,180),pace:TROT}});el.hidden=false;pose('walk');
+  if(reducedMotion()){b.x=sc.left+60;s.mode='idle';s.walk=null;set('act','nap');pose('sleep');}}
+ function frame(ts){
+  const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;sc=scene();
   const want=Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
-  if(!sc){el.hidden=true;s.carry=null;}
-  else if(want&&(el.hidden||s.leaving)){if(el.hidden)enter();else s.leaving=false;}
-  else if(!want&&!el.hidden&&!s.leaving){if(s.air||reducedMotion())el.hidden=true;else{s.leaving=true;pose('run');}}
-  if(sc&&!el.hidden){step(dt);draw();}
-  if(el.hidden){last=0;win.setTimeout(()=>win.requestAnimationFrame(frame),700);}else win.requestAnimationFrame(frame);
+  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2);}
+  if(!sc){if(!el.hidden){el.hidden=true;hide();}}
+  else if(want&&el.hidden)enter();
+  else if(want&&s.leaving)s.leaving=false;
+  else if(!want&&!el.hidden&&!s.leaving){if(reducedMotion()){el.hidden=true;hide();}else{hide();s.leaving=true;}}
+  // A step that throws resets the cat to standing rather than stopping the loop that animates it.
+  if(sc&&!el.hidden){try{acc+=dt;while(acc>=STEP){tick(STEP);acc-=STEP;}if(!el.hidden)draw();}catch(e){acc=0;Object.assign(s,{mode:'air',walk:null,hop:null,route:null,carry:null});win.console?.error?.(e);}}
+  if(el.hidden){last=0;acc=0;win.setTimeout(()=>win.requestAnimationFrame(frame),700);}else win.requestAnimationFrame(frame);
  }
- doc.addEventListener('pointermove',e=>{if(!sc)return;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
-  if(s.down&&!s.carry&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){s.carry=pointer;s.air=false;pose('dangle');}
-  if(s.carry){s.vx=(pointer.x-s.carry.x)*30;s.carry=pointer;}});
- el.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();s.down={x:e.clientX,y:e.clientY};el.setPointerCapture?.(e.pointerId);});
- el.addEventListener('pointerup',e=>{const was=s.carry;s.down=null;s.carry=null;e.stopPropagation();
-  if(was){Object.assign(s,{air:true,vy:0,vx:Math.max(-500,Math.min(500,s.vx||0))});pose('jump');return;}
-  if(s.pose==='sleep'){pose('stretch',1400);return;}
-  pose('pet',2200);s.petted++;
-  for(let i=0;i<3;i++){const h=doc.createElement('i');h.className='tl-cat-heart';h.textContent='\u2665';h.style.left=`${sc.box.left+s.x+rand(-14,14)}px`;h.style.top=`${sc.box.top+s.y-CAT_H-4}px`;h.style.animationDelay=`${i*180}ms`;doc.body.append(h);win.setTimeout(()=>h.remove(),1900);}});
- el.addEventListener('dblclick',e=>{e.stopPropagation();if(!s.air&&!s.carry)scratch();});
+ // The menu: every reaction, the moods that stay on, and the touch and talk tricks, placed beside the cat.
+ function paintMenu(){for(const m of menu.querySelectorAll('[data-cat-mood]')){const on=m.dataset.catMood===s.mood;m.setAttribute('aria-pressed',String(on));m.classList.toggle('on',on);}
+  for(const a of menu.querySelectorAll('[data-cat-act],[data-cat-touch]'))a.classList.toggle('on',a.dataset.catAct===s.act?.name);
+  const all=menu.querySelector('[data-cat-all] b');all.textContent=playing?'Stop':'Play every animation';}
+ function openMenu(){if(!sc)return;menu.hidden=false;paintMenu();const r=menu.getBoundingClientRect(),p=headAt();
+  menu.style.left=`${Math.max(8,Math.min(win.innerWidth-r.width-8,p.x-r.width/2))}px`;menu.style.top=`${Math.max(8,p.y-r.height-40>8?p.y-r.height-40:Math.min(win.innerHeight-r.height-8,p.y+CAT_H+20))}px`;
+  menu.querySelector('button')?.focus();}
+ function closeMenu(){menu.hidden=true;}
+ function touch(name){
+  if(name==='poke')return poke();
+  if(name==='say'){const l=line(sc?.id);act('say',2400);say(l&&Math.random()<.5?l:LINES[Math.floor(Math.random()*LINES.length)],2600);return;}
+  if(name==='shake'){act('dizzy',2600);return;}
+  if(name==='drag'){act('beg',1400);say('Grab me and drag me',2000);}
+ }
+ function stopAll(){if(playing){playing.stop=true;playing=null;}}
+ async function playAll(){
+  if(playing){stopAll();paintMenu();return;}
+  const run=playing={stop:false};paintMenu();if(s.mood)mood(null);
+  const wait=ms=>new Promise(r=>win.setTimeout(r,ms)),ready=async()=>{for(let i=0;i<80&&!run.stop&&s.mode!=='idle';i++)await wait(100);};
+  for(const [name,,ms] of REACTIONS){if(run.stop)break;await ready();act(name,ms);paintMenu();await wait(ms+350);}
+  for(const [name] of MOODS){if(run.stop)break;await ready();mood(name);await wait(2600);if(s.mood===name)mood(null);await wait(300);}
+  for(const [name] of TOUCH){if(run.stop)break;await ready();touch(name);await wait(2700);}
+  if(playing===run)playing=null;paintMenu();
+ }
+ menu.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if('catClose' in t.dataset)return closeMenu();if('catAll' in t.dataset)return playAll();
+  stopAll();if(t.dataset.catAct){if(s.mood)mood(null);const r=REACTIONS.find(x=>x[0]===t.dataset.catAct);act(r[0],r[2]);}
+  else if(t.dataset.catMood)mood(t.dataset.catMood);else if(t.dataset.catTouch)touch(t.dataset.catTouch);paintMenu();});
+ doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden)closeMenu();});
+ doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!el.contains(e.target))closeMenu();},true);
+ // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
+ const meter=shakeMeter();let hold=0;
+ doc.addEventListener('pointermove',e=>{if(!sc)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
+  if(s.down&&s.mode!=='carry'&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){win.clearTimeout(hold);s.down.moved=true;clearTimers();endAct();if(s.mood)mood(null);s.route=null;s.walk=null;s.mode='carry';s.surf=null;s.carry=pointer;s.shakes=0;pose('dangle');}
+  if(s.mode==='carry'){const t=now(),vx=prev?(pointer.x-prev.x)/Math.max(1,(t-(s.lastMove||t)))*1000:0;s.lastMove=t;s.shakes=Math.max(s.shakes,meter(vx,t));s.carry=pointer;}});
+ el.addEventListener('pointerdown',e=>{if(e.button!==0||s.mode==='peek')return;e.preventDefault();e.stopPropagation();s.down={x:e.clientX,y:e.clientY};el.setPointerCapture?.(e.pointerId);
+  hold=win.setTimeout(()=>{if(s.down&&!s.down.moved){s.down.held=true;openMenu();}},550);});
+ el.addEventListener('pointerup',e=>{win.clearTimeout(hold);const d=s.down;s.down=null;e.stopPropagation();if(!d)return;
+  if(s.mode==='carry'){capSpeed(b);s.mode='air';pose('jump');if(s.shakes>=4)s.after=()=>act('dizzy',2600);return;}
+  if(d.held)return;
+  const t=now();taps=taps.filter(x=>t-x<320);taps.push(t);
+  if(taps.length>=2){taps=[];win.clearTimeout(s.tapT);act('tickle',2300);return;}
+  s.tapT=win.setTimeout(()=>{if(taps.length===1){taps=[];poke();}},260);});
+ el.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();openMenu();});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.pulsarCat={show:(on=true)=>{force=on;},pose:(p,ms=3000)=>{if(p==='scratch')scratch();else pose(p,ms);},state:()=>({...s,hidden:el.hidden})};
+ win.pulsarCat={show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),
+  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.pulsarCat;
 }

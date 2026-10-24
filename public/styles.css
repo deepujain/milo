@@ -2199,94 +2199,237 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-loop small{flex:none;font-size:11.5px;color:var(--muted)}
 .jl-tl-loop .button{flex:none}
 
-/* The timeline cat (timeline-cat.js). Poses are a data attribute; the SVG faces right and --face mirrors it. */
-.tl-cat{position:fixed;left:0;top:0;width:56px;height:42px;z-index:40;cursor:grab;touch-action:none;user-select:none;--cat-fur:#f7c891;--cat-shade:#eaa564;--cat-line:#8a5530;--cat-cream:#fff3e2;--cat-pink:#f49fb0;filter:drop-shadow(0 3px 2px rgb(60 30 10/.18))}
-.tl-cat[hidden]{display:none}
+/* The timeline cat (timeline-cat.js). Every part turns on a registered custom property, so a pose is a set of angles
+   that transition smoothly, and an act animates only the parts it moves (--a, --dx and --dy, which are not inherited).
+   The SVG faces right; --face mirrors it and --tilt is its pitch in flight, both set from the physics. */
+@property --pitch{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --l1{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --l2{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --l3{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --l4{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --tail{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --ear{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --hr{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --roll{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --hx{syntax:'<length>';inherits:true;initial-value:0px}
+@property --hy{syntax:'<length>';inherits:true;initial-value:0px}
+@property --fy{syntax:'<length>';inherits:true;initial-value:0px}
+@property --tuck{syntax:'<number>';inherits:true;initial-value:1}
+@property --sq{syntax:'<number>';inherits:true;initial-value:1}
+@property --eye{syntax:'<number>';inherits:true;initial-value:1}
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@property --dx{syntax:'<length>';inherits:false;initial-value:0px}
+@property --dy{syntax:'<length>';inherits:false;initial-value:0px}
+.tl-cat{position:fixed;left:0;top:0;width:56px;height:42px;z-index:40;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+ --cat-fur:#f7c891;--cat-shade:#eaa564;--cat-line:#8a5530;--cat-cream:#fff3e2;--cat-pink:#f49fb0;filter:drop-shadow(0 3px 2px rgb(60 30 10/.18));
+ transition:--pitch .22s,--l1 .18s,--l2 .18s,--l3 .18s,--l4 .18s,--tail .3s,--ear .15s,--hr .22s,--roll .35s,--hx .22s,--hy .22s,--fy .16s,--tuck .22s,--sq .12s,--eye .15s}
+.tl-cat[hidden],.tl-cat-say[hidden],.tl-cat-menu[hidden]{display:none}
 .tl-cat[data-pose=dangle]{cursor:grabbing}
 .tl-cat-svg{width:100%;height:100%;overflow:visible;display:block}
-.tl-cat .ct-flip{transform:scaleX(var(--face,1));transform-origin:32px 24px;transition:transform .12s}
+.tl-cat .ct-part{transform-box:view-box}
+.tl-cat .ct-flip{transform-origin:32px 36px;transform:translateY(var(--fy)) scaleX(var(--face,1)) rotate(calc(var(--tilt,0deg) + var(--roll) + var(--a))) scaleY(var(--sq)) translate(var(--dx),var(--dy))}
+.tl-cat .ct-torso{transform-origin:22px 38px;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--pitch) + var(--a)))}
+.tl-cat .ct-head{transform-origin:45px 28px;transform:translate(calc(var(--hx) + var(--dx)),calc(var(--hy) + var(--dy))) rotate(calc(var(--hr) - var(--pitch) + var(--a)))}
+.tl-cat .ct-l1{transform-origin:20px 35px;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--l1) + var(--a))) scaleY(var(--tuck))}
+.tl-cat .ct-l2{transform-origin:26px 35px;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--l2) + var(--a))) scaleY(var(--tuck))}
+.tl-cat .ct-l3{transform-origin:42px 35px;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--l3) + var(--a)))}
+.tl-cat .ct-l4{transform-origin:48px 35px;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--l4) + var(--a)))}
+.tl-cat .ct-tail{transform-origin:16px 31px;transform:rotate(calc(var(--tail) + var(--a)));animation:ct-tail 2.6s ease-in-out infinite}
+.tl-cat .ct-ear1{transform-origin:44px 13px;transform:rotate(calc(-1*var(--ear) + var(--a)))}
+.tl-cat .ct-ear2{transform-origin:52px 13px;transform:rotate(calc(var(--ear) + var(--a)))}
 .tl-cat .ct-edge{fill:var(--cat-line);stroke:var(--cat-line);stroke-width:2.4;stroke-linejoin:round}
 .tl-cat .ct-fur{fill:var(--cat-fur)}
 .tl-cat .ct-belly{fill:var(--cat-cream)}
 .tl-cat .ct-stripe{fill:none;stroke:var(--cat-shade);stroke-width:2;stroke-linecap:round}
 .tl-cat .ct-ear-in,.tl-cat .ct-nose{fill:var(--cat-pink)}
 .tl-cat .ct-blush{fill:var(--cat-pink);opacity:.45}
-.tl-cat .ct-eye{fill:#2b1a10;transform-box:fill-box;transform-origin:center;animation:ct-blink 4.6s infinite}
+.tl-cat .ct-pupil{fill:#2b1a10;transform-box:fill-box;transform-origin:center;transform:scale(var(--eye));animation:ct-blink 4.6s infinite}
 .tl-cat .ct-shine{fill:#fff}
-.tl-cat .ct-shut{fill:none;stroke:#2b1a10;stroke-width:1.2;stroke-linecap:round;opacity:0}
-.tl-cat .ct-mouth,.tl-cat .ct-whisk{fill:none;stroke:var(--cat-line);stroke-width:.8;stroke-linecap:round}
+.tl-cat :is(.ct-shut,.ct-dizzy circle){fill:none;stroke:#2b1a10;stroke-width:1.1;stroke-linecap:round}
+.tl-cat :is(.ct-shut,.ct-dizzy,.ct-open,.ct-tear){opacity:0}
+.tl-cat .ct-dizzy circle{transform-box:fill-box;transform-origin:center;animation:ct-spin .6s linear infinite}
+.tl-cat .ct-open{fill:#9b2f45}
+.tl-cat .ct-tear{fill:#7cc4f4}
+.tl-cat :is(.ct-mouth,.ct-whisk){fill:none;stroke:var(--cat-line);stroke-width:.8;stroke-linecap:round}
 .tl-cat .ct-whisk{opacity:.7}
 .tl-cat .ct-leg rect{fill:var(--cat-fur);stroke:var(--cat-line);stroke-width:1.2}
 .tl-cat .ct-far rect{fill:var(--cat-shade)}
 .tl-cat .ct-sock{fill:var(--cat-cream)}
-.tl-cat .ct-leg,.tl-cat .ct-torso,.tl-cat .ct-head,.tl-cat .ct-tail{transform-box:fill-box;transition:transform .18s,opacity .18s}
-.tl-cat .ct-leg{transform-origin:50% 8%}
-.tl-cat .ct-torso{transform-origin:12% 85%}
-.tl-cat .ct-head{transform-origin:30% 90%}
-.tl-cat .ct-tail{transform-origin:100% 100%;animation:ct-tail 2.4s ease-in-out infinite}
 .tl-cat .ct-tail-edge{fill:none;stroke:var(--cat-line);stroke-width:9.4;stroke-linecap:round}
 .tl-cat .ct-tail-fur{fill:none;stroke:var(--cat-fur);stroke-width:7;stroke-linecap:round}
 .tl-cat .ct-tail-tip{fill:none;stroke:var(--cat-cream);stroke-width:6;stroke-linecap:round}
+[data-theme="dark"] .tl-cat{--cat-line:#3b2414;filter:drop-shadow(0 3px 3px rgb(0 0 0/.4))}
+@keyframes ct-blink{0%,92%,100%{transform:scale(var(--eye))}95%{transform:scale(var(--eye)) scaleY(.1)}}
+@keyframes ct-spin{to{transform:rotate(360deg)}}
+@keyframes ct-tail{0%,100%{--a:0deg}50%{--a:12deg}}
+@keyframes ct-gait{0%,100%{--a:24deg}50%{--a:-24deg}}
+@keyframes ct-bob{0%,100%{--dy:0px}50%{--dy:-1.4px}}
+
+/* Poses: standing is the default; the rest set the body's angles. */
+.tl-cat[data-pose=sit]{--pitch:-30deg;--tuck:.42;--l1:-8deg;--l2:-8deg;--l3:30deg;--l4:30deg;--hy:-1px;--tail:28deg}
+.tl-cat[data-pose=upright]{--pitch:-64deg;--tuck:.5;--l1:-6deg;--l2:-6deg;--l3:34deg;--l4:46deg;--hx:-2px;--hy:-2px;--tail:38deg}
+.tl-cat[data-pose=crouch]{--pitch:5deg;--sq:.8;--fy:1px;--hy:3px;--l1:12deg;--l2:12deg;--l3:-14deg;--l4:-14deg;--tail:-18deg;--ear:-6deg}
+.tl-cat[data-pose=jump]{--l1:48deg;--l2:52deg;--l3:-52deg;--l4:-46deg;--tail:-48deg}
+.tl-cat[data-pose=land]{--sq:.82;--fy:1px}
+.tl-cat[data-pose=land-hard]{--sq:.66;--fy:2px;--hy:4px;--l3:-10deg;--l4:-10deg}
+.tl-cat[data-pose=stretch]{--pitch:10deg;--hy:4px;--hx:3px;--l3:-68deg;--l4:-62deg;--tail:-36deg}
+.tl-cat[data-pose=sleep]{--sq:.74;--fy:2px;--hy:9px;--hx:-5px;--hr:14deg;--tail:95deg}
+.tl-cat[data-pose=sleep] .ct-leg{opacity:0}
+.tl-cat[data-pose=dangle]{--l1:4deg;--l2:-4deg;--l3:6deg;--l4:-6deg;--tail:72deg;--sq:1.08;--ear:14deg}
+.tl-cat[data-pose=back]{--roll:178deg;--fy:-12px;--l1:-30deg;--l2:20deg;--l3:30deg;--l4:-20deg;--tail:60deg}
+.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l1,.ct-l4){animation:ct-gait .44s linear infinite}
+.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l2,.ct-l3){animation:ct-gait .44s linear -.22s infinite}
+.tl-cat:is([data-pose=walk],[data-pose=run]) .ct-torso{animation:ct-bob .44s ease-in-out infinite}
+.tl-cat[data-pose=run] :is(.ct-leg,.ct-torso){animation-duration:.26s}
+.tl-cat[data-pose=run] .ct-l2,.tl-cat[data-pose=run] .ct-l3{animation-delay:-.13s}
+.tl-cat[data-pose=run]{--tail:-40deg}
+.tl-cat:is([data-pose=jump],[data-pose=run],[data-pose=dangle],[data-pose=back]) .ct-tail{animation:none}
+/* Eyes: closed when content, wide when surprised, spinning when dizzy. */
+.tl-cat:is([data-act=groom],[data-act=laugh],[data-act=selfhug],[data-act=tickle],[data-pose=sleep],[data-mood=nap]) .ct-eyes,.tl-cat[data-act=sneeze] .ct-eyes{opacity:0}
+.tl-cat:is([data-act=groom],[data-act=laugh],[data-act=selfhug],[data-act=tickle],[data-pose=sleep],[data-mood=nap]) .ct-shut{opacity:1}
+.tl-cat[data-act=dizzy] .ct-eyes{opacity:0}.tl-cat[data-act=dizzy] .ct-dizzy{opacity:1}
+.tl-cat:is([data-act=laugh],[data-act=sneeze],[data-act=say],[data-act=hello],[data-act=tickle],[data-act=beg]) .ct-open{opacity:1}
+.tl-cat:is([data-act=poke],[data-act=stalk],[data-mood=focus]){--eye:1.35}
+.tl-cat[data-act=poke]{--ear:28deg}
+
+/* Reactions. */
+@keyframes ct-wave{0%,100%{--a:0deg}20%,60%{--a:-172deg}40%,80%{--a:-138deg}}
+.tl-cat[data-act=hello] .ct-l4{animation:ct-wave 1.2s ease-in-out .15s}
+.tl-cat[data-act=hello]{--hr:-8deg}
+@keyframes ct-highfive{0%,100%{--a:0deg}25%,85%{--a:-168deg}}
+.tl-cat[data-act=highfive] .ct-l4{animation:ct-highfive 1.8s ease-out}
+@keyframes ct-earscratch{from{--a:-118deg}to{--a:-92deg}}
+.tl-cat[data-act=headscratch]{--hr:24deg;--hy:3px;--tuck:.9;--ear:18deg}
+.tl-cat[data-act=headscratch] .ct-l2{animation:ct-earscratch .12s ease-in-out infinite alternate}
+@keyframes ct-kick{from{--a:-24deg}to{--a:24deg}}
+@keyframes ct-wriggle{0%,100%{--a:-6deg}50%{--a:6deg}}
+.tl-cat[data-act=tickle] .ct-leg{animation:ct-kick .16s ease-in-out infinite alternate}
+.tl-cat[data-act=tickle] :is(.ct-l2,.ct-l3){animation-delay:-.08s}
+.tl-cat[data-act=tickle] .ct-flip{animation:ct-wriggle .3s ease-in-out infinite}
+@keyframes ct-palm{0%{--a:0deg}25%,85%{--a:-152deg}100%{--a:0deg}}
+.tl-cat[data-act=facepalm] .ct-l4{animation:ct-palm 2s ease-in-out}
+.tl-cat[data-act=facepalm]{--hr:20deg;--hy:3px;--ear:16deg}
+@keyframes ct-shrug-n{0%,100%{--a:0deg}30%,70%{--a:-112deg}}
+@keyframes ct-shrug-f{0%,100%{--a:0deg}30%,70%{--a:-80deg}}
+@keyframes ct-shoulders{0%,100%{--dy:0px}30%,70%{--dy:-2px}}
+.tl-cat[data-act=shrug] .ct-l4{animation:ct-shrug-n 1.6s ease-in-out}
+.tl-cat[data-act=shrug] .ct-l3{animation:ct-shrug-f 1.6s ease-in-out}
+.tl-cat[data-act=shrug] .ct-head{animation:ct-shoulders 1.6s ease-in-out}
+.tl-cat[data-act=shrug]{--hr:-14deg}
+@keyframes ct-thumb{0%,100%{--a:0deg}20%,85%{--a:-118deg}}
+@keyframes ct-nod{0%,100%{--a:0deg}50%{--a:9deg}}
+.tl-cat[data-act=thumbsup] .ct-l4{animation:ct-thumb 1.7s ease-out}
+.tl-cat[data-act=thumbsup] .ct-head{animation:ct-nod .45s ease-in-out .5s 2}
+@keyframes ct-sway{0%,100%{--a:-9deg;--dy:0px}25%,75%{--dy:-3px}50%{--a:9deg;--dy:0px}}
+@keyframes ct-armup{0%,100%{--a:0deg}50%{--a:-150deg}}
+.tl-cat[data-act=dance] .ct-flip{animation:ct-sway .6s ease-in-out infinite}
+.tl-cat[data-act=dance] .ct-l4{animation:ct-armup .6s ease-in-out infinite}
+.tl-cat[data-act=dance] .ct-l3{animation:ct-armup .6s ease-in-out -.3s infinite}
+.tl-cat[data-act=dance] .ct-tail{animation:ct-wriggle .3s ease-in-out infinite}
+@keyframes ct-pat{from{--a:-22deg}to{--a:-58deg}}
+.tl-cat[data-act=bellydrum] :is(.ct-l3,.ct-l4){animation:ct-pat .3s ease-in infinite alternate}
+.tl-cat[data-act=bellydrum] .ct-l3{animation-delay:-.3s}
+@keyframes ct-clap-n{0%,100%{--a:-62deg}50%{--a:-96deg}}
+@keyframes ct-clap-f{0%,100%{--a:-112deg}50%{--a:-78deg}}
+.tl-cat[data-act=slowclap] .ct-l4{animation:ct-clap-n .7s ease-in-out infinite}
+.tl-cat[data-act=slowclap] .ct-l3{animation:ct-clap-f .7s ease-in-out infinite}
+.tl-cat[data-act=slowclap]{--hr:6deg}
+@keyframes ct-peek{0%{--a:0deg}15%,58%{--a:-150deg}66%,100%{--a:-40deg}}
+@keyframes ct-peek-eye{0%,60%{--eye:1}66%,100%{--eye:1.5}}
+.tl-cat[data-act=peekaboo] :is(.ct-l3,.ct-l4){animation:ct-peek 2.2s ease-in-out forwards}
+.tl-cat[data-act=peekaboo] .ct-pupil{animation:ct-peek-eye 2.2s steps(1) forwards}
+.tl-cat[data-act=peekaboo]{--hr:8deg}
+@keyframes ct-squeeze{0%,100%{--dy:0px}50%{--dy:1px}}
+.tl-cat[data-act=selfhug]{--l3:-62deg;--l4:-38deg;--hr:10deg}
+.tl-cat[data-act=selfhug] .ct-torso{animation:ct-squeeze .5s ease-in-out infinite}
+@keyframes ct-pump{0%,100%{--a:-150deg}50%{--a:-122deg}}
+.tl-cat[data-act=flex] .ct-l4{animation:ct-pump .5s ease-in-out infinite}
+.tl-cat[data-act=flex]{--sq:1.06;--hr:-10deg}
+@keyframes ct-guffaw{0%,100%{--a:-16deg;--dy:0px}50%{--a:-24deg;--dy:-1.5px}}
+.tl-cat[data-act=laugh] .ct-head{animation:ct-guffaw .22s ease-in-out infinite}
+.tl-cat[data-act=laugh] .ct-torso{animation:ct-bob .22s ease-in-out infinite}
+@keyframes ct-achoo{0%{--a:0deg}55%{--a:-20deg}62%{--a:16deg}80%,100%{--a:0deg}}
+.tl-cat[data-act=sneeze] .ct-head{animation:ct-achoo 1.8s ease-in forwards}
+.tl-cat[data-act=sneeze] .ct-ear1,.tl-cat[data-act=sneeze] .ct-ear2{animation:ct-wriggle .12s 1.1s 3}
+/* Its own tricks and touches. */
+@keyframes ct-lick{0%,100%{--a:-122deg}50%{--a:-138deg}}
+.tl-cat[data-act=groom] .ct-l4{animation:ct-lick .5s ease-in-out infinite}
+.tl-cat[data-act=groom]{--hr:14deg;--hy:1px}
+@keyframes ct-swipe{0%,100%{--a:-60deg}50%{--a:-150deg}}
+.tl-cat[data-act=scratch]{--pitch:-52deg;--hx:-6px;--hy:-6px}
+.tl-cat[data-act=scratch] .ct-l3{animation:ct-swipe .3s ease-in-out infinite}
+.tl-cat[data-act=scratch] .ct-l4{animation:ct-swipe .3s ease-in-out -.15s infinite}
+.tl-cat[data-act=swat] .ct-l4{animation:ct-swipe .32s ease-in-out 2}
+@keyframes ct-look{0%,100%{--a:0deg}30%{--a:-12deg}70%{--a:10deg}}
+.tl-cat[data-act=look] .ct-head{animation:ct-look 2.2s ease-in-out}
+@keyframes ct-wiggle{0%,100%{--dx:-1.2px}50%{--dx:1.2px}}
+.tl-cat[data-act=stalk] :is(.ct-l1,.ct-l2,.ct-tail){animation:ct-wiggle .16s ease-in-out infinite}
+.tl-cat[data-act=dizzy] .ct-flip{animation:ct-wriggle .8s ease-in-out infinite}
+.tl-cat[data-act=dizzy]{--ear:12deg}
+@keyframes ct-beg{0%,100%{--a:-30deg}50%{--a:-90deg}}
+.tl-cat[data-act=beg] .ct-l4{animation:ct-beg .5s ease-in-out infinite}
+/* Moods hold until tapped off. */
+@keyframes ct-ponder{0%,100%{--a:-136deg}50%{--a:-142deg}}
+.tl-cat[data-mood=thinking] .ct-l4{animation:ct-ponder 1.6s ease-in-out infinite}
+.tl-cat[data-mood=thinking]{--hr:-12deg}
+.tl-cat[data-mood=thinking] .ct-pupil{transform:translate(.6px,-.9px) scale(.9);animation:none}
+.tl-cat[data-mood=hype] :is(.ct-l3,.ct-l4){animation:ct-armup .34s ease-in-out infinite}
+.tl-cat[data-mood=hype] .ct-l3{animation-delay:-.17s}
+.tl-cat[data-mood=hype]{--tail:-30deg;--ear:-8deg}
+.tl-cat[data-mood=hype] .ct-tail{animation:ct-wriggle .14s infinite}
+.tl-cat[data-mood=sulk]{--ear:36deg;--hy:2px;--hr:10deg;--pitch:-22deg}
+@keyframes ct-flick{0%,80%,100%{--a:0deg}88%{--a:22deg}}
+.tl-cat[data-mood=sulk] .ct-tail{animation:ct-flick 1.4s ease-in-out infinite}
+.tl-cat[data-mood=focus]{--ear:-10deg}
+.tl-cat[data-mood=focus] :is(.ct-l1,.ct-l2){animation:ct-wiggle .18s ease-in-out infinite}
+.tl-cat[data-mood=focus] .ct-tail{animation:ct-flick .8s ease-in-out infinite}
+.tl-cat[data-mood=sad]{--ear:42deg;--hy:3px;--hr:12deg;--tail:60deg}
+.tl-cat[data-mood=sad] .ct-tail{animation:none}
+.tl-cat[data-mood=sad] .ct-pupil{transform:scale(1.15,.85)}
+@keyframes ct-tear{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(7px)}}
+.tl-cat.crying[data-mood=sad] .ct-tear{animation:ct-tear 1.6s ease-in}
 .tl-cat-z{position:absolute;right:-4px;top:-14px;font:700 12px/1 var(--font,system-ui);color:#7c6bd6;opacity:0;pointer-events:none}
 .tl-cat-z b,.tl-cat-z i{font-style:normal;position:absolute;opacity:0}
 .tl-cat-z b{left:8px;top:-8px;font-size:10px}.tl-cat-z i{left:14px;top:-16px;font-size:8px}
-@keyframes ct-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-@keyframes ct-tail{0%,100%{transform:rotate(0)}50%{transform:rotate(12deg)}}
-@keyframes ct-step-a{0%,100%{transform:rotate(22deg)}50%{transform:rotate(-22deg)}}
-@keyframes ct-step-b{0%,100%{transform:rotate(-22deg)}50%{transform:rotate(22deg)}}
-@keyframes ct-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.4px)}}
-@keyframes ct-lick{0%,100%{transform:translate(-4px,-11px) rotate(-120deg)}50%{transform:translate(-4px,-13px) rotate(-135deg)}}
-@keyframes ct-swipe{0%,100%{transform:translate(1px,-6px) rotate(-60deg)}50%{transform:translate(4px,-13px) rotate(-150deg)}}
-@keyframes ct-purr{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}
 @keyframes ct-z{0%{opacity:0;transform:translate(0,4px)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
-/* Walking and running: the legs swing in pairs and the body bobs. */
-.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l1,.ct-l4){animation:ct-step-a .44s linear infinite}
-.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l2,.ct-l3){animation:ct-step-b .44s linear infinite}
-.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-torso,.ct-head){animation:ct-bob .44s ease-in-out infinite}
-.tl-cat[data-pose=run] :is(.ct-leg,.ct-torso,.ct-head){animation-duration:.24s}
-.tl-cat[data-pose=run] .ct-tail{animation:none;transform:rotate(-40deg)}
-/* In the air the legs stretch out front and back; landing squashes it for a moment. */
-.tl-cat[data-pose=jump] :is(.ct-l3,.ct-l4){transform:rotate(-55deg)}
-.tl-cat[data-pose=jump] :is(.ct-l1,.ct-l2){transform:rotate(50deg)}
-.tl-cat[data-pose=jump] .ct-tail{animation:none;transform:rotate(-55deg)}
-.tl-cat[data-pose=land] .ct-flip{transform:scaleX(var(--face,1)) scaleY(.86) translateY(3px)}
-/* Sitting: the body tips up from the hips and the back legs fold away. */
-.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) .ct-torso{transform:rotate(-24deg)}
-.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) .ct-head{transform:translate(-3px,-6px)}
-.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) :is(.ct-l1,.ct-l2){transform:translate(2px,4px) scaleY(.45)}
-.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) :is(.ct-l3,.ct-l4){transform:translate(-5px,-2px)}
-.tl-cat[data-pose=groom] .ct-l4{animation:ct-lick .5s ease-in-out infinite}
-.tl-cat[data-pose=groom] .ct-head{transform:translate(-3px,-4px) rotate(12deg)}
-.tl-cat:is([data-pose=groom],[data-pose=pet],[data-pose=sleep]) .ct-eyes{opacity:0}
-.tl-cat:is([data-pose=groom],[data-pose=pet],[data-pose=sleep]) .ct-shut{opacity:1}
-.tl-cat[data-pose=pet] .ct-flip{animation:ct-purr .3s ease-in-out infinite}
-.tl-cat[data-pose=pet] .ct-tail{animation-duration:.9s}
-/* Stretching: front paws reach out, the chest goes down and the tail goes up. */
-.tl-cat[data-pose=stretch] .ct-torso{transform:rotate(9deg)}
-.tl-cat[data-pose=stretch] .ct-head{transform:translate(3px,5px)}
-.tl-cat[data-pose=stretch] :is(.ct-l3,.ct-l4){transform:translate(3px,3px) rotate(-70deg)}
-.tl-cat[data-pose=stretch] .ct-tail{animation:none;transform:rotate(-30deg)}
-/* Scratching the screen: up on the back legs, both front paws clawing at the glass. Swat is one paw, once. */
-.tl-cat[data-pose=scratch] .ct-torso{transform:rotate(-48deg)}
-.tl-cat[data-pose=scratch] .ct-head{transform:translate(-10px,-14px)}
-.tl-cat[data-pose=scratch] .ct-l3{animation:ct-swipe .3s ease-in-out infinite}
-.tl-cat[data-pose=scratch] .ct-l4{animation:ct-swipe .3s ease-in-out .15s infinite}
-.tl-cat[data-pose=swat] .ct-l4{animation:ct-swipe .35s ease-in-out 2}
-.tl-cat[data-pose=dangle] :is(.ct-leg){transform:translateY(2px)}
-.tl-cat[data-pose=dangle] .ct-torso{transform:rotate(-8deg)}
-.tl-cat[data-pose=dangle] .ct-tail{animation:none;transform:rotate(70deg)}
-/* Asleep: curled low, legs tucked, tail wrapped round, z's rising. */
-.tl-cat[data-pose=sleep] .ct-leg{opacity:0}
-.tl-cat[data-pose=sleep] .ct-torso{transform:translateY(5px) scaleY(.78)}
-.tl-cat[data-pose=sleep] .ct-head{transform:translate(-5px,9px) rotate(14deg)}
-.tl-cat[data-pose=sleep] .ct-tail{animation:none;transform:translate(10px,8px) rotate(95deg)}
 .tl-cat[data-pose=sleep] .tl-cat-z,.tl-cat[data-pose=sleep] .tl-cat-z :is(b,i){animation:ct-z 2.4s ease-out infinite}
 .tl-cat[data-pose=sleep] .tl-cat-z b{animation-delay:.8s}.tl-cat[data-pose=sleep] .tl-cat-z i{animation-delay:1.6s}
+
+/* What floats off it: words, notes, hearts, sparkles, dust, claw marks on the glass, and stars when it is dizzy. */
+.tl-cat-say{position:fixed;left:0;top:0;z-index:42;pointer-events:none;max-width:220px;padding:5px 10px;border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1f1d2b);font:600 12px/1.35 var(--font,system-ui);box-shadow:0 4px 14px rgb(40 20 60/.16),0 0 0 1px rgb(124 107 214/.22);animation:ct-pop .18s ease-out}
+.tl-cat-say::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:inherit;transform:rotate(45deg);box-shadow:2px 2px 0 0 rgb(124 107 214/.12)}
+.tl-cat-say.think{border-radius:16px;letter-spacing:2px}
+.tl-cat-say.think::after{width:6px;height:6px;margin-left:-14px;bottom:-9px;border-radius:50%;transform:none}
+@keyframes ct-pop{from{opacity:0;transform:var(--t,none) scale(.7)}}
+.tl-cat-fx{position:fixed;z-index:41;pointer-events:none;font:700 13px/1 var(--font,system-ui);color:#7c6bd6;font-style:normal;animation:ct-float 1.6s ease-out forwards}
+.tl-cat-fx.fx-paw{color:#f59e0b;font-size:12px;animation:ct-burst 1s ease-out forwards}
+.tl-cat-fx.fx-head{color:#f0567a}
+.tl-cat-fx.fx-dust{color:#b8a48c;font-size:16px;letter-spacing:4px;animation:ct-dust .5s ease-out forwards}
+@keyframes ct-float{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-32px) scale(1.1)}}
+@keyframes ct-burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:translateY(-10px) scale(1)}}
+@keyframes ct-dust{0%{opacity:.9;transform:translateX(-50%) scaleX(.6)}100%{opacity:0;transform:translateX(-50%) scaleX(1.6) translateY(-4px)}}
 .tl-cat-claw{position:fixed;width:40px;height:40px;z-index:39;pointer-events:none;animation:ct-claw 2.6s ease-out forwards}
 .tl-cat-claw path{fill:none;stroke:rgb(120 80 160/.55);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:32;stroke-dashoffset:32;animation:ct-draw .25s ease-out forwards}
 @keyframes ct-draw{to{stroke-dashoffset:0}}
 @keyframes ct-claw{0%,60%{opacity:1}100%{opacity:0}}
-.tl-cat-heart{position:fixed;z-index:41;pointer-events:none;color:#f0567a;font-size:15px;opacity:0;animation:ct-heart 1.6s ease-out forwards}
-@keyframes ct-heart{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-34px) scale(1.1)}}
-[data-theme="dark"] .tl-cat{--cat-line:#3b2414;filter:drop-shadow(0 3px 3px rgb(0 0 0/.4))}
-@media (prefers-reduced-motion:reduce){.tl-cat *{animation:none!important;transition:none!important}}
+.tl-cat-stars{position:fixed;z-index:41;width:32px;height:12px;pointer-events:none;animation:ct-spin 1s linear infinite;transform-origin:16px 6px}
+.tl-cat-stars b{position:absolute;color:#f5b301;font-size:10px;line-height:1}
+.tl-cat-stars b:nth-child(1){left:0;top:2px}.tl-cat-stars b:nth-child(2){left:13px;top:-4px}.tl-cat-stars b:nth-child(3){left:26px;top:2px}
+
+/* The cat's menu, opened by right-clicking it or pressing and holding. */
+.tl-cat-menu{position:fixed;z-index:60;width:min(440px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px 14px 14px;border-radius:18px;background:var(--panel,#fff);color:var(--ink,#1f1d2b);box-shadow:0 18px 48px rgb(40 20 60/.22),0 0 0 1px var(--line,rgb(0 0 0/.08));font:500 13px/1.3 var(--font,system-ui)}
+.tcm-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tcm-head strong{font-size:14px}
+.tcm-x{border:0;background:none;color:var(--muted,#6b6880);font-size:18px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:8px}
+.tcm-all{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:10px;border:0;border-radius:999px;background:var(--wash,#f4f2f7);color:inherit;font:700 14px/1 var(--font,system-ui);cursor:pointer}
+.tl-cat-menu h4{display:flex;align-items:center;gap:6px;margin:14px 0 7px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.tl-cat-menu h4 i{width:7px;height:7px;border-radius:50%;background:#f97316}
+.tl-cat-menu h4 span{font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted,#6b6880)}
+.tcm-grid{display:grid;gap:6px}
+.tcm-grid.c4{grid-template-columns:repeat(4,1fr)}.tcm-grid.c3{grid-template-columns:repeat(3,1fr)}
+.tcm-b{padding:8px 4px;border:0;border-radius:999px;background:var(--wash,#f4f2f7);color:inherit;font:600 12.5px/1.15 var(--font,system-ui);cursor:pointer;transition:background .15s,transform .1s}
+.tcm-b:hover,.tcm-all:hover{background:color-mix(in srgb,#f97316 14%,var(--wash,#f4f2f7))}
+.tcm-b:active{transform:translateY(1px)}
+.tcm-b.on{background:#f97316;color:#fff;box-shadow:0 2px 0 #c2570c}
+.tcm-b:focus-visible,.tcm-all:focus-visible,.tcm-x:focus-visible{outline:2px solid #f97316;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.tl-cat *,.tl-cat-fx,.tl-cat-stars,.tl-cat-say{animation:none!important;transition:none!important}}

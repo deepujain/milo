@@ -1,0 +1,88 @@
+// The timeline cat's physics: one body under gravity on one-way platforms (the timeline's bars) above a floor. Scale is
+// set by the cat: 42 px tall is about 25 cm, so 1 m is about 168 px and gravity is 9.8 m/s² in those units. A real cat
+// clears four to five times its height from a crouch, but it picks easy hops; the planner keeps every hop under three
+// body heights up and reaches higher bars by climbing through lower ones, the way a cat climbs shelves.
+
+export const CAT_W=56,CAT_H=42,PX_PER_M=168,G=9.8*PX_PER_M;
+export const MAX_UP=CAT_H*3,MAX_GAP=170,MAX_VX=460,MAX_THROW=1500;
+export const WALK=62,TROT=120,RUN=230,ACCEL=700,BRAKE=1300,FRICTION=1900,AIR_DRAG=.08;
+export const STEP=1/120;
+
+// The launch for a hop from one point to another: an arc whose top clears the higher end by a little more for a longer
+// hop, as a cat's does. Null when it is too high or too far to be a hop a cat would take.
+export function launch(from,to,{g=G,maxUp=MAX_UP,maxVx=MAX_VX}={}){
+ const rise=from.y-to.y,dx=to.x-from.x;
+ if(rise>maxUp)return null;
+ const apex=Math.max(rise,0)+8+Math.min(36,Math.abs(dx)*.14),vy=-Math.sqrt(2*g*apex),t=-vy/g+Math.sqrt(2*(apex-rise)/g),vx=dx/t;
+ return Math.abs(vx)>maxVx?null:{vx,vy,t,apex};
+}
+// How long the crouch before a hop lasts: longer for a higher or longer one, as the cat gauges it.
+export const crouchFor=(from,to)=>Math.round(140+Math.max(0,from.y-to.y)*2.2+Math.abs(to.x-from.x)*.6);
+
+// What the cat can stand on: the floor and every bar, as {l,r,y}. Surfaces are matched between frames by position.
+export function surfaces(plats,floor,left,right){return [{l:left,r:right,y:floor,floor:true,key:'floor'},...plats.map(p=>({...p,key:`${Math.round(p.l)}:${Math.round(p.y)}`}))];}
+export const gapBetween=(a,b)=>Math.max(0,b.l-a.r,a.l-b.r);
+// One hop from a to b: close enough sideways, not too high, and not a step along the same level.
+export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=MAX_UP-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8);}
+// The fewest hops from one surface to another, as the list of surfaces after the start; null when it cannot get there.
+export function route(all,from,to){
+ if(from===to)return [];
+ const prev=new Map([[from,null]]),queue=[from];
+ while(queue.length){const a=queue.shift();for(const b of all){if(prev.has(b)||!canHop(a,b))continue;prev.set(b,a);if(b===to){const path=[];for(let n=b;n!==from;n=prev.get(n))path.unshift(n);return path;}queue.push(b);}}
+ return null;
+}
+// Where it takes off on a and lands on b. Over or under b it hops straight up or down; beside it, it goes from the near
+// edge to just inside b's near end.
+export function hopPoints(a,b,x){
+ const lo=Math.max(a.l,b.l)+10,hi=Math.min(a.r,b.r)-10,inB=v=>Math.max(b.l+12,Math.min(b.r-12,v));
+ if(lo<=hi){const from=Math.max(lo,Math.min(hi,x));return {from,to:inB(from+(b.l+b.r>2*from?14:-14))};}
+ return b.l>=a.r?{from:a.r-8,to:inB(b.l+18)}:{from:a.l+8,to:inB(b.r-18)};
+}
+export const standingOn=(all,x,y,tol=5)=>all.find(p=>x>=p.l-2&&x<=p.r+2&&Math.abs(p.y-y)<=tol)||null;
+// The first surface whose top a fall from y0 to y1 passes through at x.
+export function landingOn(all,x,y0,y1){return all.filter(p=>x>=p.l&&x<=p.r&&p.y>=y0-.5&&p.y<=y1).sort((a,b)=>a.y-b.y)[0]||null;}
+// The bars it can stand on, in the timeline box's coordinates: wide enough for a cat and inside the scrolled view.
+export function platformsIn(bars,view,box){
+ return bars.filter(b=>b.width>=28&&b.right>view.left+10&&b.left<view.right-10&&b.top>view.top&&b.top<view.bottom-8)
+  .map(b=>({l:Math.max(b.left,view.left)-box.left,r:Math.min(b.right,view.right)-box.left,y:b.top-box.top,open:Boolean(b.open)}));
+}
+
+// The edges between the timeline's rows are shelves: rows side by side at one height make one shelf, and a shelf a bar
+// already sits on is left to the bar.
+export function shelves(rows,view,box,bars=[]){
+ const out=[];
+ for(const p of platformsIn(rows,view,box).sort((a,b)=>a.y-b.y||a.l-b.l)){const last=out.at(-1);
+  if(last&&Math.abs(last.y-p.y)<=1.5&&p.l<=last.r+2)last.r=Math.max(last.r,p.r);else out.push({...p,open:false,shelf:true});}
+ return out.filter(sh=>!bars.some(b=>Math.abs(b.y-sh.y)<=3&&b.l<=sh.l+4&&b.r>=sh.r-4));
+}
+// Walking: speed up toward the pace, and brake in time to stop on the spot rather than overshoot it.
+export function walkStep(x,v,target,pace,dt){
+ const d=target-x,dir=Math.sign(d)||1,want=dir*Math.min(pace,Math.sqrt(2*BRAKE*Math.abs(d)));
+ const a=Math.sign(want-v)*(Math.sign(want)===Math.sign(v)&&Math.abs(want)<Math.abs(v)?BRAKE:ACCEL);
+ let nv=v+a*dt;if((a>0&&nv>want)||(a<0&&nv<want))nv=want;
+ const nx=x+nv*dt;return Math.abs(target-nx)<.6&&Math.abs(nv)<12?{x:target,v:0,done:true}:{x:nx,v:nv,done:false};
+}
+export function frictionStep(v,dt){const dv=FRICTION*dt;return Math.abs(v)<=dv?0:v-Math.sign(v)*dv;}
+
+// Flight: gravity and a little air drag; walls bounce it back softly; a one-way platform or the floor catches it
+// only when it comes down through the top.
+export function flyStep(b,dt,all,left,right){
+ const y0=b.y;b.vy+=G*dt;b.vx*=1-AIR_DRAG*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+ if(b.x<left){b.x=left;b.vx=Math.abs(b.vx)*.35;}else if(b.x>right){b.x=right;b.vx=-Math.abs(b.vx)*.35;}
+ if(b.vy<=0)return null;
+ const hit=landingOn(all,b.x,y0,b.y);if(hit){b.y=hit.y;}
+ return hit;
+}
+// Carried by the scruff: a damped spring from the pointer to a point just behind the head, under gravity, so it swings
+// and settles like a held cat.
+export function carryStep(b,dt,p,{k=170,c=13}={}){
+ const sx=b.x+6,sy=b.y-CAT_H+6;
+ b.vx+=(k*(p.x-sx)-c*b.vx)*dt;b.vy+=(k*(p.y-sy)-c*b.vy+G*.35)*dt;
+ b.x+=b.vx*dt;b.y+=b.vy*dt;
+}
+export const capSpeed=(b,max=MAX_THROW)=>{const s=Math.hypot(b.vx,b.vy);if(s>max){b.vx*=max/s;b.vy*=max/s;}return b;};
+// A shake is the pointer reversing hard several times within a second.
+export function shakeMeter({speed=600,within=1000}={}){
+ let dir=0,flips=[];
+ return (vx,t)=>{const d=Math.sign(vx);if(Math.abs(vx)>speed&&d!==dir){if(dir)flips.push(t);dir=d;}flips=flips.filter(f=>t-f<within);return flips.length;};
+}
