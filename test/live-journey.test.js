@@ -250,7 +250,7 @@ test('a launched issue\'s timeline starts with the agent\'s local stages before 
   const out=new Function('JS',`${stage}${src};return tlStages;`)(JS)(run,Date.parse('2026-10-19T15:45:00Z'));
   assert.deepEqual(out.map(s=>[s.label,new Date(s.a).toISOString().slice(11,19),s.b&&new Date(s.b).toISOString().slice(11,19)]),
     [['preparing','15:40:00','15:40:30'],['reading the issue','15:40:30','15:41:00'],['implementing','15:41:00','15:43:57'],['testing locally','15:43:57',null]],'one segment per stage, the current one open');
-  assert.match(app,/const d=pr\.issue\?\(run\?\.startedAt\?\{laps:\[\{oid:'',title:pr\.title,at:run\.startedAt\}\],since:run\.startedAt\}:null\):lapsFor\(pr\);/,'no push history is asked for an issue with no PR');
+  assert.match(app,/const d=pr\.issue\?\(run\?\.startedAt\?\{laps:\[\{oid:'',title:pr\.title,at:run\.startedAt\}\],since:run\.startedAt\}:null\):headLap\(pr,lapsFor\(pr\)\);/,'no push history is asked for an issue with no PR');
   assert.match(app,/jlTimeline\(entry\.pr,entry\.run\)/);
 });
 
