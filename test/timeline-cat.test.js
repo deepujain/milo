@@ -104,3 +104,9 @@ test('it stands only on bars, explores bars, and scratches the glass facing you 
   assert.equal(paws.length,2);assert.ok(paws[1]-paws[0]<=10,'paws about shoulder width apart');
   assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });
+
+test('a Tricks button shows beside the cat when the pointer is near and opens its menu', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/className='tl-cat-tricks'/);assert.match(js,/tricks\.hidden=!\(near\|\|!menu\.hidden\)/);
+  assert.match(js,/if\(menu\.hidden\)openMenu\(\);else closeMenu\(\);/);assert.match(js,/Point at me for tricks/);
+});

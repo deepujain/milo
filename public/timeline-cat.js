@@ -70,11 +70,14 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap to poke it, drag to carry it, right-click for its tricks.');
  const bubble=doc.createElement('div');bubble.className='tl-cat-say';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
  const menu=doc.createElement('div');menu.className='tl-cat-menu';menu.hidden=true;menu.setAttribute('role','dialog');menu.setAttribute('aria-label','Cat tricks');menu.innerHTML=menuMarkup();
- doc.body.append(el,bubble,menu);
+ // A visible way in to its tricks: a small button that shows beside it while the pointer is near.
+ const tricks=doc.createElement('button');tricks.type='button';tricks.className='tl-cat-tricks';tricks.hidden=true;tricks.textContent='Tricks';tricks.setAttribute('aria-label','Show the cat\u2019s reactions, moods and touch tricks');
+ tricks.addEventListener('click',e=>{e.stopPropagation();if(menu.hidden)openMenu();else closeMenu();});
+ doc.body.append(el,bubble,menu,tricks);
  const voice=catVoice({win,doc});
  const b={x:0,y:0,vx:0,vy:0};
  const s={mode:'idle',face:1,vis:1,tilt:0,surf:null,walk:null,hop:null,route:null,goal:null,prepUntil:0,landUntil:0,act:null,mood:null,leaving:false,carry:null,down:null,shakes:0,after:null,nextThink:0};
- let force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,playing=null,taps=[];
+ let hinted=false,force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,playing=null,taps=[];
  const now=()=>win.performance.now(),rand=(a,c)=>a+Math.random()*(c-a),later=(ms,f)=>{const t=win.setTimeout(f,ms);timers.push(t);return t;};
  const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
  const pose=p=>set('pose',p);
@@ -150,6 +153,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function land(hit,vy){
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
+  if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('pulsar.cat.hint')){win.sessionStorage?.setItem('pulsar.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Point at me for tricks.',3200));}}catch{}}
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
  }
  function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();}
@@ -182,9 +186,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function draw(){
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
+  const near=pointer&&!['peek','carry'].includes(s.mode)&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<130;
+  tricks.hidden=!(near||!menu.hidden);if(!tricks.hidden)tricks.style.transform=`translate(${(sc.box.left+b.x+CAT_W/2-6).toFixed(1)}px,${(sc.box.top+b.y-CAT_H-20).toFixed(1)}px)`;
   if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12).toFixed(1)}px)`;}}
  }
- function hide(){el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){tricks.hidden=true;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -252,7 +258,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   stopAll();if(t.dataset.catAct){if(s.mood)mood(null);const r=REACTIONS.find(x=>x[0]===t.dataset.catAct);act(r[0],r[2]);}
   else if(t.dataset.catMood)mood(t.dataset.catMood);else if(t.dataset.catTouch)touch(t.dataset.catTouch);paintMenu();});
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden)closeMenu();});
- doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!el.contains(e.target))closeMenu();},true);
+ doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!el.contains(e.target)&&e.target!==tricks)closeMenu();},true);
  // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
  const meter=shakeMeter();let hold=0;
  doc.addEventListener('pointermove',e=>{if(!sc)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
