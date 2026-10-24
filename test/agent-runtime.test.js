@@ -46,10 +46,12 @@ test('agent selection defaults to Codex and Codex command construction is unchan
  const {selectedAgent,agentCommand,agentResumeCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
  assert.equal(selectedAgent({}),'codex');assert.equal(selectedAgent({agent:'unknown'}),'codex');assert.equal(selectedAgent({agent:'cursor'}),'cursor');
  const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'ignored',prompt:'task'});
- assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-c','model_reasoning_effort="high"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
+ assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-c','model_reasoning_effort="xhigh"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
  assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
  assert.ok(!agentCommand({readOnly:true,cwd:'/w',prompt:'p'}).args.some(a=>a.startsWith('model_reasoning_effort')));
- assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args.includes('model_reasoning_effort="high"'));
+ assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args.includes('model_reasoning_effort="xhigh"'));
+ assert.ok(agentCommand({readOnly:false,cwd:'/w',prompt:'p',effort:'max'}).args.includes('model_reasoning_effort="max"'),'the chosen effort reaches Codex');
+ assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p',effort:'bogus'}).args.includes('model_reasoning_effort="xhigh"'),'an unknown effort falls back to the default');
  assert.ok(agentCommand({readOnly:false,cwd:'/root',dirs:['/a'],gitDirs:['/a/.git'],prompt:'t'}).args.includes('sandbox_workspace_write.writable_roots=["/a/.git"]'));
  assert.ok(!agentCommand({readOnly:true,cwd:'/root',gitDirs:['/a/.git'],prompt:'t'}).args.some(a=>a.includes('writable_roots')));
 });

@@ -5258,7 +5258,7 @@ function cursorModels(){
 const modelLabel=id=>id?cursorModels().find(m=>m.id===id)?.label||id:'';
 function agentSummary(){
  const model=state.settings?.model||'';
- return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:'Codex · Codex default model';
+ return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${connections?.codex?.model||'Codex default model'} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
 }
 function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
 function modelOptions(){
@@ -5275,7 +5275,13 @@ function agentSetupSteps(id,c){
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Cursor CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Cursor in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
 function agentModelRow(id,c){
- if(id==='codex')return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">Codex default</span><small>Codex uses the default model from your Codex sign-in.</small></div>`;
+ if(id==='codex'){
+  const efforts=c?.efforts||['high','xhigh','max','ultra'],effort=state.settings?.codexEffort||'xhigh';
+  return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">${esc(c?.model||'Codex default')}</span><small>The model your Codex sign-in uses.</small>
+  <label class="agent-model-label" for="codex-effort-button">Reasoning for repairs and Goals</label>
+  ${themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:effort,options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))})}
+  <small>Higher effort takes longer per round and needs fewer rounds. Reviews keep the Codex default.</small></div>`;
+ }
  const note=!c?'Checking models…':c.modelSource==='cli'?'High or medium recommendations, plus other releases from the last six months. Unverified release dates are hidden.':'Cursor could not list models, so a default list is shown.';
  return `<div class="agent-model"><label class="agent-model-label" for="agent-model-button">Model</label>
   ${modelGroups(cursorModels()).flatMap(([,list])=>list).length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
@@ -5298,7 +5304,7 @@ function agentCard(id,c){
   ${agentSetupSteps(id,c)}
  </div>`;
 }
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Pulsar now runs with ${AGENT_NAMES[data.agent]}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Pulsar now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs and Goals now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,p=project(),theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
@@ -5844,6 +5850,7 @@ const changes={
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Pulsar now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
+ codexEffort:t=>saveAgent({codexEffort:t.value}),
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
