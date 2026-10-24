@@ -205,7 +205,7 @@ test('CI failing the same way on other open PRs is tied to its fix instead of re
  assert.equal(find.resume,true);assert.match(find.signature,/^Shared failure on abc1234: /);
  assert.match(find.message,/fail the same way right now on other open PRs \(#13651, #13662\)/);assert.match(find.message,/name it as #N/);
  const found=goalDecision({entry:{outcome:'upstream',next:'wait-upstream',reason:'Fixed by open #13681.'},pr:p,round:3,rounds:[{signature:find.signature}],shared});
- assert.equal(found.stop,'blocked');assert.deepEqual(found.dependsOn,[13681]);assert.equal(found.quiet,true);
+ assert.equal(found.stop,'blocked');assert.deepEqual(found.dependsOn,[13681]);assert.equal(found.ci,true);
  const reused=goalDecision({entry,pr:p,round:2,shared:{...shared,dep:{numbers:[13681],from:13662}}});
  assert.equal(reused.stop,'blocked');assert.deepEqual(reused.dependsOn,[13681]);assert.deepEqual(reused.jobs,[name]);assert.match(reused.reason,/found for #13662/);
  const once=goalDecision({entry,pr:p,round:2,shared:{checks:{[name]:[13651]},dep:null}});
@@ -214,7 +214,7 @@ test('CI failing the same way on other open PRs is tied to its fix instead of re
  assert.match(mixed.message,/Also failing right now on other open PRs, so outside this PR; do not repair or rerun them: PR build/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const direct=first\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
- assert.match(server,/if \(!open\.length \|\| d\.quiet \|\|/,'a shared outage is recorded without a PR comment');
+ assert.match(server,/dependencyComment\(\{ jobs: d\.jobs, head: pr\.headRefOid, open, ci: d\.ci \}\)/,'a shared outage names its fix once on the PR');
 });
 
 test('a review gate repair sweeps the whole change against the gate before its one push',()=>{
@@ -533,10 +533,12 @@ test('runs, PRs and queued work saved under loop load as Goal',async()=>{
 test('a Goal blocked on another open PR names it once on the PR and carries on when it closes',()=>{
  assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);
  const one=dependencyComment({jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],head:'c79eb30aa',open:[{number:13597}]});
- assert.equal(one,'E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 the same way after a rerun, outside this change. It depends on #13597, which is still open. I\'ll rerun E2E here once it lands.');
+ assert.equal(one,'Blocked on #13597, which is still open: E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 outside this change. I\'ll pick this back up once it lands.');
  assert.doesNotMatch(one,/[\u2014\u2013]|Pulsar/);
- assert.match(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),/`A`, `B` fail on abc .* They depend on #1 and #2, which are still open\. I'll rerun E2E here once they land\./);
+ assert.equal(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),'Blocked on #1 and #2, which are still open: E2E `A`, `B` fail on abc outside this change. I\'ll pick this back up once they land.');
+ assert.equal(dependencyComment({jobs:['npm audit'],head:'abc',open:[{number:3}],ci:true}),'Blocked on #3, which is still open: `npm audit` fails on abc outside this change. I\'ll pick this back up once it lands.');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const said = dependencyFrom\(pr\.comments \|\| \[\], pr\.headRefOid\), already = said && open\.every/,'a fix already named on the head is not commented again');
  assert.match(server,/if\(d\.dependsOn\?\.length\)await noteDependency\(run,pr,d\)/);
  assert.match(server,/policy\.some\(l => l\.id === 'ai-no-replies'\) \|\| record\.dependencyNote === key/);
  assert.match(server,/atDependency = Boolean\(last\) && deps\.length > 0 && \(await depStates\(pr\.repo, deps\)\)\.every\(x => x && x\.state !== 'open'\)/);

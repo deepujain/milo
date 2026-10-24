@@ -1095,7 +1095,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   delete run.goal.waitingFor;
   if(d.stop){
-   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,quiet:d.quiet};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci};
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
@@ -1965,12 +1965,13 @@ async function noteDependency(run, pr, d) {
   const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
   const waits = open.map(x => `#${x.number}`).join(', ');
   if (open.length) record.dependsOn = { head: pr.headRefOid, numbers: open.map(x => x.number), jobs: d.jobs || [], at: new Date().toISOString() };
-  // An outage many PRs share is not news on any one of them, so it is recorded without a comment.
-  if (!open.length || d.quiet || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
+  // One comment per head and fix, including one already on GitHub from an earlier server or by hand.
+  const said = dependencyFrom(pr.comments || [], pr.headRefOid), already = said && open.every(x => said.numbers.includes(x.number));
+  if (!open.length || already || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
     if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
     store.save(); broadcast(); return;
   }
-  await gh(['pr', 'comment', String(pr.number), '-R', pr.repo, '--body', dependencyComment({ jobs: d.jobs, head: pr.headRefOid, open })]);
+  await gh(['pr', 'comment', String(pr.number), '-R', pr.repo, '--body', dependencyComment({ jobs: d.jobs, head: pr.headRefOid, open, ci: d.ci })]);
   record.dependencyNote = key;
   addProgress(run, 'result', `Commented on #${pr.number} that it waits on ${waits}; Pulsar starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
   event('goal', `Commented on #${pr.number}: it waits on ${waits}.`, pr.id);
