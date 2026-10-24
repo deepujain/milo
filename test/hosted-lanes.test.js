@@ -191,10 +191,13 @@ test('the readiness matrix is a flow of stations in the order they happen, with 
   assert.match(app,/\['green','skipped'\]\.includes\(tone\)\?`<details class="rflow-fold"/,'passed and skipped steps fold to one line');
 });
 
-test('a stopped Goal names the open fix it waits on, linked, instead of handed back',async()=>{
+test('a round ends passed or failed, and the open fix the Goal waits on is the next step beside it',async()=>{
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.doesNotMatch(app,/'Handed back'/);
-  assert.match(app,/if\(end\.dependsOn\?\.length\)return \['wait',`Waiting on \$\{end\.dependsOn\.map\(n=>`#\$\{n\}`\)\.join\(', '\)\}`\];/);
+  assert.doesNotMatch(app,/`Waiting on \$\{end\.dependsOn/,'waiting is not a round result');
+  assert.match(app,/if\(PASSED_END\.has\(end\.kind\)\)return \['pass','Passed'\];/);
+  assert.match(app,/return \['fail','Failed'\];/);
+  assert.match(app,/const next=deps\?`Next round when \$\{deps\} lands`/);
   assert.match(app,/href="https:\/\/github\.com\/\$\{esc\(pr\.repo\)\}\/pull\/\$\{esc\(n\)\}"/,'the row links the fix');
   assert.equal((app.match(/goalEndBox\(run\.goal\.end\)/g)||[]).length,2,'timeline and row use the same words');
 });
