@@ -43,7 +43,8 @@ test('a failed dispatched run blocks after promotion even with every attached ch
  assert.match(dispatchMembers(pr).at(-1).note,/Setup failed \(generate-matrix\), so its tests did not run.*matched to this head by PR number and start time/);
  assert.equal(x.rows.find(r=>r.id==='protection').state,'pending');
  const draft=readiness({...pr,isDraft:true},facts);
- assert.notEqual(draft.summary.state,'blocked','a draft can still be marked ready');
+ assert.equal(draft.summary.state,'blocked','a failure already on this head blocks the draft too');
+ assert.equal(draft.canMarkReady,false);assert.match(draft.summary.detail,/It blocks once the PR leaves draft\.$/);
 });
 
 test('an E2E rerun that failed after the agent said wait for review replaces that step',()=>{
@@ -89,7 +90,10 @@ test('E2E in CI and container images gate after promotion though branch rules do
  const x=readiness(pr,facts),row=x.rows.find(r=>r.id==='checks:e2e');
  assert.equal(row.after,'qualification');assert.equal(row.draft,'advisory');
  assert.equal(x.summary.state,'blocked');assert.equal(x.summary.gate,'checks:e2e');
- assert.notEqual(readiness({...pr,isDraft:true},facts).summary.state,'blocked');
+ const draft=readiness({...pr,isDraft:true},facts);
+ assert.equal(draft.summary.state,'blocked');assert.equal(draft.summary.facets[1].label,'Qualification failed','banner and verdict agree');
+ const green=readiness({...pr,isDraft:true,statusCheckRollup:[check('unit')]},facts);
+ assert.equal(green.summary.state,'eligible','qualification not run yet still leaves the draft eligible');
 });
 
 test('a head with no dispatched E2E reads as not run when other PRs here run it',()=>{
