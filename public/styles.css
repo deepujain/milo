@@ -427,6 +427,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .pr-progress small{color:var(--muted);font-size:11.5px}
 .pr-progress .pr-progress-k{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 .pr-progress .link-button{color:var(--ink-2)}
+.round-cap{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.round-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .round-chip{cursor:pointer}.round-chip:hover .badge,.round-chip:focus-visible .badge{text-decoration:underline}
 .pr-progress .gem-dot{width:6px;height:6px;box-shadow:none}
 .watch-checks{display:grid;gap:2px;min-width:0}

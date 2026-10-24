@@ -113,7 +113,10 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},roundBox:{no:10,text:'Running'},status:'x'}),'R10 Running','a PR with rounds shows its latest round box');
   assert.equal(chip({station:2,roundBox:{no:7,text:'CI failed'},status:'x'}),'R7 CI failed');
   assert.match(app,/if\(!pr\.issue&&rows\.at\(-1\)\?\.round\)tlHeads\.set\(pr\.id,\{no:rows\.at\(-1\)\.round\.no,/,'the timeline records the box the chip repeats');
-  assert.match(app,/\$\{round\?`<div class="pr-signals">\$\{round\}<\/div><div class="pr-next"><\/div><div class="pr-progress"><\/div>`:/,'a PR row with rounds shows only the round box');
+  assert.match(app,/\$\{round\|\|`<div class="pr-signals">/,'a PR row with rounds shows only its round cells');
+  assert.match(app,/<small>Time in round<\/small><span>\$\{esc\(duration\(last\.a,live\?null:run\.finishedAt\|\|run\.updatedAt\)\)\}<\/span>/,'the row shows time in the latest round');
+  assert.match(app,/data-do="followLive" data-id="\$\{esc\(pr\.id\)\}">\$\{icon\('activity'\)\}PR journey<\/button>\$\{readinessChip\(pr\)\}/,'journey link, then the readiness matrix on the right');
+  assert.match(app,/\$\{pr\.state==='OPEN'&&!round\?readinessChip\(pr\):''\}/,'readiness is not repeated under the title');
   assert.match(app,/class="link-button round-chip" data-do="followLive" data-id="\$\{esc\(pr\.id\)\}"/,'the round box opens that PR in Live');
   assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
   assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
