@@ -3382,6 +3382,8 @@ function liveList(p,all){
    e.frame={...e.frame,station:at,loop:null,tone:'amethyst',status:at===JS.change?'repairing locally':'committed locally',round:e.pr.headRefOid,
     caption:`New round from ${e.pr.headRefOid.slice(0,7)} · ${parts} not pushed.`,subs:{...keep(e.frame.subs),...(at===JS.commit&&{[JS.change]:'repaired'}),[at]:at===JS.change?'repairing':'not pushed'},subTones:keep(e.frame.subTones),
     stationTitles:keep(e.frame.stationTitles),islands:keep(e.frame.islands)};}}
+ // The chip says what the PR's latest round box on the timeline says.
+ for(const e of out)if(e.pr.state==='OPEN'&&!e.pr.issue){const box=roundBox(e.pr);if(box)e.frame={...e.frame,roundBox:box};}
  // Triage and research stay in the Research tab. A launch rides Live from Issue until its PR takes over the track, and
  // stays at Checks while its work is saved locally, until it is published or dropped. Only an issue's newest launch shows.
  const seen=new Set();
@@ -4337,6 +4339,7 @@ function tlStages(run,now){
 }
 // No purple: the timeline itself sits on a purple wash.
 const TL_AGENT_HUES=[208,184,28,330,46,196];
+const TL_GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],local:['wait','Saved, not pushed'],merged:['pass','Merged'],closed:['wait','Closed']};
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 // Self-improve and its apply runs study a landed PR and change Pulsar, not the PR, so they are not its rounds.
@@ -4430,13 +4433,14 @@ function jlTimeline(pr,run=null){
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
  const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
- const GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],local:['wait','Saved, not pushed'],merged:['pass','Merged'],closed:['wait','Closed']};
+ const GOAL_END=TL_GOAL_END;
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
  const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
    if(run.goal?.end){const [kind,text]=GOAL_END[run.goal.end.kind]||['wait','Ended'];return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?{kind:'fail',text:'Agent error',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
   return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
+ if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,text:endOf(rows.at(-1))?.text||''});
  const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&!r.self&&'pre',r.self&&'self'].filter(Boolean).join(' ');
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
@@ -4736,7 +4740,9 @@ const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="stat
 // One PR chip as Live draws it; the Map tab draws the same chips.
 // From CI to E2E a chip names the orb's station and its state, the same as the stage shows; elsewhere the frame's status.
 // Hosted stations run side by side, so once one fails the chip names every failed station, then every one still running.
+// A PR Pulsar has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed.
 function chipStatus(f){
+ if(f.roundBox)return `R${f.roundBox.no} ${f.roundBox.text}`;
  if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
  // Exit draft is a step Pulsar takes once the rest is green, not a check that runs or fails.
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
@@ -4747,6 +4753,18 @@ function chipStatus(f){
  if(old(f.station))return `${name(f.station)} ${f.idle?'waiting':'running'}`;
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
+}
+/* The latest round box of the PR's timeline, {no,text}: what the timeline drew last, else the same rules without the
+   push history (the timeline loads that only for a PR it shows): running, interrupted, how its Goal ended, finished. */
+const tlHeads=new Map();
+function roundBox(pr){
+ const starts=prStarts(pr),no=starts.length;if(!no)return null;
+ const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text)return drawn;
+ const run=starts.at(-1).run;
+ if(run.status==='running')return {no,text:'Running'};
+ if(run.status==='stopped')return {no,text:'Interrupted'};
+ if(run.goal?.end)return {no,text:(TL_GOAL_END[run.goal.end.kind]||['','Ended'])[1]};
+ return {no,text:run.status==='failed'?'Agent error':'Finished'};
 }
 /* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
    getting closer to ready for review. Dispatches, reruns, merges and the Advisor's re-review after each push are a
