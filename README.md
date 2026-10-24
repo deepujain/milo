@@ -1,5 +1,7 @@
 # kokoro
 
+![kokoro](docs/screenshots/kokoro.png)
+
 **AI Agentic Engineering.**
 
 Bring your projects, pull requests, and engineering skills into one place.
@@ -290,6 +292,15 @@ kokoro kept, marked partial. A side feed shows live GitHub updates.
   and stars (Crayon). An approved review sprays candies too (pumpkins at
   Halloween, crayons in Crayon). Real celebrations
   need a newly confirmed GitHub merge or approval.
+- **The cat** lives on the Live timeline. It walks and hops along the round
+  bars, hangs off a bar's end and drops to one below, and scrolls the timeline
+  to check rounds out of view. Now and then it slips out of the timeline and
+  comes back on one of its nine lives. Tap it for the paw menu of tricks and
+  moods; the trick it is doing shows in a caption over its head.
+
+  | Paw menu | Trick caption | Hanging on | Nine lives |
+  | --- | --- | --- | --- |
+  | ![Cat paw menu](docs/screenshots/cat-ring.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) | ![Cat hanging off a bar](docs/screenshots/cat-hang.png) | ![Cat back on its nine lives](docs/screenshots/cat-nine-lives.png) |
 - **Record** on a Live journey replays it and saves a 1440p, 60 fps video named
   like `nemoclaw-pr-12491.mp4`.
 - Responsive layouts and reduced-motion support throughout.
