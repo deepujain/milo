@@ -1115,7 +1115,7 @@ function projectWorkspace(p){
 
 function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&runInProject(r,p));}
 const PR_GROUP_TONE={you:'amber',motion:'purple',watching:'blue',waiting:'muted'};
-const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',motion:'A Pulsar run or CI is working on it',watching:'Another agent owns these. Pulsar only reports their checks',waiting:'A reviewer, maintainer or upstream PR has it, longest wait first'};
+const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',watching:'Another agent owns these. Pulsar only reports their checks'};
 function prWorkspace(p){
  const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
@@ -1139,7 +1139,7 @@ function prWorkspace(p){
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
   ${ui.prFilter==='closed'?`<p class="hint pad">Last ${plural(ui.closedWeeks,'week')}, since ${esc(shortDay(closedSince()))}. Closed PRs can be used for Learn, Explain and Reload.</p>`:''}
-  ${ui.prFilter==='open'&&open.length?groups.filter(g=>g.rows.length).map(g=>`<section class="pr-group pr-group-${g.id}" aria-label="${esc(g.label)}"><h4 class="pr-group-head">${gemDot(PR_GROUP_TONE[g.id])}${esc(g.label)}<span class="count">${g.rows.length}</span><small>${esc(PR_GROUP_HINT[g.id])}</small></h4><div class="pr-list" role="list">${g.rows.map(r=>workspaceRow(r.pr)).join('')}</div></section>`).join('')
+  ${ui.prFilter==='open'&&open.length?groups.filter(g=>g.rows.length).map(g=>`<section class="pr-group pr-group-${g.id}" aria-label="${esc(g.label)}"><h4 class="pr-group-head">${gemDot(PR_GROUP_TONE[g.id])}${esc(g.label)}<span class="count">${g.rows.length}</span>${PR_GROUP_HINT[g.id]?`<small>${esc(PR_GROUP_HINT[g.id])}</small>`:''}</h4><div class="pr-list" role="list">${g.rows.map(r=>workspaceRow(r.pr)).join('')}</div></section>`).join('')
    :`<div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>`}
   ${ui.prFilter==='closed'&&closedReady?`<button class="load-more" data-do="olderClosed" ${ui.historyLoading?'disabled':''}>${ui.historyLoading?'Loading…':`Show last ${plural(ui.closedWeeks+1,'week')} · since ${esc(shortDay(closedSince(ui.closedWeeks+1)))}`}</button>`:''}
  </section>
