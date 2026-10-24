@@ -76,7 +76,8 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/waiting:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');
   assert.match(app,/localStorage\.setItem\('kokoro\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
   assert.match(server,/'\/cat-game\.js':'cat-game\.js'/);
-  assert.match(cat,/fellOut as outOfCourse/,'the cat\'s own fall-out does not shadow the game\'s');
+  assert.match(cat,/fellOut:outOfCourse/,'the cat\'s own fall-out does not shadow the game\'s');
+  assert.match(cat,/const GAME=await import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\);/,'a server that cannot serve the game still shows the cat');
   assert.match(cat,/if\(!k\)return;e\.preventDefault\(\);/,'Space and the arrows never scroll the page while playing');
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);
   assert.match(css,/@media \(pointer:coarse\) and \(hover:none\)\{\.jl-tl-game\{display:none\}\}/,'without a keyboard there is no Game switch');

@@ -1,5 +1,5 @@
-// A fluffy cat that comes out on the Agent Timeline while the PR's Goal waits on GitHub, and leaves when an agent starts
-// working again. The timeline's bars are its climbing frame: it walks, crouches and hops between them under real physics
+// A fluffy cat that comes out on the Agent Timeline in the Game page style, whatever the PR is doing, and leaves in
+// any other style. The timeline's bars are its climbing frame: it walks, crouches and hops between them under real physics
 // (cat-physics.js), climbs through lower bars to reach a high one, pounces on a bar that is still running, grooms,
 // scratches the screen and naps. It hangs off the end of a bar and drops onto one below, and now and then slips off one
 // and comes back on its next life. Heading to the edge of a timeline that scrolls, it scrolls the rounds out of sight
@@ -11,7 +11,9 @@
 import {CAT_W,CAT_H,G,STEP,MAX_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter,edgeSpots,HANG} from './cat-physics.js'
 import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
-import {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut as outOfCourse,cleared,safeSpot,nextStage,recordBest,camera} from './cat-game.js';
+// Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
+const GAME=await import('./cat-game.js').catch(()=>null);
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera}=GAME||{};
 
 export const REACTIONS=[['hello','Hello',1900],['highfive','High five',1900],['headscratch','Head scratch',2100],['stretch','Stretch',1800],['tickle','Tickle',2300],['facepalm','Facepalm',2100],['shrug','Shrug',1700],['thumbsup','Thumbs up',1800],
  ['dance','Dance',3000],['bellydrum','Belly drum',2300],['slowclap','Slow clap',2800],['peekaboo','Peekaboo',2300],['selfhug','Self hug',2100],['flex','Flex',2000],['laugh','Laugh',2100],['sneeze','Sneeze',1800]];
@@ -389,7 +391,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
-  const on=doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
+  const on=Boolean(GAME)&&doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
   if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
   else if(g&&!on)endGame();
   sc=scene();
