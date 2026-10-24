@@ -2363,9 +2363,15 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat[data-act=groom] .ct-l4{animation:ct-lick .5s ease-in-out infinite}
 .tl-cat[data-act=groom]{--hr:14deg;--hy:1px}
 @keyframes ct-swipe{0%,100%{--a:-60deg}50%{--a:-150deg}}
-.tl-cat[data-act=scratch]{--pitch:-52deg;--hx:-6px;--hy:-6px}
-.tl-cat[data-act=scratch] .ct-l3{animation:ct-swipe .3s ease-in-out infinite}
-.tl-cat[data-act=scratch] .ct-l4{animation:ct-swipe .3s ease-in-out -.15s infinite}
+.tl-cat .ct-arms{opacity:0}
+.tl-cat .ct-arm{transform-box:view-box;transform-origin:48px 31px}
+.tl-cat .ct-bean{fill:var(--cat-pink)}
+.tl-cat :is(.ct-body,.ct-torso>[clip-path],.ct-leg){opacity:calc(1 - var(--fo,0))}
+.tl-cat[data-act=scratch]{--hy:-3px}
+.tl-cat[data-act=scratch] .ct-arms{opacity:1;transition:opacity .15s .12s}
+.tl-cat[data-act=scratch] .ct-a1{animation:ct-pull .55s ease-in-out .42s infinite}
+.tl-cat[data-act=scratch] .ct-a2{animation:ct-pull .55s ease-in-out .695s infinite}
+@keyframes ct-pull{0%,100%{transform:translateY(0)}55%,70%{transform:translateY(4px)}}
 .tl-cat[data-act=swat] .ct-l4{animation:ct-swipe .32s ease-in-out 2}
 @keyframes ct-look{0%,100%{--a:0deg}30%{--a:-12deg}70%{--a:10deg}}
 .tl-cat[data-act=look] .ct-head{animation:ct-look 2.2s ease-in-out}
@@ -2415,8 +2421,9 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 @keyframes ct-float{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-32px) scale(1.1)}}
 @keyframes ct-burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:translateY(-10px) scale(1)}}
 @keyframes ct-dust{0%{opacity:.9;transform:translateX(-50%) scaleX(.6)}100%{opacity:0;transform:translateX(-50%) scaleX(1.6) translateY(-4px)}}
-.tl-cat-claw{position:fixed;width:40px;height:40px;z-index:39;pointer-events:none;animation:ct-claw 2.6s ease-out forwards}
-.tl-cat-claw path{fill:none;stroke:rgb(120 80 160/.55);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:32;stroke-dashoffset:32;animation:ct-draw .25s ease-out forwards}
+.tl-cat-claw{position:fixed;width:11px;height:15px;z-index:39;pointer-events:none;animation:ct-claw 3.1s ease-out forwards;filter:drop-shadow(.6px .6px 0 rgb(255 255 255/.9))}
+.tl-cat-claw svg{width:100%;height:100%;overflow:visible;display:block}
+.tl-cat-claw path{fill:none;stroke:rgb(70 55 95/.55);stroke-width:.9;stroke-linecap:round;stroke-dasharray:16;stroke-dashoffset:16;animation:ct-draw .3s ease-in forwards}
 @keyframes ct-draw{to{stroke-dashoffset:0}}
 @keyframes ct-claw{0%,60%{opacity:1}100%{opacity:0}}
 .tl-cat-stars{position:fixed;z-index:41;width:32px;height:12px;pointer-events:none;animation:ct-spin 1s linear infinite;transform-origin:16px 6px}

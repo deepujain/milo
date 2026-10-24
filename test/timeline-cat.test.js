@@ -93,5 +93,14 @@ test('the cat turns through a front view instead of mirroring, and is drawn as o
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/s\.vis\+=Math\.max\(-dt\*TURN/);assert.match(js,/'--hk'/);assert.match(js,/'--fo'/);
   assert.match(CAT_SVG,/class="ct-front"/);assert.match(CAT_SVG,/clip-path="url\(#tl-cat-body\)"/);
-  assert.equal((CAT_SVG.match(/class="ct-limb"/g)||[]).length,5);
+  assert.equal((CAT_SVG.match(/class="ct-limb"/g)||[]).length,7);
+});
+
+test('it stands only on bars, explores bars, and scratches the glass facing you with its paws close together', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.doesNotMatch(js,/shelves\(/);assert.match(js,/all\.filter\(p=>p!==s\.surf&&!p\.floor\)/);
+  assert.match(js,/s\.comeback=true/);assert.match(js,/const FRONT=new Set\(\['scratch'\]\)/);
+  const paws=[...CAT_SVG.matchAll(/class="ct-arm ct-a\d"><path[^>]*\/><ellipse class="ct-paw" cx="([\d.]+)"/g)].map(m=>Number(m[1]));
+  assert.equal(paws.length,2);assert.ok(paws[1]-paws[0]<=10,'paws about shoulder width apart');
+  assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });

@@ -5,7 +5,7 @@
 // and a hard shake leaves it dizzy), and right-click or press and hold it for every reaction, mood and line it has.
 // It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
 // carry it along.
-import {CAT_W,CAT_H,G,STEP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,hopPoints,standingOn,platformsIn,shelves,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js'
+import {CAT_W,CAT_H,G,STEP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js'
 import {catVoice} from './cat-voice.js';
 
 export const REACTIONS=[['hello','Hello',1900],['highfive','High five',1900],['headscratch','Head scratch',2100],['stretch','Stretch',1800],['tickle','Tickle',2300],['facepalm','Facepalm',2100],['shrug','Shrug',1700],['thumbsup','Thumbs up',1800],
@@ -14,7 +14,7 @@ export const MOODS=[['nap','Nap'],['thinking','Thinking'],['hype','Hype'],['sulk
 export const TOUCH=[['poke','Poke'],['drag','Drag'],['shake','Shake'],['say','Say a line']];
 // The pose each act is done from; the stylesheet moves the paws, head, ears and tail on top of it.
 export const BASE={hello:'sit',highfive:'upright',headscratch:'sit',stretch:'stretch',tickle:'back',facepalm:'sit',shrug:'upright',thumbsup:'upright',dance:'upright',bellydrum:'upright',slowclap:'upright',peekaboo:'sit',
- selfhug:'upright',flex:'upright',laugh:'sit',sneeze:'sit',nap:'sleep',thinking:'sit',hype:'upright',sulk:'sit',focus:'crouch',sad:'sit',poke:'stand',dizzy:'stand',groom:'sit',scratch:'upright',swat:'stand',look:'sit',say:'sit',beg:'sit'};
+ selfhug:'upright',flex:'upright',laugh:'sit',sneeze:'sit',nap:'sleep',thinking:'sit',hype:'upright',sulk:'sit',focus:'crouch',sad:'sit',poke:'stand',dizzy:'stand',groom:'sit',scratch:'stand',swat:'stand',look:'sit',say:'sit',beg:'sit'};
 // What an act shows besides the pose, at its moment: a speech bubble, a glyph that floats up from the head, a burst at
 // the paw, or a nudge to the body.
 const FX={hello:[[250,'say','Hi!']],highfive:[[650,'paw','\u2726']],headscratch:[[300,'head','~'],[1100,'head','~']],tickle:[[200,'say','hehe'],[1200,'say','hehehe!']],facepalm:[[500,'say','\u2026']],
@@ -43,7 +43,7 @@ export const CAT_SVG=`<svg class="tl-cat-svg" viewBox="0 0 64 48" aria-hidden="t
 <g class="ct-far">${LEG(1)}</g>${LEG(2)}
 <g class="ct-part ct-torso"><g class="ct-far">${LEG(3)}</g><path class="ct-body" d="${BODY}"/><g clip-path="url(#tl-cat-body)"><ellipse class="ct-belly" cx="32" cy="37.6" rx="13" ry="4"/><ellipse class="ct-belly" cx="46" cy="31" rx="4.6" ry="6.4"/>
 <path class="ct-stripe" d="M19.4 20q1.6 4.4-.4 8.6M25.4 19.6q1.6 4.8-.2 9M31.4 19.6q1.4 4.6-.2 8.4M37.2 20.2q1.2 3.8-.4 7.2"/><path class="ct-crease" d="M15.6 33.4q2.6-6 9.4-5.4"/></g>${LEG(4)}
-<g class="ct-part ct-head"><g class="ct-front"><path class="ct-limb" d="M42.6 36h4.2l-.2 8.6h-3.8zM49.2 36h4.2l-.2 8.6h-3.8z"/><ellipse class="ct-chest" cx="48" cy="34.4" rx="8.6" ry="7.6"/><ellipse class="ct-belly" cx="48" cy="35.6" rx="4.6" ry="5.4"/><ellipse class="ct-paw" cx="44.6" cy="44.8" rx="3" ry="1.8"/><ellipse class="ct-paw" cx="51.4" cy="44.8" rx="3" ry="1.8"/></g><g class="ct-part ct-ear1">${twice('<path d="M39.6 15.4 41 3.8l6.6 7.6z"/>')}<path class="ct-ear-in" d="M41.8 12.6 42.6 7l3.2 3.6z"/></g>
+<g class="ct-part ct-head"><g class="ct-arms"><g class="ct-arm ct-a1"><path class="ct-limb" d="M39.8 30L41.4 -.4h4L44.2 30Z"/><ellipse class="ct-paw" cx="43.4" cy="-1" rx="3.1" ry="2.7"/><g class="ct-bean"><circle cx="41.9" cy="-2.3" r=".72"/><circle cx="43.4" cy="-2.8" r=".72"/><circle cx="44.9" cy="-2.3" r=".72"/><ellipse cx="43.4" cy="-.2" rx="1.5" ry="1.05"/></g></g><g class="ct-arm ct-a2"><path class="ct-limb" d="M51.8 30L50.6 -.4h4L56.2 30Z"/><ellipse class="ct-paw" cx="52.6" cy="-1" rx="3.1" ry="2.7"/><g class="ct-bean"><circle cx="51.1" cy="-2.3" r=".72"/><circle cx="52.6" cy="-2.8" r=".72"/><circle cx="54.1" cy="-2.3" r=".72"/><ellipse cx="52.6" cy="-.2" rx="1.5" ry="1.05"/></g></g></g><g class="ct-front"><path class="ct-limb" d="M42.6 36h4.2l-.2 8.6h-3.8zM49.2 36h4.2l-.2 8.6h-3.8z"/><ellipse class="ct-chest" cx="48" cy="34.4" rx="8.6" ry="7.6"/><ellipse class="ct-belly" cx="48" cy="35.6" rx="4.6" ry="5.4"/><ellipse class="ct-paw" cx="44.6" cy="44.8" rx="3" ry="1.8"/><ellipse class="ct-paw" cx="51.4" cy="44.8" rx="3" ry="1.8"/></g><g class="ct-part ct-ear1">${twice('<path d="M39.6 15.4 41 3.8l6.6 7.6z"/>')}<path class="ct-ear-in" d="M41.8 12.6 42.6 7l3.2 3.6z"/></g>
 <g class="ct-part ct-ear2">${twice('<path d="M49.4 11.4 56 3.8l1.4 11.6z"/>')}<path class="ct-ear-in" d="M51.4 10.6 54.6 7l.8 5.6z"/></g>${twice(HEAD)}<path class="ct-brow" d="M46.4 10.2l.4 3M48.2 9.8v3.2M50 10.2l-.4 3"/>
 <ellipse class="ct-blush" cx="42.4" cy="24" rx="2.2" ry="1.3"/><ellipse class="ct-blush" cx="53.8" cy="24" rx="2.2" ry="1.3"/>
 <g class="ct-eyes"><ellipse class="ct-pupil" cx="44.4" cy="19.4" rx="1.8" ry="2.4"/><ellipse class="ct-pupil" cx="52" cy="19.4" rx="1.8" ry="2.4"/><circle class="ct-shine" cx="45" cy="18.5" r=".6"/><circle class="ct-shine" cx="52.6" cy="18.5" r=".6"/></g>
@@ -51,7 +51,9 @@ export const CAT_SVG=`<svg class="tl-cat-svg" viewBox="0 0 64 48" aria-hidden="t
 <path class="ct-tear" d="M43.6 22.6c.9 1.3 1.4 2.2 1.4 2.9a1.4 1.4 0 0 1-2.8 0c0-.7.5-1.6 1.4-2.9z"/>
 <path class="ct-nose" d="M47 22.8h2.4l-1.2 1.4z"/><path class="ct-mouth" d="M48.2 24.2v.8M46.6 25.4q1.6 1 1.6-.4q0 1.4 1.6.4"/><ellipse class="ct-open" cx="48.2" cy="26.4" rx="1.9" ry="1.5"/>
 <path class="ct-whisk" d="M41 24.4l-6.4-1.2M41 26l-6.4 1M55.4 24.4l6.4-1.2M55.4 26l6.4 1"/></g></g></g></svg>`;
-const CLAW_SVG='<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 6 16 34M18 4l8 30M28 6l7 26"/></svg>';
+const CLAW_SVG='<svg viewBox="0 0 12 16" aria-hidden="true" focusable="false"><path d="M2 1.4l.5 12.6M4.8 .6l.3 14.6M7.6 .8 7.5 15M10.2 1.8l-.4 11.4"/></svg>';
+// Acts done facing the viewer.
+const FRONT=new Set(['scratch']);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const btn=(attr,[id,label])=>`<button type="button" class="tcm-b" ${attr}="${id}">${esc(label)}</button>`;
 export function menuMarkup(){
@@ -80,8 +82,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
   const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open')};});
-  const plats=platformsIn(bars,v,box),rows=[...view.querySelectorAll('.jl-tl-lane,.jl-rg-cell')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width};});
-  return {id:tl.dataset.tlId,box,plats:[...plats,...shelves(rows,v,box,plats)],floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
+  const plats=platformsIn(bars,v,box);
+  return {id:tl.dataset.tlId,box,plats,floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
  }
  // Effects, placed against the cat's head or paw on the page.
  const headAt=()=>({x:sc.box.left+b.x+s.face*14,y:sc.box.top+b.y-CAT_H+(['upright','back'].includes(el.dataset.pose)?-10:4)});
@@ -89,8 +91,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function glyph(kind,text,at){if(!sc)return;const g=doc.createElement('i');g.className=`tl-cat-fx fx-${kind}`;g.textContent=text;const p=at||headAt();g.style.left=`${p.x+rand(-6,6)}px`;g.style.top=`${p.y}px`;doc.body.append(g);win.setTimeout(()=>g.remove(),2200);}
  function say(text,ms=2200,think=false){bubble.textContent=text;bubble.classList.toggle('think',think);bubble.hidden=false;bubbleUntil=think?Infinity:now()+ms;}
  const hush=()=>{bubble.hidden=true;bubbleUntil=0;};
- function claws(){if(!sc)return;for(let i=0;i<2;i++)later(250+i*700,()=>{if(s.act?.name!=='scratch'||!sc)return;const m=doc.createElement('i');m.className='tl-cat-claw';m.innerHTML=CLAW_SVG;const p=pawAt();
-  m.style.left=`${p.x-20+s.face*10+rand(-5,5)}px`;m.style.top=`${p.y-30+rand(-5,5)}px`;doc.body.append(m);win.setTimeout(()=>m.remove(),2600);});}
+ function claws(){let n=0;const pull=()=>{if(s.act?.name!=='scratch'||!sc)return;const paw=el.querySelector(`.ct-a${1+n%2} .ct-paw`)?.getBoundingClientRect();n++;
+  if(paw&&paw.width){const m=doc.createElement('i');m.className='tl-cat-claw';m.innerHTML=CLAW_SVG;m.style.left=`${(paw.left+paw.width/2-6).toFixed(1)}px`;m.style.top=`${(paw.top+paw.height*.4).toFixed(1)}px`;doc.body.append(m);win.setTimeout(()=>m.remove(),3200);}
+  later(275,pull);};later(420,pull);}
  function stars(){if(!sc)return;const g=doc.createElement('i');g.className='tl-cat-stars';g.innerHTML='<b>\u2605</b><b>\u2605</b><b>\u2605</b>';doc.body.append(g);
   const follow=()=>{if(!g.isConnected||!sc)return;const p=headAt();g.style.left=`${p.x-16}px`;g.style.top=`${p.y-6}px`;win.requestAnimationFrame(follow);};follow();win.setTimeout(()=>g.remove(),2600);}
  function fx(name){for(const [ms,kind,text] of FX[name]||[])later(ms,()=>{if(s.act?.name!==name&&s.mood!==name)return;
@@ -100,8 +103,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function clearTimers(){for(const t of timers)win.clearTimeout(t);timers=[];}
  // An act holds the cat still for its length; a mood holds until it is tapped off.
  function act(name,ms){if(['air','carry','peek'].includes(s.mode))return false;
-  clearTimers();voice.purrOff();s.route=null;s.goal=null;s.walk=null;s.mode='idle';s.act={name,until:now()+ms};set('act',name);pose(BASE[name]||'stand');fx(name);sound(name);if(name==='scratch')claws();return true;}
- function endAct(){if(s.act)voice.purrOff();s.act=null;set('act',null);if(!s.mood)pose('stand');}
+  clearTimers();voice.purrOff();s.route=null;s.goal=null;s.walk=null;s.mode='idle';s.front=FRONT.has(name);s.act={name,until:now()+ms};set('act',name);pose(BASE[name]||'stand');fx(name);sound(name);if(name==='scratch')claws();return true;}
+ function endAct(){if(s.act)voice.purrOff();s.front=false;s.act=null;set('act',null);if(!s.mood)pose('stand');}
  function mood(name){
   const off=s.mood===name||!name;clearTimers();hush();voice.purrOff();s.mood=off?null:name;set('mood',s.mood);s.act=null;set('act',null);s.route=null;s.walk=null;s.hop=null;if(s.mode==='walk'||s.mode==='prep')s.mode='idle';
   pose(s.mood?BASE[s.mood]:'stand');paintMenu();
@@ -131,9 +134,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  }
  function goTo(target,goal={}){const r=route(all,s.surf,target);if(!r?.length)return false;s.route=r;s.goal=goal;return nextHop();}
  function think(){
+  if(s.surf?.floor){const bars=all.filter(p=>!p.floor).sort((p,q)=>Math.abs((p.l+p.r)/2-b.x)-Math.abs((q.l+q.r)/2-b.x));
+   for(const t of bars)if(goTo(t))return true;
+   if(bars.length&&gemRect()){s.leaving=true;s.comeback=true;return true;}}
   const a=pickWeighted(Math.random());
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
-  if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf);
+  if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor);
    const t=pool[Math.floor(Math.random()*pool.length)];if(t&&goTo(t,{pounce:a==='pounce'&&t.open}))return true;
    return walkTo(rand(s.surf.l,s.surf.r));}
   if(a==='sit'){if(Math.random()<.2)later(400,()=>s.act?.name==='look'&&voice.call(Math.random()<.5?'mew':'meow'));return act('look',rand(2200,4200));}
@@ -149,7 +155,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();}
  // Turning around takes a moment: the body narrows to a front view with its head kept round, then widens facing the other way.
  function tick(dt){
-  s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,s.face-s.vis));
+  const aim=s.front?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));
   const t=now(),edgeL=s.leaving?-Infinity:sc.left,edgeR=s.leaving?Infinity:sc.right;
   if(s.mode==='peek'){peekStep();return;}
   if(s.mode==='carry'){carryStep(b,dt,s.carry);b.y=Math.min(b.y,sc.floor);s.tilt=Math.max(-28,Math.min(28,b.vx*.035));return;}
@@ -159,7 +165,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
-  if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){el.hidden=true;hide();}return;}
+  if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){const back=s.comeback;el.hidden=true;hide();if(back&&want())enter();}return;}
   if(s.mode==='walk'){const r=walkStep(b.x,b.vx,s.walk.x,s.walk.pace,dt);b.x=r.x;b.vx=r.v;if(Math.abs(r.v)>8)s.face=r.v>0?1:-1;if(r.done)arrived();return;}
   b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;
   if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to);set('act',null);
@@ -178,7 +184,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
   if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12).toFixed(1)}px)`;}}
  }
- function hide(){el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -204,14 +210,14 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(r){Object.assign(b,{vx:0,vy:0});Object.assign(s,{mode:'peek',peek:{t0:now()},face:1,vis:1,leaving:false,surf:null,walk:null});peekAt(r,16);el.hidden=false;pose('stand');clipToGem();return;}
   Object.assign(b,{x:sc.left-CAT_W,y:sc.floor,vx:0,vy:0});Object.assign(s,{surf:all[0],mode:'walk',face:1,vis:1,leaving:false,walk:{x:sc.left+rand(40,180),pace:TROT}});el.hidden=false;pose('walk');
   if(reducedMotion()){b.x=sc.left+60;s.mode='idle';s.walk=null;set('act','nap');pose('sleep');}}
+ const want=()=>Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;sc=scene();
-  const want=Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
   if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2);}
   if(!sc){if(!el.hidden){el.hidden=true;hide();}}
-  else if(want&&el.hidden)enter();
-  else if(want&&s.leaving)s.leaving=false;
-  else if(!want&&!el.hidden&&!s.leaving){if(reducedMotion()){el.hidden=true;hide();}else{hide();s.leaving=true;}}
+  else if(want()&&el.hidden)enter();
+  else if(want()&&s.leaving&&!s.comeback)s.leaving=false;
+  else if(!want()&&!el.hidden&&!s.leaving){if(reducedMotion()){el.hidden=true;hide();}else{hide();s.leaving=true;}}
   // A step that throws resets the cat to standing rather than stopping the loop that animates it.
   if(sc&&!el.hidden){try{acc+=dt;while(acc>=STEP){tick(STEP);acc-=STEP;}if(!el.hidden)draw();}catch(e){acc=0;Object.assign(s,{mode:'air',walk:null,hop:null,route:null,carry:null});win.console?.error?.(e);}}
   if(el.hidden){last=0;acc=0;win.setTimeout(()=>win.requestAnimationFrame(frame),700);}else win.requestAnimationFrame(frame);
