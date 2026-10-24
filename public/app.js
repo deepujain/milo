@@ -4550,7 +4550,7 @@ function jlTimeline(pr,run=null){
   </div></div>`;};
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}" data-play="${esc(JSON.stringify([...shown].reverse().map(r=>[x(r.from),x(Math.min(r.to,now))])))}">
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
-   <span class="jl-tl-key">${TL_ROWS.filter(([,k])=>k!=='ready').map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
+   <span class="jl-tl-key">${TL_ROWS.filter(([i,k])=>k!=='ready'&&(k==='agent'||!jlHidden.has(i))).map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
    ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
@@ -4667,7 +4667,7 @@ function jlTrack({key,arcs,at,chain=false}){
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${jlFrac(a)*100}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   <i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>
+   ${parShown().length<2?'':`<i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>`}
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
@@ -4846,18 +4846,23 @@ function stationsUnused(p){
  if(!read.length)return out;
  if(!read.some(x=>x.readiness.rows.some(r=>STATION_OF(r)===JS.review&&r.id!=='human')))out.add(JS.review);
  if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
+ // Image builds and E2E are a project's own workflows: a project none of whose PRs ever reported them has no such station.
+ const has=test=>read.some(x=>x.readiness.rows.some(test));
+ if(!has(r=>IMAGE_ROWS.includes(r.id)))out.add(JS.images);
+ if(!has(r=>r.id==='dispatch'||r.id==='checks:e2e'))out.add(JS.e2e);
  // A project whose PRs open ready for review never leaves draft.
  if(!projectPRs(p).some(x=>x.isDraft||x.readiness?.rows?.some(r=>r.id==='promotion'&&r.applicability==='required')))out.add(JS.ready);
  return out;
 }
 function journeyLive({compact=false,project=null}={}){
  // Leaving draft is an event on the line, not a station the PR waits at.
- jlHidden=new Set([JS.ready,...(compact?stationsUnused(project):[])]);
  const live=compact?liveEntries(project,{all:true}):journeyResolve(),isLive=compact||jl.mode==='live',moving=live.filter(e=>e.motion).length;
  if(compact&&!live.length)return '';
  // A launch that opened its PR hands the selection to that PR; anything else gone falls back to the first entry.
  if(isLive&&!live.some(e=>e.pr.id===jl.livePr)){const was=jl.livePr.startsWith('issue:')&&jl.livePr.slice(6),pr=was&&live.find(e=>!e.issue&&linkedIssues(e.pr).some(c=>c.url===was||`https://github.com/${e.pr.repo}/issues/${c.number}`===was));jl.livePr=(pr||live[0])?.pr.id||'';}
  const entry=live.find(e=>e.pr.id===jl.livePr);
+ // Each project shows the stations its PRs pass through; the guide's demo shows them all.
+ jlHidden=new Set([JS.ready,...(isLive?stationsUnused(compact?project:project||(entry&&!entry.issue?projectOf(entry.pr):null)):[])]);
  const m=isLive?null:JOURNEY_MODES[jl.mode],frames=isLive?[]:journeyScenes[jl.mode];
  const arcs=isLive?[]:m.arcs;
  const facts=isLive?[entry?.pr.headRefOid?jlCommitFact(entry):'',entry?.pr.state==='OPEN'?jlLapsFact(entry.pr,entry.frame?.round===entry.pr.headRefOid):'',entry?.run?.permissions?`<span class="jl-fact ${entry.run.permissions.publish?'':'off'}"><i></i>${entry.run.permissions.publish?'May push repairs':'Stays local'}</span>`:'']:m.facts.map(t=>`<span class="jl-fact"><i></i>${t}</span>`);

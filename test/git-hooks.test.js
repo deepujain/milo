@@ -89,7 +89,7 @@ test('the timeline picks 12, 6, 3 or 1 hours back, 1 by default and after a clic
 
 test('the timeline key has no Exit draft chip', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/<span class="jl-tl-key">\$\{TL_ROWS\.filter\(\(\[,k\]\)=>k!=='ready'\)/);
+  assert.match(app,/<span class="jl-tl-key">\$\{TL_ROWS\.filter\(\(\[i,k\]\)=>k!=='ready'&&/);
 });
 
 test('a Goal round resumed on its last push is repairing, so Live does not show the stations ahead from that push', () => {

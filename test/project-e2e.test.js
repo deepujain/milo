@@ -33,7 +33,7 @@ test('a station a project does not use leaves the journey and the others keep th
  assert.deepEqual([0,6,8,10].map(u=>+less(u).toFixed(4)),[0,+(6/9).toFixed(4),+(7/9).toFixed(4),1]);
  assert.equal(less(7),less(8),'a hidden station sits where the next shown one is');
  assert.ok(less(6.5)>less(6)&&less(6.5)<less(8),'travel between shown stations stays in order');
- assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(compact\?stationsUnused\(project\):\[\]\)\]\)/,'leaving draft is an event on the line, never a station');
+ assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(/,'leaving draft is an event on the line, never a station');
  assert.match(app,/if\(!projectPRs\(p\)\.some\(rabbitSeen\)\)out\.add\(JS\.rabbit\)/,'CodeRabbit leaves a project whose PRs show no CodeRabbit');
  assert.match(app,/r\.id==='coderabbit'\|\|r\.id==='findings'&&r\.tally\?\.rabbit>0/,'a gate Pulsar could not assess still counts');
  assert.match(app,/const parShown=\(\)=>PARALLEL\.filter\(i=>!jlHidden\.has\(i\)\)/);
