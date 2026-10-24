@@ -2198,3 +2198,95 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-loop p b{margin-right:6px;color:#b45309}
 .jl-tl-loop small{flex:none;font-size:11.5px;color:var(--muted)}
 .jl-tl-loop .button{flex:none}
+
+/* The timeline cat (timeline-cat.js). Poses are a data attribute; the SVG faces right and --face mirrors it. */
+.tl-cat{position:fixed;left:0;top:0;width:56px;height:42px;z-index:40;cursor:grab;touch-action:none;user-select:none;--cat-fur:#f7c891;--cat-shade:#eaa564;--cat-line:#8a5530;--cat-cream:#fff3e2;--cat-pink:#f49fb0;filter:drop-shadow(0 3px 2px rgb(60 30 10/.18))}
+.tl-cat[hidden]{display:none}
+.tl-cat[data-pose=dangle]{cursor:grabbing}
+.tl-cat-svg{width:100%;height:100%;overflow:visible;display:block}
+.tl-cat .ct-flip{transform:scaleX(var(--face,1));transform-origin:32px 24px;transition:transform .12s}
+.tl-cat .ct-edge{fill:var(--cat-line);stroke:var(--cat-line);stroke-width:2.4;stroke-linejoin:round}
+.tl-cat .ct-fur{fill:var(--cat-fur)}
+.tl-cat .ct-belly{fill:var(--cat-cream)}
+.tl-cat .ct-stripe{fill:none;stroke:var(--cat-shade);stroke-width:2;stroke-linecap:round}
+.tl-cat .ct-ear-in,.tl-cat .ct-nose{fill:var(--cat-pink)}
+.tl-cat .ct-blush{fill:var(--cat-pink);opacity:.45}
+.tl-cat .ct-eye{fill:#2b1a10;transform-box:fill-box;transform-origin:center;animation:ct-blink 4.6s infinite}
+.tl-cat .ct-shine{fill:#fff}
+.tl-cat .ct-shut{fill:none;stroke:#2b1a10;stroke-width:1.2;stroke-linecap:round;opacity:0}
+.tl-cat .ct-mouth,.tl-cat .ct-whisk{fill:none;stroke:var(--cat-line);stroke-width:.8;stroke-linecap:round}
+.tl-cat .ct-whisk{opacity:.7}
+.tl-cat .ct-leg rect{fill:var(--cat-fur);stroke:var(--cat-line);stroke-width:1.2}
+.tl-cat .ct-far rect{fill:var(--cat-shade)}
+.tl-cat .ct-sock{fill:var(--cat-cream)}
+.tl-cat .ct-leg,.tl-cat .ct-torso,.tl-cat .ct-head,.tl-cat .ct-tail{transform-box:fill-box;transition:transform .18s,opacity .18s}
+.tl-cat .ct-leg{transform-origin:50% 8%}
+.tl-cat .ct-torso{transform-origin:12% 85%}
+.tl-cat .ct-head{transform-origin:30% 90%}
+.tl-cat .ct-tail{transform-origin:100% 100%;animation:ct-tail 2.4s ease-in-out infinite}
+.tl-cat .ct-tail-edge{fill:none;stroke:var(--cat-line);stroke-width:9.4;stroke-linecap:round}
+.tl-cat .ct-tail-fur{fill:none;stroke:var(--cat-fur);stroke-width:7;stroke-linecap:round}
+.tl-cat .ct-tail-tip{fill:none;stroke:var(--cat-cream);stroke-width:6;stroke-linecap:round}
+.tl-cat-z{position:absolute;right:-4px;top:-14px;font:700 12px/1 var(--font,system-ui);color:#7c6bd6;opacity:0;pointer-events:none}
+.tl-cat-z b,.tl-cat-z i{font-style:normal;position:absolute;opacity:0}
+.tl-cat-z b{left:8px;top:-8px;font-size:10px}.tl-cat-z i{left:14px;top:-16px;font-size:8px}
+@keyframes ct-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes ct-tail{0%,100%{transform:rotate(0)}50%{transform:rotate(12deg)}}
+@keyframes ct-step-a{0%,100%{transform:rotate(22deg)}50%{transform:rotate(-22deg)}}
+@keyframes ct-step-b{0%,100%{transform:rotate(-22deg)}50%{transform:rotate(22deg)}}
+@keyframes ct-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.4px)}}
+@keyframes ct-lick{0%,100%{transform:translate(-4px,-11px) rotate(-120deg)}50%{transform:translate(-4px,-13px) rotate(-135deg)}}
+@keyframes ct-swipe{0%,100%{transform:translate(1px,-6px) rotate(-60deg)}50%{transform:translate(4px,-13px) rotate(-150deg)}}
+@keyframes ct-purr{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}
+@keyframes ct-z{0%{opacity:0;transform:translate(0,4px)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
+/* Walking and running: the legs swing in pairs and the body bobs. */
+.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l1,.ct-l4){animation:ct-step-a .44s linear infinite}
+.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-l2,.ct-l3){animation:ct-step-b .44s linear infinite}
+.tl-cat:is([data-pose=walk],[data-pose=run]) :is(.ct-torso,.ct-head){animation:ct-bob .44s ease-in-out infinite}
+.tl-cat[data-pose=run] :is(.ct-leg,.ct-torso,.ct-head){animation-duration:.24s}
+.tl-cat[data-pose=run] .ct-tail{animation:none;transform:rotate(-40deg)}
+/* In the air the legs stretch out front and back; landing squashes it for a moment. */
+.tl-cat[data-pose=jump] :is(.ct-l3,.ct-l4){transform:rotate(-55deg)}
+.tl-cat[data-pose=jump] :is(.ct-l1,.ct-l2){transform:rotate(50deg)}
+.tl-cat[data-pose=jump] .ct-tail{animation:none;transform:rotate(-55deg)}
+.tl-cat[data-pose=land] .ct-flip{transform:scaleX(var(--face,1)) scaleY(.86) translateY(3px)}
+/* Sitting: the body tips up from the hips and the back legs fold away. */
+.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) .ct-torso{transform:rotate(-24deg)}
+.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) .ct-head{transform:translate(-3px,-6px)}
+.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) :is(.ct-l1,.ct-l2){transform:translate(2px,4px) scaleY(.45)}
+.tl-cat:is([data-pose=sit],[data-pose=groom],[data-pose=pet]) :is(.ct-l3,.ct-l4){transform:translate(-5px,-2px)}
+.tl-cat[data-pose=groom] .ct-l4{animation:ct-lick .5s ease-in-out infinite}
+.tl-cat[data-pose=groom] .ct-head{transform:translate(-3px,-4px) rotate(12deg)}
+.tl-cat:is([data-pose=groom],[data-pose=pet],[data-pose=sleep]) .ct-eyes{opacity:0}
+.tl-cat:is([data-pose=groom],[data-pose=pet],[data-pose=sleep]) .ct-shut{opacity:1}
+.tl-cat[data-pose=pet] .ct-flip{animation:ct-purr .3s ease-in-out infinite}
+.tl-cat[data-pose=pet] .ct-tail{animation-duration:.9s}
+/* Stretching: front paws reach out, the chest goes down and the tail goes up. */
+.tl-cat[data-pose=stretch] .ct-torso{transform:rotate(9deg)}
+.tl-cat[data-pose=stretch] .ct-head{transform:translate(3px,5px)}
+.tl-cat[data-pose=stretch] :is(.ct-l3,.ct-l4){transform:translate(3px,3px) rotate(-70deg)}
+.tl-cat[data-pose=stretch] .ct-tail{animation:none;transform:rotate(-30deg)}
+/* Scratching the screen: up on the back legs, both front paws clawing at the glass. Swat is one paw, once. */
+.tl-cat[data-pose=scratch] .ct-torso{transform:rotate(-48deg)}
+.tl-cat[data-pose=scratch] .ct-head{transform:translate(-10px,-14px)}
+.tl-cat[data-pose=scratch] .ct-l3{animation:ct-swipe .3s ease-in-out infinite}
+.tl-cat[data-pose=scratch] .ct-l4{animation:ct-swipe .3s ease-in-out .15s infinite}
+.tl-cat[data-pose=swat] .ct-l4{animation:ct-swipe .35s ease-in-out 2}
+.tl-cat[data-pose=dangle] :is(.ct-leg){transform:translateY(2px)}
+.tl-cat[data-pose=dangle] .ct-torso{transform:rotate(-8deg)}
+.tl-cat[data-pose=dangle] .ct-tail{animation:none;transform:rotate(70deg)}
+/* Asleep: curled low, legs tucked, tail wrapped round, z's rising. */
+.tl-cat[data-pose=sleep] .ct-leg{opacity:0}
+.tl-cat[data-pose=sleep] .ct-torso{transform:translateY(5px) scaleY(.78)}
+.tl-cat[data-pose=sleep] .ct-head{transform:translate(-5px,9px) rotate(14deg)}
+.tl-cat[data-pose=sleep] .ct-tail{animation:none;transform:translate(10px,8px) rotate(95deg)}
+.tl-cat[data-pose=sleep] .tl-cat-z,.tl-cat[data-pose=sleep] .tl-cat-z :is(b,i){animation:ct-z 2.4s ease-out infinite}
+.tl-cat[data-pose=sleep] .tl-cat-z b{animation-delay:.8s}.tl-cat[data-pose=sleep] .tl-cat-z i{animation-delay:1.6s}
+.tl-cat-claw{position:fixed;width:40px;height:40px;z-index:39;pointer-events:none;animation:ct-claw 2.6s ease-out forwards}
+.tl-cat-claw path{fill:none;stroke:rgb(120 80 160/.55);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:32;stroke-dashoffset:32;animation:ct-draw .25s ease-out forwards}
+@keyframes ct-draw{to{stroke-dashoffset:0}}
+@keyframes ct-claw{0%,60%{opacity:1}100%{opacity:0}}
+.tl-cat-heart{position:fixed;z-index:41;pointer-events:none;color:#f0567a;font-size:15px;opacity:0;animation:ct-heart 1.6s ease-out forwards}
+@keyframes ct-heart{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-34px) scale(1.1)}}
+[data-theme="dark"] .tl-cat{--cat-line:#3b2414;filter:drop-shadow(0 3px 3px rgb(0 0 0/.4))}
+@media (prefers-reduced-motion:reduce){.tl-cat *{animation:none!important;transition:none!important}}
