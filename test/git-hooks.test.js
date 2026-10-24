@@ -114,7 +114,7 @@ test('Record replays the stations, then the timeline from round 1 to the last, f
   assert.match(app,/ready:\(\)=>\{const rp=jlRoots\.get\('guide'\)\?\.replay,ok=!rp\|\|Boolean\(rp\.begun\);if\(ok&&jl\.tlQueued\)\{[^}]*jlTimelinePlay\(id\);\}return ok;\}/,'the timeline replays together with the stations, from the start of the file');
   assert.match(app,/bursting\(\)&&!jl\.tlPlay&&!jl\.tlQueued;\}/,'the file ends after both replays');
   assert.doesNotMatch(app,/function jlTimelinePlay\(id\)\{\n cancelAnimationFrame\(jlTimelinePlay\.raf\);jl\.tlPlay=\{id,start:performance\.now\(\)\};journeyRerender/,'the timeline replay does not rebuild the card under the stations replay');
-  assert.match(app,/const play=jl\.tlPlay\?\.id===pr\.id,fit=\(tlByRound\|\|tlGame\)&&!pr\.issue&&!play,z=play\?1:tlZoomOf\(pr\.id\);/,'the replay fits every round in view');
+  assert.match(app,/const play=jl\.tlPlay\?\.id===pr\.id,fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play,z=play\?1:tlZoomOf\(pr\.id\);/,'the replay fits every round in view');
 });
 
 test('the orb takes the color and shade of the latest round\'s agent on the timeline', () => {

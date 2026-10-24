@@ -77,11 +77,11 @@ test('the cat has every reaction, mood and touch, each from a pose, and a small 
   for(const [id] of [...REACTIONS,...MOODS])assert.match(css,new RegExp(`data-(?:act|mood|pose)=${id}\\]`),`${id} is drawn`);
 });
 
-test('the cat is served, loaded lazily, and comes out only while the PR waits on GitHub', () => {
+test('the cat is served, loaded lazily, and comes out in the Game style whatever the PR is doing', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/'\/timeline-cat\.js':'timeline-cat\.js','\/cat-physics\.js':'cat-physics\.js'/);
   assert.match(app,/import\('\.\/timeline-cat\.js'\)\.then\(m=>m\.startTimelineCat\(\{reducedMotion,waiting:/);
-  assert.match(app,/&&!state\.runs\.some\(r=>r\.status==='running'&&r\.prIds\?\.includes\(id\)&&r\.goal\?\.state!=='waiting'\)/,'an agent working on the PR sends it away');
+  assert.match(app,/startTimelineCat\(\{reducedMotion,waiting:\(\)=>pageStyle\(\)==='game',/,'only the page style decides');
 });
 
 test('the cat has a voice: each sound it makes is defined, a meow rises then falls, and it can be muted', () => {

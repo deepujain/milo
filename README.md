@@ -129,14 +129,17 @@ journey, report and **Stop**, or download its report and full log.
 
 ### Style, sound and the cat
 
-- **Page styles:** Normal, Halloween or Crayon, each light or dark.
+- **Page styles:** Normal, Halloween, Crayon or Game, each light or dark.
 - **Music:** a short loop for the style, off by default.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record:** saves a Live journey replay as a 1440p, 60 fps video.
-- **The cat** lives on the Agent Timeline. It hops between bars, hangs off an
+- **The cat** comes out in the Game style and goofs around on the Agent
+  Timeline whatever the PR is doing. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
   falls out and comes back on one of its nine lives. Tap it for tricks and
-  moods; a caption names what it is doing.
+  moods; a caption names what it is doing. The timeline's **Game** button turns
+  the Rounds view into a course: jump the bars with Space, eat the food, and
+  each PR is a stage.
 
   | Paw menu | Trick caption | Hanging on | Nine lives |
   | --- | --- | --- | --- |

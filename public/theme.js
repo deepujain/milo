@@ -1,12 +1,12 @@
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
-// Styles: Normal (the default, no data-style), Halloween and Crayon. Retired values saved under the same key
+// Styles: Normal (the default, no data-style), Halloween, Crayon and Game. Retired values saved under the same key
 // ("varsity", "classic", the old on and off toggle) are read, and saved again, as "normal".
 (() => {
-  const STYLE_KEY = 'kokoro-style', STYLES = ['normal', 'halloween', 'crayon'], root = document.documentElement;
+  const STYLE_KEY = 'kokoro-style', STYLES = ['normal', 'halloween', 'crayon', 'game'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const normalize = value => (STYLES.includes(value) ? value : 'normal');
-  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' } };
+  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' }, game: { light: '#f1eeff', dark: '#120e24' } };
   const get = () => normalize(root.dataset.style);
   const paintMeta = () => {
     const meta = document.querySelector('meta[name="theme-color"]');

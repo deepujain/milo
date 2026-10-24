@@ -73,19 +73,20 @@ test('Crayon is paper in light and a chalkboard in dark, and persists like the o
   assert.deepEqual(next.writes,[]);
 });
 
-test('the menu offers Normal, Halloween and Crayon as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','halloween','crayon']);
+test('the menu offers Normal, Halloween, Crayon and Game as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','halloween','crayon','game']);
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
     assert.deepEqual(items,STYLES.map(s=>[s,String(s===current)]));
-    assert.equal((html.match(/tabindex="-1"/g)||[]).length,3,'items are reached with the arrow keys, not Tab');
+    assert.equal((html.match(/tabindex="-1"/g)||[]).length,4,'items are reached with the arrow keys, not Tab');
     assert.match(toggleLabel(current),new RegExp(`Page style: ${STYLE_NAMES[current]}\\.`));
   }
   assert.match(menuMarkup('normal'),/sm-icon is-normal[^>]*>Aa</);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-varsity/);
   assert.match(menuMarkup('normal'),/sm-icon is-halloween/);
   assert.match(menuMarkup('normal'),/sm-icon is-crayon/);
+  assert.match(menuMarkup('normal'),/sm-icon is-game/);
   assert.doesNotMatch(menuMarkup('halloween'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
 });
@@ -99,9 +100,10 @@ test('arrow keys, Home and End move focus through the menu and wrap; opening foc
   assert.equal(nextFocus('Enter',1,3),null,'Enter activates the item as a click');
   assert.equal(openFocus('halloween'),1);
   assert.equal(openFocus('crayon'),2);
+  assert.equal(openFocus('game'),3);
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
-  assert.equal(openFocus('normal','last'),2);
+  assert.equal(openFocus('normal','last'),3);
 });
 
 test('the bat starts and ends hidden at the lantern and circles it',()=>{

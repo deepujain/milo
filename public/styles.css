@@ -1555,6 +1555,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .sm-item[aria-checked="true"]{font-weight:750}
 .sm-name{flex:1}
 .sm-icon{display:grid;place-items:center;flex:none;width:30px;height:30px}
+.sm-icon.is-game{font-size:20px;line-height:1}
 .sm-icon.is-normal{width:28px;height:28px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--ink);font:800 14px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .sm-icon.is-halloween svg{width:28px;height:28px;transform:rotate(5deg)}
 .sm-check{width:18px;height:18px;color:var(--amethyst-ink);opacity:0;transform:scale(.4);transition:opacity .15s,transform .2s cubic-bezier(.3,1.6,.5,1)}
@@ -2490,3 +2491,11 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat-stars b:nth-child(1){left:0;top:2px}.tl-cat-stars b:nth-child(2){left:13px;top:-4px}.tl-cat-stars b:nth-child(3){left:26px;top:2px}
 
 @media (prefers-reduced-motion:reduce){.tl-cat *,.tl-cat-fx,.tl-cat-stars,.tl-cat-say{animation:none!important;transition:none!important}}
+
+/* Game style: an arcade night for the timeline cat, which is always out on the timeline in this style. */
+[data-style="game"]{--bg:#f1eeff;--bg-glow:#ddd3ff;--accent:#7c3aed}
+[data-style="game"][data-theme="dark"]{--bg:#120e24;--bg-glow:#2a1f55}
+[data-style="game"] body{background:
+ linear-gradient(color-mix(in srgb,var(--accent) 7%,transparent) 1px,transparent 1px) 0 0/24px 24px,
+ linear-gradient(90deg,color-mix(in srgb,var(--accent) 7%,transparent) 1px,transparent 1px) 0 0/24px 24px,
+ radial-gradient(1200px 500px at 10% -10%,var(--bg-glow),transparent 60%),var(--bg);background-attachment:fixed}
