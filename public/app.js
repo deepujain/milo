@@ -1211,13 +1211,6 @@ function prRowProgress(pr){
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
-const PR_RUNS_SHOWN=3;
-function prActivityPanel(pr){
- const activity=state.runs.map(r=>prRunActivity(r,pr)).filter(Boolean),shown=activity.slice(0,PR_RUNS_SHOWN),older=activity.length-shown.length;
- const item=({run,logs,single,report})=>{const live=run.status==='running',key=`pact-${pr.id}-${run.id}`,[label,tone]=runState(run);
-  return `<details class="pr-run" data-key="${esc(key)}" ${isOpen(key,live)?'open':''}><summary>${live?'<span class="spinner tiny" aria-hidden="true"></span>':gemDot(tone)}<strong>${esc(ACTIONS[runAction(run)]?.label||run.action)}</strong>${badge(label,tone)}<time datetime="${esc(run.startedAt)}" title="${esc(exactTime(run.startedAt))}">${relative(run.finishedAt||run.startedAt)}</time></summary>${!single?'<p class="hint">Part of a multi-PR run. Only lines about this PR are shown.</p>':''}${runResult(run,report,!single)}${agentLog(run,logs,`plog-${pr.id}-${run.id}`,live)}${run.error?`<p class="error-text">${single?'Run error':'Batch run error'}: ${esc(run.error)}</p>`:''}</details>`;};
- return `<section class="pr-activity" aria-label="Activity for PR ${pr.number}">${pr.error?`<p class="error-text" role="alert">${esc(pr.error)}</p>`:''}${shown.length?shown.map(item).join(''):'<p class="hint">No runs recorded for this PR.</p>'}${older>0?`<button class="link-button" data-do="nav" data-page="activity">${plural(older,'older run')} in Activity ${icon('right')}</button>`:''}</section>`;
-}
 function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
  if(!selected.length)return 'Select pull requests first.';
@@ -2633,8 +2626,7 @@ function prDetail(id){
   </section>`}
   ${pr.state==='OPEN'?`<section class="drawer-section"><h3>Quick local check</h3><p class="hint">Runs on your machine in an isolated worktree. Nothing is posted, pushed or merged.</p><div class="row-actions"><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="review" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('eye')}Review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="deep" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('sparkles')}Deep review</button><button class="button ghost small" data-do="localRun" data-id="${esc(pr.id)}" data-kind="fix" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Prepare local repair</button></div>
    ${runs.map(r=>`<article class="local-run"><div class="row-between"><strong>${esc(ACTIONS[r.action]?.label||r.action)}</strong>${badge(...runState(r))}${r.head&&r.head!==pr.headRefOid?badge('Older commit','amber'):''}<time>${relative(r.startedAt)}${runAgentLabel(r)?' · '+esc(runAgentLabel(r)):''}</time>${r.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(r.id)}">Stop</button>`:''}</div>${r.error?`<p class="error-text">${esc(r.error)}</p>`:''}${runResult(r)}${r.patch?`<pre class="log">${esc(r.patch)}</pre>`:''}${r.workspace?`<p class="hint">Worktree <code>${esc(r.workspace)}</code></p>`:''}${agentLog(r,runLogEntries(r),'local-'+r.id)}</article>`).join('')}
-  </section>`:''}
-  <section class="drawer-section"><h3>Pulsar runs</h3>${prActivityPanel(pr)}</section>`;
+  </section>`:''}`;
  };
  openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
  const pr=state.prs.find(p=>p.id===id);
