@@ -201,3 +201,10 @@ test('a round ends passed or failed, and the open fix the Goal waits on is the n
   assert.match(app,/href="https:\/\/github\.com\/\$\{esc\(pr\.repo\)\}\/pull\/\$\{esc\(n\)\}"/,'the row links the fix');
   assert.equal((app.match(/goalEndBox\(run\.goal\.end\)/g)||[]).length,2,'timeline and row use the same words');
 });
+
+test('while a Goal round repairs without pushing, the matrix shows only that round and nothing judged on the old head',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/if\(!run\|\|run\.goal\.state!=='working'\)return null;\n const r=run\.goal\.rounds\?\.at\(-1\);if\(r\?\.head&&r\.head!==pr\.headRefOid\)return null;/,'a round that pushed shows the new head');
+  assert.match(app,/\{\.\.\.r,state:'not-run',reason:'Runs after the repair is pushed\.',members:null,url:'',at:''\}/);
+  assert.match(app,/<strong>Repair in progress<\/strong>/);
+});

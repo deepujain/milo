@@ -2673,12 +2673,27 @@ function readinessFlow(grouped){
  return `<ol class="rflow">${grouped.map(([st,list],i)=>{const tone=stationTone(list);
   return `<li class="rflow-step tone-${tone==='skipped'?'muted':TONES[tone]||tone}"><span class="rflow-node" aria-hidden="true">${tone==='green'?icon('check'):tone==='skipped'?icon('minus'):i+1}</span><div class="rflow-body"><header class="rflow-head">${icon(JOURNEY_STATIONS[st][0])}<strong>${esc(JOURNEY_STATIONS[st][1])}</strong>${JOURNEY_STATIONS[st][2]?`<small>${esc(JOURNEY_STATIONS[st][2])}</small>`:''}<span class="rflow-word">${esc(STATION_WORD[tone])}</span></header>${['green','skipped'].includes(tone)?`<details class="rflow-fold" data-key="rflow-${st}" ${isOpen('rflow-'+st)?'open':''}><summary>${list.length===1?esc(list[0].name):plural(list.length,'check')} ${list.every(r=>r.state==='skipped')?'skipped':'passed'}</summary><ul class="rflow-checks">${list.map(readinessRow).join('')}</ul></details>`:`<ul class="rflow-checks">${list.map(readinessRow).join('')}</ul>`}</div></li>`;}).join('')}</ol>`;
 }
+/* The matrix is the current round's. A Goal round that has not pushed yet has no head to judge: what ran on the old
+   head is history, and every station after Repair runs again on the push. */
+function repairInProgress(pr){
+ const run=state.runs.find(r=>r.status==='running'&&r.kind==='command'&&!r.issueTask&&r.goal&&runCoversPR(r,pr));
+ if(!run||run.goal.state!=='working')return null;
+ const r=run.goal.rounds?.at(-1);if(r?.head&&r.head!==pr.headRefOid)return null;
+ return {run,no:prStarts(pr).length||1};
+}
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
  if(x.failed)return `<section class="drawer-section readiness">${head}<p class="error-text">${esc(x.failed)}</p><button class="button ghost small" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Retry</button></section>`;
  const s=x.summary,gates=x.rows.filter(r=>r.applicability!=='n/a'),na=x.rows.filter(r=>r.applicability==='n/a'),all=[...gates,...journeyRows(pr)];
- const grouped=MATRIX_STATIONS().map(st=>[st,all.filter(r=>STATION_OF(r)===st)]).filter(([,list])=>list.length);
+ const working=repairInProgress(pr);
+ const current=working?[{id:'round',name:`Round ${working.no}`,kind:'local',state:'running',reason:'Repairing now. The stations below run again on its push.'},
+  ...all.map(r=>STATION_OF(r)===JS.local?r:{...r,state:'not-run',reason:'Runs after the repair is pushed.',members:null,url:'',at:''})]:all;
+ const grouped=MATRIX_STATIONS().map(st=>[st,current.filter(r=>(r.id==='round'?JS.local:STATION_OF(r))===st)]).filter(([,list])=>list.length);
+ if(working)return `<section class="drawer-section readiness">${head}
+  <div class="ready-summary tone-amethyst"><div><strong>Repair in progress</strong><p>Round ${working.no} is working on this PR. Every check below runs on the head it pushes.</p></div></div>
+  ${readinessFlow(grouped)}
+ </section>`;
  const busy=isBusy([pr.repo],[pr.id]);
  const human=x.rows.find(r=>r.id==='human');
  const action=pr.isDraft?`<button class="button ${x.canMarkReady?'primary':'ghost'} small" data-do="markReady" data-id="${esc(pr.id)}" ${x.canMarkReady&&!busy?'':'disabled'} title="${esc(x.canMarkReady?'Mark this PR ready for review on GitHub':s.detail)}">${icon('check')}Mark ready for review</button>`
