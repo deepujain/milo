@@ -114,7 +114,7 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
   assert.equal(chip({station:2,roundBox:{no:7,text:'CI failed'},status:'x'}),'R7 CI failed');
   assert.match(app,/if\(!pr\.issue&&rows\.at\(-1\)\?\.round\)tlHeads\.set\(pr\.id,\{no:rows\.at\(-1\)\.round\.no,/,'the timeline records the box the chip repeats');
   assert.match(app,/\$\{round\|\|`<div class="pr-signals">/,'a PR row with rounds shows only its round cells');
-  assert.match(app,/<small>Time in round<\/small><span>\$\{esc\(duration\(last\.a,live\?null:run\.finishedAt\|\|run\.updatedAt\)\)\}<\/span>/,'the row shows time in the latest round');
+  assert.match(app,/<small>\$\{live\?'Time in round':'Round took'\}<\/small><span>\$\{esc\(duration\(last\.a,live\?null:run\.finishedAt\|\|run\.updatedAt\)\)\}<\/span>/,'the row shows time in the latest round');
   assert.match(app,/data-do="followLive" data-id="\$\{esc\(pr\.id\)\}">\$\{icon\('activity'\)\}PR journey<\/button>\$\{readinessLink\(pr\)\}/,'journey link, then the readiness matrix on the right');
   assert.match(app,/title="Readiness matrix for this head">\$\{icon\('layers'\)\}Readiness<\/button>`;/,'the readiness link carries no verdict that could contradict the round');
   assert.match(app,/\$\{pr\.state==='OPEN'&&!round\?readinessChip\(pr\):''\}/,'readiness is not repeated under the title');
@@ -189,4 +189,12 @@ test('the readiness matrix is a flow of stations in the order they happen, with 
   assert.doesNotMatch(app,/<th>Draft exit<\/th>|<th>After promotion<\/th>/);
   assert.match(app,/\$\{readinessFlow\(grouped\)\}/);
   assert.match(app,/\['green','skipped'\]\.includes\(tone\)\?`<details class="rflow-fold"/,'passed and skipped steps fold to one line');
+});
+
+test('a stopped Goal names the open fix it waits on, linked, instead of handed back',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/'Handed back'/);
+  assert.match(app,/if\(end\.dependsOn\?\.length\)return \['wait',`Waiting on \$\{end\.dependsOn\.map\(n=>`#\$\{n\}`\)\.join\(', '\)\}`\];/);
+  assert.match(app,/href="https:\/\/github\.com\/\$\{esc\(pr\.repo\)\}\/pull\/\$\{esc\(n\)\}"/,'the row links the fix');
+  assert.equal((app.match(/goalEndBox\(run\.goal\.end\)/g)||[]).length,2,'timeline and row use the same words');
 });

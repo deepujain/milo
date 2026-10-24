@@ -4342,7 +4342,15 @@ function tlStages(run,now){
 }
 // No purple: the timeline itself sits on a purple wash.
 const TL_AGENT_HUES=[208,184,28,330,46,196];
-const TL_GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Handed back'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],local:['wait','Saved, not pushed'],merged:['pass','Merged'],closed:['wait','Closed']};
+const TL_GOAL_END={rfr:['pass','Ready for review'],draft:['wait','Waited at draft'],blocked:['wait','Stopped'],cap:['wait','Round limit'],stuck:['wait','Same failure again'],local:['wait','Saved, not pushed'],merged:['pass','Merged'],closed:['wait','Closed']};
+const STOP_OWNER={you:'needs you',maintainer:'needs a maintainer',reviewer:'needs a reviewer',upstream:'outside this PR'};
+// A stopped Goal says what it stopped on: the open fix it waits for, or who acts next.
+function goalEndBox(end){
+ const [kind,text]=TL_GOAL_END[end.kind]||['wait','Ended'];
+ if(end.kind!=='blocked')return [kind,text];
+ if(end.dependsOn?.length)return ['wait',`Waiting on ${end.dependsOn.map(n=>`#${n}`).join(', ')}`];
+ return ['wait',STOP_OWNER[end.owner]?`Stopped, ${STOP_OWNER[end.owner]}`:'Stopped'];
+}
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 // Self-improve and its apply runs study a landed PR and change Pulsar, not the PR, so they are not its rounds.
@@ -4436,11 +4444,10 @@ function jlTimeline(pr,run=null){
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
  const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
- const GOAL_END=TL_GOAL_END;
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
  const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Pulsar restarting.'};
-   if(run.goal?.end){const [kind,text]=GOAL_END[run.goal.end.kind]||['wait','Ended'];return {kind,text,why:run.goal.end.reason};}
+   if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?{kind:'fail',text:'Agent error',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
   return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
@@ -4766,7 +4773,7 @@ function roundBox(pr){
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};
  if(run.status==='stopped')return {no,kind:'interrupt',text:'Interrupted'};
- if(run.goal?.end){const [kind,text]=TL_GOAL_END[run.goal.end.kind]||['wait','Ended'];return {no,kind,text};}
+ if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {no,kind,text};}
  return run.status==='failed'?{no,kind:'fail',text:'Agent error'}:{no,kind:'done',text:'Finished'};
 }
 // The round box as a status chip, in the colors the timeline gives its kind.
@@ -4777,9 +4784,10 @@ function roundChip(pr){
 // Round status, time in round, then the journey and readiness links.
 function roundCells(pr){
  const chip=roundChip(pr);if(!chip)return '';
- const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running';
- return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}</div>
-  <div class="pr-next ${live?'running':''}"><small>Time in round</small><span>${esc(duration(last.a,live?null:run.finishedAt||run.updatedAt))}</span></div>
+ const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
+ const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Pulsar picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
+ return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}${deps?`<span class="round-dep">Fix in ${deps}</span>`:why?`<span class="round-dep" title="${esc(why)}">${esc(clipText(why,70))}</span>`:''}</div>
+  <div class="pr-next ${live?'running':''}"><small>${live?'Time in round':'Round took'}</small><span>${esc(duration(last.a,live?null:run.finishedAt||run.updatedAt))}</span></div>
   <div class="pr-progress round-links"><button type="button" class="link-button" data-do="followLive" data-id="${esc(pr.id)}">${icon('activity')}PR journey</button>${readinessLink(pr)}</div>`;
 }
 /* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
