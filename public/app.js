@@ -4100,7 +4100,7 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
- if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaiting CI approval',tone:'amethyst',caption:`CI is waiting for a maintainer to approve the workflows. Next: ${n.label}.`,detail:since+finished,note:checkNote,fresh};}
+ if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaiting CI approval',tone:'amethyst',caption:`CI is waiting for a maintainer to approve the workflow runs.${n.owner==='You'?` Next: ${n.label}.`:''}`,detail:since,note:checkNote,fresh};}
  // Failures come before checks still running, the same order as the PR row's next step: a failure is already final.
  if(checks.failed){
   const gates=(checks.linkedFailed||[]).map(n=>({name:n.split(/\s+(?:PR\s+)?#\d/)[0],url:''}));
@@ -4933,7 +4933,7 @@ function prHarness(pr){
 }
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
-const RUN_END={rfr:'reached ready for review',blocked:'handed back',draft:'waited at draft',cap:'hit the round limit',stuck:'hit the same failure again',merged:'saw it merge',closed:'saw it close'};
+const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',stuck:'hit the same failure again',merged:'saw it merge',closed:'saw it close'};
 const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.goal?.end?RUN_END[r.goal.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
