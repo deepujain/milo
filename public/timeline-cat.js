@@ -5,11 +5,13 @@
 // and comes back on its next life. Heading to the edge of a timeline that scrolls, it scrolls the rounds out of sight
 // into view. It only ever stands on a bar. Tap it for its next trick (named over its head), click a bar to send it there,
 // grab it by the scruff to carry it (it swings, and a hard shake leaves it dizzy), and point at it to have it talk or nap.
+// With the timeline's Game switch on, the player runs it instead (cat-game.js).
 // It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
 // carry it along.
 import {CAT_W,CAT_H,G,STEP,MAX_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter,edgeSpots,HANG} from './cat-physics.js'
 import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
+import {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut as outOfCourse,cleared,safeSpot,nextStage,recordBest,camera} from './cat-game.js';
 
 export const REACTIONS=[['hello','Hello',1900],['highfive','High five',1900],['headscratch','Head scratch',2100],['stretch','Stretch',1800],['tickle','Tickle',2300],['facepalm','Facepalm',2100],['shrug','Shrug',1700],['thumbsup','Thumbs up',1800],
  ['dance','Dance',3000],['bellydrum','Belly drum',2300],['slowclap','Slow clap',2800],['peekaboo','Peekaboo',2300],['selfhug','Self hug',2100],['flex','Flex',2000],['laugh','Laugh',2100],['sneeze','Sneeze',1800]];
@@ -264,7 +266,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
   const near=pointer&&!['peek','carry'].includes(s.mode)&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<130;
-  if(near||menuHover)menuUntil=now()+1200;const show=now()<menuUntil&&!['peek','carry','air','hang'].includes(s.mode);if(show&&menu.hidden)openMenu();else if(!show&&!menu.hidden)closeMenu();
+  if(near||menuHover)menuUntil=now()+1200;const show=!g&&now()<menuUntil&&!['peek','carry','air','hang'].includes(s.mode);if(show&&menu.hidden)openMenu();else if(!show&&!menu.hidden)closeMenu();
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   placeMenu();
@@ -309,8 +311,88 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const x=Math.max(low.l+16,Math.min(low.r-16,(low.l+low.r)/2+rand(-40,40))),from={x:x-rand(20,40),y:sc.floor+CAT_H*.6},L=launch(from,{x,y:low.y},{maxUp:MAX_UP+CAT_H});if(!L)return;
   Object.assign(b,{...from,vx:L.vx,vy:L.vy});Object.assign(s,{surf:null,mode:'air',face:1,vis:1,leaving:false,walk:null});el.hidden=false;pose('jump');}
  const want=()=>Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
+ /* Game mode (cat-game.js): with the timeline's Game switch on, the player runs the cat over the Rounds view as a course,
+    one PR per stage, collecting cat food on the way to the bowl at the newest round. */
+ const layer=doc.createElement('div');layer.className='tl-game';layer.hidden=true;
+ layer.innerHTML='<div class="tl-game-track"></div><div class="tl-game-hud" aria-live="polite"></div><div class="tl-game-card" role="status" hidden></div>';
+ doc.body.append(layer);
+ const [track,hud,card]=layer.children,keys={left:false,right:false,jump:false,down:false,pressed:false};
+ let g=null,landT=0;
+ const loadBest=()=>{try{return JSON.parse(win.localStorage?.getItem('kokoro.cat.best')||'null');}catch{return null;}};
+ const saveBest=v=>{try{win.localStorage?.setItem('kokoro.cat.best',JSON.stringify(v));}catch{}};
+ const pills=()=>[...doc.querySelectorAll('.jl-picker [data-do="jlLivePick"][data-id]')];
+ const prNum=id=>(pills().find(e=>e.dataset.id===id)?.textContent.match(/#\d+/)||[''])[0]||String(id).match(/#?\d+$/)?.[0]||'';
+ const clock=ms=>{const t=Math.round(ms/1000);return t>=60?`${Math.floor(t/60)}m ${t%60}s`:`${t}s`;};
+ function gameView(tl){const view=tl?.querySelector('.jl-rg-scroll');return view?{view,lw:tl.querySelector('.jl-rg-name')?.offsetWidth||0}:null;}
+ function readCourse(tl){const gv=gameView(tl);if(!gv)return null;const {view,lw}=gv,vr=view.getBoundingClientRect(),sl=view.scrollLeft;
+  const segs=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {l:r.left-vr.left+sl,r:r.right-vr.left+sl,y:r.top-vr.top,tone:(e.className.match(/\btone-(\w+)/)||[])[1]||''};});
+  return {sig:`${segs.length}:${view.scrollWidth}`,course:buildCourse(segs,{width:view.scrollWidth,height:view.clientHeight,inset:lw})};}
+ function paintFood(){const c=g.course;
+  track.style.width=`${c.width}px`;track.style.height=`${c.height}px`;
+  track.innerHTML=c.pits.map(p=>`<b class="tl-pit" style="left:${p.l.toFixed(1)}px;width:${(p.r-p.l).toFixed(1)}px;top:${c.floorY}px"></b>`).join('')
+   +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
+   +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.floorY}px" aria-hidden="true"></span>`;}
+ function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}
+ function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
+  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:placeFood(rc.course),got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
+   n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
+  g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
+ function newGame(tl){g={lives:LIVES,score:0};const first=pills()[0]?.dataset.id;doc.activeElement?.blur?.();
+  if(first&&tl?.dataset.tlId!==first){g.pending=first;g.waitUntil=now()+4000;pills()[0].click();return;}if(tl)startStage(tl);}
+ function advance(){const next=nextStage(pills().map(e=>e.dataset.id),g.id);
+  if(!next){finish();return;}g.pending=next;g.waitUntil=now()+4000;card.hidden=true;g.card=null;pills().find(e=>e.dataset.id===next)?.click();}
+ function finish(){const best=recordBest(loadBest(),{total:g.score});saveBest(best);
+  showCard('done',`<strong>Course complete</strong><span>${g.of} PR${g.of===1?'':'s'} run</span><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Best</dt><dd>${best.total}</dd></div></dl><small>Space to play again · Esc to stop</small>`);caption('All done!',2400);}
+ function clearStage(){const stage=g.score-g.base+CLEAR_BONUS;g.score+=CLEAR_BONUS;saveBest(recordBest(loadBest(),{id:g.id,stage,total:g.score}));voice.call('trill');
+  showCard('clear',`<strong>Stage clear!</strong><span>${esc(prNum(g.id))} · stage ${g.n} of ${g.of}</span><dl><div><dt>Food</dt><dd>${g.got.size}/${g.food.length}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Time</dt><dd>${clock(now()-g.t0)}</dd></div><div><dt>Score</dt><dd>${g.score}</dd></div></dl><small>${nextStage(pills().map(e=>e.dataset.id),g.id)?'Next PR in a moment · Space to go now':'Space to see your total'}</small>`,2800);caption('Stage clear!',2400);}
+ function loseLife(){g.lives--;voice.call('protest');
+  if(g.lives<=0){saveBest(recordBest(loadBest(),{total:g.score}));showCard('over',`<strong>Out of lives</strong><span>Even a cat gets nine.</span><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Best</dt><dd>${loadBest()?.total||g.score}</dd></div></dl><small>Space to start again · Esc to stop</small>`);return;}
+  g.respawn=now()+900;el.hidden=true;}
+ function endGame(){g=null;layer.hidden=true;card.hidden=true;for(const k in keys)keys[k]=false;el.hidden=true;hide();awayUntil=0;}
+ // One frame of the game; false when the game has nothing to show yet.
+ function gameFrame(dt,tl){
+  if(!g){if(!tl)return false;newGame(tl);return true;}
+  if(g.pending&&tl?.dataset.tlId!==g.pending){if(now()>g.waitUntil){g.id=g.pending;g.pending=null;advance();}return true;}
+  if(!tl)return true;
+  if(tl.dataset.tlId!==g.id||g.pending){if(!startStage(tl)){if(now()>(g.waitUntil||0)){g.id=tl.dataset.tlId;advance();}return true;}}
+  const gv=gameView(tl);if(!gv)return true;const {view,lw}=gv;
+  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=placeFood(r.course);paintFood();}}
+  const c=g.course,t=now();
+  if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='clear')advance();else newGame(tl);}}
+  else if(g.respawn){if(t>=g.respawn){g.respawn=0;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:null});el.hidden=false;
+   say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
+  else{const surf=surfacesOf(c);acc+=dt;
+   while(acc>=STEP){const r=stepPlayer(g.p,keys,STEP,surf,{left:c.inset+CAT_W/2,right:c.width-CAT_W/2});keys.pressed=false;acc-=STEP;if(r.landed)landT=t;}
+   if(g.p.ground)g.safe=safeSpot(g.p,g.p.ground);
+   const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
+    if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
+   if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c))clearStage();}
+  const sl=camera(g.p.x,view.clientWidth,view.scrollWidth,lw);if(Math.abs(view.scrollLeft-sl)>.5)view.scrollLeft=sl;
+  const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
+  layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;
+  track.style.transform=`translateX(${(-view.scrollLeft).toFixed(1)}px)`;
+  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span><span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
+  if(el.hidden)return true;
+  const p=g.p;b.x=vr.left-box.left+p.x-view.scrollLeft;b.y=vr.top-box.top+p.y;
+  if(Math.abs(p.vx)>12)s.face=p.vx>0?1:-1;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,s.face-s.vis));s.surf=p.ground;s.mode=p.ground?'idle':'air';
+  s.tilt=p.ground?0:Math.max(-22,Math.min(22,Math.atan2(p.vy,Math.abs(p.vx)+60)*20));
+  pose(!p.ground?'jump':t-landT<120?'land':Math.abs(p.vx)>150?'run':Math.abs(p.vx)>10?'walk':'stand');
+  draw();return true;
+ }
+ const typing=e=>e.target?.closest?.('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+ const KEY={' ':'jump',ArrowUp:'jump',w:'jump',W:'jump',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowDown:'down',s:'down',S:'down'};
+ doc.addEventListener('keydown',e=>{if(!g||typing(e)||e.metaKey||e.ctrlKey||e.altKey)return;const k=KEY[e.key];
+  if(e.key==='Escape'){doc.querySelector('[data-do="tlGame"][aria-pressed="true"]')?.click();return;}
+  if(e.key==='Enter'&&g.card){e.preventDefault();keys.pressed=true;return;}
+  if(!k)return;e.preventDefault();if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
+ doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k)return;e.preventDefault();keys[k]=false;});
+ win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  function frame(ts){
-  const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;sc=scene();
+  const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
+  const on=doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
+  if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
+  else if(g&&!on)endGame();
+  sc=scene();
   if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);follow();}
   if(!sc){if(!el.hidden){el.hidden=true;hide();}}
   else if(want()&&el.hidden){if(now()>=awayUntil)enter();}
@@ -347,10 +429,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menuUntil=0;closeMenu();}});
   // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
  const meter=shakeMeter();let hold=0;
- doc.addEventListener('pointermove',e=>{if(!sc)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
+ doc.addEventListener('pointermove',e=>{if(!sc||g)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
   if(s.down&&s.mode!=='carry'&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){win.clearTimeout(hold);s.down.moved=true;clearTimers();endAct();if(s.mood)mood(null);s.route=null;s.walk=null;s.falling=false;s.mode='carry';s.surf=null;s.carry=pointer;s.shakes=0;pose('dangle');voice.call('protest');}
   if(s.mode==='carry'){const t=now(),vx=prev?(pointer.x-prev.x)/Math.max(1,(t-(s.lastMove||t)))*1000:0;s.lastMove=t;s.shakes=Math.max(s.shakes,meter(vx,t));s.carry=pointer;}});
- el.addEventListener('pointerdown',e=>{if(e.button!==0||s.mode==='peek')return;e.preventDefault();e.stopPropagation();s.down={x:e.clientX,y:e.clientY};el.setPointerCapture?.(e.pointerId);
+ el.addEventListener('pointerdown',e=>{if(e.button!==0||s.mode==='peek'||g)return;e.preventDefault();e.stopPropagation();s.down={x:e.clientX,y:e.clientY};el.setPointerCapture?.(e.pointerId);
   hold=win.setTimeout(()=>{if(s.down&&!s.down.moved){s.down.held=true;openMenu();}},550);});
  el.addEventListener('pointerup',e=>{win.clearTimeout(hold);const d=s.down;s.down=null;e.stopPropagation();if(!d)return;
   if(s.mode==='carry'){capSpeed(b);s.mode='air';pose('jump');if(s.shakes>=4)s.after=()=>act('dizzy',2600);return;}
@@ -358,7 +440,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   // A tap plays its next trick; it wakes up first if it is asleep, and a tap ends a mood.
   if(s.mood){mood(null);return;}if(el.dataset.pose==='sleep'){endAct();act('stretch',1500);return;}
   if(!['idle','walk','land'].includes(s.mode))return;const [name,label,ms]=REACTIONS[cycle%REACTIONS.length];cycle++;s.quest=null;if(act(name,ms))caption(label,ms);if(!menu.hidden)paintMenu();});
- doc.addEventListener('click',e=>{const seg=e.target.closest?.('.jl-tl-seg');if(!seg||el.hidden||!sc||['carry','peek'].includes(s.mode))return;
+ doc.addEventListener('click',e=>{const seg=e.target.closest?.('.jl-tl-seg');if(!seg||g||el.hidden||!sc||['carry','peek'].includes(s.mode))return;
   const r=seg.getBoundingClientRect(),x=e.clientX-sc.box.left,y=r.top-sc.box.top,t=all.find(p=>!p.floor&&Math.abs(p.y-y)<4&&x>=p.l-4&&x<=p.r+4);if(!t)return;
   if(s.mood)mood(null);endAct();s.route=null;s.goal=null;if(s.mode==='walk')s.mode='idle';s.walk=null;
   s.quest={key:t.key,y:t.y,x:Math.max(t.l+10,Math.min(t.r-10,x)),detours:Math.random()<.8?1+(Math.random()<.45?1:0):0};
@@ -367,6 +449,6 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
  win.kokoroCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
-  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
+  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,pits:g.course?.pits||[],food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }
