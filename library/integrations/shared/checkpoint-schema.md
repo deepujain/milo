@@ -3,7 +3,7 @@
 Every runtime adapter writes one JSON checkpoint per project at:
 
 ```text
-.pulsar/runs/<run-id>/<project>/checkpoint.json
+.kokoro/runs/<run-id>/<project>/checkpoint.json
 ```
 
 Required fields:

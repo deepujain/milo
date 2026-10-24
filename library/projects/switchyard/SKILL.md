@@ -24,11 +24,11 @@ this adapter or when a decision needs its source evidence.
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Pulsar common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+skill, then this adapter, then kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only kokoro deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current Pulsar command does not allow.
+write the current kokoro command does not allow.
 
 - **Implement and test:** `.agents/skills/switchyard-docs`
 - **CI and repair:** `.agents/skills/switchyard-testing-ci`

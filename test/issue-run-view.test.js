@@ -16,7 +16,7 @@ test('issue runs use one result status, an agent report and a collapsed agent lo
 test('issue discovery has no duplicate progress banner or footer',()=>{
  assert.doesNotMatch(source,/Searching for eligible issues/);
  assert.doesNotMatch(source,/Results will appear when this run finishes/);
- assert.doesNotMatch(source,/Pulsar · Every step in sight/);
+ assert.doesNotMatch(source,/kokoro · Every step in sight/);
  assert.match(source,/class="button amber compact" data-command-stop/);
 });
 

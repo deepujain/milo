@@ -1,12 +1,12 @@
 # PR Train Continuation Prompt
 
-For `pulsar train all`, first enumerate every configured queue project, then
+For `kokoro train all`, first enumerate every configured queue project, then
 launch one independent **local subagent per project in the same parallel tool
 call**. Do not run `sweep-all-projects.sh` or any serial all-project Maintain
 pass first. Give each project agent its checkout/worktree boundary and require
 it to execute this entire prompt from Maintain through Replenish.
 
-Each project agent must use the Pulsar skill, selected engineering principles
+Each project agent must use the kokoro skill, selected engineering principles
 and decision rules, contribution-queue and PR-maintenance playbooks,
 continuous-learning guidance, delegation boundaries, project adapter, task
 artifact, helper programs, and verification gate. It owns every authored open
@@ -42,12 +42,12 @@ appears within three minutes.
 After the startup window and before integration, the coordinator runs:
 
 ```bash
-scripts/sweep-watchdog.py <run-id> --root .pulsar/runs
+scripts/sweep-watchdog.py <run-id> --root .kokoro/runs
 ```
 
 Act on `REPLACE` or `HANDOFF`; do not wait on either state.
 
-Run a complete Pulsar `train` for **<project slug>** in
+Run a complete kokoro `train` for **<project slug>** in
 **<local checkout path>**. Read the project skill, its queue policy, and the
 shared contribution queue policy. Maintain the configured target of
 **<X> healthy open contributions** without exceeding the verified project or
@@ -71,7 +71,7 @@ Each tick runs **PR Repair → Learn → Replenish** (all three mandatory):
    before each publication, refresh the live authored open queue and project
    limit. Record a source-backed blocker for every unavailable slot.
 
-The canonical full-cycle command is `pulsar train`; `pulsar launch` repairs and
+The canonical full-cycle command is `kokoro train`; `kokoro launch` repairs and
 fills slots while capturing encountered lessons. Resolve legacy aliases through
 `references/commands.md`. Plain `sweep` means Repair only and does not invoke
 this full-cycle prompt. Launch becomes a verified no-op when the queue is at cap.
@@ -88,22 +88,22 @@ project checks and the RFR/RFM/Overall/Next Action tail. Never abbreviate it
 even when all PRs share a blocker. Only when the user explicitly requests an
 image, normalize the validated receipt as defined in
 `references/sweep-image-card.md` and render it with
-`python3 <pulsar-root>/scripts/render_sweep_card.py <data.json> <card.svg>`,
-resolving `<pulsar-root>` from the loaded Pulsar skill location. Project
+`python3 <kokoro-root>/scripts/render_sweep_card.py <data.json> <card.svg>`,
+resolving `<kokoro-root>` from the loaded kokoro skill location. Project
 adapters supply values only and must not override the shared renderer's style.
 Never substitute built-in image generation, a
 project-specific template, the operational sweep-log summary, free-form prose,
 PR bullets, or an artifact list for the canonical receipt.
 
 For a single-project tick, append its summary table to
-`.pulsar/sweep-output.log`:
+`.kokoro/sweep-output.log`:
 
 ```bash
 scripts/sweep-log-summary.sh <reason> <project> \
   --maintain "..." --action "..." --lesson "..."
 ```
 
-For a project subagent inside `pulsar train all`, return the same fields as a
+For a project subagent inside `kokoro train all`, return the same fields as a
 structured receipt and do not append the global table. The main agent combines
 all project receipts into one table.
 

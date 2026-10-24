@@ -16,16 +16,16 @@ test('an agent turn cut off by the model service resumes the same conversation a
   assert.match(server,/if\(run\.threadId\)c=agentResumeCommand\(/);
 });
 
-test('a Goal or Launch that ended on an error is carried on by Pulsar, a few times a day at most', () => {
+test('a Goal or Launch that ended on an error is carried on by kokoro, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5, DEP_DAYS = 14;/);
   assert.match(server,/if \(!atDependency && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Goal on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
-  assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by Pulsar\'s sandbox carries on');
+  assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by kokoro\'s sandbox carries on');
   assert.match(server,/atSandbox \? `The previous Goal could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
   assert.match(server,/!dirs\.some\(x=>w===x\|\|w\.startsWith\(x\+'\/'\)\)/,'a worktree inside a writable checkout is not listed as its own root');
-  assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Pulsar take the PR out');
+  assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets kokoro take the PR out');
   assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
 });
 

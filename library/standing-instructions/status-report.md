@@ -1,4 +1,4 @@
-Give me a short status update and, if needed, a stalled-work diagnosis for the PR assigned to this Pulsar thread. Use existing context to identify the PR and read-only checks to verify current information.
+Give me a short status update and, if needed, a stalled-work diagnosis for the PR assigned to this kokoro thread. Use existing context to identify the PR and read-only checks to verify current information.
 
 Report:
 - The PR link and current head commit.

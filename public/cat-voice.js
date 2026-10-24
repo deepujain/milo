@@ -3,7 +3,7 @@
 // quiet and rounded off above 3.5 kHz so nothing is shrill. Browsers keep audio silent until the page has had a click or
 // key press, so sounds before that are dropped.
 
-const KEY='pulsar.cat.voice',LOUD=.11;
+const KEY='kokoro.cat.voice',LOUD=.11;
 // Pitch (Hz), first and second resonance (Hz) at points through the sound, as fractions of its length.
 export const CALLS={
  meow:{ms:640,f0:[[0,430],[.3,620],[1,400]],f1:[[0,700],[.35,1150],[1,650]],f2:[[0,2300],[.35,1900],[1,1300]],vol:.9},

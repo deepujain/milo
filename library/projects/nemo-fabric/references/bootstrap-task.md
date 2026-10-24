@@ -1,6 +1,6 @@
 # Bootstrap task receipt
 
-Outcome: configure NVIDIA/NeMo-Fabric locally in Pulsar, with no contribution work.
+Outcome: configure NVIDIA/NeMo-Fabric locally in kokoro, with no contribution work.
 
 ## Completed playbook steps
 
@@ -26,11 +26,11 @@ Smallest owning boundary: new library/projects/nemo-fabric plus a registry row.
 Evidence ladder: upstream commands are source-inspected, not runtime-tested.
 Actual integration proof: discoverProjects returned exactly one NVIDIA/NeMo-Fabric
 entry, with this adapter, cap 5, and parsed issue-selection criteria.
-Pulsar structural validator (including its graph runtime suite) passed.
+kokoro structural validator (including its graph runtime suite) passed.
 Local Markdown links and scaffold replacement checks passed. git diff --check passed.
-The provisional cap 5 is the Pulsar default, not a user-selected queue request.
+The provisional cap 5 is the kokoro default, not a user-selected queue request.
 
-Graph evidence is in workspace TMPDIR/pulsar-nemo-fabric-bootstrap/graph.
+Graph evidence is in workspace TMPDIR/kokoro-nemo-fabric-bootstrap/graph.
 Initial graph initialization rejected an incorrect input key without starting a
 run; corrected to the declared input schema. Graph records were populated after
 source inspection; their timestamps are recording times, not the inspection times.

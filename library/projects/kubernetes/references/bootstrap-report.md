@@ -38,7 +38,7 @@ occurred. Token values were not recorded in durable artifacts.
 No write capability, fork existence or Git transport was tested: mutations and
 credential/global configuration changes were forbidden. Device login not needed.
 No target clone, worktree, branch or commit was created. Raw API source/PR
-snapshots are local ignored evidence under `.pulsar/tmp/kubernetes-bootstrap/`.
+snapshots are local ignored evidence under `.kokoro/tmp/kubernetes-bootstrap/`.
 
 Executable discovery found `make`, Docker, kubectl and jq. Go, etcd and Kind were
 absent from PATH. No Go compilation, tests, generation, Docker daemon or cluster
@@ -152,7 +152,7 @@ were not performed because bootstrap does not select or start contributions.
 No candidate is declared available. Sampled PRs show active watch storage and
 workload-aware scheduler redesign; refresh affected paths before work.
 
-Configured Pulsar target/cap: default 5 under shared queue policy; no user-selected
+Configured kokoro target/cap: default 5 under shared queue policy; no user-selected
 custom target. Upstream per-author numeric cap unknown; no numeric cap found in
 inspected root guidance. This is not a claim that delegated rules have no cap.
 No contribution launch or recurring schedule was authorized.

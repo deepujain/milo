@@ -14,7 +14,7 @@ export function journeySteps(run){
  return out;
 }
 export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
-// What the Goal band says: the round, and what Kokoro is waiting for while the agent is paused.
+// What the Goal band says: the round, and what kokoro is waiting for while the agent is paused.
 export function goalBand(run){
  if(run?.action!=='goal')return null;
  const l=run.goal,round=l?.round||1,max=l?.max||5;
@@ -48,7 +48,7 @@ export function slimProgress(list){
  const out=list.map(slimEntry);
  return out.some((e,i)=>e!==list[i])?out:list;
 }
-export function stripStage(text){return String(text||'').replace(/\[PULSAR_STAGE:\w+\]\s*/g,'').trim();}
+export function stripStage(text){return String(text||'').replace(/\[KOKORO_STAGE:\w+\]\s*/g,'').trim();}
 // The final answer is the agent messages after the last tool call; command output never joins it.
 export function reportTracker(){
  let text='',fresh=true;
@@ -87,11 +87,11 @@ export function agentProgress(run,text){
  if(stage==='prepare')stage='review';
  // Explicit agent stage announcements, not keyword guesses from arbitrary tool output.
  const valid=new Set(['review','repair','checks',...(['autopilot','chain'].includes(run.action)?['delivery']:[])]);
- const parts=String(text).split(/(\[PULSAR_STAGE:(?:review|repair|checks|delivery)\])/g);
- for(const part of parts){const marker=/^\[PULSAR_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
+ const parts=String(text).split(/(\[KOKORO_STAGE:(?:review|repair|checks|delivery)\])/g);
+ for(const part of parts){const marker=/^\[KOKORO_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
 }
 
-const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[PULSAR_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
+const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[KOKORO_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
 // Batch readiness matrices put one PR per column; keep the label columns and this PR's column.
 function prTableColumn(paragraph,number){
  const rows=paragraph.trim().split('\n');
@@ -106,7 +106,7 @@ function prTableColumn(paragraph,number){
 // Each page render asks about every PR against every run; state objects are replaced on reload, so answers are kept per object.
 const urlMemo=new WeakMap(),activityMemo=new WeakMap();
 const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.set(run,u={c:run.command,v:[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0])});return u.v;};
-// A project run (pulsar repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
+// A project run (kokoro repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
 // and afterwards the PRs it refreshed, which its prResults record.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
 /* Whether a running write agent blocks new work in the same repository. Each PR repairs in its own worktree and each

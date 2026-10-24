@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Platform-neutral runtime state for delegated Pulsar project sweeps.
+# Platform-neutral runtime state for delegated kokoro project sweeps.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RUNS_ROOT="$ROOT/.pulsar/runs"
-CURRENT_ROOT="$ROOT/.pulsar/runtime-current"
+RUNS_ROOT="$ROOT/.kokoro/runs"
+CURRENT_ROOT="$ROOT/.kokoro/runtime-current"
 
 usage() {
   echo "usage: sweep-runtime.sh prepare <run-id> <project>" >&2
@@ -92,9 +92,9 @@ with open(temporary, "w", encoding="utf-8") as handle:
     handle.write(run_id + "\n")
 os.replace(temporary, path)
 PY
-    printf 'export PULSAR_RUN_ID=%s\n' "$RUN_ID"
-    printf 'export PULSAR_RUNTIME_DIR=%s\n' "$DIR"
-    printf 'export PULSAR_SWEEP_OUTPUT=%s\n' "$DIR/sweep.log"
+    printf 'export KOKORO_RUN_ID=%s\n' "$RUN_ID"
+    printf 'export KOKORO_RUNTIME_DIR=%s\n' "$DIR"
+    printf 'export KOKORO_SWEEP_OUTPUT=%s\n' "$DIR/sweep.log"
     printf 'export TMPDIR=%s\n' "$DIR/tmp"
     ;;
   checkpoint)

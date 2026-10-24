@@ -14,7 +14,7 @@ test('checks still running or queued are pending; a pending status context is to
  assert.deepEqual(failedChecks(pr([run('unit','FAILURE'),ctx('DCO','ERROR'),run('lint','SUCCESS')])).map(f=>f.name),['unit','DCO']);
 });
 
-test('only CI left: Kokoro waits instead of resuming the agent',()=>{
+test('only CI left: kokoro waits instead of resuming the agent',()=>{
  const d=goalDecision({entry:ready,pr:pr([run('e2e',null,'QUEUED')]),round:1});
  assert.equal(d.wait,true);assert.match(d.reason,/e2e on abc1234/);
 });
@@ -72,7 +72,7 @@ test('failed E2E jobs that pass on the base go back to the agent to repair, even
  const all=goalDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','Perf']});
  assert.equal(all.wait,true,'every failed job also fails on the base: wait for it');
  const brief=e2eBrief({split:e2eSplit(['Install','MCP bridge'],base),base,ref:'main',head:'f8d8e8e',failed:2});
- assert.match(brief,/PULSAR E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
+ assert.match(brief,/KOKORO E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
  assert.equal(e2eBrief({split:e2eSplit(['Install'],base),base,ref:'main',head:'f8d8e8e',failed:1}),'','nothing to repair when every job fails on the base');
 });
 
@@ -151,7 +151,7 @@ test('a review gate the agent re-ran is waited for until a result newer than its
 
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
  const p=resumePrompt({round:2,message:'CI and review results since your last round:'});
- assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/pulsar-prs/);
+ assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/kokoro-prs/);
 });
 
 test('a hand-back given while the head is still evaluated waits for the results, and a gate that then fails resumes the agent',()=>{
@@ -267,7 +267,7 @@ test('a Goal run exits at ready for review or names why not, and says when it wa
 
 test('a repair reports its proof per PR, and unknown steps or states are dropped',async()=>{
  const {parsePrNext}=await import('../public/live-journey.js');
- const out='```pulsar-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
+ const out='```kokoro-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
  assert.deepEqual(parsePrNext(out,[7])[7].proof,[{step:'reproduce',state:'passed',detail:'double-wrapped capsule gives two blocks on base'},{step:'fixed',state:'passed',detail:'one block on head'}]);
 });
 
@@ -305,12 +305,12 @@ test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor
  assert.equal(rerun.stop,undefined,'a red Advisor never ends the Goal at ready for review');
  assert.deepEqual(rerun.rerun,[{id:'9',name:'PR Advisor after CI',full:true}],'the whole Advisor is rerun: its blocker job alone rereads the same receipts');
  assert.match(rerun.reason,/judged before the E2E dispatched for this head passed/);
- const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'pulsar'}];
+ const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'kokoro'}];
  assert.match(goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:asks,e2e:passed,canDispatch:true}).reason,/Waiting for the rerun of PR Advisor after CI on abc1234/,'the old result is not the rerun');
  const again=asks.map(f=>({...f,updatedAt:'2026-10-18T10:58:00Z'}));
  const repair=goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(repair.resume,true,'still red after its rerun: a repair round');
- assert.match(repair.message,/still fails on abc1234 after Kokoro reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
+ assert.match(repair.message,/still fails on abc1234 after kokoro reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
  const done=goalDecision({entry:nothing,pr:green,round:3,rounds:[...rounds,{signature:repair.signature,at}],now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(done.stop,'blocked','still red after the repair round: blocked on the gate, not ready');
  assert.match(done.reason,/stays red on abc1234.*not ready for review until that gate clears/);
@@ -336,7 +336,7 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  assert.doesNotMatch(GOAL_FIRST,/Do not dispatch E2E in this round:/);assert.match(GOAL_FIRST,/E2E recommendations are not a blocker to hand back/);
 });
 
-test('after an E2E repair push the agent leaves the next dispatch to Kokoro',()=>{
+test('after an E2E repair push the agent leaves the next dispatch to kokoro',()=>{
  const src=(m=>m)(goalDecision.toString());
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
  assert.match(src,/After a push, do not dispatch E2E yourself/);
@@ -387,7 +387,7 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const cannot=goalDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
  assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
- assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: Kokoro asks you to/);
+ assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: kokoro asks you to/);
 });
 
 test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{
@@ -434,11 +434,11 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
- assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Kokoro rerun');
+ assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a kokoro rerun');
  assert.doesNotMatch(server,/nap\(GOAL_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
-test('a Goal waiting on GitHub when Kokoro restarts carries on in the same run',()=>{
+test('a Goal waiting on GitHub when kokoro restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
@@ -458,7 +458,7 @@ test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
   {kind:'command',action:'goal',status:'interrupted',startedAt:'2026-10-19T05:00:00Z',prIds:['p1']},
   {kind:'command',action:'repair',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T03:00:00Z',prIds:['p1'],prNext:{7:{outcome:'upstream',next:'wait-maintainer',reason:'DNS failures on the runner.'}}}];
  const f=caseFile(runs,p);
- assert.match(f,/PULSAR CASE FILE for #7/);
+ assert.match(f,/KOKORO CASE FILE for #7/);
  assert.ok(f.indexOf('repair')<f.indexOf('goal (2 rounds)'),'oldest first');
  assert.match(f,/ended cap: Reached 5 rounds\. Worked on: E2E fails only on this PR: base-image-publication/);
  assert.match(f,/upstream, next wait-maintainer: DNS failures on the runner\./);
@@ -468,14 +468,14 @@ test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
  assert.match(server,/prompt\+=caseFile\(store\.state\.runs\.filter\(r=>r\.id!==run\.id\),p\)/);
 });
 
-test('failures the agent judged outside the PR get one Kokoro rerun before anyone is asked',()=>{
+test('failures the agent judged outside the PR get one kokoro rerun before anyone is asked',()=>{
  const now=Date.parse('2026-10-18T11:00:00Z');
  const bad=pr([{...run('unit','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/42/job/1'}]);
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'Runner lost network.'};
  assert.deepEqual(rerunTargets(bad),[{id:'42',name:'unit'}]);
  const d=goalDecision({entry:handed,pr:bad,round:1,now});
  assert.deepEqual(d.rerun,[{id:'42',name:'unit'}]);assert.match(d.signature,/^rerun failed jobs on abc1234: unit$/);
- const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'pulsar'}];
+ const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'kokoro'}];
  assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
  const later=[{...rounds[0],at:'2026-10-18T10:00:00Z'}];
  const look=goalDecision({entry:handed,pr:bad,round:1,now,rounds:later});
@@ -483,12 +483,12 @@ test('failures the agent judged outside the PR get one Kokoro rerun before anyon
  assert.equal(goalDecision({entry:handed,pr:bad,round:2,now,rounds:[...later,{signature:look.signature}]}).stop,'blocked','and after that look, to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
- const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'pulsar'}];
+ const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'kokoro'}];
  const again=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'}]);
  assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
  const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
  assert.deepEqual(goalDecision({entry:handed,pr:fresh,round:1,now,rounds:both}).rerun,[{id:'44',name:'lint'}],'only jobs not yet rerun get their one rerun');
- assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Kokoro took the PR out of draft/,'the Repair bar ends when Kokoro takes over after the turn');
+ assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so kokoro took the PR out of draft/,'the Repair bar ends when kokoro takes over after the turn');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{
@@ -547,7 +547,7 @@ test('a Goal blocked on another open PR names it once on the PR and carries on w
  assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);
  const one=dependencyComment({jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],head:'c79eb30aa',open:[{number:13597}]});
  assert.equal(one,'Blocked on #13597, which is still open: E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 outside this change. I\'ll pick this back up once it lands.');
- assert.doesNotMatch(one,/[\u2014\u2013]|Kokoro/);
+ assert.doesNotMatch(one,/[\u2014\u2013]|kokoro/);
  assert.equal(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),'Blocked on #1 and #2, which are still open: E2E `A`, `B` fail on abc outside this change. I\'ll pick this back up once they land.');
  assert.equal(dependencyComment({jobs:['npm audit'],head:'abc',open:[{number:3}],ci:true}),'Blocked on #3, which is still open: `npm audit` fails on abc outside this change. I\'ll pick this back up once it lands.');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

@@ -215,7 +215,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function land(hit,vy){
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
-  if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('pulsar.cat.hint')){win.sessionStorage?.setItem('pulsar.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks.',3200));}}catch{}}
+  if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('kokoro.cat.hint')){win.sessionStorage?.setItem('kokoro.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks.',3200));}}catch{}}
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
@@ -366,7 +366,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();openMenu();});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.pulsarCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
- return win.pulsarCat;
+ return win.kokoroCat;
 }

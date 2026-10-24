@@ -66,10 +66,10 @@
 [data-style="crayon"] .nav-item.active .icon{color:var(--ruby)}
 [data-style="crayon"] .nav-live{background:var(--ruby)}
 [data-style="crayon"] .avatar{background:linear-gradient(135deg,#e63946,#f08c00 50%,#2f6fdb);font-family:var(--hand)}
-[data-style="crayon"] .brand-mark{--pulsar-beam:#ffd60a;--pulsar-spark:#fff7c2;filter:drop-shadow(1px 2px 0 var(--smudge))}
-[data-style="crayon"] #pulsar-gem stop:nth-child(1){stop-color:#ffd60a}
-[data-style="crayon"] #pulsar-gem stop:nth-child(2){stop-color:#f4a261}
-[data-style="crayon"] #pulsar-gem stop:nth-child(3){stop-color:#e63946}
+[data-style="crayon"] .brand-mark{--kokoro-beam:#ffd60a;--kokoro-spark:#fff7c2;filter:drop-shadow(1px 2px 0 var(--smudge))}
+[data-style="crayon"] #kokoro-gem stop:nth-child(1){stop-color:#ffd60a}
+[data-style="crayon"] #kokoro-gem stop:nth-child(2){stop-color:#f4a261}
+[data-style="crayon"] #kokoro-gem stop:nth-child(3){stop-color:#e63946}
 
 /* Brand: every letter its own crayon, a little crooked, and they jiggle when pointed at */
 [data-style="crayon"] .brand-word{align-items:baseline;font-family:var(--hand);font-size:21px;font-weight:700;letter-spacing:.01em}

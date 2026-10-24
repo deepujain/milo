@@ -14,7 +14,7 @@ test('a Cursor team policy that disables Run Everything is recognised and explai
 });
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
-test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'pulsar-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',PULSAR_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
+test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'kokoro-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',KOKORO_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
 test('diagnostics strip terminal colors and credentials',()=>{assert.equal(cleanDiagnostic('\x1b[31merror sk-secret Bearer token'),'error [redacted] Bearer [redacted]');});
 test('a long command output keeps the command line',()=>{
  const out=cleanDiagnostic(`/bin/zsh -lc 'cat evidence/12764.diff'\n${'+ line\n'.repeat(4000)}Exit: 0`);
@@ -38,7 +38,7 @@ test('connection distinguishes missing executable from signed out',async()=>{
 test('forwards verified GitHub login in environment without token in arguments',async()=>{
  const {githubAgentRuntime,githubAgentArgs}=await import('../lib/agent-runtime.js');let calls=0;
  const runtime=await githubAgentRuntime({binary:'codex',env:{PATH:'/bin'}},async(bin,args,opts)=>{calls++;assert.equal(bin,'gh');if(args[0]==='auth')return {stdout:'gho_testsecret\n'};assert.equal(opts.env.GH_TOKEN,'gho_testsecret');return {stdout:'user'};});
- assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.pulsar-read.filesystem={"/"="read"}'));
+ assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.kokoro-read.filesystem={"/"="read"}'));
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');}),/GitHub connection failed/);
 });
@@ -71,7 +71,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
- assert.match(server,/Parallel agents: other Kokoro agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
+ assert.match(server,/Parallel agents: other kokoro agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
 test('full access drops the sandbox only for write runs the user opted into',async()=>{
@@ -113,7 +113,7 @@ test('Cursor connection reports missing, signed out, and signed in with CLI mode
  const fallback=await cursorConnection(async(bin,args)=>{if(args[0]==='status')return {stdout:'Logged in as a@b.co'};throw Error('unsupported');},async()=>({binary:'/c',env:{}}));assert.equal(fallback.modelSource,'fallback');assert.ok(fallback.models.length>1);
 });
 test('Cursor executable is found by name, preferring cursor-agent over agent',async()=>{
- const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'pulsar-cursor-'));
+ const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'kokoro-cursor-'));
  try{for(const n of ['agent','cursor-agent']){await writeFile(join(dir,n),'#!/bin/sh\n');await chmod(join(dir,n),0o755);}assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'cursor-agent'));
   await rm(join(dir,'cursor-agent'));assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'agent'));}
  finally{await rm(dir,{recursive:true,force:true});}

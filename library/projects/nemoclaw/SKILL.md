@@ -36,7 +36,7 @@ Also apply the shared OSS contribution quality protocol in [../../references/con
 project-specific instructions below override it when they conflict.
 
 Before acting, read [references/upstream-skills.md](references/upstream-skills.md)
-and the current public instructions in the NemoClaw checkout. Pulsar owns sweep
+and the current public instructions in the NemoClaw checkout. kokoro owns sweep
 orchestration and queue policy; NemoClaw's public skills own the repository
 stage being executed. Current NemoClaw policy takes precedence over duplicated
 commands or examples in this recipe.
@@ -58,21 +58,21 @@ read the matching section when a step below names it.
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Pulsar common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Pulsar deltas.
+skill, then this adapter, then kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only kokoro deltas.
 Reading maintainer skills grants no authority (see the maintainer boundary in
 [upstream skill routing](references/upstream-skills.md#maintainer-boundary)).
 A platform banner that says “maintainer approval” does not prohibit routine CI
 execution approval when the current task authorizes it and the authenticated
 account has the required access. Apply the shared [workflow-gate procedure](../../references/pr-lifecycle.md#resolve-workflow-gates-before-escalating).
-No project skill authorizes a write the current Pulsar command does not allow.
+No project skill authorizes a write the current kokoro command does not allow.
 
 - **Triage:** `.agents/skills/nemoclaw-maintainer-cross-issue-sweep` (overlap check), `.agents/skills/nemoclaw-maintainer-triage`, `.agents/skills/nemoclaw-maintainer-verify-stale` (maintainer, meaning only)
 - **Research and plan:** `.agents/skills/nemoclaw-contributor-onboard`, `.agents/skills/nemoclaw-contributor-plan-issue`
 - **Implement and test:** `.agents/skills/nemoclaw-contributor-implement-issue`, `.agents/skills/nemoclaw-contributor-update-docs`, `.agents/skills/nemoclaw-contributor-update-dependencies`
 - **PR and publish:** `.agents/skills/nemoclaw-contributor-create-pr`
 - **CI and repair:** `.agents/skills/nemoclaw-maintainer-classify-ci-failure`, `.agents/skills/nemoclaw-maintainer-e2e` (run or inspect E2E within authorized access), `.agents/skills/nemoclaw-maintainer-fix-e2e-failures`, `.agents/skills/nemoclaw-maintainer-audit-e2e-assertions` (before a repair push or costly rerun)
-- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only). When Pulsar reviews someone else's PR for the user, a NemoClaw maintainer, these are the review policy: follow [references/peer-review.md](references/peer-review.md).
+- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only). When kokoro reviews someone else's PR for the user, a NemoClaw maintainer, these are the review policy: follow [references/peer-review.md](references/peer-review.md).
 - **Product:** `.agents/skills/nemoclaw-user-guide`, `.agents/skills/nemoclaw-skills-guide`
 
 ## Shared execution guardrails
@@ -360,7 +360,7 @@ successful result or silently scheduling a new recurring task.
 - **DGX Station evidence is a real section.** For Station/platform changes, include tested commit, profile/scenario, result, and supporting evidence links. For non-Station changes, explicitly mark the fields not applicable instead of deleting the section.
 - **Use `npm run check:diff` when hooks are skipped or unavailable.** Recent merged PRs cite this as the broad gate substitute for normal `pre-commit`, `commit-msg`, and `pre-push` hooks. Pair it with targeted tests for the changed behavior.
 - **Before/after evidence is preferred.** For runtime bugs, health probes, installer failures, and workflow behavior changes, include a short pre-fix failure and post-fix success signal when feasible. If live repro is unavailable, say what environment was missing and which focused tests exercise the failing contract.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the Pulsar `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
 - **Do not open PRs based on AI alone.** If you only have code inspection and no meaningful validation, stop and gather evidence before opening the PR.
 - After implementing and testing, the agent runs commit and push directly, then creates the PR with `gh` when auth is available. If PR creation fails because of auth or repo permissions, say that explicitly and provide the deep link plus the local PR body path.
 
@@ -383,7 +383,7 @@ back to draft; keep/return to draft for candidate-owned repairs as upstream
 policy requires. Name a blocked gate and its owner without inventing a rerun or reviewer request.
 
 Draft exit: eligible for opt-in automation after a clean repair. When the run's
-"Mark clean drafts ready for review" switch is on, Pulsar leaves draft once Gate A
+"Mark clean drafts ready for review" switch is on, kokoro leaves draft once Gate A
 passes on the unchanged head: `CI / Pull Request`, managed images, governance and
 security checks, Portable Profile E2E and the PR Review Advisor (`Require no
 Advisor blockers` successful) are all green. What runs on a draft: those, with the
@@ -404,9 +404,9 @@ report silently. Follow [departed-PR reconciliation](references/repair.md#depart
 
 ### PR repair and replenishment
 
-Plain `sweep` and `pulsar sweep` are compatibility aliases for repair-only
-`pulsar repair`; they maintain existing PRs and do not select a new issue.
-`pulsar launch`, `sweep and replenish`, and their documented aliases first
+Plain `sweep` and `kokoro sweep` are compatibility aliases for repair-only
+`kokoro repair`; they maintain existing PRs and do not select a new issue.
+`kokoro launch`, `sweep and replenish`, and their documented aliases first
 repair every existing PR and then restore eligible queue slots. A scheduled
 task whose saved objective explicitly includes replenishment keeps that
 behavior even if its display name still contains `sweep`. Follow the shared
@@ -564,8 +564,8 @@ For `gh` versus app permission failures and auth checks, read
 
 Say one of these so the agent applies this skill:
 
-- **"repair"** or **"pulsar repair"** - build the NemoClaw readiness matrix and repair every contributor-owned open-PR item without opening a new PR.
-- **"launch"** or **"pulsar launch"** - run PR Repair first, then fill eligible missing slots.
+- **"repair"** or **"kokoro repair"** - build the NemoClaw readiness matrix and repair every contributor-owned open-PR item without opening a new PR.
+- **"launch"** or **"kokoro launch"** - run PR Repair first, then fill eligible missing slots.
 - **"sweep"** - compatibility alias for `repair` when the active context identifies NemoClaw.
 - **"sweep and replenish"** - compatibility alias for `train`.
 - **"deep batch"** - pick 10 substantial NemoClaw issues by default and run the full PR recipe end-to-end for each.

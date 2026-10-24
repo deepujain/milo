@@ -3,7 +3,7 @@
 // the tab is hidden; a flight in progress pauses with the tab. The flicker is a root attribute and the bat lives on
 // <body>, so neither is lost when the app re-renders the top bar.
 
-// Drawn behind the O's glyph, which stays text so the brand still reads "Kokoro". Hidden outside Halloween.
+// Drawn behind the O's glyph, which stays text so the brand still reads "kokoro". Hidden outside Halloween.
 export const JACK_SVG='<svg class="bl-jack" viewBox="0 0 40 36" aria-hidden="true" focusable="false"><path class="jk-leaf" d="M18.8 8.6c-2.6-3.3-6.2-2.8-7.5-.5 2.7 2.3 5.4 2.3 7.5.5z"/><path class="jk-stem" d="M18.4 10c-.4-3.2.6-6 3-8l2.6 1.4c-1.8 1.7-2.5 3.8-2.2 6.6z"/><g class="jk-edge"><ellipse cx="11.5" cy="22" rx="9.5" ry="11.4"/><ellipse cx="28.5" cy="22" rx="9.5" ry="11.4"/><ellipse cx="20" cy="21.6" rx="8.2" ry="12.6"/></g><g class="jk-body"><ellipse class="jk-side" cx="11.5" cy="22" rx="9.5" ry="11.4"/><ellipse class="jk-side" cx="28.5" cy="22" rx="9.5" ry="11.4"/><ellipse class="jk-mid" cx="20" cy="21.6" rx="8.2" ry="12.6"/></g><ellipse class="jk-stitch" cx="20" cy="22" rx="16" ry="9.6"/></svg>';
 // The Live journey's orb in Halloween: a witch on her broom, facing right; the journey mirrors her when she flies back.
 export const WITCH_SVG='<svg viewBox="0 0 52 40" aria-hidden="true" focusable="false"><g class="wt-broom"><path class="wt-bristles" d="M3 25.5c2.6-.9 5.6-.9 8.6.2l.4 4.6c-3 1.4-6.4 1.7-10 .9 1.2-1 1.9-2.1 2-3.3-1-.5-1.4-1.3-1-2.4z"/><path class="wt-bind" d="M10.6 25.4l1.6 5"/><path class="wt-stick" d="M11.5 28l38-6.6"/></g><path class="wt-cape" d="M27.5 14.5c-4.6 1.4-9.6 4.4-15.5 4 2.6 3.6 7.6 5.8 13 6.4z"/><path class="wt-dress" d="M24.5 15c3.4-1.6 7.6-.6 8.6 3.4l1.4 7.4-11.6 1.4z"/><path class="wt-arm" d="M31 18.5l6.5 3"/><circle class="wt-hand" cx="38.3" cy="21.6" r="1.5"/><path class="wt-leg" d="M30 26l5.6 3.4 3-.3"/><circle class="wt-face" cx="30.4" cy="12" r="3.4"/><path class="wt-hair" d="M27.2 11.4c-1.6 1.6-2.2 4-1.4 6.4 1-1.6 1.6-3.4 2-5.2z"/><path class="wt-hat" d="M26 9.6l9-.6-4.4-8.4c-2 1.8-4.2 3.2-6.8 3.6 1.4 1.4 2 3.2 2.2 5.4z"/><path class="wt-brim" d="M23.4 10.4c4.2-1.6 8.6-2 13.4-1.2"/><path class="wt-band" d="M26.4 8.2l8-.6"/></svg>';
@@ -31,7 +31,7 @@ export function batFrames({cx,cy,w,h},dir=1){
 export function startHalloween({doc=document,win=window,reducedMotion=()=>false,active=()=>false,letter=()=>doc.querySelector('.brand .bl-3')}={}){
  const root=doc.documentElement,flights=new Set();
  const bat=doc.createElement('i');
- bat.className='pulsar-bat';bat.setAttribute('aria-hidden','true');bat.innerHTML=BAT_SVG;
+ bat.className='kokoro-bat';bat.setAttribute('aria-hidden','true');bat.innerHTML=BAT_SVG;
  doc.body.append(bat);
  const spooky=()=>!doc.hidden&&!reducedMotion()&&active();
  function flicker(force=false){
@@ -58,12 +58,12 @@ export function startHalloween({doc=document,win=window,reducedMotion=()=>false,
  const bats=(wait=10000+Math.random()*10000)=>win.setTimeout(()=>{flyBat();bats();},wait);
  flickers();bats(3000+Math.random()*3000);
  doc.addEventListener('visibilitychange',()=>{for(const a of flights)doc.hidden?a.pause():a.play();});
- win.pulsarHalloween={
+ win.kokoroHalloween={
   bat:()=>Boolean(flyBat(true)),
   flicker:()=>flicker(true),
   seek:ms=>{for(const a of flights){a.pause();a.currentTime=ms;}return flights.size;},
   play:()=>{for(const a of flights)a.play();},
   flights:()=>flights.size
  };
- return win.pulsarHalloween;
+ return win.kokoroHalloween;
 }

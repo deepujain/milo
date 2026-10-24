@@ -21,9 +21,9 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
             (clone / ".git").mkdir(parents=True)
             wrapper = scripts / "sweep-maintain.sh"
             wrapper.write_text((ROOT / "scripts/sweep-maintain.sh").read_text().replace(
-                '$PULSAR_CHECKOUTS/worktrees/nvidia/nemoclaw', str(clone)))
+                '$KOKORO_CHECKOUTS/worktrees/nvidia/nemoclaw', str(clone)))
             shutil.copy2(ROOT / "scripts/sweep-maintain-pr.sh", scripts)
-            shutil.copy2(ROOT / "scripts/pulsar-user.sh", scripts)
+            shutil.copy2(ROOT / "scripts/kokoro-user.sh", scripts)
             log = scripts / "sweep-log.sh"
             log.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n')
             log.chmod(0o755)
@@ -39,8 +39,8 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
             result = subprocess.run(
                 ["/bin/bash", str(wrapper), "nemoclaw"],
                 env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
-                     "CALLS": str(calls), "PULSAR_RUN_ID": "",
-                     "PULSAR_GITHUB": "octo", "PULSAR_NAME": "Octo Cat", "PULSAR_EMAIL": "octo@example.com", "PULSAR_RUNTIME_DIR": str(directory / "runtime")},
+                     "CALLS": str(calls), "KOKORO_RUN_ID": "",
+                     "KOKORO_GITHUB": "octo", "KOKORO_NAME": "Octo Cat", "KOKORO_EMAIL": "octo@example.com", "KOKORO_RUNTIME_DIR": str(directory / "runtime")},
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -65,7 +65,7 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
                     ["/bin/bash", str(ROOT / "scripts/sweep-maintain-pr.sh"),
                      repo, "123", "fix/example", str(clone)],
                     env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
-                         "CALLS": str(calls), "PULSAR_WORKTREES": str(directory / "worktrees")},
+                         "CALLS": str(calls), "KOKORO_WORKTREES": str(directory / "worktrees")},
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(result.returncode, 3, result.stderr)

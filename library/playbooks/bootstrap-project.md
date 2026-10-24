@@ -1,6 +1,6 @@
 # Bootstrap Project Playbook
 
-Use this playbook when a repository has no Pulsar project skill yet. The output
+Use this playbook when a repository has no kokoro project skill yet. The output
 is an evidence-backed project profile that makes the first contribution safer,
 not a speculative encyclopedia of a codebase.
 
@@ -64,9 +64,9 @@ not a speculative encyclopedia of a codebase.
 10. Create `projects/<slug>/SKILL.md` and
    `projects/<slug>/references/bootstrap-report.md` with exact source links,
    observed facts, inferred design, unknowns, and a refresh date.
-11. Run the project scaffold and Pulsar structural validation. Do not claim the
+11. Run the project scaffold and kokoro structural validation. Do not claim the
    project is contribution-ready until its commands or environment limitations
    have been verified during the first real contribution.
 
 The project skill owns repository-specific commands and customs. Put universal
-engineering rules in Pulsar's shared references instead of duplicating them.
+engineering rules in kokoro's shared references instead of duplicating them.

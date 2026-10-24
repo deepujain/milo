@@ -1,11 +1,11 @@
-# Pulsar
+# kokoro
 
-Pulsar is an AI graph engineering system for accountable software delivery.
+kokoro is an AI graph engineering system for accountable software delivery.
 Its canonical workflow is an executable 23-node, 53-edge DAG that controls
 routing, evidence fan-out, typed joins and handoffs, bounded retries, repair,
 review, and terminal delivery or blocked states.
 
-Describe the outcome. Pulsar investigates the repository, selects the owning
+Describe the outcome. kokoro investigates the repository, selects the owning
 boundary, executes the appropriate playbook, verifies changed behavior at a
 real edge, and keeps open pull requests merge-ready. The graph records what ran,
 what was learned, why the work moved forward, and whether delivery actually
@@ -13,10 +13,10 @@ completed.
 
 Portable `projects/<slug>/SKILL.md` files preserve each repository's live
 conventions, validation commands, review handling, and submission practices.
-Pulsar can therefore resume or hand off work without reconstructing the project
+kokoro can therefore resume or hand off work without reconstructing the project
 contract in every session.
 
-Pulsar covers investigation, bug fixes, features, refactors, performance work,
+kokoro covers investigation, bug fixes, features, refactors, performance work,
 security hardening, pull request maintenance, repository bootstrap, and long
 autonomous runs across public, private, and internal repositories.
 
@@ -27,7 +27,7 @@ Investigation, implementation, validation, repair, and delivery may all occur,
 but nothing outside the model reliably enforces their order, inputs, retries, or
 completion conditions.
 
-Pulsar makes that control flow executable. Agents and humans still own the
+kokoro makes that control flow executable. Agents and humans still own the
 reasoning and work inside task nodes; the workflow graph owns readiness,
 parallel branches, joins, routing, recovery, and terminal state. Structured
 outputs are validated before they become downstream inputs, failed verification
@@ -65,7 +65,7 @@ changed.
 
 ## Graph engineering, enforced
 
-Pulsar separates three concerns that are often blurred together:
+kokoro separates three concerns that are often blurred together:
 
 - The **agent harness** supplies models, tools, permissions, memory, and task
   execution.
@@ -74,11 +74,11 @@ Pulsar separates three concerns that are often blurred together:
 - The **workflow graph** deterministically controls readiness, fan-out, joins,
   routing, retries, terminal state, and the event trail.
 
-The canonical [delivery workflow](workflows/pulsar-delivery.json) is data, not
+The canonical [delivery workflow](workflows/kokoro-delivery.json) is data, not
 a diagram that the model is expected to remember. Its 25 nodes and 58 edges
 cover investigation, change, maintenance, and replenishment. Task nodes remain
 owned by the coding-agent host or a human; the standard-library
-[graph runtime](scripts/pulsar-graph.py) owns the control flow around them.
+[graph runtime](scripts/kokoro-graph.py) owns the control flow around them.
 
 That turns the major handoffs into executable contracts:
 
@@ -98,13 +98,13 @@ That turns the major handoffs into executable contracts:
 - Mermaid diagrams are generated from the same graph that executes.
 
 ```bash
-python3 scripts/pulsar-graph.py validate workflows/pulsar-delivery.json
-python3 scripts/pulsar-graph.py diagram workflows/pulsar-delivery.json
-python3 scripts/pulsar-graph.py init workflows/pulsar-delivery.json \
-  .pulsar/runs/example --run-id example \
+python3 scripts/kokoro-graph.py validate workflows/kokoro-delivery.json
+python3 scripts/kokoro-graph.py diagram workflows/kokoro-delivery.json
+python3 scripts/kokoro-graph.py init workflows/kokoro-delivery.json \
+  .kokoro/runs/example --run-id example \
   --input-json '{"outcome":"Fix duplicate OAuth sessions","preserve":["valid login and logout"]}'
-python3 scripts/pulsar-graph.py ready .pulsar/runs/example
-python3 scripts/verify_quality_vector.py .pulsar/tasks/example-quality.json
+python3 scripts/kokoro-graph.py ready .kokoro/runs/example
+python3 scripts/verify_quality_vector.py .kokoro/tasks/example-quality.json
 ```
 
 The host claims a ready task with `start`, then reports a typed result through
@@ -114,7 +114,7 @@ uses explicit finite repair paths so joins and resumption remain unambiguous.
 See [Executable Graph Control](references/graph-engineering.md) for the full
 node, edge, state, and host contract.
 
-Before delivery, Pulsar evaluates correctness, scope discipline, evidence,
+Before delivery, kokoro evaluates correctness, scope discipline, evidence,
 policy compliance, collision avoidance, delivery completeness, recovery,
 learning, privacy, and reporting truthfulness. Required dimensions must pass;
 contextual dimensions must pass when exercised or state why they do not apply.
@@ -122,7 +122,7 @@ No passing dimension can compensate for a failure in another. See the
 [evaluation quality vector](references/evaluation-quality-vector.md) for the
 receipt schema and promotion rules.
 
-Pulsar follows how a strong engineer joins a codebase: read docs and history,
+kokoro follows how a strong engineer joins a codebase: read docs and history,
 understand open and closed merge requests, contribute, learn from outcomes, and
 keep improving. That learning is evidence-backed: bootstrap a new repository
 from its sources, ship real changes, then run a calibrated
@@ -133,9 +133,9 @@ The method is in production across major open-source projects (tables below).
 The same mechanism applies to private repos and internal monorepos; public OSS
 is where the review history is easiest to bootstrap against.
 
-## Pulsar-Assisted Contributions
+## kokoro-Assisted Contributions
 
-These contributions were assisted by Pulsar.
+These contributions were assisted by kokoro.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -159,9 +159,9 @@ These contributions were assisted by Pulsar.
 
 **Total Contributions:** 206 · **Success Rate:** 30.6% merged (63 of 206)
 
-## Non-Pulsar Contributions
+## Non-kokoro Contributions
 
-These contributions were not assisted by Pulsar.
+These contributions were not assisted by kokoro.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -177,32 +177,32 @@ Refresh counts with [projects/oss-contribution-readme/SKILL.md](projects/oss-con
 
 ## Two ways to start
 
-Pulsar applies to **any non-trivial engineering work** on any repository you can
+kokoro applies to **any non-trivial engineering work** on any repository you can
 read (public Git, private Git, internal monorepos). The playbooks cover
 investigation, bug fixes, features, refactors, performance, security, and long
 autonomous runs, not only external contribution.
 
 | Entry | When to use it |
 | --- | --- |
-| **[Focused task](#use-pulsar-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
-| **[Onboard to a repository](#onboard-to-a-repository)** | Pulsar does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
+| **[Focused task](#use-kokoro-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
+| **[Onboard to a repository](#onboard-to-a-repository)** | kokoro does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
 
 The [project skills](#project-skills) table lists repositories that already have
 adapters. Many are public OSS projects because their code and review history are
 easy to bootstrap against; your own repositories use the same mechanism.
 
-## Use Pulsar for a focused task
+## Use kokoro for a focused task
 
-When you already know the issue, task, or outcome, give Pulsar the concrete
+When you already know the issue, task, or outcome, give kokoro the concrete
 request and preserved behavior:
 
 ```text
-pulsar The OAuth callback occasionally creates duplicate sessions.
+kokoro The OAuth callback occasionally creates duplicate sessions.
 Reproduce both deliveries, trace the owning race, fix it, and prove one session
 is created. Keep valid login and logout behavior unchanged.
 ```
 
-Pulsar matches the request to a playbook, loads the project skill when one
+kokoro matches the request to a playbook, loads the project skill when one
 exists, builds a task plan, and holds the work to the completion gate.
 
 ## Onboard to a repository
@@ -214,22 +214,22 @@ The six chat commands are defined in the [command contract](references/commands.
 
 | Command | What it does |
 | --- | --- |
-| `pulsar setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
-| `pulsar repair <project>` | Fix existing PRs, validate and push. No new PRs. |
-| `pulsar launch <project>` | Repair first, then fill eligible slots to the live cap. |
-| `pulsar learn <project>` | Improve guidance from PR reviews and outcomes. |
-| `pulsar status <project>` | Read-only queue, CI, review and blocker report. |
-| `pulsar train <project>` | One complete Repair → Learn → Launch cycle. |
+| `kokoro setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
+| `kokoro repair <project>` | Fix existing PRs, validate and push. No new PRs. |
+| `kokoro launch <project>` | Repair first, then fill eligible slots to the live cap. |
+| `kokoro learn <project>` | Improve guidance from PR reviews and outcomes. |
+| `kokoro status <project>` | Read-only queue, CI, review and blocker report. |
+| `kokoro train <project>` | One complete Repair → Learn → Launch cycle. |
 
 Use `all` or `all oss projects` to target every configured queue project:
 
 ```text
-pulsar setup pytorch https://github.com/pytorch/pytorch
-pulsar repair all
-pulsar launch switchyard
-pulsar learn switchyard
-pulsar status all
-pulsar train all oss projects
+kokoro setup pytorch https://github.com/pytorch/pytorch
+kokoro repair all
+kokoro launch switchyard
+kokoro learn switchyard
+kokoro status all
+kokoro train all oss projects
 ```
 
 Setup reads policy, architecture, tooling and representative PR history before
@@ -259,21 +259,21 @@ Launch has no legacy Fill or replenishment command aliases.
 Each command runs once. To request recurring operation explicitly:
 
 ```text
-Schedule pulsar train all oss projects every hour
+Schedule kokoro train all oss projects every hour
 ```
 
 If a scheduling request for Launch or Train omits the interval, use 30 minutes.
-A plain `pulsar train all` does not create an automation. The
+A plain `kokoro train all` does not create an automation. The
 [continuation pack](automations/continuation/README.md) supplies the portable
 full-cycle prompt; existing helper filenames and saved runtime schemas remain
 compatible. Project limits and publication authority still apply.
 
 ## Getting started (agent setup)
 
-Add or attach [Pulsar Mode](pulsar/SKILL.md) to your coding agent, then attach
+Add or attach [kokoro Mode](kokoro/SKILL.md) to your coding agent, then attach
 the relevant project skill under `projects/`. Natural-language examples above
 are messages for the agent. For non-trivial work on a Python-capable host,
-Pulsar Mode uses the executable graph control plane and the agent executes the
+kokoro Mode uses the executable graph control plane and the agent executes the
 task nodes returned by `ready`. Hosts that cannot run it use the Markdown task
 plan and completion gate as a documented portable fallback.
 
@@ -281,7 +281,7 @@ plan and completion gate as a documented portable fallback.
 
 | Layer | Purpose |
 | --- | --- |
-| [Pulsar Mode](pulsar/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
+| [kokoro Mode](kokoro/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
 | [Executable graph](references/graph-engineering.md) | Enforces typed handoffs, deterministic routers, joins, bounded retries, resumable state, and an inspectable event trail |
 | [Evaluation quality vector](references/evaluation-quality-vector.md) | Evaluates ten independently evidenced qualities and blocks delivery when a required or exercised dimension is incomplete |
 | [Engineering decision system](references/engineering-principles.md) | Guides ownership, complexity, reliability, security, evidence, and delivery decisions without reducing engineering to a count of slogans |
@@ -289,10 +289,10 @@ plan and completion gate as a documented portable fallback.
 | [Project skills](#project-skills) | Supply each repository's policy, commands, layout, CI, review, and local conventions |
 | [Parallel-work protocol](references/delegation.md) | Defines accountable integration, isolated writers, independent review, and evidence handoffs |
 | [Task artifacts and helpers](#durable-work) | Make decisions, completion criteria, and verification replayable across agents and sessions |
-| [Contribution tracker](#pulsar-assisted-contributions) | Verified cross-project PR counts and merge rates |
+| [Contribution tracker](#kokoro-assisted-contributions) | Verified cross-project PR counts and merge rates |
 
 The system is intentionally layered. A project skill does not have to recreate
-general engineering judgment, and Pulsar does not claim to know local facts it
+general engineering judgment, and kokoro does not claim to know local facts it
 has not read from the project.
 
 The decision system is grounded in a short, explicit
@@ -302,8 +302,8 @@ then translated into work moves rather than copied as book summaries.
 ## Repository map
 
 ```text
-pulsar/
-├── pulsar/        Router and specialist role definitions
+kokoro/
+├── kokoro/        Router and specialist role definitions
 ├── workflows/    Executable, validated workflow specifications
 ├── references/   Shared protocols, principles, graph, and evidence rules
 ├── playbooks/    Work sequences selected by uncertainty and risk
@@ -319,7 +319,7 @@ from project adapters, and reusable playbooks are separate from both.
 
 ## The five engineering areas and 32 principles
 
-These are the decision areas every non-trivial task can draw from. Pulsar names
+These are the decision areas every non-trivial task can draw from. kokoro names
 only the principles that change a real choice in the task plan. There are **32
 actionable principles** across the five areas below. The five areas organize the
 principles; they do not replace them.
@@ -337,14 +337,14 @@ Read the complete, actionable wording in the
 
 ## How work comes together
 
-Pulsar turns a requested outcome into evidence-backed delivery on any
+kokoro turns a requested outcome into evidence-backed delivery on any
 repository. Shared engineering practice joins project-specific skills; it does
 not apply one generic prompt everywhere.
 
 ```mermaid
 %%{init: {'theme':'neutral'}}%%
 flowchart TD
-  A["Issue or requested outcome"] --> B["Pulsar: select work mode"]
+  A["Issue or requested outcome"] --> B["kokoro: select work mode"]
   B --> C["Project skill: live policy and commands"]
   B --> D["Decision system: ownership and risk"]
   B --> E["Playbook: ordered moves"]
@@ -359,7 +359,7 @@ flowchart TD
 
 In practice:
 
-1. Pulsar turns the request into a checkable finish condition, constraints, and
+1. kokoro turns the request into a checkable finish condition, constraints, and
    a playbook.
 2. The project skill supplies current repo facts: policy, overlap checks where
    relevant, file layout, test commands, signing or review rules, and live CI
@@ -372,14 +372,14 @@ In practice:
    plausible.
 5. Delivery ends with an evidence receipt. For external contribution portfolios,
    the [OSS contribution system](references/oss-contribution-system.md) and
-   [contribution tracker](#pulsar-assisted-contributions) record portfolio state without
+   [contribution tracker](#kokoro-assisted-contributions) record portfolio state without
    replacing the source repository's authoritative merge request.
 
 ## Learning over time
 
 After meaningful outcomes such as your reviews, CI results, merged or closed merge
 requests, and peer work on the same codebase, run the
-[continuous learning](playbooks/continuous-learning.md) scan. Pulsar adopts
+[continuous learning](playbooks/continuous-learning.md) scan. kokoro adopts
 only **durable**, source-linked rules (policy, recurring patterns, verified
 repairs) into the project skill or learning log. It does not rewrite its
 instructions from noise, single failures, or unexplained closures. That keeps
@@ -388,7 +388,7 @@ and tied to real evidence.
 
 ## Start multiple agents without making a mess
 
-Pulsar can use several agents, but only where parallel work is genuinely
+kokoro can use several agents, but only where parallel work is genuinely
 independent. It does not treat “more agents” as a quality guarantee.
 
 ```mermaid
@@ -422,11 +422,11 @@ Use the helper programs when a task spans multiple turns, agents, or days.
 
 ```bash
 ./scripts/new-task-plan.sh oauth-session-race 'Stop duplicate OAuth sessions' 'bug fix'
-./scripts/check-task-plan.sh .pulsar/tasks/oauth-session-race.md
-./scripts/decision-log.sh .pulsar/decisions/oauth-session-race.tsv reproduce \
+./scripts/check-task-plan.sh .kokoro/tasks/oauth-session-race.md
+./scripts/decision-log.sh .kokoro/decisions/oauth-session-race.tsv reproduce \
   'Two callback deliveries create two records' reproduced
-python3 scripts/pulsar-graph.py status .pulsar/runs/oauth-session-race --full
-python3 scripts/pulsar-graph.py events .pulsar/runs/oauth-session-race
+python3 scripts/kokoro-graph.py status .kokoro/runs/oauth-session-race --full
+python3 scripts/kokoro-graph.py events .kokoro/runs/oauth-session-race
 ./scripts/verify-skill-layout.sh
 ```
 
@@ -436,7 +436,7 @@ instead of mysterious.
 
 ## Project skills
 
-These are existing project adapters containing repository-specific facts Pulsar has
+These are existing project adapters containing repository-specific facts kokoro has
 already bootstrapped or scaffolded. New repositories begin with bootstrap in
 [Onboard to a repository](#onboard-to-a-repository). Public OSS entries below
 are examples with visible history; private and internal repositories use the
@@ -458,48 +458,48 @@ same layout under `projects/<slug>/`.
 | <a href="https://github.com/pytorch/pytorch"><img src="https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg" alt="PyTorch logo" height="18"></a> <a href="https://github.com/pytorch/pytorch">PyTorch</a> | [projects/pytorch/SKILL.md](projects/pytorch/SKILL.md) |
 | <a href="https://www.schedmd.com/"><img src="https://raw.githubusercontent.com/SchedMD/slurm/master/doc/html/slurm_logo.png" alt="Slurm logo" height="18"></a> <a href="https://www.schedmd.com/">Slurm</a> | [projects/slurm/SKILL.md](projects/slurm/SKILL.md) |
 | <a href="https://github.com/NVIDIA/SkillEvaluator"><img src="https://avatars.githubusercontent.com/u/1728152?v=4" alt="NVIDIA logo" height="18"></a> <a href="https://github.com/NVIDIA/SkillEvaluator">SkillEvaluator</a> | [projects/skillevaluator/SKILL.md](projects/skillevaluator/SKILL.md) |
-| Contribution matrix | [README § Contributions](#pulsar-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
+| Contribution matrix | [README § Contributions](#kokoro-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
 
 ## Works across coding agents
 
-Pulsar uses portable `SKILL.md` files and Markdown artifacts. It can guide
+kokoro uses portable `SKILL.md` files and Markdown artifacts. It can guide
 Codex, Claude Code, Cursor, Gemini CLI, Aider, Continue, OpenCode, Cline, and
 other agents that load local instructions.
 
 Clients differ in their scheduler, worktree, browser, and delegation support.
-Pulsar uses those capabilities when present. Its Python control plane is
+kokoro uses those capabilities when present. Its Python control plane is
 host-neutral and calls back into the client only for executable task nodes.
-When Python execution is unavailable, Pulsar falls back to a portable core:
+When Python execution is unavailable, kokoro falls back to a portable core:
 explicit contracts, bounded work, durable Markdown artifacts, and evidence.
 That fallback must not be described as runtime-enforced graph execution.
 
-## What Pulsar does not promise
+## What kokoro does not promise
 
-Pulsar cannot make a model correct by declaration. It cannot bypass repository
+kokoro cannot make a model correct by declaration. It cannot bypass repository
 permissions, replace maintainer or reviewer judgment, or turn missing test
 infrastructure into a green result. Bootstrap and learning stay evidence-backed
 and refreshable. The graph controls work; it does not execute task bodies or
-grant authority the host does not have. Pulsar exposes those limits and creates
+grant authority the host does not have. kokoro exposes those limits and creates
 the smallest durable verification capability when the project needs one.
 
 ## Install
 
 ```bash
-git clone https://github.com/deepujain/pulsar.git
-cd pulsar
+git clone https://github.com/deepujain/kokoro.git
+cd kokoro
 ./scripts/verify-skill-layout.sh
 ```
 
-The canonical repository is [deepujain/pulsar](https://github.com/deepujain/pulsar).
-The public skill is `pulsar/SKILL.md`, and local runtime state lives under
-`.pulsar/`.
+The canonical repository is [deepujain/kokoro](https://github.com/deepujain/kokoro).
+The public skill is `kokoro/SKILL.md`, and local runtime state lives under
+`.kokoro/`.
 
 The verification script checks the skill layout, validates the canonical graph,
 and runs the control-plane, sweep-card, and quality-vector tests. Validate an
 individual evaluation receipt with
 `python3 scripts/verify_quality_vector.py <receipt.json>`.
 
-Attach [Pulsar Mode](pulsar/SKILL.md) and the target project skill when one
+Attach [kokoro Mode](kokoro/SKILL.md) and the target project skill when one
 exists. For merge-request queue work on external repositories, also attach
 [contribution quality](references/contribution-quality.md).
 

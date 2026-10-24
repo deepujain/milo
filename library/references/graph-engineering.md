@@ -1,6 +1,6 @@
 # Executable Graph Control
 
-Pulsar separates the coding-agent harness, the agent's reasoning loop, and the
+kokoro separates the coding-agent harness, the agent's reasoning loop, and the
 workflow graph. The host supplies models, tools, memory, permissions, and task
 execution. The graph runtime owns the parts that should not depend on a model
 remembering prose: readiness, fan-out, joins, routing, retries, terminal state,
@@ -12,7 +12,7 @@ uses internal `sweep`, while the legacy public `sweep` alias uses `maintain`.
 Never copy a public verb directly into the frame's mode. Status uses investigate
 with live delivery-state reads in its plan and no mutation steps.
 
-The canonical graph is [`workflows/pulsar-delivery.json`](../workflows/pulsar-delivery.json).
+The canonical graph is [`workflows/kokoro-delivery.json`](../workflows/kokoro-delivery.json).
 It covers investigation, change, maintenance, replenishment, and a composite
 `sweep` mode through one shared delivery shape. The sweep route fans out current
 system, historical learning, project policy, delivery state, and queue state so
@@ -45,17 +45,17 @@ reframe the work instead of completing `delivery` with a stale receipt.
 The runtime uses only Python's standard library:
 
 ```text
-python3 scripts/pulsar-graph.py validate <workflow.json>
-python3 scripts/pulsar-graph.py diagram <workflow.json>
-python3 scripts/pulsar-graph.py init <workflow.json> <run-dir> \
+python3 scripts/kokoro-graph.py validate <workflow.json>
+python3 scripts/kokoro-graph.py diagram <workflow.json>
+python3 scripts/kokoro-graph.py init <workflow.json> <run-dir> \
   --run-id <id> --input-json '<json>'
-python3 scripts/pulsar-graph.py ready <run-dir>
-python3 scripts/pulsar-graph.py start <run-dir> <node>
-python3 scripts/pulsar-graph.py complete <run-dir> <node> \
+python3 scripts/kokoro-graph.py ready <run-dir>
+python3 scripts/kokoro-graph.py start <run-dir> <node>
+python3 scripts/kokoro-graph.py complete <run-dir> <node> \
   --output-json '<json>'
-python3 scripts/pulsar-graph.py fail <run-dir> <node> --error '<reason>'
-python3 scripts/pulsar-graph.py status <run-dir> [--full]
-python3 scripts/pulsar-graph.py events <run-dir>
+python3 scripts/kokoro-graph.py fail <run-dir> <node> --error '<reason>'
+python3 scripts/kokoro-graph.py status <run-dir> [--full]
+python3 scripts/kokoro-graph.py events <run-dir>
 ```
 
 `init` refuses to overwrite an existing run. Every later command reloads the
@@ -112,7 +112,7 @@ Workflow inputs and task outputs use a deliberately small JSON Schema subset:
 The runtime validates a task output before changing state. An invalid payload
 leaves the node and event trail untouched. It also validates assembled input
 before making a downstream node ready. This makes the edge contract replayable
-without coupling Pulsar to a framework-specific Python object.
+without coupling kokoro to a framework-specific Python object.
 
 ## State and observability
 
@@ -149,7 +149,7 @@ joins ambiguous.
 
 ## Portable fallback
 
-Hosts that cannot run the Python control plane still use Pulsar's Markdown
+Hosts that cannot run the Python control plane still use kokoro's Markdown
 task plan, playbook, receipt, and completion gate. Record that limitation in
 the task plan. The fallback preserves portability, but it must not be described
 as runtime-enforced graph execution.

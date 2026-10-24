@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # DEPRECATED Cursor adapter: headless agent blocked by NVIDIA policy.
 # Use sweep-continuation-loop.sh + IDE agent on AGENT_LOOP_TICK instead.
-# Each tick is one full e2e Pulsar pass via scripts/sweep-tick-prompt.sh.
+# Each tick is one full e2e kokoro pass via scripts/sweep-tick-prompt.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 WORKSPACE="$(cd "$ROOT/.." && pwd)"
-PROJECT="${1:?usage: sweep-run-pulsar.sh <project> [reason] [pushed_count]}"
+PROJECT="${1:?usage: sweep-run-kokoro.sh <project> [reason] [pushed_count]}"
 REASON="${2:-scheduled}"
 PUSHED="${3:-0}"
 PUSHED="${PUSHED//[^0-9]/}"
 PUSHED="${PUSHED:-0}"
 
 LOG="$ROOT/scripts/sweep-log.sh"
-CURSOR="${PULSAR_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
-LOCK="$ROOT/.pulsar/sweep-agent-${PROJECT}.lock"
-AGENT_LOG="$ROOT/.pulsar/sweep-agent-${PROJECT}.log"
+CURSOR="${KOKORO_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
+LOCK="$ROOT/.kokoro/sweep-agent-${PROJECT}.lock"
+AGENT_LOG="$ROOT/.kokoro/sweep-agent-${PROJECT}.log"
 CONT="$ROOT/automations/continuation/${PROJECT}-sweep-and-replenish.md"
-PRIVATE_GUIDANCE="$ROOT/.pulsar/private/$PROJECT.md"
+PRIVATE_GUIDANCE="$ROOT/.kokoro/private/$PROJECT.md"
 
 case "$PROJECT" in
   hadoop)
@@ -44,11 +44,11 @@ mkdir -p "$(dirname "$LOCK")" "$(dirname "$AGENT_LOG")"
 
 build_prompt() {
   cat <<EOF
-Pulsar mode — COMPLETE sweep and replenish for project "${PROJECT}".
+kokoro mode — COMPLETE sweep and replenish for project "${PROJECT}".
 This is NOT a status-only pass. Follow every instruction below.
 
 ## Read and apply (in order)
-1. ${ROOT}/pulsar/SKILL.md — router, non-negotiable loop, completion gate
+1. ${ROOT}/kokoro/SKILL.md — router, non-negotiable loop, completion gate
 2. ${ROOT}/references/engineering-principles.md
 3. ${ROOT}/playbooks/contribution-queue.md — all steps including maintain + fix CI/reviews
 4. ${ROOT}/references/contribution-quality.md
@@ -94,8 +94,8 @@ run_agent() {
   fi
 }
 
-if [[ "${PULSAR_SWEEP_AGENT:-1}" == "0" ]]; then
-  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) PULSAR_SWEEP_AGENT=0 — run Pulsar manually"
+if [[ "${KOKORO_SWEEP_AGENT:-1}" == "0" ]]; then
+  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) KOKORO_SWEEP_AGENT=0 — run kokoro manually"
   exit 0
 fi
 

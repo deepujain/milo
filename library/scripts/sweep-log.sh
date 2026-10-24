@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Append a line to the Pulsar sweep output log (human-readable verification).
+# Append a line to the kokoro sweep output log (human-readable verification).
 # Usage: sweep-log.sh <project> <message>
 #        sweep-log.sh --push <project> <message>   # marks a git push (high visibility)
 set -euo pipefail
@@ -11,18 +11,18 @@ if [[ "${1:-}" == "--push" ]]; then
 fi
 PROJECT="${1:?usage: sweep-log.sh [--push] <project> <message>}"
 shift
-if [[ -n "${PULSAR_SWEEP_OUTPUT:-}" ]]; then
-  OUT="$PULSAR_SWEEP_OUTPUT"
-elif [[ -n "${PULSAR_RUN_ID:-}" ]]; then
-  OUT="$ROOT/.pulsar/runs/$PULSAR_RUN_ID/$PROJECT/sweep.log"
-elif [[ -f "$ROOT/.pulsar/runtime-current/$PROJECT" ]]; then
-  CURRENT_RUN="$(tr -d '\r\n' <"$ROOT/.pulsar/runtime-current/$PROJECT")"
+if [[ -n "${KOKORO_SWEEP_OUTPUT:-}" ]]; then
+  OUT="$KOKORO_SWEEP_OUTPUT"
+elif [[ -n "${KOKORO_RUN_ID:-}" ]]; then
+  OUT="$ROOT/.kokoro/runs/$KOKORO_RUN_ID/$PROJECT/sweep.log"
+elif [[ -f "$ROOT/.kokoro/runtime-current/$PROJECT" ]]; then
+  CURRENT_RUN="$(tr -d '\r\n' <"$ROOT/.kokoro/runtime-current/$PROJECT")"
   case "$CURRENT_RUN" in
-    ""|*[!A-Za-z0-9._-]*) OUT="$ROOT/.pulsar/sweep-output.log" ;;
-    *) OUT="$ROOT/.pulsar/runs/$CURRENT_RUN/$PROJECT/sweep.log" ;;
+    ""|*[!A-Za-z0-9._-]*) OUT="$ROOT/.kokoro/sweep-output.log" ;;
+    *) OUT="$ROOT/.kokoro/runs/$CURRENT_RUN/$PROJECT/sweep.log" ;;
   esac
 else
-  OUT="$ROOT/.pulsar/sweep-output.log"
+  OUT="$ROOT/.kokoro/sweep-output.log"
 fi
 mkdir -p "$(dirname "$OUT")"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"

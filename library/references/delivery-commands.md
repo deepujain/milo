@@ -1,6 +1,6 @@
 # Delivery command execution
 
-Load this reference for `pulsar autopilot`, `pulsar goal`, or `pulsar chain`.
+Load this reference for `kokoro autopilot`, `kokoro goal`, or `kokoro chain`.
 Use the current agent and its tools for real work. Do not launch a second paid
 model runtime just to implement a chat command. If the host has no repository
 access, state that limitation; do not pretend execution started.

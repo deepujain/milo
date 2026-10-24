@@ -1,7 +1,7 @@
 # Continuous Learning Playbook
 
 Use this playbook after meaningful PR outcomes, during a project sweep, or when
-the user asks Pulsar to improve a project adapter.
+the user asks kokoro to improve a project adapter.
 
 1. Read the last project learning record and current project skill before
    scanning. State the decision the scan should improve.
@@ -20,7 +20,7 @@ the user asks Pulsar to improve a project adapter.
    next action in the project learning log. Record rejected candidates only when
    the reason prevents repeated bad inference.
 5. Update the narrowest correct layer: project skill for local facts, shared
-   Pulsar guidance for cross-project method, or source PR/issue for transient
+   kokoro guidance for cross-project method, or source PR/issue for transient
    status.
 6. Validate the modified skill collection and verify the new rule against its
    cited source before claiming the system improved.

@@ -3,7 +3,7 @@
 Target healthy open contributions: 5
 Authored-open target and hard publication cap: 5
 Repository or contributor maximum: unknown
-Configured by: Pulsar default for a user-requested bootstrap and replenishment
+Configured by: kokoro default for a user-requested bootstrap and replenishment
 Policy checked: 2026-09-17, develop 013255a4dfdf6afe89e80729caba0b2c3bc9513d
 Refresh trigger: before every replenishment and immediately before publication
 

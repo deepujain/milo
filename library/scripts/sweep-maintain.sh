@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Legacy queue helper; policy handoffs require the agent's upstream stage owner.
 set -euo pipefail
-. "$(dirname "$0")/pulsar-user.sh"
+. "$(dirname "$0")/kokoro-user.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${1:?usage: sweep-maintain.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-maintain}"
@@ -16,11 +16,11 @@ fi
 case "$PROJECT" in
   skillspector)
     REPO="NVIDIA/SkillSpector"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/nvidia/skillspector"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/nvidia/skillspector"
     export PROJECT=skillspector
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url fork &>/dev/null || \
-        git -C "$CLONE" remote add fork git@github.com:$PULSAR_GITHUB/SkillSpector.git
+        git -C "$CLONE" remote add fork git@github.com:$KOKORO_GITHUB/SkillSpector.git
       git -C "$CLONE" remote get-url upstream &>/dev/null || \
         git -C "$CLONE" remote rename origin upstream 2>/dev/null || \
         git -C "$CLONE" remote add upstream https://github.com/NVIDIA/SkillSpector.git
@@ -31,7 +31,7 @@ case "$PROJECT" in
     ;;
   nemoclaw)
     REPO="NVIDIA/NemoClaw"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/nvidia/nemoclaw"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/nvidia/nemoclaw"
     export PROJECT=nemoclaw
     FORK_REMOTE=fork
     UPSTREAM_REMOTE=origin
@@ -39,11 +39,11 @@ case "$PROJECT" in
     ;;
   inspect-ai)
     REPO="UKGovernmentBEIS/inspect_ai"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/inspect-ai/inspect_ai"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/inspect-ai/inspect_ai"
     export PROJECT=inspect-ai
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url fork &>/dev/null || \
-        git -C "$CLONE" remote add fork git@github.com:$PULSAR_GITHUB/inspect_ai.git
+        git -C "$CLONE" remote add fork git@github.com:$KOKORO_GITHUB/inspect_ai.git
       git -C "$CLONE" remote get-url upstream &>/dev/null || {
         if git -C "$CLONE" remote get-url origin | grep -q UKGovernmentBEIS; then
           git -C "$CLONE" remote rename origin upstream 2>/dev/null || true
@@ -58,13 +58,13 @@ case "$PROJECT" in
     ;;
   hadoop)
     REPO="apache/hadoop"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/hadoop"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/apache/hadoop"
     export PROJECT=hadoop
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/hadoop.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/hadoop.git
+        git -C "$CLONE" remote add origin git@github.com:$KOKORO_GITHUB/hadoop.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -72,13 +72,13 @@ case "$PROJECT" in
     ;;
   airflow)
     REPO="apache/airflow"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/airflow"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/apache/airflow"
     export PROJECT=airflow
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/airflow.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/airflow.git
+        git -C "$CLONE" remote add origin git@github.com:$KOKORO_GITHUB/airflow.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -86,13 +86,13 @@ case "$PROJECT" in
     ;;
   superset)
     REPO="apache/superset"
-    CLONE="$PULSAR_CHECKOUTS/worktrees/apache/superset"
+    CLONE="$KOKORO_CHECKOUTS/worktrees/apache/superset"
     export PROJECT=superset
     if [[ -d "$CLONE/.git" ]]; then
       git -C "$CLONE" remote get-url apache &>/dev/null || \
         git -C "$CLONE" remote add apache https://github.com/apache/superset.git
       git -C "$CLONE" remote get-url origin &>/dev/null || \
-        git -C "$CLONE" remote add origin git@github.com:$PULSAR_GITHUB/superset.git
+        git -C "$CLONE" remote add origin git@github.com:$KOKORO_GITHUB/superset.git
     fi
     FORK_REMOTE=origin
     UPSTREAM_REMOTE=apache
@@ -104,24 +104,24 @@ case "$PROJECT" in
     ;;
 esac
 
-if [[ -z "${PULSAR_RUN_ID:-}" && -f "$ROOT/.pulsar/runtime-current/$PROJECT" ]]; then
-  PULSAR_RUN_ID="$(tr -d '\r\n' <"$ROOT/.pulsar/runtime-current/$PROJECT")"
-  case "$PULSAR_RUN_ID" in
-    ""|*[!A-Za-z0-9._-]*) unset PULSAR_RUN_ID ;;
-    *) export PULSAR_RUN_ID ;;
+if [[ -z "${KOKORO_RUN_ID:-}" && -f "$ROOT/.kokoro/runtime-current/$PROJECT" ]]; then
+  KOKORO_RUN_ID="$(tr -d '\r\n' <"$ROOT/.kokoro/runtime-current/$PROJECT")"
+  case "$KOKORO_RUN_ID" in
+    ""|*[!A-Za-z0-9._-]*) unset KOKORO_RUN_ID ;;
+    *) export KOKORO_RUN_ID ;;
   esac
 fi
 
-if [[ -n "${PULSAR_RUN_ID:-}" ]]; then
-  PULSAR_RUNTIME_DIR="$ROOT/.pulsar/runs/$PULSAR_RUN_ID/$PROJECT"
-  export PULSAR_RUNTIME_DIR
-  export PULSAR_SWEEP_OUTPUT="$PULSAR_RUNTIME_DIR/sweep.log"
-  export TMPDIR="$PULSAR_RUNTIME_DIR/tmp"
+if [[ -n "${KOKORO_RUN_ID:-}" ]]; then
+  KOKORO_RUNTIME_DIR="$ROOT/.kokoro/runs/$KOKORO_RUN_ID/$PROJECT"
+  export KOKORO_RUNTIME_DIR
+  export KOKORO_SWEEP_OUTPUT="$KOKORO_RUNTIME_DIR/sweep.log"
+  export TMPDIR="$KOKORO_RUNTIME_DIR/tmp"
 else
-  PULSAR_RUNTIME_DIR="${PULSAR_RUNTIME_DIR:-$ROOT/.pulsar/tmp/$PROJECT}"
-  export PULSAR_RUNTIME_DIR
+  KOKORO_RUNTIME_DIR="${KOKORO_RUNTIME_DIR:-$ROOT/.kokoro/tmp/$PROJECT}"
+  export KOKORO_RUNTIME_DIR
 fi
-mkdir -p "$PULSAR_RUNTIME_DIR/tmp"
+mkdir -p "$KOKORO_RUNTIME_DIR/tmp"
 
 "$LOG" "$PROJECT" "MAINTAIN ($REASON) starting for $REPO"
 
@@ -130,7 +130,7 @@ if [[ ! -d "$CLONE/.git" ]]; then
   exit 1
 fi
 
-JSON=$(gh pr list --repo "$REPO" --author "$PULSAR_GITHUB" --state open --limit 20 \
+JSON=$(gh pr list --repo "$REPO" --author "$KOKORO_GITHUB" --state open --limit 20 \
   --json number,headRefName 2>&1) || {
   "$LOG" "$PROJECT" "MAINTAIN ERROR gh pr list failed: $JSON"
   exit 1
@@ -144,7 +144,7 @@ if [[ "$COUNT" -eq 0 ]]; then
   exit 0
 fi
 
-TRACKER="$PULSAR_RUNTIME_DIR/tmp/maintain-tracker-$$"
+TRACKER="$KOKORO_RUNTIME_DIR/tmp/maintain-tracker-$$"
 : >"$TRACKER"
 export SWEEP_MAINTAIN_TRACKER="$TRACKER"
 

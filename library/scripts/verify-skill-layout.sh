@@ -9,7 +9,7 @@ while IFS= read -r skill; do
     echo "missing title: ${skill#$root/}" >&2
     errors=1
   fi
-done < <(find "$root/projects" "$root/pulsar" "$root/skills" -name SKILL.md -type f | sort)
+done < <(find "$root/projects" "$root/kokoro" "$root/skills" -name SKILL.md -type f | sort)
 
 for reference in commands.md contribution-quality.md continuous-learning.md contribution-queues.md execution-contracts.md verification-receipts.md engineering-principles.md engineering-foundations.md graph-engineering.md project-bootstrap.md delegation.md oss-contribution-system.md sweep-output-contract.md; do
   if [[ ! -f "$root/references/$reference" ]]; then
@@ -18,14 +18,14 @@ for reference in commands.md contribution-quality.md continuous-learning.md cont
   fi
 done
 
-for file in playbooks/index.md playbooks/bootstrap-project.md playbooks/continuous-learning.md playbooks/contribution-queue.md pulsar/agents/investigator.md pulsar/agents/verifier.md skills/explain-product-impact/SKILL.md scripts/bootstrap-project.sh scripts/configure-project-queue.sh scripts/record-project-learning.sh scripts/pulsar-graph.py scripts/verify_sweep_output.py scripts/render_sweep_card.py references/sweep-image-card.md workflows/pulsar-delivery.json automations/continuation/sweep-and-replenish-prompt.md; do
+for file in playbooks/index.md playbooks/bootstrap-project.md playbooks/continuous-learning.md playbooks/contribution-queue.md kokoro/agents/investigator.md kokoro/agents/verifier.md skills/explain-product-impact/SKILL.md scripts/bootstrap-project.sh scripts/configure-project-queue.sh scripts/record-project-learning.sh scripts/kokoro-graph.py scripts/verify_sweep_output.py scripts/render_sweep_card.py references/sweep-image-card.md workflows/kokoro-delivery.json automations/continuation/sweep-and-replenish-prompt.md; do
   if [[ ! -f "$root/$file" ]]; then
     echo "missing orchestration artifact: $file" >&2
     errors=1
   fi
 done
 
-for file in pulsar/SKILL.md references/contribution-quality.md; do
+for file in kokoro/SKILL.md references/contribution-quality.md; do
   if ! rg -Fq 'skills/explain-product-impact/SKILL.md' "$root/$file"; then
     echo "missing product-impact PR-description routing: $file" >&2
     errors=1
@@ -58,14 +58,14 @@ if ! rg -Fq 'render_sweep_card.py' <<<"$sweep_prompt"; then
   errors=1
 fi
 
-if ! python3 -B "$root/scripts/pulsar-graph.py" validate \
-  "$root/workflows/pulsar-delivery.json" >/dev/null; then
-  echo "invalid canonical Pulsar workflow" >&2
+if ! python3 -B "$root/scripts/kokoro-graph.py" validate \
+  "$root/workflows/kokoro-delivery.json" >/dev/null; then
+  echo "invalid canonical kokoro workflow" >&2
   errors=1
 fi
 
 if ! python3 -B -m unittest discover -s "$root/tests" >/dev/null 2>&1; then
-  echo "Pulsar graph runtime tests failed" >&2
+  echo "kokoro graph runtime tests failed" >&2
   errors=1
 fi
 
@@ -83,7 +83,7 @@ for heading in '## Understand before changing' '## Change the product safely' '#
   fi
 done
 
-for file in pulsar/SKILL.md playbooks/contribution-queue.md references/contribution-quality.md references/contribution-queues.md automations/continuation/sweep-and-replenish-prompt.md projects/leaflet/SKILL.md; do
+for file in kokoro/SKILL.md playbooks/contribution-queue.md references/contribution-quality.md references/contribution-queues.md automations/continuation/sweep-and-replenish-prompt.md projects/leaflet/SKILL.md; do
   if ! rg -Fq 'live contributor maximum' "$root/$file"; then
     echo "missing live contributor maximum gate: $file" >&2
     errors=1
@@ -113,4 +113,4 @@ if ((errors)); then
   exit 1
 fi
 
-echo "Pulsar skill layout verified."
+echo "kokoro skill layout verified."

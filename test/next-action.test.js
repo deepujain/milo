@@ -54,7 +54,7 @@ test('a Repair or Goal that pushed the current head answers an earlier change re
  assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
  assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');
- assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Pulsar is not covered');
+ assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside kokoro is not covered');
  assert.equal(reviewDisposition({...pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'rng'},commit:{oid:'h2'},submittedAt:'2026-10-04T00:00:00Z'}]}),'actionable','a new request on the pushed head still needs work');
 });
 test('a waiting or ready checklist never outranks failed checks, a CI approval or a recorded approval',()=>{
@@ -156,7 +156,7 @@ test('the journey places an open problem where it sits',()=>{
 
 test('open PRs group by who acts next and sort inside each group',async()=>{
  const {groupPRs,prGroup}=await import('../public/pr-status.js');
- assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'Pulsar',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
+ assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'kokoro',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
  assert.equal(prGroup({owner:'Reviewer / maintainer'}),'waiting');for(const owner of ['Reviewer / maintainer','Maintainer'])assert.equal(prGroup({owner},{ask:{title:'Ask a maintainer'}}),'waiting','a comment you could post leaves the step with them');
  assert.equal(prGroup({owner:'CI',label:'Wait for post-promotion checks'}),'motion');
  const at=d=>`2026-10-0${d}T00:00:00Z`,fail=[{name:'t',status:'COMPLETED',conclusion:'FAILURE'}];
@@ -167,7 +167,7 @@ test('open PRs group by who acts next and sort inside each group',async()=>{
   {id:'old-wait',updatedAt:at(1),n:{owner:'Reviewer / maintainer',label:'Await required review'}},
   {id:'new-wait',updatedAt:at(4),n:{owner:'Maintainer',label:'x'}},
   {id:'ci',updatedAt:at(3),n:{owner:'CI',label:'Wait for checks'}},
-  {id:'run',updatedAt:at(2),n:{owner:'Pulsar',running:true,label:'Repairing'}},
+  {id:'run',updatedAt:at(2),n:{owner:'kokoro',running:true,label:'Repairing'}},
  ];
  const g=Object.fromEntries(groupPRs(prs,{next:p=>p.n}).map(x=>[x.id,x.rows.map(r=>r.pr.id)]));
  assert.deepEqual(g.you,['ci-red','conflict','draft'],'blocking first, then the rest by longest idle');

@@ -12,10 +12,10 @@ Do not re-interpret or improve their claims while making the image.
 Render every card with:
 
 ```bash
-python3 <pulsar-root>/scripts/render_sweep_card.py <data.json> <card.svg>
+python3 <kokoro-root>/scripts/render_sweep_card.py <data.json> <card.svg>
 ```
 
-`<pulsar-root>` is the parent directory of the loaded `pulsar/SKILL.md`. Resolve
+`<kokoro-root>` is the parent directory of the loaded `kokoro/SKILL.md`. Resolve
 it from the skill location even when the shell is inside Airflow, Leaflet, or
 another target checkout.
 

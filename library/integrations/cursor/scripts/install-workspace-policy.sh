@@ -19,8 +19,8 @@ permissions_target="$cursor_dir/permissions.json"
 
 mkdir -p "$rules_dir"
 cp \
-  "$integration_root/rules/pulsar-sweep-noninteractive.mdc" \
-  "$rules_dir/pulsar-sweep-noninteractive.mdc"
+  "$integration_root/rules/kokoro-sweep-noninteractive.mdc" \
+  "$rules_dir/kokoro-sweep-noninteractive.mdc"
 
 python3 - \
   "$integration_root/permissions.example.json" \
@@ -69,4 +69,4 @@ finally:
         os.unlink(temporary_path)
 PY
 
-echo "installed Cursor Pulsar policy in $cursor_dir"
+echo "installed Cursor kokoro policy in $cursor_dir"

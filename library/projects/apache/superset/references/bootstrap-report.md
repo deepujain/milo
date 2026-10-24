@@ -87,7 +87,7 @@ state before inferring closure reasons.
 
 ## Queue policy and refresh triggers
 
-- Target healthy open contributions: **5** (Pulsar default; no published
+- Target healthy open contributions: **5** (kokoro default; no published
   per-contributor cap found in CONTRIBUTING — refresh if policy emerges).
 - Refresh before every replenishment run and when maintainer guidance changes.
 

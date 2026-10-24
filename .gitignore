@@ -1,5 +1,5 @@
 node_modules/
-.pulsar/
+.kokoro/
 artifacts/
 .DS_Store
 
@@ -9,5 +9,5 @@ artifacts/
 
 __pycache__/
 *.pyc
-library/.pulsar/
+library/.kokoro/
 .worktrees/

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PENDING="${PULSAR_PENDING_TICKS:-$ROOT/.pulsar/pending-ticks.jsonl}"
+PENDING="${KOKORO_PENDING_TICKS:-$ROOT/.kokoro/pending-ticks.jsonl}"
 
 if [[ ! -s "$PENDING" ]]; then
   exit 1
@@ -40,5 +40,5 @@ except json.JSONDecodeError:
 project = data.get("project", "?")
 reason = data.get("reason", "scheduled")
 prompt = data.get("prompt", "")
-print(f"Pulsar scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
+print(f"kokoro scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
 PY

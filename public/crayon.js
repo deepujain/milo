@@ -73,6 +73,6 @@ export function startCrayon({doc=document,win=window,reducedMotion=()=>false,act
  const loop=(wait=14000+Math.random()*12000)=>win.setTimeout(()=>{fly();loop();},wait);
  loop(4000+Math.random()*3000);
  doc.addEventListener('visibilitychange',()=>{for(const a of flights)doc.hidden?a.pause():a.play();});
- win.pulsarCrayon={fly:()=>Boolean(fly(true)),flights:()=>flights.size};
- return win.pulsarCrayon;
+ win.kokoroCrayon={fly:()=>Boolean(fly(true)),flights:()=>flights.size};
+ return win.kokoroCrayon;
 }

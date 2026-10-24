@@ -26,5 +26,5 @@ project writes isolated.
 
 Codex host permissions determine which external writes can execute
 non-interactively. Configure those permissions in the Codex environment rather
-than adding Codex-specific exceptions to shared Pulsar playbooks or project
+than adding Codex-specific exceptions to shared kokoro playbooks or project
 skills.

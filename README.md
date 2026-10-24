@@ -1,12 +1,12 @@
-# Kokoro
+# kokoro
 
 **AI Agentic Engineering.**
 
 Bring your projects, pull requests, and engineering skills into one place.
-Kokoro helps you choose the next contribution, review and repair changes, and
+kokoro helps you choose the next contribution, review and repair changes, and
 follow delivery with evidence from GitHub.
 
-Use Kokoro in two ways: a **web interface** for seeing and managing your work,
+Use kokoro in two ways: a **web interface** for seeing and managing your work,
 and **chat commands** for doing the work with your coding agent.
 
 ## Two ways to work
@@ -18,9 +18,9 @@ and **chat commands** for doing the work with your coding agent.
 | Execution | Full-page command runner plus local PR review and repair workers | The coding agent in your current task executes the skill instructions |
 | Account | Your existing GitHub CLI and Codex or Cursor sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
 
-Kokoro does not provide a separate model subscription. Agent commands use the
+kokoro does not provide a separate model subscription. Agent commands use the
 model and tools already available in your chosen agent. You do not need a new
-API key for Kokoro when your agent already works through your account; providers
+API key for kokoro when your agent already works through your account; providers
 that require API credentials still require their own configuration. Usage counts
 against your agent/provider allowance.
 
@@ -94,7 +94,7 @@ policy chips. The tabs are:
   them opens its own lanes when clicked. The PR is opened
   once, so it is a marker over Push rather than a station. Hook lanes list the
   hooks the repository's `.pre-commit-config.yaml` declares at each stage. Local
-  checks and hooks Kokoro has no record of, because another agent or a terminal
+  checks and hooks kokoro has no record of, because another agent or a terminal
   ran them, are left out rather than shown as missing. CI and
   Images show one lane per workflow job (matrix shards as one lane), including
   jobs an earlier run had that have not started yet and workflows waiting for
@@ -103,7 +103,7 @@ policy chips. The tabs are:
   lane per job its run created, plus open threads from people or other bots. E2E shows the runs selected and dispatched for
   this PR, each split into Docker and Podman jobs. Approval (human review, branch protection and reviewer
   follow-up) and Land. Hooks come from the `git commit` and `git push`
-  that Kokoro runs; a commit or push with `--no-verify` reads as hooks skipped.
+  that kokoro runs; a commit or push with `--no-verify` reads as hooks skipped.
   Dispatched E2E runs are workflow runs whose name contains the PR number and
   that started after the head was pushed. A run on the head itself counts for
   that commit; one started from the default branch is matched by PR number and
@@ -121,7 +121,7 @@ policy chips. The tabs are:
   The action bar offers the next step (Mark ready for review, Repair, Loop,
   Request review, Add comment, or **Why is it failing**). PRs you merged in the
   last week follow, so a landing can be replayed or recorded. Expanding a PR
-  shows its harness: the agent and model of its last run, the Kokoro skill, the
+  shows its harness: the agent and model of its last run, the kokoro skill, the
   project adapter and the repository skills it inherits.
 
   ![Workspace Live tab](docs/screenshots/workspace-live.png)
@@ -171,7 +171,7 @@ project.
 - **Readiness matrix:** a side drawer listing every step and check, its status,
   what the review agent reported, and the evidence.
 - **Harness:** the review level, agent and model, and a summary chip that
-  expands to every Kokoro doc and skill the run read, tagged Kokoro, Adapter,
+  expands to every kokoro doc and skill the run read, tagged kokoro, Adapter,
   Project or Yours.
 - **Comment:** the input for the author's coding agent, in the shape of
   Google's code review guide and Conventional Comments: the verdict as the
@@ -179,13 +179,13 @@ project.
   (`issue (blocking)`, `suggestion (non-blocking)`, `chore (blocking)` for a
   step such as updating the branch, `note:` for anything not verified), and a
   one-line `Tested:`. A CI failure the base also has names the exact check and
-  the upstream PRs that fix it. Kokoro adds any unverified item the comment
+  the upstream PRs that fix it. kokoro adds any unverified item the comment
   leaves out as a `note:` line. Items about a changed line are inline
   comments on that line, with a suggested change when the fix is small; you
   can edit or drop each one before posting, and one that is not on a changed
   line is added to the comment as `file:line` text.
 - **Posting:** Post comment, Request changes and Approve are three separate
-  GitHub reviews; the recommended one is highlighted. Before posting, Kokoro
+  GitHub reviews; the recommended one is highlighted. Before posting, kokoro
   rereads the PR, refuses if the head changed, and asks you to tick a box when
   the review's own evidence disagrees with the action, CI changed since the
   review, or the comment leaves out an item the author can act on. Afterwards it reads the review back and flags it if GitHub recorded
@@ -235,8 +235,8 @@ facts: ready for review or draft, qualification, approval and merge state, so
 the non-draft state (shown as Published) never reads as proof that everything
 passed. Local
 checks, hooks and reviewer follow-up are advisory rows and never go into the
-handoff comment; with no Kokoro run on the PR they read **No Kokoro evidence**,
-because checks run elsewhere are not visible to Kokoro. A green CodeRabbit row
+handoff comment; with no kokoro run on the PR they read **No kokoro evidence**,
+because checks run elsewhere are not visible to kokoro. A green CodeRabbit row
 says when its review skipped or filtered files. Each selected E2E is listed by
 the test it ran; one whose last run was on an earlier head reads as not rerun
 on this head and keeps the PR not ready. A check category whose required jobs
@@ -255,13 +255,13 @@ Every run on one day-by-day timeline, filtered by project and by **All runs**,
 **Stop**. **Report .txt** downloads the report and **Full log .txt** downloads
 the full agent log: the prompt, every message, and every command with its whole
 output, with tokens redacted. Runs from before full logging download the steps
-Kokoro kept, marked partial. A side feed shows live GitHub updates.
+kokoro kept, marked partial. A side feed shows live GitHub updates.
 
 ![Activity page](docs/screenshots/activity.png)
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse Kokoro core, references, playbooks, integrations, each
+- **Skills:** browse kokoro core, references, playbooks, integrations, each
   project's adapter and skills, and run notes, with search (press `/`).
 - **Guide:** interactive previews of the Live journey (Autopilot, Loop, Chain)
   and the PR Review Journey (Autopilot, Copilot), what each workflow does, and
@@ -312,21 +312,21 @@ from the list your Cursor account reports (for example a Claude Opus model), or
 keep **Cursor default**. Runs show the agent and model they used. Both agents
 get the same permissions: read-only work runs Cursor in ask mode, writes run in
 Cursor's sandbox, and nothing is pushed unless you allow it for that run. Set
-`PULSAR_CURSOR_BIN` if the CLI is not on your `PATH`.
+`KOKORO_CURSOR_BIN` if the CLI is not on your `PATH`.
 
 ```sh
-git clone https://github.com/deepujain/pulsar.git
-cd pulsar
+git clone https://github.com/deepujain/kokoro.git
+cd kokoro
 npm start
 ```
 
-Open [localhost:4317](http://localhost:4317). Kokoro finds existing local
+Open [localhost:4317](http://localhost:4317). kokoro finds existing local
 checkouts and worktrees before preparing a new checkout. There are no runtime npm
 dependencies or frontend build steps.
 
 ### First run setup
 
-A fresh install opens **Set up Kokoro**, five short steps:
+A fresh install opens **Set up kokoro**, five short steps:
 
 1. **Tools**: checks Node.js, Git, the GitHub CLI sign-in, and a coding agent.
    **Check again** reruns the checks after you fix something.
@@ -340,12 +340,12 @@ A fresh install opens **Set up Kokoro**, five short steps:
 
 Your answers are saved as a profile in your local state. Library skills write
 personal details as placeholders (`{{you.name}}`, `{{you.email}}`,
-`{{you.github}}`, `{{you.checkouts}}`, `{{you.home}}`), and Kokoro fills them
+`{{you.github}}`, `{{you.checkouts}}`, `{{you.home}}`), and kokoro fills them
 from the profile when it shows a skill or starts an agent. Scripts in
-`library/scripts` read the same values from `PULSAR_NAME`, `PULSAR_EMAIL`,
-`PULSAR_GITHUB`, and `PULSAR_CHECKOUTS`, falling back to your git config and
+`library/scripts` read the same values from `KOKORO_NAME`, `KOKORO_EMAIL`,
+`KOKORO_GITHUB`, and `KOKORO_CHECKOUTS`, falling back to your git config and
 `gh` login. The **You** card in **Settings** shows the profile and can run setup
-again. Set `PULSAR_SETUP=off` to skip the wizard, for example in tests.
+again. Set `KOKORO_SETUP=off` to skip the wizard, for example in tests.
 
 Project discovery reads `library/projects` and the contribution registry.
 GitHub PR tracking uses your authenticated identity. GitLab adapters can appear
@@ -384,8 +384,8 @@ Reports and run history remain below the work area. The project, page, and actio
 are included in the URL so reloads restore the same view.
 
 The web runner launches your selected local agent (Codex or Cursor) with the
-same Kokoro skill instructions used in chat. It does not run inside a ChatGPT or Cursor session.
-Kokoro checks an explicit checkout override first, then project skill paths and
+same kokoro skill instructions used in chat. It does not run inside a ChatGPT or Cursor session.
+kokoro checks an explicit checkout override first, then project skill paths and
 existing repositories under `~/nvidia/oss`, `~/workspace`, and
 `~/Documents/ChatGPT`. It verifies the upstream or origin remote before reuse.
 Only when no matching checkout is found does it prepare a managed clone.
@@ -413,23 +413,23 @@ alone does not launch execution. Use the project Workspace to start a workflow.
 
 ## Chat commands
 
-Load [the Kokoro skill](SKILL.md) into your coding agent, or ask it to read that
+Load [the kokoro skill](SKILL.md) into your coding agent, or ask it to read that
 file from your checkout. The entrypoint routes to the shared command contract
 and the selected project's guidance.
 
 These instructions work directly in a coding-agent conversation, including
 ChatGPT environments with repository tools, Cursor, and Codex. The agent needs
-access to the Kokoro library, the target checkout, and appropriate GitHub tools.
+access to the kokoro library, the target checkout, and appropriate GitHub tools.
 An ordinary chat without those tools cannot edit repositories or push PRs.
-There is no installed `pulsar` shell executable or automatic ChatGPT connector.
+There is no installed `kokoro` shell executable or automatic ChatGPT connector.
 
 ### Delivery
 
 | Command | What it does |
 | --- | --- |
-| `pulsar autopilot <project or PR URL>` | Owns review → repair → re-review → checks. Can land only with explicit merge authority and satisfied repository gates. |
-| `pulsar loop <project or PR URL>` | Reviews and repairs in the current task until the revision is clear or an external blocker is identified. Does not auto-merge. |
-| `pulsar chain <parent PR URL> <child PR URL>` | Processes dependent PRs in order and revalidates children after parent changes. Each layer keeps its own checks and merge gates. |
+| `kokoro autopilot <project or PR URL>` | Owns review → repair → re-review → checks. Can land only with explicit merge authority and satisfied repository gates. |
+| `kokoro loop <project or PR URL>` | Reviews and repairs in the current task until the revision is clear or an external blocker is identified. Does not auto-merge. |
+| `kokoro chain <parent PR URL> <child PR URL>` | Processes dependent PRs in order and revalidates children after parent changes. Each layer keeps its own checks and merge gates. |
 
 `auto pilot` and `auto-pilot` are accepted spellings of `autopilot`.
 A project scope covers its authored open PRs; a PR URL targets that PR.
@@ -439,14 +439,14 @@ Chain requires real dependencies. It is not a collection of unrelated PRs.
 
 | Command | What it does |
 | --- | --- |
-| `pulsar bootstrap <project> <repository URL>` | Creates or refreshes the project adapter from upstream policies, architecture, and validation guidance. Does not begin contributions. |
-| `pulsar repair <project>` | Inspects authored open PRs, repairs contributor-owned review, CI, and conflict issues, validates, pushes authorized fixes, and verifies the result. No new PRs. |
-| `pulsar repair all` | Repairs existing PRs across eligible configured projects, including repair-only projects. |
-| `pulsar launch <project> next` | Repairs first, selects the next eligible issue, implements and validates it, then publishes at most one authorized contribution within the project's cap. |
-| `pulsar launch <project>` | Repairs first, then selects and completes qualified contributions until the live PR cap is reached or eligible work is blocked. |
-| `pulsar learn <project>` | Studies PR outcomes and improves project guidance. Does not repair or publish contributions. |
-| `pulsar status <project>` | Reads live PR, CI, review, and blocker state. Makes no repository or external-service changes. |
-| `pulsar train <project>` | Runs one Repair → Learn → Launch cycle. Does not implicitly merge or create a schedule. |
+| `kokoro bootstrap <project> <repository URL>` | Creates or refreshes the project adapter from upstream policies, architecture, and validation guidance. Does not begin contributions. |
+| `kokoro repair <project>` | Inspects authored open PRs, repairs contributor-owned review, CI, and conflict issues, validates, pushes authorized fixes, and verifies the result. No new PRs. |
+| `kokoro repair all` | Repairs existing PRs across eligible configured projects, including repair-only projects. |
+| `kokoro launch <project> next` | Repairs first, selects the next eligible issue, implements and validates it, then publishes at most one authorized contribution within the project's cap. |
+| `kokoro launch <project>` | Repairs first, then selects and completes qualified contributions until the live PR cap is reached or eligible work is blocked. |
+| `kokoro learn <project>` | Studies PR outcomes and improves project guidance. Does not repair or publish contributions. |
+| `kokoro status <project>` | Reads live PR, CI, review, and blocker state. Makes no repository or external-service changes. |
+| `kokoro train <project>` | Runs one Repair → Learn → Launch cycle. Does not implicitly merge or create a schedule. |
 
 Launch replaces Fill. The old Fill, replenish, and replinish commands are not
 supported and do not silently start Launch. `setup` remains an alternative to
@@ -454,21 +454,21 @@ Bootstrap.
 
 For NemoClaw's Rust/OpenTofu development line, use the separate
 [v1 chat adapter](library/projects/nemoclaw-v1/SKILL.md), for example
-`pulsar launch nemoclaw-v1 next`. It targets `v1` and shares NemoClaw's
+`kokoro launch nemoclaw-v1 next`. It targets `v1` and shares NemoClaw's
 repository-wide PR limit. The web dashboard currently retains the main adapter;
 it has no separate v1 project card or branch-scoped selection.
 
 ### Examples
 
 ```text
-pulsar bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
-pulsar status gateway-api
-pulsar repair gateway-api
-pulsar repair all
-pulsar launch airflow next
-pulsar loop https://github.com/owner/repo/pull/123
-pulsar auto pilot airflow
-pulsar chain https://github.com/owner/repo/pull/123 https://github.com/owner/repo/pull/124
+kokoro bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+kokoro status gateway-api
+kokoro repair gateway-api
+kokoro repair all
+kokoro launch airflow next
+kokoro loop https://github.com/owner/repo/pull/123
+kokoro auto pilot airflow
+kokoro chain https://github.com/owner/repo/pull/123 https://github.com/owner/repo/pull/124
 ```
 
 Use a project name or explicit PR URL to keep scope clear. `all` uses configured
@@ -483,25 +483,25 @@ human-authored communication requirements, and review gates still apply.
 Commands execute within the current agent task. They do not create recurring
 schedules or continue invisibly after the task ends. When maintainer review,
 test authorization, credentials, or another external action blocks progress,
-Kokoro reports the specific blocker rather than claiming success.
+kokoro reports the specific blocker rather than claiming success.
 
 ## How the skills fit together
 
-- [Kokoro entrypoint](SKILL.md): load this first.
+- [kokoro entrypoint](SKILL.md): load this first.
 - [Command contract](library/references/commands.md): scope, routing, and completion rules.
 - [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop, and Chain execution.
 - [Project adapters](library/projects): repository-specific policies and validation.
 - [Default PR review](library/skills/pr-review/SKILL.md): shared review guidance, supplemented by project skills.
 - [Playbooks](library/playbooks/index.md): reusable engineering workflows.
 
-Kokoro is both a skill library and a delivery workspace. The agent reads the
+kokoro is both a skill library and a delivery workspace. The agent reads the
 relevant project guidance, performs the requested work, and verifies the result
 against the current revision. Reviews, checks, approval, and merge are distinct
 states, not interchangeable progress labels.
 
 ## Local data and development
 
-Runtime state and isolated worktrees live under ignored `.pulsar/`. Do not
+Runtime state and isolated worktrees live under ignored `.kokoro/`. Do not
 commit credentials or runtime data. The web service binds to loopback; it is
 not a hosted multi-user service. Project logos load from external sources;
 Inter is bundled locally under the SIL Open Font License in `public/fonts/`;
@@ -525,13 +525,13 @@ python3 -m unittest discover -s library/tests -p 'test_*.py'
   the supervisor logs `Restart pending: waiting for N runs to finish` and
   restarts once the server reports it is idle. The server also refuses a
   restart request that arrives after a run starts.
-- `.pulsar/`, `test/`, `node_modules/`, and editor temp files are ignored.
+- `.kokoro/`, `test/`, `node_modules/`, and editor temp files are ignored.
   Ctrl+C stops the server the same way `npm start` does.
 
-Dev mode is enabled by `PULSAR_DEV=1`, which `npm run dev` sets. Without it
+Dev mode is enabled by `KOKORO_DEV=1`, which `npm run dev` sets. Without it
 there are no file watchers, no `/api/dev/busy` endpoint, and no reload events.
 
-Kokoro is in active development. A standalone CLI and MCP integration remain
+kokoro is in active development. A standalone CLI and MCP integration remain
 future work. Web commands and chat skills execute through an agent with the
 required tools and authorization; unattended scheduling is not enabled by a
 command invocation.

@@ -189,7 +189,7 @@ test('receipt rows print real values in a fixed-width supermarket layout',()=>{
   assert.match(text,/^REF # ABCDEF1 +HEAD OF PR#12491$/m,'the real head commit');
   assert.match(text,/# ITEMS SOLD 1/);assert.match(text,/^ +#12491$/m,'the barcode is labelled with the PR numbers it encodes');
   assert.doesNotMatch(text,/https:/,'URLs live in the links, not in printed text');
-  assert.doesNotMatch(text,/pulsar/i);assert.doesNotMatch(text,/\u2014/);
+  assert.doesNotMatch(text,/kokoro/i);assert.doesNotMatch(text,/\u2014/);
   const item=rows.find(r=>rowText(r).startsWith('FIX ISSUE'));
   assert.deepEqual(item.segs.filter(s=>s.href).map(s=>s.href),['https://github.com/NVIDIA/NemoClaw/issues/12405','https://github.com/NVIDIA/NemoClaw/pull/12491']);
   assert.deepEqual(item.segs.filter(s=>/add|del/.test(s.cls)).map(s=>s.t),['+120','-34']);
@@ -248,7 +248,7 @@ test('empty and void receipts',()=>{
   assert.equal(receiptRows(model([])).some(r=>r.kind==='barcode'),false,'no barcode without PRs');
   const all=storeIdentity(null,3);assert.equal(all.name,'MAIN STREET MERGES');assert.deepEqual(all.address,['3 STORES ON GITHUB.COM']);
   const voided=rowsText(receiptRows(model([],{void:{title:'** VOID **',lines:['THIS REGISTER NEEDS A RESTART.']}})));
-  assert.match(voided,/VOID/);assert.doesNotMatch(voided,/NO SALE|pulsar/i);
+  assert.match(voided,/VOID/);assert.doesNotMatch(voided,/NO SALE|kokoro/i);
 });
 
 test('PRs closed without merging print as returns and never change the totals',()=>{

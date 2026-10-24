@@ -1,5 +1,5 @@
 {
-  "name": "pulsar", "version": "0.1.0", "private": true, "type": "module",
+  "name": "kokoro", "version": "0.1.0", "private": true, "type": "module",
   "description": "A local PR mission control powered by your existing GitHub and Codex sign-ins",
   "scripts": { "start": "node server.js", "dev": "node scripts/dev.js", "test": "node --test test/*.test.js", "check": "node --check server.js && node --check scripts/dev.js && node --check public/app.js && node --check public/dev-reload.js && node --check public/theme.js && node --check public/style-menu.js && node --check public/halloween.js && node --check public/music.js && node --test test/*.test.js" },
   "engines": { "node": ">=22" }

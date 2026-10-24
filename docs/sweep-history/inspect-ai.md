@@ -22,7 +22,7 @@ Dated sweep-state records moved from `library/projects/inspect-ai/references/que
   remotes deepujain/inspect_ai + upstream UKGovernmentBEIS/inspect_ai,
   upstream HEAD `ec4dfc695378`, gh authenticated as deepujain, uv 0.12.17
   standalone). Fixed the adapter's stale macOS checkout path in two places,
-  committed `21d5326`, pushed to deepujain/pulsar. bootstrap-report.md
+  committed `21d5326`, pushed to deepujain/kokoro. bootstrap-report.md
   refreshed for this VM. No new reusable PR-outcome process rule.
 - **Replenish:** screened all 29 live open `accepted` issues plus the 100
   open PRs and issue claims. **4 slots evaluated, all blocked with evidence:**
@@ -110,7 +110,7 @@ Dated sweep-state records moved from `library/projects/inspect-ai/references/que
 - **Learn:** upstream commit `cf70b2404` explicitly removed the former
   per-author open-PR cap when the qualified-or-accepted gate replaced the
   established-contributor path. Updated the project skill and this policy to
-  distinguish the configured Pulsar target of 4 from upstream contributor
+  distinguish the configured kokoro target of 4 from upstream contributor
   policy. Recent #5240 repeats the accepted-issue gate; #5206 and this run's
   CI repair reinforce the existing `## Unreleased` rule.
 - **Replenish:** no qualified contribution was opened after rechecking all 22

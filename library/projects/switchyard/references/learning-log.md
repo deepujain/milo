@@ -148,7 +148,7 @@ SSH-verified merge of upstream main that kept both test functions
 himself (bot confirmed the latest commit already reviewed).
 
 Adopted rule: once the user takes an active repair step on a PR (push, merge,
-comment, review invocation), Pulsar stops all work on that PR for the rest of
+comment, review invocation), kokoro stops all work on that PR for the rest of
 the run and subsequent runs treat it as author-driven: observe and verify only,
 no comments, no pushes, no review requests, no duplicate refresh work. Do not
 re-record a blocker the author has already cleared.

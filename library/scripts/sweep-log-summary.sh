@@ -18,12 +18,12 @@
 # Main-agent integration after project agents verified hidden/external gates:
 #   --verified-row "project|open|target|healthy|maintain|action|lesson"
 set -euo pipefail
-. "$(dirname "$0")/pulsar-user.sh"
+. "$(dirname "$0")/kokoro-user.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${PULSAR_SUMMARY_OUTPUT:-$ROOT/.pulsar/sweep-output.log}"
+OUT="${KOKORO_SUMMARY_OUTPUT:-$ROOT/.kokoro/sweep-output.log}"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"
-AUTHOR="$PULSAR_GITHUB"
+AUTHOR="$KOKORO_GITHUB"
 ALL_PROJECTS=(skillspector inspect-ai hadoop airflow superset ts-mono leaflet)
 
 usage() {

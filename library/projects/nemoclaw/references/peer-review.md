@@ -1,6 +1,6 @@
 # Reviewing a NemoClaw PR as a maintainer
 
-Use this when Pulsar reviews someone else's NemoClaw PR on the user's behalf.
+Use this when kokoro reviews someone else's NemoClaw PR on the user's behalf.
 The user is a NemoClaw maintainer, so the maintainer review skills are the
 review policy here, not just background reading. They still never authorize a
 write the run does not allow: read-only unless posting is authorized, and never
@@ -24,8 +24,8 @@ procedure (state, context, discussion, CI check runs, workflow runs, E2E, PR
 Advisor, CodeRabbit, code trace, policy, inline anchors), the verdict rules and
 the review body and inline comment format. NemoClaw's own skills above are its
 policy step: they decide what is a gate and what applies. This file adds only
-what Pulsar needs on top: reading the base, gate names, area mapping and the
-finding states Pulsar tracks. In a Pulsar run the run's permissions replace the
+what kokoro needs on top: reading the base, gate names, area mapping and the
+finding states kokoro tracks. In a kokoro run the run's permissions replace the
 skill's "post it" step, and its note about orchestration frameworks does not
 apply because the user started the run.
 
@@ -43,7 +43,7 @@ never `pending` or `missing`, and it never blocks approval.
 Check whether the user covers that line before writing a comment. When nobody
 requested the user's review, the user is not assigned, and the PR targets a
 line the user does not work on (the user does not work on `v1`), set
-`outsideArea`. Still give the verdict and write the comment: Pulsar marks the
+`outsideArea`. Still give the verdict and write the comment: kokoro marks the
 PR as needing no action, and the user decides whether to post.
 
 ## Gates, by name, on the reviewed head
@@ -162,7 +162,7 @@ Give each finding a stable `id` and keep it across rounds. States: `found`,
 code or validation evidence), and `superseded` (name the replacement). A fix
 settled in an earlier round stays fixed unless you show it came back.
 
-Pulsar publishes Post comment, Request changes and Approve as three separate
+kokoro publishes Post comment, Request changes and Approve as three separate
 GitHub reviews. Before posting it rereads the head and CI, refuses a changed
 head, asks the user to confirm any contradiction between the evidence and the
 event, and reads the posted review back.
@@ -174,7 +174,7 @@ comment formats and its style rules.
 
 Put each item about a changed line in `inline`, on that line of the head
 version, with a GitHub suggestion when the fix is small and certain, and
-leave it out of the top-level comment. Pulsar posts them as line comments in
+leave it out of the top-level comment. kokoro posts them as line comments in
 the same review and moves any that are not on a changed line into the comment
 as `file:line` text.
 

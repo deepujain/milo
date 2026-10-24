@@ -1,6 +1,6 @@
 # Continuous Contribution Learning
 
-Pulsar improves from contribution outcomes, but it does not blindly rewrite its
+kokoro improves from contribution outcomes, but it does not blindly rewrite its
 own instructions. Learning is an evidence-backed maintenance loop that converts
 repeated or authoritative signals into a small, validated rule at the correct
 layer.
@@ -58,7 +58,7 @@ briefly with the reason, so the same weak inference is not repeatedly proposed.
 | --- | --- |
 | Exact path, command, CI lane, review bot, signing rule, or maintainer convention | `projects/<slug>/SKILL.md` and its learning log |
 | Architecture, ownership, toolchain, or validation pattern for one project | `projects/<slug>/references/bootstrap-report.md` or learning log |
-| Reusable contribution method across projects | A shared Pulsar reference or playbook |
+| Reusable contribution method across projects | A shared kokoro reference or playbook |
 | One PR's current status | The source PR, issue, task receipt, or contribution tracker, not a permanent skill rule |
 | Private, sensitive, or unverified material | Do not add it to the public skill repository |
 

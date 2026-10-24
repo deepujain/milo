@@ -21,7 +21,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
     const proc=spawnServer();child=proc;
-    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; Pulsar restarts on the next change.`);});
+    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; kokoro restarts on the next change.`);});
     return proc;
   }
   function waitExit(proc,ms){
@@ -78,7 +78,7 @@ function main(){
   const serverImports=()=>{try{return [...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);}catch{return [];}};
   const serverPublic=serverImports();
   const supervisor=createSupervisor({
-    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PULSAR_DEV:'1'},stdio:'inherit'}),
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,KOKORO_DEV:'1'},stdio:'inherit'}),
     checkBusy:async()=>{const r=await fetch(`http://127.0.0.1:${port}/api/dev/busy`,{signal:AbortSignal.timeout(2000)});if(!r.ok)throw new Error(String(r.status));return r.json();},
   });
   const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};

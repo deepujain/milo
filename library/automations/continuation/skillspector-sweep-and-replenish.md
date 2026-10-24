@@ -1,12 +1,12 @@
 # SkillSpector sweep and replenish (scheduled)
 
-This is a `pulsar train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Pulsar sweep and replenish for **skillspector**.
+Run a complete kokoro sweep and replenish for **skillspector**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:
-- `pulsar/pulsar/SKILL.md`
+- `kokoro/kokoro/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/skillspector/SKILL.md`
@@ -23,7 +23,7 @@ scan, then advance every eligible missing slot up to the live contributor
 maximum. Do not add a time-based publication throttle. Update
 `projects/skillspector/references/queue-policy.md` only when policy changes;
 append dated queue state to `docs/sweep-history/skillspector.md`.
-Do not create files under workspace-root `.pulsar/`.
+Do not create files under workspace-root `.kokoro/`.
 
 **Non-interactive maintenance (required for scheduled runs):**
 - Rebase stale PR bases with `gh pr update-branch --rebase` first; do not open
@@ -36,4 +36,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.pulsar/tasks/skillspector-sweep-and-replenish.md`
+Task plan: `.kokoro/tasks/skillspector-sweep-and-replenish.md`

@@ -20,9 +20,9 @@ stage skill needed for the current action.
 Keep one stage owner at a time. Load shared reference skills only when their
 documented condition applies. Do not preload or combine the entire lifecycle
 stack, and do not copy path, command, version, or test inventories from upstream
-into Pulsar. Discover those facts from the current checkout.
+into kokoro. Discover those facts from the current checkout.
 
-Pulsar still owns the cross-project `PR Repair → Learn → Replenish` loop, queue
+kokoro still owns the cross-project `PR Repair → Learn → Replenish` loop, queue
 limits, candidate collision checks, durable receipts, and deterministic output
 contract. The upstream stage skill owns how the current NemoClaw stage is
 performed. If they conflict, current public NemoClaw policy and explicit

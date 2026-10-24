@@ -1,6 +1,6 @@
-# Pulsar runtime integrations
+# kokoro runtime integrations
 
-Pulsar keeps contribution policy, project skills, queue rules, receipts, and
+kokoro keeps contribution policy, project skills, queue rules, receipts, and
 the Maintain, Learn, Replenish lifecycle platform-neutral.
 
 Runtime integrations adapt that framework to a coding-agent host:
@@ -10,7 +10,7 @@ Runtime integrations adapt that framework to a coding-agent host:
   temporary state, and workspace rule installation.
 - [`codex/`](codex/) handles Codex shell and agent execution.
 
-The host-neutral [`pulsar-graph.py`](../scripts/pulsar-graph.py) control plane
+The host-neutral [`kokoro-graph.py`](../scripts/kokoro-graph.py) control plane
 defines which task nodes are ready, validates their inputs and outputs, and
 advances deterministic routers and joins. An integration executes the returned
 agent, function, or human nodes using host capabilities; it does not reproduce

@@ -149,6 +149,6 @@ and review state before each run and publication. Default target/cap is 5 unless
 upstream imposes a lower limit. Refresh this profile after changes to packaging,
 plugin contracts, supported Python versions, CI, or maintainer guidance.
 
-Trigger phrases: `pulsar setup nat`, `pulsar repair nat`,
-`pulsar launch nat`, `pulsar learn nat`, `pulsar status nat`, `pulsar train nat`,
+Trigger phrases: `kokoro setup nat`, `kokoro repair nat`,
+`kokoro launch nat`, `kokoro learn nat`, `kokoro status nat`, `kokoro train nat`,
 and NeMo Agent Toolkit equivalents.

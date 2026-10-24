@@ -6,8 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INTERVAL="${1:-1800}"
 PROJECTS=(skillspector inspect-ai hadoop airflow)
-SCHED_LOG="${PULSAR_SWEEP_LOG:-$ROOT/.pulsar/sweep-scheduler.log}"
-PID_FILE="$ROOT/.pulsar/sweep-loop.pid"
+SCHED_LOG="${KOKORO_SWEEP_LOG:-$ROOT/.kokoro/sweep-scheduler.log}"
+PID_FILE="$ROOT/.kokoro/sweep-loop.pid"
 
 # shellcheck source=sweep-loop-lib.sh
 source "$ROOT/scripts/sweep-loop-lib.sh"

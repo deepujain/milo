@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {discoverProjects} from '../lib/projects.js';
 test('a chat-only branch adapter cannot replace the dashboard repository adapter',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-branch-adapter-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-branch-adapter-'));
  try{
- for(const [slug,content] of [['nemoclaw','Canonical repository: https://github.com/NVIDIA/NemoClaw'],['nemoclaw-v1','Canonical repository: https://github.com/NVIDIA/NemoClaw\nPulsar discovery: chat-only branch adapter']]){
+ for(const [slug,content] of [['nemoclaw','Canonical repository: https://github.com/NVIDIA/NemoClaw'],['nemoclaw-v1','Canonical repository: https://github.com/NVIDIA/NemoClaw\nkokoro discovery: chat-only branch adapter']]){
   const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
  }
  const projects=await discoverProjects(root);
@@ -16,11 +16,11 @@ test('a chat-only branch adapter cannot replace the dashboard repository adapter
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('a branch project adapter becomes its own project next to the repository project',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-branch-project-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-branch-project-'));
  try{
  await mkdir(join(root,'references'),{recursive:true});
  await writeFile(join(root,'references/project-contribution-limits.md'),'| Widget | acme/widget | 4 | Unknown | Evidence |');
- for(const [slug,content] of [['widget','Canonical repository: https://github.com/acme/widget'],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nPulsar discovery: branch project'],['orphan-next','Canonical repository: https://github.com/acme/orphan\nTarget branch: `next`\nPulsar discovery: branch project']]){
+ for(const [slug,content] of [['widget','Canonical repository: https://github.com/acme/widget'],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nkokoro discovery: branch project'],['orphan-next','Canonical repository: https://github.com/acme/orphan\nTarget branch: `next`\nkokoro discovery: branch project']]){
   const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
  }
  const projects=await discoverProjects(root);
@@ -35,10 +35,10 @@ test('a branch project adapter becomes its own project next to the repository pr
 });
 
 test('a branch project leaves draft wherever its repository does, unless its own adapter keeps drafts manual',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-branch-draft-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-branch-draft-'));
  try{
  const open='Canonical repository: https://github.com/acme/widget\n- Draft exit: eligible for opt-in automation after a clean repair';
- for(const [slug,content] of [['widget',open],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nPulsar discovery: branch project'],['widget-lts','Canonical repository: https://github.com/acme/widget\nTarget branch: `lts`\nPulsar discovery: branch project\n- Draft exit: manual']]){
+ for(const [slug,content] of [['widget',open],['widget-next','Canonical repository: https://github.com/acme/widget\nTarget branch: `next`\nkokoro discovery: branch project'],['widget-lts','Canonical repository: https://github.com/acme/widget\nTarget branch: `lts`\nkokoro discovery: branch project\n- Draft exit: manual']]){
   const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);
  }
  const projects=await discoverProjects(root),by=id=>projects.find(p=>p.id===id);
@@ -48,7 +48,7 @@ test('a branch project leaves draft wherever its repository does, unless its own
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('project discovery joins registry and nested adapters, deduplicates, and preserves provider/scope',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-catalog-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-catalog-'));
  try{
  await mkdir(join(root,'references'),{recursive:true});
  await writeFile(join(root,'references/project-contribution-limits.md'),'| Spark | apache/spark | 5 | Unknown | Evidence |\n| OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault |');
@@ -66,7 +66,7 @@ test('project discovery joins registry and nested adapters, deduplicates, and pr
 });
 
 test('draft exit opt-in comes from the adapter, and the Megatron adapter declares it',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-draft-exit-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-draft-exit-'));
  try{
  for(const [slug,content] of [['open','Repo: https://github.com/owner/open\n- Draft exit: eligible for opt-in automation after a clean repair.'],['gated','Repo: https://github.com/owner/gated\nDraft exit requires extra gates.']]){const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);}
  const result=await discoverProjects(root);
@@ -78,7 +78,7 @@ test('draft exit opt-in comes from the adapter, and the Megatron adapter declare
  assert.equal(library.find(p=>p.repo==='NVIDIA/NemoClaw')?.draftExitOptIn,true);
 });
 test('a paused contribution project can remain visible on the dashboard',async()=>{
- const root=await mkdtemp(join(tmpdir(),'pulsar-visible-'));
+ const root=await mkdtemp(join(tmpdir(),'kokoro-visible-'));
  try{await mkdir(join(root,'references'),{recursive:true});await mkdir(join(root,'projects'));
  await writeFile(join(root,'references/project-contribution-limits.md'),'| NemoClaw | NVIDIA/NemoClaw | Untracked | N/A | Dashboard visible; contribution work paused |\n| Hidden | owner/hidden | Untracked | N/A | Paused |');
  const projects=await discoverProjects(root);assert.equal(projects.length,1);assert.equal(projects[0].name,'NemoClaw');

@@ -13,7 +13,7 @@ means Repair, never new-PR creation.
 
 This is a provisional project skill, refreshed from `main` at
 [`1cb3264`](https://github.com/NVIDIA/Megatron-LM/commit/1cb3264479f28b8526db3d335faa9c5ef2183989)
-on 2026-08-31. Apply the shared Pulsar contribution protocol as well.
+on 2026-08-31. Apply the shared kokoro contribution protocol as well.
 Every Megatron-LM `train` includes Repair, Learn, and Launch and must use
 the shared [sweep output contract](../../references/sweep-output-contract.md).
 
@@ -49,7 +49,7 @@ the shared [sweep output contract](../../references/sweep-output-contract.md).
 
 ## Queue policy
 
-The user has not set a target, so use Pulsar's provisional default of five healthy open PRs. The repository/contributor maximum is currently unknown and must be checked before publishing. See `references/queue-policy.md` and `references/bootstrap-report.md`.
+The user has not set a target, so use kokoro's provisional default of five healthy open PRs. The repository/contributor maximum is currently unknown and must be checked before publishing. See `references/queue-policy.md` and `references/bootstrap-report.md`.
 
 ## Ordered readiness categories
 

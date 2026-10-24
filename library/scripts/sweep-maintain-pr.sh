@@ -161,13 +161,13 @@ if [[ ! -d "$CLONE/.git" ]]; then
   exit 1
 fi
 
-. "$(dirname "$0")/pulsar-user.sh"
-OSS_ROOT="$PULSAR_CHECKOUTS"
-WORKTREES_ROOT="${PULSAR_WORKTREES:-$OSS_ROOT/worktrees}"
+. "$(dirname "$0")/kokoro-user.sh"
+OSS_ROOT="$KOKORO_CHECKOUTS"
+WORKTREES_ROOT="${KOKORO_WORKTREES:-$OSS_ROOT/worktrees}"
 REL="${CLONE#$WORKTREES_ROOT/}"
-RUN_COMPONENT="${PULSAR_RUN_ID:-manual}"
+RUN_COMPONENT="${KOKORO_RUN_ID:-manual}"
 WT="$WORKTREES_ROOT/checkouts/$REL/maintain-$PR-$RUN_COMPONENT-$$"
-LOCK_DIR="$ROOT/.pulsar/maintain-locks"
+LOCK_DIR="$ROOT/.kokoro/maintain-locks"
 LOCK_FILE="$LOCK_DIR/${REL//\//-}.lock"
 mkdir -p "$LOCK_DIR" "$(dirname "$WT")"
 
@@ -202,8 +202,8 @@ if ! git -C "$CLONE" worktree add --detach "$WT" "$FORK_REMOTE/$BRANCH" 2>/dev/n
     fail "worktree add failed at unique path $WT; cleanup deferred"
 fi
 
-git -C "$WT" config user.name "$PULSAR_NAME"
-git -C "$WT" config user.email "$PULSAR_EMAIL"
+git -C "$WT" config user.name "$KOKORO_NAME"
+git -C "$WT" config user.email "$KOKORO_EMAIL"
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
   git -C "$WT" config commit.gpgsign false
 else
@@ -234,10 +234,10 @@ fi
 OLD=$(git -C "$WT" rev-parse --short HEAD)
 REBASE_FAIL=0
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
-  REBASE_OUT=$(GIT_COMMITTER_NAME="$PULSAR_NAME" GIT_COMMITTER_EMAIL="$PULSAR_EMAIL" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$KOKORO_NAME" GIT_COMMITTER_EMAIL="$KOKORO_EMAIL" \
     git -C "$WT" rebase --force-rebase "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 else
-  REBASE_OUT=$(GIT_COMMITTER_NAME="$PULSAR_NAME" GIT_COMMITTER_EMAIL="$PULSAR_EMAIL" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$KOKORO_NAME" GIT_COMMITTER_EMAIL="$KOKORO_EMAIL" \
     git -C "$WT" -c gpg.format=ssh -c user.signingkey="$SIGNING_KEY" -c commit.gpgsign=true \
     rebase --force-rebase -S "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 fi

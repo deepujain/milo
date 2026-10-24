@@ -1,8 +1,8 @@
 # Repair evidence and next action
 
-GitHub review status and the owner of the next action are separate. Pulsar never dismisses a review or resolves a thread to change the display.
+GitHub review status and the owner of the next action are separate. kokoro never dismisses a review or resolves a thread to change the display.
 
-A trusted local repair assessment may be saved in `.pulsar/repair-receipts/<owner>_<repo>-<number>.json` (lowercase, non-alphanumeric characters other than hyphens replaced with underscores). With `PULSAR_DATA_DIR`, use that directory's `repair-receipts` subdirectory. Receipts are local run state, not remotely supplied PR content.
+A trusted local repair assessment may be saved in `.kokoro/repair-receipts/<owner>_<repo>-<number>.json` (lowercase, non-alphanumeric characters other than hyphens replaced with underscores). With `KOKORO_DATA_DIR`, use that directory's `repair-receipts` subdirectory. Receipts are local run state, not remotely supplied PR content.
 
 Receipt fields:
 - `repo`, `number`, `head`: exact published PR head.

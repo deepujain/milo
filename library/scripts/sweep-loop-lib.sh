@@ -6,9 +6,9 @@ set -euo pipefail
 : "${ROOT:?ROOT must be set before sourcing sweep-loop-lib.sh}"
 
 INTERVAL="${INTERVAL:-1800}"
-SCHED_LOG="${PULSAR_SWEEP_LOG:-$ROOT/.pulsar/sweep-scheduler.log}"
-PENDING="${PULSAR_PENDING_TICKS:-$ROOT/.pulsar/pending-ticks.jsonl}"
-PID_FILE="${PULSAR_LOOP_PID:-$ROOT/.pulsar/sweep-loop.pid}"
+SCHED_LOG="${KOKORO_SWEEP_LOG:-$ROOT/.kokoro/sweep-scheduler.log}"
+PENDING="${KOKORO_PENDING_TICKS:-$ROOT/.kokoro/pending-ticks.jsonl}"
+PID_FILE="${KOKORO_LOOP_PID:-$ROOT/.kokoro/sweep-loop.pid}"
 PROMPT_SCRIPT="$ROOT/scripts/sweep-tick-prompt.sh"
 
 mkdir -p "$(dirname "$SCHED_LOG")" "$(dirname "$PENDING")"
@@ -62,5 +62,5 @@ write_loop_pid() {
 
 stop_sweep_loops() {
   pkill -f 'sweep-continuation-loop' 2>/dev/null || true
-  rm -f "$ROOT/.pulsar/sweep-loop.pid" 2>/dev/null || true
+  rm -f "$ROOT/.kokoro/sweep-loop.pid" 2>/dev/null || true
 }

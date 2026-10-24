@@ -25,6 +25,6 @@ test('approval is not presented as merge authorization',()=>{
 });
 test('closed unmerged PR is not a success',()=>{assert.equal(summarizePR({state:'CLOSED'}).stage,'closed');});
 test('restart persists events and interrupts orphaned agent runs',()=>{
- const dir=mkdtempSync(join(tmpdir(),'pulsar-test-'));
+ const dir=mkdtempSync(join(tmpdir(),'kokoro-test-'));
  try{let store=createStore(dir);store.state.runs.push({id:'one',status:'running'});store.event('test','recorded');store=createStore(dir);assert.equal(store.state.runs[0].status,'interrupted');assert.equal(store.state.events[0].message,'recorded');}finally{rmSync(dir,{recursive:true,force:true});}
 });

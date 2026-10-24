@@ -1,6 +1,6 @@
 Own the agreed work in this thread through implementation, PR creation, and required review/gate follow-up. Use existing context to identify the active issues and PRs.
 
-Use our Pulsar-provided skills, NemoClaw adapter skills, and applicable project skills. Follow AGENTS.md, CONTRIBUTING.md, and guidance for affected components.
+Use our kokoro-provided skills, NemoClaw adapter skills, and applicable project skills. Follow AGENTS.md, CONTRIBUTING.md, and guidance for affected components.
 
 Use the NemoClaw skill the adapter routes each stage to, one stage at a time, and read its references when that stage runs. Discover and track the actual required gates; do not assume every PR has the same requirements.
 

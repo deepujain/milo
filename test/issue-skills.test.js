@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { issueSkillText, projectSkillPath, PULSAR_ISSUE_SKILL } from '../lib/issue-skills.js';
+import { issueSkillText, projectSkillPath, KOKORO_ISSUE_SKILL } from '../lib/issue-skills.js';
 
-test('every issue stage has a Pulsar skill in the library', () => {
-  for (const name of Object.values(PULSAR_ISSUE_SKILL)) assert.ok(existsSync(`library/skills/${name}/SKILL.md`), name);
+test('every issue stage has a kokoro skill in the library', () => {
+  for (const name of Object.values(KOKORO_ISSUE_SKILL)) assert.ok(existsSync(`library/skills/${name}/SKILL.md`), name);
 });
 
 test('issue prompts name the stage skill and the project skills that fit it', () => {

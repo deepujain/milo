@@ -16,22 +16,22 @@ function boot(stored={},{dark=false}={}){
   const context={localStorage,matchMedia:()=>({matches:dark}),document:{documentElement:root,querySelector:()=>meta}};
   context.window=context;
   vm.runInNewContext(THEME_JS,context);
-  return {root,meta,store,writes,api:context.pulsarStyle,stored:()=>Object.fromEntries(store)};
+  return {root,meta,store,writes,api:context.kokoroStyle,stored:()=>Object.fromEntries(store)};
 }
 
 test('retired style values migrate to Normal under the same key',()=>{
-  const off=boot({'pulsar-style':'classic'});
+  const off=boot({'kokoro-style':'classic'});
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
-  assert.equal(off.store.get('pulsar-style'),'normal','and is saved again as normal');
+  assert.equal(off.store.get('kokoro-style'),'normal','and is saved again as normal');
 
-  const on=boot({'pulsar-style':'halloween'});
+  const on=boot({'kokoro-style':'halloween'});
   assert.equal(on.root.dataset.style,'halloween');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
   for(const [value,style] of [['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
-    const b=boot({'pulsar-style':value});
+    const b=boot({'kokoro-style':value});
     assert.equal(b.api.get(),style,`${value} reads as ${style}`);
-    assert.equal(b.store.get('pulsar-style'),style);
+    assert.equal(b.store.get('kokoro-style'),style);
   }
 });
 
@@ -45,7 +45,7 @@ test('Normal stays the default and nothing is written until a style is chosen',(
 });
 
 test('a chosen style persists and is applied before first paint on the next load, in light and dark',()=>{
-  const first=boot({'pulsar-theme':'dark'});
+  const first=boot({'kokoro-theme':'dark'});
   assert.equal(first.api.set('halloween'),'halloween');
   assert.equal(first.root.dataset.style,'halloween');
   assert.equal(first.meta.content,'#150b21');
@@ -53,7 +53,7 @@ test('a chosen style persists and is applied before first paint on the next load
   assert.equal(next.root.dataset.style,'halloween');
   assert.equal(next.root.dataset.theme,'dark','appearance is kept separately');
   assert.equal(next.meta.content,'#150b21');
-  assert.equal(boot({...first.stored(),'pulsar-theme':'light'}).meta.content,'#f7ecd8');
+  assert.equal(boot({...first.stored(),'kokoro-theme':'light'}).meta.content,'#f7ecd8');
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
@@ -67,7 +67,7 @@ test('Crayon is paper in light and a chalkboard in dark, and persists like the o
   assert.equal(b.api.set('crayon'),'crayon');
   assert.equal(b.root.dataset.style,'crayon');
   assert.equal(b.meta.content,'#fbf6ea');
-  const next=boot({...b.stored(),'pulsar-theme':'dark'});
+  const next=boot({...b.stored(),'kokoro-theme':'dark'});
   assert.equal(next.api.get(),'crayon');
   assert.equal(next.meta.content,'#1c3a2f');
   assert.deepEqual(next.writes,[]);

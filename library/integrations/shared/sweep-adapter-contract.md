@@ -1,6 +1,6 @@
 # Sweep runtime adapter contract
 
-A coding-agent integration must preserve Pulsar's shared lifecycle while
+A coding-agent integration must preserve kokoro's shared lifecycle while
 adapting execution, permissions, isolation, and monitoring to its host.
 
 ## Required operations
@@ -39,8 +39,8 @@ Git safety, project validation, or external-write verification.
 
 ## Graph control boundary
 
-When a sweep is run through `workflows/pulsar-delivery.json`, the adapter treats
-`scripts/pulsar-graph.py ready` as the source of executable work. It may run
+When a sweep is run through `workflows/kokoro-delivery.json`, the adapter treats
+`scripts/kokoro-graph.py ready` as the source of executable work. It may run
 independent ready nodes concurrently, but it must claim each node, return a
 schema-valid result, and let the shared runtime advance joins and routers.
 Platform-specific state must not select routes, mark joins complete, or create

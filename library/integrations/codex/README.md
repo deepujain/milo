@@ -1,6 +1,6 @@
 # Codex integration
 
-This integration maps Pulsar sweeps onto a Codex shell and agent runtime while
+This integration maps kokoro sweeps onto a Codex shell and agent runtime while
 preserving the shared lifecycle and checkpoint contract.
 
 Use [`scripts/sweep-runtime.sh`](scripts/sweep-runtime.sh) as the platform

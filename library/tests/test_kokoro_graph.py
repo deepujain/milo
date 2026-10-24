@@ -11,8 +11,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE_PATH = ROOT / "scripts" / "pulsar-graph.py"
-SPEC = importlib.util.spec_from_file_location("pulsar_graph", MODULE_PATH)
+MODULE_PATH = ROOT / "scripts" / "kokoro-graph.py"
+SPEC = importlib.util.spec_from_file_location("kokoro_graph", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
 graph = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(graph)
@@ -23,7 +23,7 @@ WORK = {"summary": "bounded work complete", "artifacts": ["artifact"], "evidence
 PASS = {"status": "pass", "evidence": ["boundary passed"], "limits": []}
 QUALITY = {
     "status": "ready",
-    "receipt": ".pulsar/tasks/test-run-quality.json",
+    "receipt": ".kokoro/tasks/test-run-quality.json",
     "evidence": ["quality-vector receipt verified: ready"],
 }
 FRESH = {
@@ -83,7 +83,7 @@ class RunHarness:
 
 class CanonicalWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.workflow = ROOT / "workflows" / "pulsar-delivery.json"
+        self.workflow = ROOT / "workflows" / "kokoro-delivery.json"
         self.run = RunHarness(
             self,
             self.workflow,
@@ -237,7 +237,7 @@ class CanonicalWorkflowTests(unittest.TestCase):
             "quality-evaluation",
             {
                 "status": "blocked",
-                "receipt": ".pulsar/tasks/test-run-quality.json",
+                "receipt": ".kokoro/tasks/test-run-quality.json",
                 "evidence": ["policy_compliance failed"],
             },
         )
@@ -340,7 +340,7 @@ class RuntimeContractTests(unittest.TestCase):
             run.close()
 
     def test_diagram_is_rendered_from_validated_edges(self) -> None:
-        workflow = ROOT / "workflows" / "pulsar-delivery.json"
+        workflow = ROOT / "workflows" / "kokoro-delivery.json"
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             graph.command_diagram(argparse.Namespace(workflow=str(workflow)))

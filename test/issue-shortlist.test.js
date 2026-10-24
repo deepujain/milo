@@ -3,9 +3,9 @@ import {parseShortlist,requirePrioritySource} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
-const block=issues=>'```pulsar-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
+const block=issues=>'```kokoro-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
 test('a NemoClaw triage that neither read nor reported its QA source carries the gap',()=>{
- const nemo=extra=>'```pulsar-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,url:'https://github.com/NVIDIA/NemoClaw/issues/1'}],...extra})+'\n```';
+ const nemo=extra=>'```kokoro-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,url:'https://github.com/NVIDIA/NemoClaw/issues/1'}],...extra})+'\n```';
  const silent=requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
  assert.equal(silent.accessGaps.length,1);assert.match(silent.accessGaps[0].what,/SWQA status post/);assert.match(silent.accessGaps[0].reason,/lanes come from labels/);
  const read=requirePrioritySource(parseShortlist(nemo({sources:[{what:'Daily QA post',read:'October 20'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
@@ -45,7 +45,7 @@ test('a publishing Launch carries the Goal from its first prompt: the goal rule 
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
 });
-test('the Launch goal names every station and the one batched push, and leaves E2E to Pulsar',async()=>{
+test('the Launch goal names every station and the one batched push, and leaves E2E to kokoro',async()=>{
  const {LAUNCH_GOAL}=await import('../lib/goal.js');
  assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
  assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
@@ -80,9 +80,9 @@ test('a verified maintainer settles decisions and prerequisite PRs but never rev
  assert.match(triage,/MAINTAINER TRIAGE/);assert.doesNotMatch(triage,/MAINTAINER DIRECTION/,'triage never gets write direction');
 });
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
- const text='```pulsar-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
+ const text='```kokoro-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
  assert.equal(parseShortlist(text,'owner/repo').error,null);
- assert.match(parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
+ assert.match(parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
 });
 test('research pauses read-only with a brief that a later Launch must re-verify',()=>{
  const assess=commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects);
@@ -98,7 +98,7 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.match(app,/`Research blocked\$\{gate\?` · \$\{gate\}`:''\}`/);assert.match(app,/gated=discover\|\|run\.issueTask==='assess'/,'research rows show the Checks column');
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
  const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
- const parsed=parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
+ const parsed=parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
  assert.deepEqual(parsed.brief,brief);
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].brief,undefined);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -113,15 +113,15 @@ test('self-assignment refuses issues someone else holds and verifies GitHub appl
 });
 
 test('access failures are errors rather than successful empty shortlists',()=>{
- const result=parseShortlist('```pulsar-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
- const legacy=parseShortlist('```pulsar-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
+ const result=parseShortlist('```kokoro-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
+ const legacy=parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
  assert.equal(parseShortlist(block([]),'owner/repo').error,null);
 });
 
 test('triage screens a priority source the adapter names first, keeps it private, and shows each issue lane',async()=>{
  const spec=commandSpec({command:'status',target:'p',issueTask:'discover'},projects);
  const prompt=commandPrompt(spec,'/root',{});
- assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not Pulsar listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
+ assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not kokoro listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
  assert.match(prompt,/"lane":"priority lane it came from, or omit"/);
  const {poolPrompt}=await import('../lib/issue-pool.js');
  assert.match(poolPrompt({listed:3,assigned:0,candidates:[]}),/except that the issues a priority source named by the project adapter lists are screened first/);
