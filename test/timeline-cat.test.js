@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter} from '../public/cat-physics.js';
-import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,menuMarkup} from '../public/timeline-cat.js';
+import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup} from '../public/timeline-cat.js';
+import {CALLS,along,catVoice} from '../public/cat-voice.js';
 
 test('a hop is a real arc: it peaks a little above the higher end and comes down onto the target', () => {
   for(const [from,to] of [[{x:100,y:300},{x:200,y:200}],[{x:300,y:120},{x:180,y:300}],[{x:50,y:300},{x:60,y:290}]]){
@@ -75,4 +76,22 @@ test('the cat is served, loaded lazily, and comes out only while the PR waits on
   assert.match(server,/'\/timeline-cat\.js':'timeline-cat\.js','\/cat-physics\.js':'cat-physics\.js'/);
   assert.match(app,/import\('\.\/timeline-cat\.js'\)\.then\(m=>m\.startTimelineCat\(\{reducedMotion,waiting:/);
   assert.match(app,/&&!state\.runs\.some\(r=>r\.status==='running'&&r\.prIds\?\.includes\(id\)&&r\.goal\?\.state!=='waiting'\)/,'an agent working on the PR sends it away');
+});
+
+test('the cat has a voice: each sound it makes is defined, a meow rises then falls, and it can be muted', () => {
+  for(const [name,cues] of Object.entries(VOICE))for(const [,what] of cues)assert.ok(CALLS[what]||['purr','sneeze'].includes(what),`${name}: ${what}`);
+  const m=CALLS.meow.f0;assert.ok(along(m,.35)>along(m,0)&&along(m,1)<along(m,.35));
+  assert.equal(along([[0,100],[1,200]],.5),150);
+  const kept={},store={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}},doc={addEventListener(){}};
+  const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['pulsar.cat.voice'],'off');
+  assert.equal(catVoice({win:{},doc,store}).on,false);v.call('meow');v.purrOn();v.speak('hi');
+  assert.match(menuMarkup(),/data-cat-sound/);
+  assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-voice\.js':'cat-voice\.js'/);
+});
+
+test('the cat turns through a front view instead of mirroring, and is drawn as one smooth body on real legs', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/s\.vis\+=Math\.max\(-dt\*TURN/);assert.match(js,/'--hk'/);assert.match(js,/'--fo'/);
+  assert.match(CAT_SVG,/class="ct-front"/);assert.match(CAT_SVG,/clip-path="url\(#tl-cat-body\)"/);
+  assert.equal((CAT_SVG.match(/class="ct-limb"/g)||[]).length,5);
 });
