@@ -182,3 +182,11 @@ test('a failed Advisor alone puts the trouble at the PR Advisor, a failing check
  pr.statusCheckRollup.push({__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'FAILURE'});
  assert.equal(journeyTrouble(pr),'ci');
 });
+
+test('the readiness matrix is a flow of stations in the order they happen, with no draft columns',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const MATRIX_STATIONS=\(\)=>\[JS\.local,JS\.commit,JS\.push,JS\.ci,JS\.images,JS\.review,JS\.ready,JS\.rabbit,JS\.e2e,JS\.queue\];/);
+  assert.doesNotMatch(app,/<th>Draft exit<\/th>|<th>After promotion<\/th>/);
+  assert.match(app,/\$\{readinessFlow\(grouped\)\}/);
+  assert.match(app,/\['green','skipped'\]\.includes\(tone\)\?`<details class="rflow-fold"/,'passed and skipped steps fold to one line');
+});

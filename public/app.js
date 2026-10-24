@@ -2655,8 +2655,11 @@ function journeyRows(pr){
  return out;
 }
 // The matrix lists rows under the journey station that shows them, in journey order, so both read the same way.
-const MATRIX_STATIONS=()=>[JS.local,JS.commit,JS.push,JS.ci,JS.images,JS.rabbit,JS.review,JS.e2e,JS.queue];
-const READY_GATE={required:'Required',assumed:'Required (assumed)',advisory:'Advisory',qualification:'Qualification',deferred:'Deferred',merge:'Merge gate',unknown:'Unknown',none:'—'};
+const MATRIX_STATIONS=()=>[JS.local,JS.commit,JS.push,JS.ci,JS.images,JS.review,JS.ready,JS.rabbit,JS.e2e,JS.queue];
+// A station reads as its worst check, so one failure colors the step it happens at.
+const READY_ROLL=[['red',['failed','missing','blocked']],['purple',['running']],['amber',['stale','needs-assessment','attention']],['muted',['pending','not-run','no-evidence']]];
+const stationTone=list=>READY_ROLL.find(([,s])=>list.some(r=>s.includes(r.state)))?.[0]||(list.every(r=>r.state==='skipped')?'skipped':'green');
+const STATION_WORD={red:'Failed',purple:'Running',amber:'Needs a look',muted:'Not yet',skipped:'Skipped',green:'Passed'};
 const READY_TONE={blocked:'ruby',eligible:'emerald',handoff:'emerald','draft-running':'amethyst','review-running':'amethyst',closed:'muted'};
 function readinessRow(r){
  const [label,tone]=READY_STATE[r.state]||[r.state,'muted'];
@@ -2664,7 +2667,11 @@ function readinessRow(r){
  const at=r.at?`<small>${relative(r.at)}</small>`:'';
  const member=m=>{const [l,t]=READY_STATE[m.state]||[m.state,'muted'];return `<li>${gemDot(t)}<span>${m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.name)}</a>`:esc(m.name)}<small>${esc(l)}${m.note?` · ${esc(m.note)}`:''}${m.required===false?' · advisory':''}${m.at?` · ${relative(m.at)}`:''}${m.history?.length?` · ${plural(m.history.length,'earlier attempt')}`:''}</small></span>${m.history?.length?`<details><summary>History</summary><ul>${m.history.map(h=>`<li>${esc((READY_STATE[h.state]||[h.state])[0])}${h.at?` · ${relative(h.at)}`:''}${h.url?` <a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">run</a>`:''}</li>`).join('')}</ul></details>`:''}</li>`;};
  const evidence=r.members?.length?`<details class="ready-members" data-key="ready-${esc(r.id)}" ${isOpen('ready-'+r.id)?'open':''}><summary>${esc(r.reason)}</summary><ul class="check-list">${r.members.map(member).join('')}</ul></details>`:`<span>${esc(r.reason)}</span>`;
- return `<tr class="ready-${esc(r.state)}"><th scope="row" title="${esc(r.applicabilityReason||'')}">${esc(r.name)}</th><td>${esc(READY_GATE[r.draft]||'—')}</td><td>${esc(READY_GATE[r.after]||'—')}</td><td>${gemDot(tone)}${esc(label)}</td><td class="ready-evidence">${evidence}${link}${at}</td></tr>`;
+ return `<li class="rflow-check ready-${esc(r.state)}"><div class="rflow-check-head">${gemDot(tone)}<strong title="${esc(r.applicabilityReason||'')}">${esc(r.name)}</strong><span class="rflow-word tone-${TONES[tone]||tone}">${esc(label)}</span>${link}</div><div class="ready-evidence">${evidence}${at}</div></li>`;
+}
+function readinessFlow(grouped){
+ return `<ol class="rflow">${grouped.map(([st,list],i)=>{const tone=stationTone(list);
+  return `<li class="rflow-step tone-${tone==='skipped'?'muted':TONES[tone]||tone}"><span class="rflow-node" aria-hidden="true">${tone==='green'?icon('check'):tone==='skipped'?icon('minus'):i+1}</span><div class="rflow-body"><header class="rflow-head">${icon(JOURNEY_STATIONS[st][0])}<strong>${esc(JOURNEY_STATIONS[st][1])}</strong>${JOURNEY_STATIONS[st][2]?`<small>${esc(JOURNEY_STATIONS[st][2])}</small>`:''}<span class="rflow-word">${esc(STATION_WORD[tone])}</span></header>${['green','skipped'].includes(tone)?`<details class="rflow-fold" data-key="rflow-${st}" ${isOpen('rflow-'+st)?'open':''}><summary>${list.length===1?esc(list[0].name):plural(list.length,'check')} ${list.every(r=>r.state==='skipped')?'skipped':'passed'}</summary><ul class="rflow-checks">${list.map(readinessRow).join('')}</ul></details>`:`<ul class="rflow-checks">${list.map(readinessRow).join('')}</ul>`}</div></li>`;}).join('')}</ol>`;
 }
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
@@ -2672,14 +2679,13 @@ function readinessPanel(pr,x){
  if(x.failed)return `<section class="drawer-section readiness">${head}<p class="error-text">${esc(x.failed)}</p><button class="button ghost small" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Retry</button></section>`;
  const s=x.summary,gates=x.rows.filter(r=>r.applicability!=='n/a'),na=x.rows.filter(r=>r.applicability==='n/a'),all=[...gates,...journeyRows(pr)];
  const grouped=MATRIX_STATIONS().map(st=>[st,all.filter(r=>STATION_OF(r)===st)]).filter(([,list])=>list.length);
- const body=grouped.map(([st,list])=>`<tr class="ready-group"><th colspan="5" scope="rowgroup">${icon(JOURNEY_STATIONS[st][0])}${esc(JOURNEY_STATIONS[st][1])}<small>${esc(JOURNEY_STATIONS[st][2])}</small></th></tr>${list.map(readinessRow).join('')}`).join('');
  const busy=isBusy([pr.repo],[pr.id]);
  const human=x.rows.find(r=>r.id==='human');
  const action=pr.isDraft?`<button class="button ${x.canMarkReady?'primary':'ghost'} small" data-do="markReady" data-id="${esc(pr.id)}" ${x.canMarkReady&&!busy?'':'disabled'} title="${esc(x.canMarkReady?'Mark this PR ready for review on GitHub':s.detail)}">${icon('check')}Mark ready for review</button>`
   :human&&human.state!=='passed'?(s.asked?.length?`<button class="button ghost small" data-do="requestReview" data-id="${esc(pr.id)}" ${busy?'disabled':''} title="Request more reviewers">${icon('eye')}Add reviewers</button>`:`<button class="button ${s.state==='handoff'?'primary':'ghost'} small" data-do="requestReview" data-id="${esc(pr.id)}" ${busy?'disabled':''} title="Request reviewers and post a handoff comment">${icon('eye')}Request review</button>`):'';
  return `<section class="drawer-section readiness">${head}
   <div class="ready-summary tone-${s.rereview?'topaz':s.tone||READY_TONE[s.state]||'muted'}"><div><strong>${esc(s.label)}</strong><p>${esc(s.detail)}</p>${s.facets?.length?`<p class="ready-facets">${s.facets.map(f=>`<span class="ready-facet">${gemDot(f.tone)}${esc(f.label)}</span>`).join('')}</p>`:''}${pr.parent?`<p>Stacked on <a href="${esc(pr.parent.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.parent.number)}</a>${pr.parent.author?` by @${esc(pr.parent.author)}`:''}, still open. Base-branch conflicts and failures here usually move with that PR.</p>`:''}<small>Head <code>${esc(x.head.slice(0,7))}</code> · base ${esc(x.base.ref)}${x.base.sha?` at <code>${esc(x.base.sha.slice(0,7))}</code>`:''}${x.fetchedAt?` · read ${relative(x.fetchedAt)}`:''} <button class="link-button" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Recheck</button></small></div>${action}</div>
-  <div class="table-scroll"><table class="data-table readiness-table"><thead><tr><th>Check</th><th>Draft exit</th><th>After promotion</th><th>Status</th><th>Evidence</th></tr></thead><tbody>${body}</tbody></table></div>
+  ${readinessFlow(grouped)}
   ${na.length?`<p class="hint">Not applicable here: ${na.map(r=>`${esc(r.name)} (${esc(r.reason.replace(/\.$/,''))})`).join(' · ')}.</p>`:''}
  </section>`;
 }
