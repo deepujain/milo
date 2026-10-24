@@ -60,9 +60,22 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
   pulse.connect(depth).connect(g.gain);breath.connect(bd).connect(g.gain);const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);fade.gain.linearRampToValueAtTime(1.4,t+.8);
   src.connect(f).connect(g).connect(fade).connect(out);src.start(t);pulse.start(t);breath.start(t);purr={src,pulse,breath,out:fade};}
  function purrOff(){if(!purr)return;const {src,pulse,breath,out}=purr;purr=null;if(!ctx)return;const t=ctx.currentTime;out.gain.cancelScheduledValues(t);out.gain.setValueAtTime(out.gain.value,t);out.gain.linearRampToValueAtTime(0,t+.5);for(const n of [src,pulse,breath])n.stop(t+.55);}
- // Lines are spoken in a small, high voice after a little chirp, when the browser can speak.
- function speak(text){const sy=win.speechSynthesis;if(!on||!sy||!win.SpeechSynthesisUtterance)return;call('chirp');sy.cancel();
-  const u=new win.SpeechSynthesisUtterance(text);u.pitch=1.6;u.rate=1;u.volume=.45;const v=sy.getVoices().find(x=>/^en/i.test(x.lang)&&/female|samantha|karen|moira|tessa|zira/i.test(x.name));if(v)u.voice=v;win.setTimeout(()=>sy.speak(u),160);}
- function setOn(v){on=Boolean(v);try{store?.setItem(KEY,on?'on':'off');}catch{}if(!on){purrOff();win.speechSynthesis?.cancel();}else wake();return on;}
- return {call,hiss,sneeze,scritch,purrOn,purrOff,speak,get on(){return on;},setOn,get ready(){return ready();}};
+ // Lines are read by the server's neural voice (Kokoro af_bella) when it has one, else by the browser's best English
+ // voice at its natural pitch. Resolves once the line starts, so the bubble shows with the voice.
+ let clip=null;
+ function stopTalk(){if(clip){clip.pause();clip=null;}win.speechSynthesis?.cancel();}
+ async function neural(text){if(!win.fetch||!win.Audio||!win.URL?.createObjectURL)return null;return Promise.race([new Promise(r=>win.setTimeout(()=>r(null),9000)),fetchVoice(text)]);}
+ async function fetchVoice(text){if(!win.fetch||!win.Audio||!win.URL?.createObjectURL)return null;
+  try{const r=await win.fetch('/api/cat/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!r.ok||!/^audio\//.test(r.headers.get('content-type')||''))return null;
+   const url=win.URL.createObjectURL(await r.blob()),a=new win.Audio(url);a.volume=.85;a.onended=()=>win.URL.revokeObjectURL(url);return a;}catch{return null;}}
+ const PREFER=[/samantha/i,/ava|allison|susan|zoe|serena/i,/google us english/i,/natural|premium|enhanced/i,/female|karen|moira|tessa|zira/i];
+ function system(text){const sy=win.speechSynthesis;if(!sy||!win.SpeechSynthesisUtterance)return false;sy.cancel();
+  const u=new win.SpeechSynthesisUtterance(text);u.pitch=1.1;u.rate=1;u.volume=.8;const en=sy.getVoices().filter(x=>/^en/i.test(x.lang));
+  for(const re of PREFER){const v=en.find(x=>re.test(x.name));if(v){u.voice=v;break;}}sy.speak(u);return true;}
+ async function speak(text){if(!on)return false;stopTalk();const a=await neural(text);if(!on)return false;
+  if(a){clip=a;try{await Promise.race([a.play(),new Promise((_,no)=>win.setTimeout(no,2500))]);return true;}catch{a.pause();clip=null;}}return system(text);}
+ // Loads the neural voice ahead of the first line, so that line is not slow.
+ function warm(){if(on&&win.fetch)win.fetch('/api/cat/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'Meow.'})}).catch(()=>{});}
+ function setOn(v){on=Boolean(v);try{store?.setItem(KEY,on?'on':'off');}catch{}if(!on){purrOff();stopTalk();}else wake();return on;}
+ return {call,hiss,sneeze,scritch,purrOn,purrOff,speak,warm,stopTalk,get on(){return on;},setOn,get ready(){return ready();}};
 }

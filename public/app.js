@@ -98,7 +98,7 @@ startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:id=>state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id))&&!state.runs.some(r=>r.status==='running'&&r.prIds?.includes(id)&&r.goal?.state!=='waiting'),
  home:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
- line:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /^Waiting for /.test(p)?`${p.replace(/ \(.*$/,'')}. I am supervising.`:null;}}),()=>{});
+ line:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
 // from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
 const audioContext=sharedContext(window);
@@ -4694,7 +4694,7 @@ function jlTrack({key,arcs,at,chain=false}){
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
    <i class="jl-pin" style="left:${stationX(at)}" aria-hidden="true"></i>
-   <div class="jl-rider" style="--x:${jlFrac(at)*100}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows"></span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
+   <div class="jl-rider" style="--x:${jlFrac(at)*100}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows">${jlRoots.get('guide')?.par?.rows||''}</span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
 }
 /* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become findings the user
@@ -4890,7 +4890,7 @@ function journeyLive({compact=false,project=null}={}){
  const tabs=compact?'':`<div class="jl-tabs" role="tablist" aria-label="Journey modes">${live.length?tab('live','Live signal','Your PRs',isLive,` · ${live.length}`):''}${Object.entries(JOURNEY_MODES).map(([k,v])=>tab(k,v.kicker,v.label,k===jl.mode)).join('')}</div>`;
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
  // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
- const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null;
+ const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null,parNow=isLive&&entry&&!replayingNow&&jlRoots.get('guide')?.par?.num===entry.frame.num;
  const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>livePick(e,e.pr.id===jl.livePr,`data-do="jlLivePick" data-id="${esc(e.pr.id)}"`)).join('')}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
@@ -4901,7 +4901,7 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?'in-par':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -5095,9 +5095,11 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // While any of the three is running, the ticket rides the group box and reports each one, and all three glow alike.
  const par=isLive&&PARALLEL.includes(node)&&PARALLEL.some(busy);
  // The ticket leaves the group box whenever the orb moves; mark puts it back once the orb lands on one of the three.
- const unpar=(r=root)=>{r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
+ // A rebuild of the markup starts in the group box when the ticket was already in it, so the ticket does not glide
+ // from CI to the box again on every refresh.
+ const unpar=(r=root)=>{lane.par=null;r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
-  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';lane.par=par?{num:f.num,rows:rows?.innerHTML||''}:null;
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.

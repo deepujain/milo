@@ -8,7 +8,7 @@
 export const M={
  pivot:[22,38],body:[30,32.2],bodyR:[11.4,8.6,9],haunch:[22,32.4],haunchR:8.9,chest:[38.4,31.2],chestR:8.3,
  front:[38.4,33.4],frontL:10.6,hind:[22.4,32.6],hindL:11.6,legZ:4.5,pawR:[3.7,2.3,3.5],
- head:[45,20.4],headR:[12.6,11.3,11.2],tail:[14.4,32.4,-1],ground:46.8
+ head:[45,20.4],headR:[12.6,11.3,11.2],tail:[14.4,32.4,-1],ground:47.8
 };
 const f=n=>Number(n).toFixed(2);
 const V2=a=>`vec2(${f(a[0])},${f(a[1])})`,V3=a=>`vec3(${f(a[0])},${f(a[1])},${f(a[2]??0)})`;

@@ -2,9 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter} from '../public/cat-physics.js';
-import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,ICONS,SETS} from '../public/timeline-cat.js';
+import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken} from '../public/timeline-cat.js';
 import {CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
+import {catSpeech,cleanLine} from '../lib/cat-speech.js';
+import {EventEmitter} from 'node:events';
+import {mkdtempSync,writeFileSync,mkdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 test('a hop is a real arc: it peaks a little above the higher end and comes down onto the target', () => {
   for(const [from,to] of [[{x:100,y:300},{x:200,y:200}],[{x:300,y:120},{x:180,y:300}],[{x:50,y:300},{x:60,y:290}]]){
@@ -61,15 +66,12 @@ test('bars, and the edges between rows, are the surfaces it can stand on', () =>
   assert.equal(landingOn(rows,30,115,150),null,'only from above');
 });
 
-test('the cat has every reaction, mood and touch, each from a pose, and a ring of paw beans with all of them', () => {
+test('the cat has every reaction, mood and touch, each from a pose, and a small menu of three paw beans', () => {
   assert.equal(REACTIONS.length,16);assert.equal(MOODS.length,6);assert.deepEqual(TOUCH.map(t=>t[1]),['Poke','Drag','Shake','Say a line']);
   for(const [id] of [...REACTIONS,...MOODS])assert.ok(BASE[id],`${id} has a pose`);
   const m=menuMarkup();
-  assert.match(m,/data-label="Play every animation"/);
-  for(const set of ['act','mood','touch'])assert.match(m,new RegExp(`data-cat-set="${set}"[\\s\\S]*data-orbit="${set}"`),set);
-  for(const [kind,list] of [['act',REACTIONS],['mood',MOODS],['touch',TOUCH]])for(const [id,label] of list){
-    assert.ok(m.includes(`data-cat-${kind}="${id}"`)&&m.includes(`aria-label="${label}"`),label);assert.ok(ICONS[id],`${id} has an icon`);}
-  assert.deepEqual(SETS.map(x=>x[0]),['act','mood','touch']);
+  assert.deepEqual(MENU.map(x=>x[1]),['Talk','Nap','Sound']);for(const [id] of MENU)assert.match(m,new RegExp(`data-cat-do="${id}"`));
+  assert.match(m,/Tap me for tricks/);
   assert.equal(pickWeighted(0),IDLE[0][0]);assert.equal(pickWeighted(.99999),IDLE.at(-1)[0]);
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   for(const [id] of [...REACTIONS,...MOODS])assert.match(css,new RegExp(`data-(?:act|mood|pose)=${id}\\]`),`${id} is drawn`);
@@ -89,7 +91,7 @@ test('the cat has a voice: each sound it makes is defined, a meow rises then fal
   const kept={},store={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}},doc={addEventListener(){}};
   const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['pulsar.cat.voice'],'off');
   assert.equal(catVoice({win:{},doc,store}).on,false);v.call('meow');v.purrOn();v.speak('hi');
-  assert.match(menuMarkup(),/data-cat-sound/);
+  assert.match(menuMarkup(),/data-cat-do="sound"/);
   assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-voice\.js':'cat-voice\.js'/);
 });
 
@@ -103,16 +105,53 @@ test('the cat turns through a front view instead of mirroring, and is drawn as o
 test('it stands only on bars, explores bars, and scratches the glass facing you with its paws close together', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.doesNotMatch(js,/shelves\(/);assert.match(js,/all\.filter\(p=>p!==s\.surf&&!p\.floor\)/);
-  assert.match(js,/s\.comeback=true/);assert.match(js,/const FRONT=new Set\(\['scratch'\]\)/);
+  assert.match(js,/\.filter\(p=>!p\.floor\)/,'the floor is never a surface');assert.match(js,/function fellOut\(\)/);
+  assert.doesNotMatch(js,/land\(all\[0\]/);assert.match(js,/const FRONT=new Set\(\['scratch'\]\)/);
   const paws=[...CAT_SVG.matchAll(/class="ct-arm ct-a\d"><path[^>]*\/><ellipse class="ct-paw" cx="([\d.]+)"/g)].map(m=>Number(m[1]));
   assert.equal(paws.length,2);assert.ok(paws[1]-paws[0]<=16,'paws about shoulder width apart');
   assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });
 
-test('a Tricks button shows beside the cat when the pointer is near and opens its menu', () => {
+test('pointing at the cat shows its menu beside it, out of the way of the cat and its bubble', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.match(js,/className='tl-cat-tricks'/);assert.match(js,/tricks\.hidden=!near\|\|!menu\.hidden/,'the ring hides the button so it never covers the cat');
-  assert.match(js,/if\(menu\.hidden\)openMenu\(\);else closeMenu\(\);/);assert.match(js,/Point at me for tricks/);
+  assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring/);assert.match(js,/if\(near\|\|menuHover\)menuUntil=now\(\)\+1200/);
+  assert.match(js,/const x=right\?cx\+CAT_W\/2\+6:cx-CAT_W\/2-6/);assert.match(js,/Tap me for tricks/);
+});
+
+test('it talks about the bar it is on, how the round is going, or tells a joke', () => {
+  assert.equal(spoken('2h 25m'),'2 hours 25 minutes');assert.equal(spoken('1m'),'1 minute');assert.equal(spoken('45s'),'45 seconds');
+  assert.deepEqual(barInfo({text:'CI 20m',cls:'jl-tl-seg tone-run open k-ci'}),{name:'CI',dur:'20m',tone:'run',open:true});
+  assert.deepEqual(barInfo({text:'Hooks 10m',cls:'jl-tl-seg tone-hooks k-agent'}),{name:'Repair',dur:'10m',tone:'hooks',open:false});
+  const hi=()=>.99;
+  assert.equal(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:()=>.5}),'CI is still going. I will sit right here until it is done.');
+  assert.match(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:(n=>()=>[.5,0][n++%2])(0)}),/This CI bar is still running, 20 minutes so far/);
+  assert.match(catLine({bar:{name:'E2E',tone:'fail'},r:hi}),/E2E bar went red/);
+  assert.equal(catLine({status:{phase:'Waiting for 18 checks on 8ec6a5f',round:14,max:20},r:(n=>()=>[.5,0][n++%2])(0)}),'Round 14 of 20. Waiting for 18 checks. I am supervising.','no commit hashes read aloud');
+  assert.ok(JOKES.includes(catLine({r:()=>0})),'with nothing to talk about it tells a joke');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/catLine\(\{bar:s\.surf\?\.info,status:line\(sc\?\.id\)\}\)/);assert.match(js,/later\(2500,show\)/);
+  assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/\{phase:r\.phase,round:r\.goal\?\.round,max:r\.goal\?\.max\}/);
+});
+
+test('its lines are read by the local neural voice, one worker kept loaded, each line cached', async () => {
+  const dir=mkdtempSync(join(tmpdir(),'cat-voice-')),cache=join(dir,'cache');mkdirSync(join(dir,'venv/bin'),{recursive:true});
+  for(const f of ['venv/bin/python','kokoro-v1.0.onnx','voices-v1.0.bin'])writeFileSync(join(dir,f),'');
+  let spawned=0;const run=()=>{spawned++;const p=new EventEmitter();p.stdout=new EventEmitter();p.stdin={on(){},write(line){const q=JSON.parse(line);writeFileSync(q.out,`RIFF ${q.voice} ${q.text}`);setImmediate(()=>p.stdout.emit('data',`${JSON.stringify({id:q.id})}\n`));}};p.kill=()=>{};return p;};
+  const v=catSpeech({dir,cache,run});
+  assert.equal(String(await v.speak('  Hello\nthere ')),'RIFF af_bella Hello there');assert.equal(String(await v.speak('Hello there')),'RIFF af_bella Hello there');
+  assert.equal(spawned,1);assert.equal(await v.speak(''),null);
+  assert.equal(await catSpeech({dir:join(dir,'none'),cache,run}).speak('hi'),null,'without Kokoro the page uses the browser voice');
+  assert.equal(cleanLine('a'.repeat(400)).length,240);
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),voice=readFileSync(new URL('../public/cat-voice.js',import.meta.url),'utf8');
+  assert.match(server,/url\.pathname==='\/api\/cat\/say' && req\.method==='POST'/);assert.match(server,/'Content-Type':'audio\/wav'/);
+  assert.match(voice,/\/\^audio\\\/\/\.test/,'only audio is played');assert.match(voice,/samantha/i);assert.doesNotMatch(voice,/u\.pitch=1\.6/);
+});
+
+test('a refresh keeps the ticket in the group box instead of gliding it from CI again', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/lane\.par=par\?\{num:f\.num,rows:rows\?\.innerHTML\|\|''\}:null;/);
+  assert.match(app,/parNow=isLive&&entry&&!replayingNow&&jlRoots\.get\('guide'\)\?\.par\?\.num===entry\.frame\.num/);
+  assert.match(app,/\$\{parNow\?'in-par':''\}/);assert.match(app,/<span class="jl-parrows">\$\{jlRoots\.get\('guide'\)\?\.par\?\.rows\|\|''\}<\/span>/);
 });
 
 const pose=(css={},part={})=>{const cs=o=>({getPropertyValue:k=>o[k]??'',opacity:o.opacity??'0'});
@@ -122,11 +161,11 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   for(const css of [{},{'--pitch':'-50','--tuck':'1'},{'--pitch':'-28','--l3':'-30','--l4':'-30'},{'--roll':'178'}]){
     const d=contactOffset(pose(css));assert.ok(Number.isFinite(d)&&Math.abs(d)<30,JSON.stringify(css));
     assert.equal(contactOffset(pose({...css,'--fy':'-12'})),d,'a pose that lifts the cat does not lift it off the bar');}
-  assert.ok(Math.abs(contactOffset(pose()))<1,'standing, its paws are on the bar');
+  assert.ok(Math.abs(contactOffset(pose())-(M.ground-46.8))<1,'standing, its paws are on the bar');
   assert.match(readFileSync(new URL('../public/cat-3d.js',import.meta.url),'utf8'),/v\.uFy=v\.uFy\*\(1-held\)\+settle/);
   const v=pose({'--pitch':'-50'}),a=armPoints(v,[0,1]);
   assert.ok(Math.abs(a.uP2[0]-a.uP1[0])<20,'paws pressed close together on the glass');assert.ok(a.uP2[1]>a.uP1[1],'one paw pulls down while the other reaches');
-  assert.equal(M.ground,46.8);
+  assert.equal(M.ground,47.8,"paws press a little into the bar, as fur does");
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
 });

@@ -1,11 +1,11 @@
 // A fluffy cat that comes out on the Agent Timeline while the PR's Goal waits on GitHub, and leaves when an agent starts
 // working again. The timeline's bars are its climbing frame: it walks, crouches and hops between them under real physics
 // (cat-physics.js), climbs through lower bars to reach a high one, pounces on a bar that is still running, grooms,
-// scratches the screen and naps. Tap it to cycle through its tricks, click a bar to send it there, grab it by the scruff to carry it (it swings,
-// and a hard shake leaves it dizzy), and right-click or press and hold it for every reaction, mood and line it has.
+// scratches the screen and naps. It only ever stands on a bar. Tap it for its next trick, click a bar to send it there,
+// grab it by the scruff to carry it (it swings, and a hard shake leaves it dizzy), and point at it to have it talk or nap.
 // It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
 // carry it along.
-import {CAT_W,CAT_H,G,STEP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js'
+import {CAT_W,CAT_H,G,STEP,MAX_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js'
 import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 
@@ -27,7 +27,6 @@ const FX={hello:[[250,'say','Hi!']],highfive:[[650,'paw','\u2726']],headscratch:
 export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[300,'mrrp']],stretch:[[250,'yawn']],tickle:[[150,'trill'],[1150,'trill']],facepalm:[[450,'grumble']],
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
  sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
-const LINES=['Meow.','Is it green yet?','The checks will come.','I would push it. If I had thumbs.','Waiting is my cardio.','Prrrt?','CI takes its time. I take naps.','Ready for review soon. Probably.','I sat on the CI bar. It did not help.'];
 // What it does with nothing to do, and how often.
 export const IDLE=[['wander',20],['explore',26],['pounce',10],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4]];
 export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
@@ -59,45 +58,56 @@ const CLAW_SVG='<svg viewBox="0 0 12 16" aria-hidden="true" focusable="false"><p
 // Acts done facing the viewer.
 const FRONT=new Set(['scratch']);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-// The menu is a ring of paw prints around the cat, so the cat stays in sight in the middle while it plays. The inner
-// ring picks a set; that set's tricks fan out on the outer ring, each a toe bean with its picture.
-export const ICONS={hello:'\u{1F44B}',highfive:'\u{1F64C}',headscratch:'\u{1F914}',stretch:'\u{1F9D8}',tickle:'\u{1F92D}',facepalm:'\u{1F926}',shrug:'\u{1F937}',thumbsup:'\u{1F44D}',dance:'\u{1F483}',
- bellydrum:'\u{1F941}',slowclap:'\u{1F44F}',peekaboo:'\u{1F648}',selfhug:'\u{1F917}',flex:'\u{1F4AA}',laugh:'\u{1F639}',sneeze:'\u{1F927}',nap:'\u{1F634}',thinking:'\u{1F4AD}',hype:'\u{1F929}',
- sulk:'\u{1F63E}',focus:'\u{1F3AF}',sad:'\u{1F63F}',poke:'\u{1F449}',drag:'\u270B',shake:'\u{1F300}',say:'\u{1F4AC}'};
-export const SETS=[['act','Reactions','\u{1F43E}',REACTIONS],['mood','Moods','\u{1F63A}',MOODS],['touch','Touch and talk','\u270B',TOUCH]];
-const bean=(attr,id,label,i,n,r)=>`<button type="button" class="tcr-b" ${attr}="${id}" style="--i:${i};--n:${n};--r:${r}px" aria-label="${esc(label)}" data-label="${esc(label)}"><span aria-hidden="true">${ICONS[id]||''}</span></button>`;
-export function menuMarkup(){
- const hub=[...SETS.map(([k,label,icon])=>`<button type="button" class="tcr-b tcr-set" data-cat-set="${k}" aria-label="${esc(label)}" data-label="${esc(label)}"><span aria-hidden="true">${icon}</span></button>`),
-  `<button type="button" class="tcr-b tcr-set" data-cat-all aria-label="Play every animation" data-label="Play every animation"><span aria-hidden="true">\u{1F9F6}</span></button>`,
-  `<button type="button" class="tcr-b tcr-set" data-cat-sound aria-pressed="true" aria-label="Sound" data-label="Sound on"><span aria-hidden="true">\u{1F50A}</span></button>`,
-  `<button type="button" class="tcr-b tcr-set" data-cat-close aria-label="Close" data-label="Close"><span aria-hidden="true">\u2715</span></button>`].map((h,i,a)=>h.replace('style="','').replace('class="tcr-b tcr-set"',`class="tcr-b tcr-set" style="--i:${i};--n:${a.length};--r:62px"`));
- const orbit=([k,,,items])=>`<div class="tcr-orbit" data-orbit="${k}">${items.map(([id,label],i)=>bean(`data-cat-${k}`,id,label,i,items.length,items.length>8?118:104)).join('')}</div>`;
- return `<div class="tcr-hub">${hub.join('')}</div>${SETS.map(orbit).join('')}<div class="tcr-cap" aria-live="polite">Reactions</div>`;
+// The menu is three paw beans beside the cat, shown while the pointer is near it: talk, nap and sound. Its tricks need no
+// menu: each tap on the cat plays the next one.
+export const MENU=[['say','Talk','\u{1F4AC}'],['nap','Nap','\u{1F634}'],['sound','Sound','\u{1F50A}']];
+export function menuMarkup(){return `${MENU.map(([id,label,icon])=>`<button type="button" class="tcm-b" data-cat-do="${id}" aria-label="${esc(label)}" title="${esc(label)}"><span aria-hidden="true">${icon}</span></button>`).join('')}<small class="tcm-hint">Tap me for tricks</small>`;}
+
+// What it says: a joke, how the round is going, or something about the bar it is sitting on.
+const KIND={agent:'Repair',ci:'CI',images:'Images',e2e:'E2E',rabbit:'CodeRabbit',advisor:'PR Advisor'};
+export const JOKES=['Why do I sit on keyboards? To keep an eye on the mouse.','My favorite git command is git paws.','CI is just a very slow laser pointer.',
+ 'Merge conflicts are two cats who want the same box.','Nine lives, and I am still waiting on E2E.','I would approve this PR, but I only approve tuna.',
+ 'I do not have bugs. I have features with whiskers.','I would push it myself, if I had thumbs.','Waiting is my cardio.','CI takes its time. I take naps.','Is it green yet? Asking for a cat.','I tried force pushing once. I knocked a glass off the table.'];
+// "2h 25m" read aloud as "2 hours 25 minutes".
+export const spoken=d=>String(d||'').replace(/(\d+)h\b/g,(_,n)=>`${n} hour${n==='1'?'':'s'}`).replace(/(\d+)m\b/g,(_,n)=>`${n} minute${n==='1'?'':'s'}`).replace(/(\d+)s\b/g,(_,n)=>`${n} second${n==='1'?'':'s'}`);
+export function barInfo({text='',title='',cls=''}){
+ const dur=(`${text} ${title}`.match(/\b\d+h(?: \d+m)?\b|\b\d+m\b|\b\d+s\b/)||[''])[0],kind=(cls.match(/\bk-([\w-]+)/)||[])[1],tone=(cls.match(/\btone-(\w+)/)||[])[1]||'';
+ const own=text.replace(dur,'').replace(/[\u00D7\u2026]|\d+$/g,'').trim();
+ return {name:KIND[kind]||own||'this',dur,tone,open:/\bopen\b/.test(cls)};
+}
+export function catLine({bar,status,r=Math.random}={}){
+ const pick=list=>list[Math.min(list.length-1,Math.floor(r()*list.length))],pool=[];
+ if(bar){const {name,tone,open}=bar,d=spoken(bar.dur);
+  if(open)pool.push(`This ${name} bar is still running${d?`, ${d} so far`:''}. I am keeping it warm.`,`${name} is still going. I will sit right here until it is done.`);
+  else if(tone==='fail')pool.push(`${name} failed right here. I would knock it off the table.`,`This ${name} bar went red. Not my fault. Probably.`);
+  else if(tone==='hooks')pool.push(`The hooks took ${d||'a while'}. Long enough for a nap.`);
+  else if(tone==='pass')pool.push(`${name} passed${d?` in ${d}`:''}. Nice and sturdy.`,`Good ${name} bar. It held my weight.`);
+  else pool.push(`I am sitting on ${name}${d?`. It took ${d}`:''}. Comfy.`);}
+ const phase=String(status?.phase||'').replace(/ on [0-9a-f]{7,40}\b/g,'').replace(/ \(.*$/,'').replace(/\.$/,'');
+ if(phase){const round=status.round?`Round ${status.round}${status.max?` of ${status.max}`:''}. `:'';pool.push(`${round}${phase}. I am supervising.`,`${phase}. I will tell you when it is green.`);}
+ return !pool.length||r()<.3?pick(JOKES):pick(pool);
 }
 
 export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,home=()=>null}={}){
  const el=doc.createElement('div');
  el.className='tl-cat';el.hidden=true;el.innerHTML=`${CAT_SVG}<span class="tl-cat-z" aria-hidden="true">z<b>z</b><i>z</i></span>`;
- el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap to poke it, drag to carry it, right-click for its tricks.');
+ el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap it for its next trick, drag to carry it, point at it to talk to it.');
  const bubble=doc.createElement('div');bubble.className='tl-cat-say';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
- const menu=doc.createElement('div');menu.className='tl-cat-ring';menu.hidden=true;menu.dataset.set='act';menu.setAttribute('role','dialog');menu.setAttribute('aria-label','Cat tricks');menu.innerHTML=menuMarkup();
+ const menu=doc.createElement('div');menu.className='tl-cat-menu';menu.hidden=true;menu.setAttribute('role','toolbar');menu.setAttribute('aria-label','Cat');menu.innerHTML=menuMarkup();
  const fog=doc.createElement('i');fog.className='tl-cat-fog';fog.hidden=true;
- // A visible way in to its tricks: a small button that shows beside it while the pointer is near.
- const tricks=doc.createElement('button');tricks.type='button';tricks.className='tl-cat-tricks';tricks.hidden=true;tricks.textContent='Tricks';tricks.setAttribute('aria-label','Show the cat\u2019s reactions, moods and touch tricks');
- tricks.addEventListener('click',e=>{e.stopPropagation();if(menu.hidden)openMenu();else closeMenu();});
- doc.body.append(el,bubble,menu,tricks,fog);
+ doc.body.append(el,bubble,menu,fog);
  const voice=catVoice({win,doc});
  let r3d=null;try{r3d=cat3d(el,{win,doc});}catch(e){win.console?.warn?.(e);}
  const b={x:0,y:0,vx:0,vy:0};
  const s={mode:'idle',face:1,vis:1,tilt:0,surf:null,walk:null,hop:null,route:null,goal:null,prepUntil:0,landUntil:0,act:null,mood:null,leaving:false,carry:null,down:null,shakes:0,after:null,nextThink:0};
- let cycle=0,hinted=false,force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,playing=null,taps=[];
+ let cycle=0,hinted=false,force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,taps=[];
  const now=()=>win.performance.now(),rand=(a,c)=>a+Math.random()*(c-a),later=(ms,f)=>{const t=win.setTimeout(f,ms);timers.push(t);return t;};
  const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
  const pose=p=>set('pose',p);
  function scene(){
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
-  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open')};});
+  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box);
   return {id:tl.dataset.tlId,box,plats,floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
  }
@@ -141,7 +151,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  // Walking somewhere on the surface it is on, at a pace that suits the distance.
  // Bars that touch at one height are one walkway.
  function span(f){let l=f.l,r=f.r,grew=true;while(grew){grew=false;for(const p of all)if(!p.floor&&Math.abs(p.y-f.y)<2&&p.l<=r+8&&p.r>=l-8&&(p.l<l||p.r>r)){l=Math.min(l,p.l);r=Math.max(r,p.r);grew=true;}}return {l,r};}
- function walkTo(x,pace){const w=s.surf.floor?s.surf:span(s.surf),t=Math.max(w.l+6,Math.min(w.r-6,x));if(Math.abs(t-b.x)<3)return false;s.walk={x:t,pace:pace||(Math.abs(t-b.x)>220?RUN:Math.abs(t-b.x)>90?TROT:WALK)};s.mode='walk';endAct();pose(s.walk.pace>=RUN?'run':'walk');return true;}
+ function walkTo(x,pace){const w=span(s.surf),t=Math.max(w.l+6,Math.min(w.r-6,x));if(Math.abs(t-b.x)<3)return false;s.walk={x:t,pace:pace||(Math.abs(t-b.x)>220?RUN:Math.abs(t-b.x)>90?TROT:WALK)};s.mode='walk';endAct();pose(s.walk.pace>=RUN?'run':'walk');return true;}
  const match=k=>all.find(p=>p.key===k);
  // The next hop of a route: walk to the takeoff, crouch, then leap with the launch the arc needs.
  function nextHop(){
@@ -168,9 +178,6 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  }
  function think(){
   if(s.quest)return quest();
-  if(s.surf?.floor){const bars=all.filter(p=>!p.floor).sort((p,q)=>Math.abs((p.l+p.r)/2-b.x)-Math.abs((q.l+q.r)/2-b.x));
-   for(const t of bars)if(goTo(t))return true;
-   if(bars.length&&gemRect()){s.leaving=true;s.comeback=true;return true;}}
   const a=pickWeighted(Math.random());
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
   if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor);
@@ -184,7 +191,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function land(hit,vy){
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
-  if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('pulsar.cat.hint')){win.sessionStorage?.setItem('pulsar.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Point at me for tricks.',3200));}}catch{}}
+  if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('pulsar.cat.hint')){win.sessionStorage?.setItem('pulsar.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks.',3200));}}catch{}}
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
  }
  function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();}
@@ -195,7 +202,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='peek'){peekStep();return;}
   if(s.mode==='carry'){carryStep(b,dt,s.carry);b.y=Math.min(b.y,sc.floor);s.tilt=Math.max(-28,Math.min(28,b.vx*.035));return;}
   if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
-   if(!hit&&b.y>sc.floor+1){b.y=sc.floor;land(all[0],vy);s.tilt=0;return;}
+   if(!hit&&b.y>sc.floor+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
@@ -219,14 +226,16 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
   const near=pointer&&!['peek','carry'].includes(s.mode)&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<130;
-  tricks.hidden=!near||!menu.hidden;if(!tricks.hidden)tricks.style.transform=`translate(${(sc.box.left+b.x+CAT_W/2-6).toFixed(1)}px,${(sc.box.top+b.y-CAT_H-20).toFixed(1)}px)`;
+  if(near||menuHover)menuUntil=now()+1200;const show=now()<menuUntil&&!['peek','carry','air'].includes(s.mode);if(show&&menu.hidden)openMenu();else if(!show&&!menu.hidden)closeMenu();
   const grounded=Boolean(s.surf)&&!['air','carry','peek'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   placeMenu();
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
   if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12).toFixed(1)}px)`;}}
  }
- function hide(){tricks.hidden=true;fog.hidden=true;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ // Below the timeline is out of sight: a cat that drops off the bottom comes back the way it first came in.
+ function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back&&want())enter();}
+ function hide(){fog.hidden=true;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -241,21 +250,27 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(t<PEEK.crouch){if(s.peek.turned!==2){s.peek.turned=2;s.face=-s.face;}set('act',null);pose('crouch');peekAt(r,2);return;}
   if(t<PEEK.jump){peekAt(r,3);return;}
   // Out it goes: toward the timeline, onto the first thing under it.
-  const below=all.filter(p=>p.y>b.y+20&&!p.floor),aim=below.sort((p,q)=>Math.abs((p.l+p.r)/2-b.x)-Math.abs((q.l+q.r)/2-b.x))[0]||all[0];
+  const near=(list)=>list.sort((p,q)=>Math.abs((p.l+p.r)/2-b.x)-Math.abs((q.l+q.r)/2-b.x))[0],aim=near(all.filter(p=>p.y>b.y+20))||near([...all]);
+  if(!aim){el.style.clipPath='';s.peek=null;s.mode='air';pose('jump');return;}
   const to={x:Math.max(aim.l+14,Math.min(aim.r-14,b.x+s.face*rand(30,110))),y:aim.y},L=launch(b,to,{maxVx:700});
   el.style.clipPath='';s.peek=null;s.face=to.x>=b.x?1:-1;b.vx=L?L.vx:s.face*120;b.vy=L?L.vy:-260;s.mode='air';s.surf=null;pose('jump');
  }
  function clipToGem(){const r=gemRect();if(!r)return;const L=sc.box.left+b.x-CAT_W/2,T=sc.box.top+b.y-CAT_H+1,cx=r.left+r.width/2-L,cy=r.top+r.height/2-T,hw=r.width/2-3,hh=r.height/2-3;
   el.style.clipPath=`polygon(${cx}px ${cy-hh}px,${cx+hw}px ${cy}px,${cx}px ${cy+hh}px,${cx-hw}px ${cy}px)`;}
+ // It only ever stands on a bar: with no station window on screen it hops up from below onto a low bar, and with no bar
+ // in reach it stays out of sight.
  function enter(){
-  const r=!reducedMotion()&&gemRect();
+  if(!all.length)return;voice.warm?.();
+  if(reducedMotion()){const t=all[0];Object.assign(b,{x:(t.l+t.r)/2,y:t.y,vx:0,vy:0});Object.assign(s,{surf:t,mode:'idle',walk:null,face:1,vis:1,leaving:false});el.hidden=false;set('act','nap');pose('sleep');return;}
+  const r=gemRect();
   if(r){Object.assign(b,{vx:0,vy:0});Object.assign(s,{mode:'peek',peek:{t0:now()},face:1,vis:1,leaving:false,surf:null,walk:null});peekAt(r,16);el.hidden=false;pose('stand');clipToGem();return;}
-  Object.assign(b,{x:sc.left-CAT_W,y:sc.floor,vx:0,vy:0});Object.assign(s,{surf:all[0],mode:'walk',face:1,vis:1,leaving:false,walk:{x:sc.left+rand(40,180),pace:TROT}});el.hidden=false;pose('walk');
-  if(reducedMotion()){b.x=sc.left+60;s.mode='idle';s.walk=null;set('act','nap');pose('sleep');}}
+  const low=all.filter(p=>p.y>=sc.floor-MAX_UP&&p.r-p.l>=40).sort((p,q)=>q.y-p.y)[0];if(!low)return;
+  const x=Math.max(low.l+16,Math.min(low.r-16,(low.l+low.r)/2+rand(-40,40))),from={x:x-rand(20,40),y:sc.floor+CAT_H*.6},L=launch(from,{x,y:low.y},{maxUp:MAX_UP+CAT_H});if(!L)return;
+  Object.assign(b,{...from,vx:L.vx,vy:L.vy});Object.assign(s,{surf:null,mode:'air',face:1,vis:1,leaving:false,walk:null});el.hidden=false;pose('jump');}
  const want=()=>Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;sc=scene();
-  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2);}
+  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);}
   if(!sc){if(!el.hidden){el.hidden=true;hide();}}
   else if(want()&&el.hidden)enter();
   else if(want()&&s.leaving&&!s.comeback)s.leaving=false;
@@ -264,45 +279,32 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(sc&&!el.hidden){try{acc+=dt;while(acc>=STEP){tick(STEP);acc-=STEP;}if(!el.hidden)draw();}catch(e){acc=0;Object.assign(s,{mode:'air',walk:null,hop:null,route:null,carry:null});win.console?.error?.(e);}}
   if(el.hidden){last=0;acc=0;win.setTimeout(()=>win.requestAnimationFrame(frame),700);}else win.requestAnimationFrame(frame);
  }
- // The ring follows the cat, kept inside the window, with the cat in its middle.
- const cap=menu.querySelector('.tcr-cap');let capHold='';
- function paintMenu(){menu.dataset.set=menu.dataset.set||'act';
-  for(const m of menu.querySelectorAll('[data-cat-mood]')){const on=m.dataset.catMood===s.mood;m.setAttribute('aria-pressed',String(on));m.classList.toggle('on',on);}
-  for(const a of menu.querySelectorAll('[data-cat-act],[data-cat-touch]'))a.classList.toggle('on',(a.dataset.catAct||a.dataset.catTouch)===s.act?.name);
-  for(const k of menu.querySelectorAll('[data-cat-set]'))k.classList.toggle('on',k.dataset.catSet===menu.dataset.set);
-  const snd=menu.querySelector('[data-cat-sound]');snd.setAttribute('aria-pressed',String(voice.on));snd.dataset.label=voice.on?'Sound on':'Sound off';snd.querySelector('span').textContent=voice.on?'\u{1F50A}':'\u{1F507}';
-  const all=menu.querySelector('[data-cat-all]');all.dataset.label=playing?'Stop':'Play every animation';all.classList.toggle('on',Boolean(playing));
-  if(!capHold)cap.textContent=menu.querySelector(`[data-cat-set="${menu.dataset.set}"]`)?.dataset.label||'';}
- function placeMenu(){if(menu.hidden||!sc)return;const m=150,x=Math.max(m,Math.min(win.innerWidth-m,sc.box.left+b.x)),y=Math.max(m,Math.min(win.innerHeight-m,sc.box.top+b.y-CAT_H/2));
-  menu.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;}
- function openMenu(){if(!sc)return;menu.hidden=false;paintMenu();placeMenu();menu.querySelector('.tcr-set')?.focus({preventScroll:true});}
+ // The beans sit beside the cat on the side with room, clear of its body and of its speech bubble.
+ let menuUntil=0,menuHover=false;
+ function paintMenu(){const snd=menu.querySelector('[data-cat-do="sound"]');snd.setAttribute('aria-pressed',String(voice.on));snd.title=voice.on?'Sound on':'Sound off';snd.querySelector('span').textContent=voice.on?'\u{1F50A}':'\u{1F507}';
+  const nap=menu.querySelector('[data-cat-do="nap"]');nap.classList.toggle('on',s.mood==='nap');nap.title=s.mood==='nap'?'Wake up':'Nap';
+  const talk=menu.querySelector('[data-cat-do="say"]');talk.classList.toggle('on',s.act?.name==='say');}
+ function placeMenu(){if(menu.hidden||!sc)return;const cx=sc.box.left+b.x,right=cx+CAT_W/2+56<win.innerWidth;menu.classList.toggle('left',!right);
+  const x=right?cx+CAT_W/2+6:cx-CAT_W/2-6,y=Math.max(8,Math.min(win.innerHeight-150,sc.box.top+b.y-CAT_H-4));menu.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;}
+ function openMenu(){if(!sc)return;menuUntil=Math.max(menuUntil,now()+1200);menu.hidden=false;paintMenu();placeMenu();}
  function closeMenu(){menu.hidden=true;}
- menu.addEventListener('pointerover',e=>{const t=e.target.closest('.tcr-b');if(t){capHold=t.dataset.label;cap.textContent=capHold;}});
- menu.addEventListener('pointerout',e=>{if(e.target.closest('.tcr-b')){capHold='';paintMenu();}});
+ menu.addEventListener('pointerenter',()=>{menuHover=true;});menu.addEventListener('pointerleave',()=>{menuHover=false;});
  function touch(name){
   if(name==='poke')return poke();
-  if(name==='say'){const l=line(sc?.id);act('say',2400);const text=l&&Math.random()<.5?l:LINES[Math.floor(Math.random()*LINES.length)];say(text,2600);voice.speak(text);return;}
+  if(name==='say')return talk();
   if(name==='shake'){act('dizzy',2600);return;}
   if(name==='drag'){act('beg',1400);say('Grab me and drag me',2000);}
  }
- function stopAll(){if(playing){playing.stop=true;playing=null;}}
- async function playAll(){
-  if(playing){stopAll();paintMenu();return;}
-  const run=playing={stop:false};paintMenu();if(s.mood)mood(null);
-  const wait=ms=>new Promise(r=>win.setTimeout(r,ms)),ready=async()=>{for(let i=0;i<80&&!run.stop&&s.mode!=='idle';i++)await wait(100);};
-  for(const [name,,ms] of REACTIONS){if(run.stop)break;await ready();act(name,ms);paintMenu();await wait(ms+350);}
-  for(const [name] of MOODS){if(run.stop)break;await ready();mood(name);await wait(2600);if(s.mood===name)mood(null);await wait(300);}
-  for(const [name] of TOUCH){if(run.stop)break;await ready();touch(name);await wait(2700);}
-  if(playing===run)playing=null;paintMenu();
- }
- menu.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;e.stopPropagation();
-  if(t.dataset.catSet){menu.dataset.set=t.dataset.catSet;return paintMenu();}
-  if('catClose' in t.dataset)return closeMenu();if('catSound' in t.dataset){voice.setOn(!voice.on);if(voice.on)voice.call('mew');return paintMenu();}if('catAll' in t.dataset)return playAll();
-  stopAll();if(t.dataset.catAct){if(s.mood)mood(null);const r=REACTIONS.find(x=>x[0]===t.dataset.catAct);act(r[0],r[2]);}
-  else if(t.dataset.catMood)mood(t.dataset.catMood);else if(t.dataset.catTouch)touch(t.dataset.catTouch);paintMenu();});
- doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden)closeMenu();});
- doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!el.contains(e.target)&&e.target!==tricks)closeMenu();},true);
- // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
+ function stopAll(){}
+ // It thinks for a moment (the voice takes a second or two to make the line), then says it as it speaks, or after 2.5 s
+ // without waiting longer for the voice.
+ async function talk(){if(!act('say',9000))return;const text=catLine({bar:s.surf?.info,status:line(sc?.id)});say('\u00B7 \u00B7 \u00B7',0,true);paintMenu();
+  let shown=false;const show=()=>{if(shown||s.act?.name!=='say')return;shown=true;const ms=Math.max(2600,text.length*70);say(text,ms);s.act.until=now()+ms;};
+  later(2500,show);await voice.speak(text);show();}
+ menu.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;e.stopPropagation();const d=t.dataset.catDo;
+  if(d==='sound'){voice.setOn(!voice.on);if(voice.on)voice.call('mew');}else if(d==='nap')mood('nap');else if(d==='say'){if(s.mood)mood(null);talk();}paintMenu();});
+ doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menuUntil=0;closeMenu();}});
+  // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
  const meter=shakeMeter();let hold=0;
  doc.addEventListener('pointermove',e=>{if(!sc)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
   if(s.down&&s.mode!=='carry'&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){win.clearTimeout(hold);s.down.moved=true;clearTimers();endAct();if(s.mood)mood(null);s.route=null;s.walk=null;s.mode='carry';s.surf=null;s.carry=pointer;s.shakes=0;pose('dangle');voice.call('protest');}

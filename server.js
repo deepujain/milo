@@ -61,11 +61,13 @@ import { discoverProjects, lineQualifiers } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
+import { catSpeech } from './lib/cat-speech.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.PULSAR_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.PULSAR_DATA_DIR || join(root, '.pulsar'));
 const store = createStore(dataDir);
+const catVoice = catSpeech({dir:resolve(process.env.PULSAR_KOKORO_DIR||join(dataDir,'kokoro')),cache:join(dataDir,'cat-voice')});
 // A restart cannot know whether queued PR runs are still wanted.
 if(stopQueue(store.state.prQueue,'Pulsar restarted before it started.'))store.save();
 // A Launch that committed but did not publish leaves its work in a worktree; the UI hands it to Review & publish.
@@ -1165,6 +1167,7 @@ const server = http.createServer(async(req,res)=>{
   const url=new URL(req.url,`http://${expectedHost}`);
   try {
     if(req.method==='POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'JSON required.'});
+    if(url.pathname==='/api/cat/say' && req.method==='POST'){const wav=await catVoice.speak((await body(req)).text);if(!wav)return json(res,404,{error:'No voice installed.'});res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store'});return res.end(wav);}
     if(url.pathname==='/api/events' && req.method==='GET') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'}); res.write('data: {"type":"connected"}\n\n');clients.add(res);
       if(dev)res.write(`retry: 500\nevent: dev-hello\ndata: ${JSON.stringify({boot:devBoot})}\n\n`);
