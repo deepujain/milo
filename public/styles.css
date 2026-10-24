@@ -1568,7 +1568,7 @@ body:has(.action-dock) #toast{bottom:96px}
 
 /* ── Receipt machine ─────────────────────────────────────
    The machine and its paper live in receipt.css, next to receipt-ui.js.
-   These rules only fit it into Pulsar: the tab badge, the tab row on phones, and printing without the app. */
+   These rules only fit it into Kokoro: the tab badge, the tab row on phones, and printing without the app. */
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:620px){.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 10px;gap:6px}}
 @media print{
@@ -2229,7 +2229,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat{position:fixed;left:0;top:0;width:56px;height:42px;z-index:40;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
  --cat-fur:#f7c891;--cat-shade:#eaa564;--cat-line:#8a5530;--cat-cream:#fff3e2;--cat-pink:#f49fb0;filter:drop-shadow(0 3px 2px rgb(60 30 10/.18));
  transition:--pitch .22s,--l1 .18s,--l2 .18s,--l3 .18s,--l4 .18s,--tail .3s,--ear .15s,--hr .22s,--roll .35s,--hx .22s,--hy .22s,--fy .16s,--tuck .22s,--sq .12s,--eye .15s}
-.tl-cat[hidden],.tl-cat-say[hidden]{display:none}
+.tl-cat[hidden],.tl-cat-say[hidden],.tl-cat-cap[hidden]{display:none}
 .tl-cat[data-pose=dangle]{cursor:grabbing}
 .tl-cat-svg{width:100%;height:100%;overflow:visible;display:block}
 .tl-cat .tl-cat-3d{position:absolute;pointer-events:none}
@@ -2376,6 +2376,9 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat :is(.ct-body,.ct-torso>[clip-path],.ct-leg){opacity:calc(1 - var(--fo,0))}
 .tl-cat[data-act=scratch]{--pitch:-50deg;--tuck:1;--l1:0deg;--l2:0deg;--tail:55deg;--ear:4deg}
 .tl-cat[data-act=scratch] .ct-arms{opacity:1;transition:opacity .15s .12s}
+.tl-cat[data-act=hang]{--pitch:-58deg;--tuck:1;--l1:8deg;--l2:-8deg;--l3:10deg;--l4:-10deg;--tail:84deg;--ear:12deg}
+.tl-cat[data-act=hang] .ct-arms{opacity:1}
+.tl-cat[data-act=hang] .ct-tail{animation:none}
 .tl-cat[data-act=scratch] .ct-a1{animation:ct-pull .55s ease-in-out .42s infinite}
 .tl-cat[data-act=scratch] .ct-a2{animation:ct-pull .55s ease-in-out .695s infinite}
 @keyframes ct-pull{0%,100%{transform:translateY(0)}55%,62%{transform:translateY(4px)}}
@@ -2418,6 +2421,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 /* What floats off it: words, notes, hearts, sparkles, dust, claw marks on the glass, and stars when it is dizzy. */
 .tl-cat-say{position:fixed;left:0;top:0;z-index:42;pointer-events:none;max-width:220px;padding:5px 10px;border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1f1d2b);font:600 12px/1.35 var(--font,system-ui);box-shadow:0 4px 14px rgb(40 20 60/.16),0 0 0 1px rgb(124 107 214/.22);animation:ct-pop .18s ease-out}
 .tl-cat-say::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:inherit;transform:rotate(45deg);box-shadow:2px 2px 0 0 rgb(124 107 214/.12)}
+.tl-cat-cap{position:fixed;left:0;top:0;z-index:42;pointer-events:none;white-space:nowrap;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--amethyst,#7c6bd6) 88%,#000);color:#fff;font:700 10.5px/1.4 var(--font,system-ui);letter-spacing:.02em;box-shadow:0 2px 8px rgb(40 20 60/.2);animation:ct-pop .18s ease-out}
 .tl-cat-say.think{border-radius:16px;letter-spacing:2px}
 .tl-cat-say.think::after{width:6px;height:6px;margin-left:-14px;bottom:-9px;border-radius:50%;transform:none}
 @keyframes ct-pop{from{opacity:0;transform:var(--t,none) scale(.7)}}

@@ -159,7 +159,7 @@ export function layoutTree(t,x,y,w,h,depth=0,out=[]){
 let stage=null;
 // A legend color under the pointer lights just its boxes; leaving it goes back to the color clicked, if any.
 export function focusCodeMap(color){if(!stage)return;stage.hovering=!!color;const next=color||stage.locked||null;if(next!==stage.focus){stage.focus=next;stage.draw();}}
-/* One canvas lives across Pulsar's re-renders: each render leaves an empty host, and mounting moves the same canvas into
+/* One canvas lives across Kokoro's re-renders: each render leaves an empty host, and mounting moves the same canvas into
    it, so the zoomed-in folder survives the page updating. */
 export function mountCodeMap(host,{map,ix,prs=[],view='main',pr=null,radius=true,pick=null,churn=null,focus=null,onPick}){
  if(!host||!map)return;

@@ -38,6 +38,23 @@ export function hopPoints(a,b,x){
  if(lo<=hi){const from=Math.max(lo,Math.min(hi,x));return {from,to:inB(from+(b.l+b.r>2*from?14:-14))};}
  return b.l>=a.r?{from:a.r-8,to:inB(b.l+18)}:{from:a.l+8,to:inB(b.r-18)};
 }
+/* The ends of a walkway [l,r] at height y it can go over, clear of the view's edges (where a bar runs on out of sight).
+   Hanging from an end, its paws are on the bar and its feet HANG below it; letting go it drops with a push outward, so
+   hang lists the ends with a lower bar that drop reaches, as {side,x,to,vx}. slip lists the ends with no bar straight
+   below, where a slip drops it out of the timeline. */
+export const HANG=CAT_H-8,HANG_VX=240;
+export function edgeSpots(w,y,all,{left=-Infinity,right=Infinity,g=G}={}){
+ const hang=[],slip=[];
+ for(const side of [-1,1]){const x=side<0?w.l-10:w.r+10;if(x<left||x>right)continue;
+  const below=(half)=>all.filter(p=>!p.floor&&p.y>y+4&&p.l<x+half&&p.r>x-half).sort((a,b)=>a.y-b.y)[0];
+  if(!below(CAT_W/2))slip.push({side,x});
+  // A bar close under the end shortens the dangle: its feet stay just above that bar.
+  const col=below(CAT_W/3),depth=Math.min(HANG,col?col.y-y-2:HANG);if(depth<14)continue;
+  const drops=all.filter(p=>!p.floor&&p.y>=y+depth+2&&p.y-y<CAT_H*6).map(p=>{const to=Math.max(p.l+12,Math.min(p.r-12,x)),t=Math.max(.04,Math.sqrt(2*(p.y-y-depth)/g));return {p,vx:(to-x)/t};})
+   .filter(d=>Math.abs(d.vx)<=HANG_VX&&(Math.abs(d.vx)<1||Math.sign(d.vx)===side)).sort((a,b)=>a.p.y-b.p.y);
+  if(drops[0])hang.push({side,x,depth,to:drops[0].p,vx:drops[0].vx});}
+ return {hang,slip};
+}
 export const standingOn=(all,x,y,tol=5)=>all.find(p=>x>=p.l-2&&x<=p.r+2&&Math.abs(p.y-y)<=tol)||null;
 // The first surface whose top a fall from y0 to y1 passes through at x.
 export function landingOn(all,x,y0,y1){return all.filter(p=>x>=p.l&&x<=p.r&&p.y>=y0-.5&&p.y<=y1).sort((a,b)=>a.y-b.y)[0]||null;}

@@ -1,11 +1,13 @@
 // A fluffy cat that comes out on the Agent Timeline while the PR's Goal waits on GitHub, and leaves when an agent starts
 // working again. The timeline's bars are its climbing frame: it walks, crouches and hops between them under real physics
 // (cat-physics.js), climbs through lower bars to reach a high one, pounces on a bar that is still running, grooms,
-// scratches the screen and naps. It only ever stands on a bar. Tap it for its next trick, click a bar to send it there,
+// scratches the screen and naps. It hangs off the end of a bar and drops onto one below, and now and then slips off one
+// and comes back on its next life. Heading to the edge of a timeline that scrolls, it scrolls the rounds out of sight
+// into view. It only ever stands on a bar. Tap it for its next trick (named over its head), click a bar to send it there,
 // grab it by the scruff to carry it (it swings, and a hard shake leaves it dizzy), and point at it to have it talk or nap.
 // It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
 // carry it along.
-import {CAT_W,CAT_H,G,STEP,MAX_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter} from './cat-physics.js'
+import {CAT_W,CAT_H,G,STEP,MAX_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter,edgeSpots,HANG} from './cat-physics.js'
 import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 
@@ -28,7 +30,8 @@ export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
  sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
-export const IDLE=[['wander',20],['explore',26],['pounce',10],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4]];
+export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
+export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
 export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
 
 const BODY='M13 30C12.6 24 17.6 20.8 24 21C30 21.2 35.4 20.4 40.6 21.8C46.4 23.4 49 28.4 47.4 32.8C46 36.4 41.8 37.6 35.6 37.6L23 37.6C16.8 37.6 13.4 35.4 13 30Z';
@@ -95,12 +98,14 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const bubble=doc.createElement('div');bubble.className='tl-cat-say';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
  const menu=doc.createElement('div');menu.className='tl-cat-menu';menu.hidden=true;menu.setAttribute('role','toolbar');menu.setAttribute('aria-label','Cat');menu.innerHTML=menuMarkup();
  const fog=doc.createElement('i');fog.className='tl-cat-fog';fog.hidden=true;
- doc.body.append(el,bubble,menu,fog);
+ // The caption over its head names the trick or move it is doing.
+ const cap=doc.createElement('div');cap.className='tl-cat-cap';cap.hidden=true;cap.setAttribute('aria-live','polite');
+ doc.body.append(el,bubble,menu,fog,cap);
  const voice=catVoice({win,doc});
  let r3d=null;try{r3d=cat3d(el,{win,doc});}catch(e){win.console?.warn?.(e);}
  const b={x:0,y:0,vx:0,vy:0};
  const s={mode:'idle',face:1,vis:1,tilt:0,surf:null,walk:null,hop:null,route:null,goal:null,prepUntil:0,landUntil:0,act:null,mood:null,leaving:false,carry:null,down:null,shakes:0,after:null,nextThink:0};
- let cycle=0,hinted=false,force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,taps=[];
+ let cycle=0,hinted=false,force=false,pointer=null,last=0,acc=0,sc=null,all=[],timers=[],bubbleUntil=0,taps=[],capUntil=0,awayUntil=0,lives=false,scrollAt=0,seen=null;
  const now=()=>win.performance.now(),rand=(a,c)=>a+Math.random()*(c-a),later=(ms,f)=>{const t=win.setTimeout(f,ms);timers.push(t);return t;};
  const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
  const pose=p=>set('pose',p);
@@ -109,7 +114,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
   const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box);
-  return {id:tl.dataset.tlId,box,plats,floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
+  return {id:tl.dataset.tlId,view,box,plats,floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
  }
  // Effects, placed against the cat's head or paw on the page.
  const headAt=()=>({x:sc.box.left+b.x+s.face*14,y:sc.box.top+b.y-CAT_H+(['upright','back'].includes(el.dataset.pose)?-10:4)});
@@ -117,6 +122,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function glyph(kind,text,at){if(!sc)return;const g=doc.createElement('i');g.className=`tl-cat-fx fx-${kind}`;g.textContent=text;const p=at||headAt();g.style.left=`${p.x+rand(-6,6)}px`;g.style.top=`${p.y}px`;doc.body.append(g);win.setTimeout(()=>g.remove(),2200);}
  function say(text,ms=2200,think=false){bubble.textContent=text;bubble.classList.toggle('think',think);bubble.hidden=false;bubbleUntil=think?Infinity:now()+ms;}
  const hush=()=>{bubble.hidden=true;bubbleUntil=0;};
+ function caption(text,ms=2000){cap.textContent=text;cap.hidden=false;capUntil=now()+ms;}
+ // A line said out loud and shown in its bubble, the bubble kept up while the voice reads it.
+ async function speakLine(text){const ms=Math.max(2600,text.length*70);say(text,ms);await voice.speak?.(text);}
  // Each pull drags one paw down the glass; its four claws leave fine scratches that catch the light, then fade.
  function claws(){let n=0;const pull=()=>{if(s.act?.name!=='scratch'||!sc)return;const k=n%2;n++;let x,y;
    const p=r3d?.paws();if(p){const o=el.getBoundingClientRect();x=o.left+p.paws[k].x;y=o.top+p.paws[k].y;}
@@ -176,9 +184,25 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   // Out of reach: it gets as close as it can underneath and looks up at it.
   s.quest=null;glyph('head','?');voice.call('mew');return walkTo((t.l+t.r)/2)||act('look',1400);
  }
+ /* Over the end of its walkway: to hang there and drop onto the bar below, or, now and then, to slip off where nothing is
+    below. Ends at the view's edge are left alone, since the bar runs on out of sight there. */
+ function overEdge(kind){const w=span(s.surf),spots=edgeSpots(w,s.surf.y,all,{left:sc.left+CAT_W/2,right:sc.right-CAT_W/2})[kind];
+  const at=spots[Math.floor(Math.random()*spots.length)];if(!at)return false;
+  s.edge={kind,...at};if(walkTo(at.side<0?w.l+4:w.r-4,TROT))s.walk.then=kind;else if(kind==='hang')hang();else slip();return true;}
+ function hang(){const e=s.edge;if(!e||!s.surf)return;s.mode='hang';s.face=e.side;s.front=true;b.x=e.x;b.y=s.surf.y+(e.depth??HANG);b.vx=0;b.vy=0;
+  s.hang={t0:now(),until:now()+rand(1400,2800),top:s.surf.y,depth:e.depth??HANG};set('act','hang');pose('stand');voice.call('mrrp');caption('Hanging on',1800);}
+ function letGo(){const vx=s.edge?.vx??s.face*24;s.front=false;set('act',null);s.hang=null;s.edge=null;s.mode='air';s.surf=null;b.vx=vx;b.vy=0;pose('jump');caption('Let go!',1100);}
+ // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
+ function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
+ // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
+ function scout(){const v=sc.view,side=v.scrollLeft>4?-1:v.scrollLeft<v.scrollWidth-v.clientWidth-4?1:0;if(!side)return false;
+  const w=span(s.surf),x=side<0?w.l+6:w.r-6;if(side<0?x>sc.left+60:x<sc.right-60)return false;caption(side<0?'Checking the earlier rounds':'Checking what is next',1800);return walkTo(x,TROT);}
  function think(){
   if(s.quest)return quest();
   const a=pickWeighted(Math.random());
+  if(a==='hang')return overEdge('hang')||walkTo(rand(s.surf.l,s.surf.r));
+  if(a==='slip')return overEdge('slip')||act('look',1400);
+  if(a==='scout')return scout()||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
   if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor);
    const t=pool[Math.floor(Math.random()*pool.length)];if(t&&goTo(t,{pounce:a==='pounce'&&t.open}))return true;
@@ -193,15 +217,19 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
   if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('pulsar.cat.hint')){win.sessionStorage?.setItem('pulsar.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks.',3200));}}catch{}}
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
+  if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
- function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();}
+ function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();else if(then==='hang')hang();else if(then==='slip')slip();}
  // Turning around takes a moment: the body narrows to a front view with its head kept round, then widens facing the other way.
  function tick(dt){
   const aim=s.front?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));
   const t=now(),edgeL=s.leaving?-Infinity:sc.left,edgeR=s.leaving?Infinity:sc.right;
   if(s.mode==='peek'){peekStep();return;}
   if(s.mode==='carry'){carryStep(b,dt,s.carry);b.y=Math.min(b.y,sc.floor);s.tilt=Math.max(-28,Math.min(28,b.vx*.035));return;}
-  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
+  // Hanging by its front paws from the end of a bar, swinging a little less each time, until it lets go.
+  if(s.mode==='hang'){const h=s.hang,k=(t-h.t0)/1000;b.y=h.top+h.depth;s.tilt=Math.sin(k*5.2)*9*Math.exp(-k*.7);if(t>=h.until)letGo();return;}
+  edgeScroll(t);
+  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?[]:all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
    if(!hit&&b.y>sc.floor+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
@@ -222,20 +250,33 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(pointer&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<110){s.face=pointer.x>=b.x?1:-1;if(Math.random()<dt*.8)act('swat',700);return;}
   if(t>=s.nextThink){s.nextThink=t+rand(200,900);think();}
  }
+ /* Heading for the edge of a timeline that scrolls on that side, it scrolls the rounds beyond into view; the bars carry it
+    along as they move (see follow). */
+ function edgeScroll(t){const v=sc.view;if(!v||t<scrollAt||s.leaving||!['walk','prep','air','idle'].includes(s.mode))return;
+  const heading=s.mode==='air'?Math.sign(b.vx):s.mode==='walk'?Math.sign(s.walk.x-b.x):s.mode==='prep'?Math.sign(s.hop.to.x-b.x):s.face;
+  const room=heading<0?v.scrollLeft:v.scrollWidth-v.clientWidth-v.scrollLeft;
+  if(!heading||room<4||(heading<0?b.x>sc.left+40:b.x<sc.right-40))return;
+  scrollAt=t+1800;v.scrollBy?.({left:heading*Math.min(room,v.clientWidth*.45),behavior:'smooth'});}
+ // A timeline scrolled sideways moves the bars under the cat, so the cat moves with them.
+ function follow(){const v=sc.view,x=v?.scrollLeft||0;if(seen?.view!==v){seen={view:v,x};return;}const d=x-seen.x;seen.x=x;if(!d||el.hidden||s.mode==='carry')return;
+  b.x-=d;if(s.walk)s.walk.x-=d;if(s.hop)s.hop.to.x-=d;if(s.edge)s.edge.x-=d;if(s.quest)s.quest.x-=d;s.route=null;}
  function draw(){
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
   const near=pointer&&!['peek','carry'].includes(s.mode)&&Math.hypot(pointer.x-b.x,pointer.y-(b.y-CAT_H/2))<130;
-  if(near||menuHover)menuUntil=now()+1200;const show=now()<menuUntil&&!['peek','carry','air'].includes(s.mode);if(show&&menu.hidden)openMenu();else if(!show&&!menu.hidden)closeMenu();
-  const grounded=Boolean(s.surf)&&!['air','carry','peek'].includes(s.mode)&&el.dataset.pose!=='jump';
+  if(near||menuHover)menuUntil=now()+1200;const show=now()<menuUntil&&!['peek','carry','air','hang'].includes(s.mode);if(show&&menu.hidden)openMenu();else if(!show&&!menu.hidden)closeMenu();
+  const grounded=Boolean(s.surf)&&!['air','carry','peek','hang'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   placeMenu();
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
-  if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12).toFixed(1)}px)`;}}
+  // The caption sits just over its head; a speech bubble goes above the caption while both show.
+  let over=0;if(!cap.hidden){if(now()>capUntil)cap.hidden=true;else{const p=headAt();over=cap.offsetHeight+4;cap.style.transform=`translate(${(p.x-cap.offsetWidth/2).toFixed(1)}px,${(p.y-cap.offsetHeight-8).toFixed(1)}px)`;}}
+  if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12-over).toFixed(1)}px)`;}}
  }
- // Below the timeline is out of sight: a cat that drops off the bottom comes back the way it first came in.
- function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back&&want())enter();}
- function hide(){fog.hidden=true;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
+    came in, on its next life. */
+ function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
+ function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -270,9 +311,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const want=()=>Boolean(sc&&!doc.hidden&&(force||waiting(sc.id)));
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;sc=scene();
-  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);}
+  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);follow();}
   if(!sc){if(!el.hidden){el.hidden=true;hide();}}
-  else if(want()&&el.hidden)enter();
+  else if(want()&&el.hidden){if(now()>=awayUntil)enter();}
   else if(want()&&s.leaving&&!s.comeback)s.leaving=false;
   else if(!want()&&!el.hidden&&!s.leaving){if(reducedMotion()){el.hidden=true;hide();}else{hide();s.leaving=true;}}
   // A step that throws resets the cat to standing rather than stopping the loop that animates it.
@@ -302,12 +343,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   let shown=false;const show=()=>{if(shown||s.act?.name!=='say')return;shown=true;const ms=Math.max(2600,text.length*70);say(text,ms);s.act.until=now()+ms;};
   later(2500,show);await voice.speak(text);show();}
  menu.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;e.stopPropagation();const d=t.dataset.catDo;
-  if(d==='sound'){voice.setOn(!voice.on);if(voice.on)voice.call('mew');}else if(d==='nap')mood('nap');else if(d==='say'){if(s.mood)mood(null);talk();}paintMenu();});
+  if(d==='sound'){voice.setOn(!voice.on);if(voice.on)voice.call('mew');}else if(d==='nap'){mood('nap');caption(s.mood==='nap'?'Nap time':'Awake',1600);}else if(d==='say'){if(s.mood)mood(null);talk();}paintMenu();});
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menuUntil=0;closeMenu();}});
   // Touch: a tap pokes, two taps tickle, a press and hold opens the menu, and a drag carries it by the scruff.
  const meter=shakeMeter();let hold=0;
  doc.addEventListener('pointermove',e=>{if(!sc)return;const prev=pointer;pointer={x:e.clientX-sc.box.left,y:e.clientY-sc.box.top};
-  if(s.down&&s.mode!=='carry'&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){win.clearTimeout(hold);s.down.moved=true;clearTimers();endAct();if(s.mood)mood(null);s.route=null;s.walk=null;s.mode='carry';s.surf=null;s.carry=pointer;s.shakes=0;pose('dangle');voice.call('protest');}
+  if(s.down&&s.mode!=='carry'&&Math.hypot(e.clientX-s.down.x,e.clientY-s.down.y)>5){win.clearTimeout(hold);s.down.moved=true;clearTimers();endAct();if(s.mood)mood(null);s.route=null;s.walk=null;s.falling=false;s.mode='carry';s.surf=null;s.carry=pointer;s.shakes=0;pose('dangle');voice.call('protest');}
   if(s.mode==='carry'){const t=now(),vx=prev?(pointer.x-prev.x)/Math.max(1,(t-(s.lastMove||t)))*1000:0;s.lastMove=t;s.shakes=Math.max(s.shakes,meter(vx,t));s.carry=pointer;}});
  el.addEventListener('pointerdown',e=>{if(e.button!==0||s.mode==='peek')return;e.preventDefault();e.stopPropagation();s.down={x:e.clientX,y:e.clientY};el.setPointerCapture?.(e.pointerId);
   hold=win.setTimeout(()=>{if(s.down&&!s.down.moved){s.down.held=true;openMenu();}},550);});
@@ -316,7 +357,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(d.held)return;
   // A tap plays its next trick; it wakes up first if it is asleep, and a tap ends a mood.
   if(s.mood){mood(null);return;}if(el.dataset.pose==='sleep'){endAct();act('stretch',1500);return;}
-  if(!['idle','walk','land'].includes(s.mode))return;const [name,,ms]=REACTIONS[cycle%REACTIONS.length];cycle++;s.quest=null;act(name,ms);if(!menu.hidden)paintMenu();});
+  if(!['idle','walk','land'].includes(s.mode))return;const [name,label,ms]=REACTIONS[cycle%REACTIONS.length];cycle++;s.quest=null;if(act(name,ms))caption(label,ms);if(!menu.hidden)paintMenu();});
  doc.addEventListener('click',e=>{const seg=e.target.closest?.('.jl-tl-seg');if(!seg||el.hidden||!sc||['carry','peek'].includes(s.mode))return;
   const r=seg.getBoundingClientRect(),x=e.clientX-sc.box.left,y=r.top-sc.box.top,t=all.find(p=>!p.floor&&Math.abs(p.y-y)<4&&x>=p.l-4&&x<=p.r+4);if(!t)return;
   if(s.mood)mood(null);endAct();s.route=null;s.goal=null;if(s.mode==='walk')s.mode='idle';s.walk=null;
@@ -325,7 +366,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();openMenu();});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.pulsarCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),
+ win.pulsarCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.pulsarCat;
 }

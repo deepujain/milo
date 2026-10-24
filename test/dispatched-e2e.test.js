@@ -80,7 +80,7 @@ test('the readiness banner reports review state, qualification, approval and mer
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
  assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Qualification failed','Approval pending','Merge blocked']);
  const clear=readiness({...pr,evidence:{head:H,linked:[],workflows:[]}},facts).summary;
- assert.match(clear.detail,/^Every gate Pulsar read passed on this head/);
+ assert.match(clear.detail,/^Every gate Kokoro read passed on this head/);
  assert.equal(clear.facets[0].label,'Qualification unverified','no E2E found is not a pass');
 });
 

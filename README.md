@@ -1,12 +1,12 @@
-# Pulsar
+# Kokoro
 
 **AI Agentic Engineering.**
 
 Bring your projects, pull requests, and engineering skills into one place.
-Pulsar helps you choose the next contribution, review and repair changes, and
+Kokoro helps you choose the next contribution, review and repair changes, and
 follow delivery with evidence from GitHub.
 
-Use Pulsar in two ways: a **web interface** for seeing and managing your work,
+Use Kokoro in two ways: a **web interface** for seeing and managing your work,
 and **chat commands** for doing the work with your coding agent.
 
 ## Two ways to work
@@ -18,9 +18,9 @@ and **chat commands** for doing the work with your coding agent.
 | Execution | Full-page command runner plus local PR review and repair workers | The coding agent in your current task executes the skill instructions |
 | Account | Your existing GitHub CLI and Codex or Cursor sign-ins | Your agent’s existing account and configured model, plus authorized repository access |
 
-Pulsar does not provide a separate model subscription. Agent commands use the
+Kokoro does not provide a separate model subscription. Agent commands use the
 model and tools already available in your chosen agent. You do not need a new
-API key for Pulsar when your agent already works through your account; providers
+API key for Kokoro when your agent already works through your account; providers
 that require API credentials still require their own configuration. Usage counts
 against your agent/provider allowance.
 
@@ -94,7 +94,7 @@ policy chips. The tabs are:
   them opens its own lanes when clicked. The PR is opened
   once, so it is a marker over Push rather than a station. Hook lanes list the
   hooks the repository's `.pre-commit-config.yaml` declares at each stage. Local
-  checks and hooks Pulsar has no record of, because another agent or a terminal
+  checks and hooks Kokoro has no record of, because another agent or a terminal
   ran them, are left out rather than shown as missing. CI and
   Images show one lane per workflow job (matrix shards as one lane), including
   jobs an earlier run had that have not started yet and workflows waiting for
@@ -103,7 +103,7 @@ policy chips. The tabs are:
   lane per job its run created, plus open threads from people or other bots. E2E shows the runs selected and dispatched for
   this PR, each split into Docker and Podman jobs. Approval (human review, branch protection and reviewer
   follow-up) and Land. Hooks come from the `git commit` and `git push`
-  that Pulsar runs; a commit or push with `--no-verify` reads as hooks skipped.
+  that Kokoro runs; a commit or push with `--no-verify` reads as hooks skipped.
   Dispatched E2E runs are workflow runs whose name contains the PR number and
   that started after the head was pushed. A run on the head itself counts for
   that commit; one started from the default branch is matched by PR number and
@@ -121,7 +121,7 @@ policy chips. The tabs are:
   The action bar offers the next step (Mark ready for review, Repair, Loop,
   Request review, Add comment, or **Why is it failing**). PRs you merged in the
   last week follow, so a landing can be replayed or recorded. Expanding a PR
-  shows its harness: the agent and model of its last run, the Pulsar skill, the
+  shows its harness: the agent and model of its last run, the Kokoro skill, the
   project adapter and the repository skills it inherits.
 
   ![Workspace Live tab](docs/screenshots/workspace-live.png)
@@ -171,7 +171,7 @@ project.
 - **Readiness matrix:** a side drawer listing every step and check, its status,
   what the review agent reported, and the evidence.
 - **Harness:** the review level, agent and model, and a summary chip that
-  expands to every Pulsar doc and skill the run read, tagged Pulsar, Adapter,
+  expands to every Kokoro doc and skill the run read, tagged Kokoro, Adapter,
   Project or Yours.
 - **Comment:** the input for the author's coding agent, in the shape of
   Google's code review guide and Conventional Comments: the verdict as the
@@ -179,13 +179,13 @@ project.
   (`issue (blocking)`, `suggestion (non-blocking)`, `chore (blocking)` for a
   step such as updating the branch, `note:` for anything not verified), and a
   one-line `Tested:`. A CI failure the base also has names the exact check and
-  the upstream PRs that fix it. Pulsar adds any unverified item the comment
+  the upstream PRs that fix it. Kokoro adds any unverified item the comment
   leaves out as a `note:` line. Items about a changed line are inline
   comments on that line, with a suggested change when the fix is small; you
   can edit or drop each one before posting, and one that is not on a changed
   line is added to the comment as `file:line` text.
 - **Posting:** Post comment, Request changes and Approve are three separate
-  GitHub reviews; the recommended one is highlighted. Before posting, Pulsar
+  GitHub reviews; the recommended one is highlighted. Before posting, Kokoro
   rereads the PR, refuses if the head changed, and asks you to tick a box when
   the review's own evidence disagrees with the action, CI changed since the
   review, or the comment leaves out an item the author can act on. Afterwards it reads the review back and flags it if GitHub recorded
@@ -235,8 +235,8 @@ facts: ready for review or draft, qualification, approval and merge state, so
 the non-draft state (shown as Published) never reads as proof that everything
 passed. Local
 checks, hooks and reviewer follow-up are advisory rows and never go into the
-handoff comment; with no Pulsar run on the PR they read **No Pulsar evidence**,
-because checks run elsewhere are not visible to Pulsar. A green CodeRabbit row
+handoff comment; with no Kokoro run on the PR they read **No Kokoro evidence**,
+because checks run elsewhere are not visible to Kokoro. A green CodeRabbit row
 says when its review skipped or filtered files. Each selected E2E is listed by
 the test it ran; one whose last run was on an earlier head reads as not rerun
 on this head and keeps the PR not ready. A check category whose required jobs
@@ -255,13 +255,13 @@ Every run on one day-by-day timeline, filtered by project and by **All runs**,
 **Stop**. **Report .txt** downloads the report and **Full log .txt** downloads
 the full agent log: the prompt, every message, and every command with its whole
 output, with tokens redacted. Runs from before full logging download the steps
-Pulsar kept, marked partial. A side feed shows live GitHub updates.
+Kokoro kept, marked partial. A side feed shows live GitHub updates.
 
 ![Activity page](docs/screenshots/activity.png)
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse Pulsar core, references, playbooks, integrations, each
+- **Skills:** browse Kokoro core, references, playbooks, integrations, each
   project's adapter and skills, and run notes, with search (press `/`).
 - **Guide:** interactive previews of the Live journey (Autopilot, Loop, Chain)
   and the PR Review Journey (Autopilot, Copilot), what each workflow does, and
@@ -320,13 +320,13 @@ cd pulsar
 npm start
 ```
 
-Open [localhost:4317](http://localhost:4317). Pulsar finds existing local
+Open [localhost:4317](http://localhost:4317). Kokoro finds existing local
 checkouts and worktrees before preparing a new checkout. There are no runtime npm
 dependencies or frontend build steps.
 
 ### First run setup
 
-A fresh install opens **Set up Pulsar**, five short steps:
+A fresh install opens **Set up Kokoro**, five short steps:
 
 1. **Tools**: checks Node.js, Git, the GitHub CLI sign-in, and a coding agent.
    **Check again** reruns the checks after you fix something.
@@ -340,7 +340,7 @@ A fresh install opens **Set up Pulsar**, five short steps:
 
 Your answers are saved as a profile in your local state. Library skills write
 personal details as placeholders (`{{you.name}}`, `{{you.email}}`,
-`{{you.github}}`, `{{you.checkouts}}`, `{{you.home}}`), and Pulsar fills them
+`{{you.github}}`, `{{you.checkouts}}`, `{{you.home}}`), and Kokoro fills them
 from the profile when it shows a skill or starts an agent. Scripts in
 `library/scripts` read the same values from `PULSAR_NAME`, `PULSAR_EMAIL`,
 `PULSAR_GITHUB`, and `PULSAR_CHECKOUTS`, falling back to your git config and
@@ -384,8 +384,8 @@ Reports and run history remain below the work area. The project, page, and actio
 are included in the URL so reloads restore the same view.
 
 The web runner launches your selected local agent (Codex or Cursor) with the
-same Pulsar skill instructions used in chat. It does not run inside a ChatGPT or Cursor session.
-Pulsar checks an explicit checkout override first, then project skill paths and
+same Kokoro skill instructions used in chat. It does not run inside a ChatGPT or Cursor session.
+Kokoro checks an explicit checkout override first, then project skill paths and
 existing repositories under `~/nvidia/oss`, `~/workspace`, and
 `~/Documents/ChatGPT`. It verifies the upstream or origin remote before reuse.
 Only when no matching checkout is found does it prepare a managed clone.
@@ -413,13 +413,13 @@ alone does not launch execution. Use the project Workspace to start a workflow.
 
 ## Chat commands
 
-Load [the Pulsar skill](SKILL.md) into your coding agent, or ask it to read that
+Load [the Kokoro skill](SKILL.md) into your coding agent, or ask it to read that
 file from your checkout. The entrypoint routes to the shared command contract
 and the selected project's guidance.
 
 These instructions work directly in a coding-agent conversation, including
 ChatGPT environments with repository tools, Cursor, and Codex. The agent needs
-access to the Pulsar library, the target checkout, and appropriate GitHub tools.
+access to the Kokoro library, the target checkout, and appropriate GitHub tools.
 An ordinary chat without those tools cannot edit repositories or push PRs.
 There is no installed `pulsar` shell executable or automatic ChatGPT connector.
 
@@ -483,18 +483,18 @@ human-authored communication requirements, and review gates still apply.
 Commands execute within the current agent task. They do not create recurring
 schedules or continue invisibly after the task ends. When maintainer review,
 test authorization, credentials, or another external action blocks progress,
-Pulsar reports the specific blocker rather than claiming success.
+Kokoro reports the specific blocker rather than claiming success.
 
 ## How the skills fit together
 
-- [Pulsar entrypoint](SKILL.md): load this first.
+- [Kokoro entrypoint](SKILL.md): load this first.
 - [Command contract](library/references/commands.md): scope, routing, and completion rules.
 - [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop, and Chain execution.
 - [Project adapters](library/projects): repository-specific policies and validation.
 - [Default PR review](library/skills/pr-review/SKILL.md): shared review guidance, supplemented by project skills.
 - [Playbooks](library/playbooks/index.md): reusable engineering workflows.
 
-Pulsar is both a skill library and a delivery workspace. The agent reads the
+Kokoro is both a skill library and a delivery workspace. The agent reads the
 relevant project guidance, performs the requested work, and verifies the result
 against the current revision. Reviews, checks, approval, and merge are distinct
 states, not interchangeable progress labels.
@@ -531,7 +531,7 @@ python3 -m unittest discover -s library/tests -p 'test_*.py'
 Dev mode is enabled by `PULSAR_DEV=1`, which `npm run dev` sets. Without it
 there are no file watchers, no `/api/dev/busy` endpoint, and no reload events.
 
-Pulsar is in active development. A standalone CLI and MCP integration remain
+Kokoro is in active development. A standalone CLI and MCP integration remain
 future work. Web commands and chat skills execute through an agent with the
 required tools and authorization; unattended scheduling is not enabled by a
 command invocation.

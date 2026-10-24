@@ -36,8 +36,8 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(ready.markReady,true);assert.match(commandPrompt(ready,'/root'),/gh pr ready <number>/);
  assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
- assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Pulsar to mark drafts ready/);
- // A Goal with draft exit leaves it to Pulsar, which marks the PR ready once everything a draft runs is green.
+ assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Kokoro to mark drafts ready/);
+ // A Goal with draft exit leaves it to Kokoro, which marks the PR ready once everything a draft runs is green.
  const goal=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
  assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Pulsar itself marks the PR ready for review.*Do not change draft state yourself/s);
  assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
@@ -154,17 +154,17 @@ test('a PR from a renamed repository runs under its project, and an unknown repo
  const pr={id:'p1',number:7,repo:'o/old',state:'OPEN',url:'https://github.com/o/new-name/pull/7'};
  const spec=commandSpec({command:'goal',target:'o--old',prIds:['p1']},projects,'',[pr]);
  assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
- assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Pulsar project yet\. Add it with Add project/);
+ assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Kokoro project yet\. Add it with Add project/);
 });
 test('goal is the command; loop is not',()=>{
  assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'pulsar goal A');
  assert.throws(()=>commandSpec({command:'loop',target:'a'},projects,registry),/supported/);
 });
 
-test('a publishing run leaves a push the sandbox breaks to Pulsar, and Pulsar pushes only a signed fast-forward',()=>{
+test('a publishing run leaves a push the sandbox breaks to Kokoro, and Kokoro pushes only a signed fast-forward',()=>{
  const spec={...commandSpec({command:'repair',target:'a',publish:true},projects,registry),prs:[{url:'https://github.com/owner/a/pull/1'}]};
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
- assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Pulsar pushes it with every hook/);
+ assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Kokoro pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/await publishSaved\(run,pr,dirs\);\n  await settleLocalClaim\(run,pr\);/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('async function goalRounds'));

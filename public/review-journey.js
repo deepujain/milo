@@ -195,7 +195,7 @@ export function rjCodeReview(run,result=null,{files=null}={}){
  return {changed:changed.size,files:[...changed],opened,context,diff,findings:fresh,earlier,fixed:Math.min(fixed,earlier??fixed)};
 }
 /* The code review as matrix rows: the diff, then the PR's changed files the run opened one by one, unopened ones first.
-   Reading the diff covers every changed line; opening a file shows the agent looked at its full context. Pulsar sees only
+   Reading the diff covers every changed line; opening a file shows the agent looked at its full context. Kokoro sees only
    the commands the agent ran, so this is a record of what was looked at, not a judgement of it. */
 const FILE_ROWS=40;
 export function rjCodeRows(code){
@@ -271,7 +271,7 @@ export function notVerified(r){
  if(!r)return [];
  const out=[],seen=new Set();
  const add=(name,why,detail)=>{const d=sentence(detail),k=`${name}|${d}`.toLowerCase();if(seen.has(k))return;seen.add(k);out.push({name,why,detail:d});};
- // Under the project's approval rule only its own pending gates are the author's to know; Pulsar's extra evidence is not.
+ // Under the project's approval rule only its own pending gates are the author's to know; Kokoro's extra evidence is not.
  if(hasPolicy(r)){for(const g of r.policy.gates)if(g.state==='pending')add(g.name,'pending',g.detail);return out.slice(0,NOT_VERIFIED_MAX);}
  for(const g of r.gates||[])if(UNPROVEN_GATE.includes(g.state))add(g.name,GATE_WORD[g.state],g.detail);
  for(const s of r.proof?.steps||[])if(STEP_WHY[s.state])add(STEP_NOUN[s.step]||s.step,STEP_WHY[s.state],s.detail);
@@ -281,7 +281,7 @@ const nvText=i=>`${i.name} (${i.why})${i.detail?`: ${i.detail}${/[.!?]$/.test(i.
 const nvConcern=i=>({station:'Not verified',name:`${i.name} (${i.why})`,state:i.why,detail:i.detail,keys:[i.name].filter(k=>k.length>3),actionable:true});
 
 /* The comment with every unverified item the author should know, each as a Conventional Comments "note:" line before
-   the "Tested:" line. Items the agent already wrote stay as written; Pulsar adds only the rest, so the list never
+   the "Tested:" line. Items the agent already wrote stay as written; Kokoro adds only the rest, so the list never
    depends on the agent remembering. Older drafts with a "Not verified:" list get the items there. An empty comment is
    left for the user to write. */
 export function withNotVerified(comment,r){
@@ -328,7 +328,7 @@ export const TJ_RULED=1;
 // is not one: it is about the contributor, and Launch checks it.
 // Each gate reads as what is true of the issue: [key, gate, said when it passes, said when it fails].
 export const TRIAGE_GATES=[['ownership','Ownership','Unclaimed','Claimed by someone else'],['competing','No competing work','No competing PR','Competing PR'],['accepted','Maintainer go-ahead','Maintainer go-ahead','No maintainer go-ahead'],['design','Not a design proposal','Ready to build','Needs a design'],['fixed','Not already fixed','Still broken','Already fixed'],['fits','Fits contributing guide','Fits the guide','Outside the guide'],['test','A test can prove it','Testable','No test can prove it'],['upstream','No external dependency','No external dependency','External dependency']];
-/* Issues Pulsar skipped before screening, as ruled-out rows: assigned to someone else, or closed by another
+/* Issues Kokoro skipped before screening, as ruled-out rows: assigned to someone else, or closed by another
    contributor's open PR. Built from gh data, so only the gate it failed is known. */
 export function skippedEntries(skipped,repo){
  return (skipped||[]).filter(s=>Number.isInteger(s?.number)).map(s=>{

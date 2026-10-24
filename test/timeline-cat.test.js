@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {G,CAT_H,MAX_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter} from '../public/cat-physics.js';
-import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken} from '../public/timeline-cat.js';
+import {G,CAT_H,MAX_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG} from '../public/cat-physics.js';
+import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
 import {CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
@@ -181,4 +181,31 @@ test('tapping cycles its tricks, and a clicked bar sends it there after a wrong 
   assert.match(js,/function span\(f\)/,'bars side by side at one height are one walkway');
   assert.match(js,/voice\.scritch\?\.\(\)/);
   assert.equal(typeof catVoice({win:{},doc:{addEventListener(){}},store:{getItem:()=>null,setItem(){}}}).scritch,'function');
+});
+
+test('it hangs off the end of a bar and drops onto one below, and a slip off an open end costs one of its nine lives', () => {
+  // A staircase of rows as the timeline draws them: lower rows sit beside and below a bar's ends, not straight under them.
+  const all=[{l:490,r:618,y:151},{l:626,r:712,y:119},{l:626,r:712,y:167},{l:392,r:421,y:275},{l:312,r:384,y:243},{l:411,r:482,y:243}];
+  const from151=edgeSpots({l:490,r:618},151,all,{left:317,right:1109});
+  const left=from151.hang.find(h=>h.side<0);
+  assert.deepEqual(left.to,{l:411,r:482,y:243},'it drops two rows down onto the bar below its end');
+  assert.equal(left.depth,HANG);assert.ok(left.vx<0&&Math.abs(left.vx)<240,'letting go it pushes off outward, not sideways at speed');
+  const close=from151.hang.find(h=>h.side>0);assert.ok(close.depth<HANG,'a bar close below its end shortens the dangle so its feet stay above it');
+  assert.deepEqual(edgeSpots({l:626,r:712},119,all,{left:317,right:1109}).slip,[],'a row within its width below is not a drop out of the timeline');
+  assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:317,right:1109}).slip.map(x=>x.side),[-1,1],'the ends of the lowest bar have nothing below');
+  assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:390,right:1109}).slip.map(x=>x.side),[1],'an end at the edge of the view runs on out of sight, so it is not an edge');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/flyStep\(b,dt,s\.falling\?\[\]:all,/,'a slip is a real fall: no bar catches it');
+  assert.match(js,/if\(back\)\{lives=true;awayUntil=now\(\)\+rand\(1400,2400\);\}/,'it is gone a moment before it comes back');
+  assert.ok(NINE_LIVES.every(l=>/nine lives/i.test(l)));assert.match(js,/speakLine\(NINE_LIVES\[/);
+  assert.ok(IDLE.some(([a])=>a==='hang')&&IDLE.some(([a])=>a==='slip')&&IDLE.some(([a])=>a==='scout'));
+});
+
+test('a trick is named over its head, and the timeline scrolls when it heads for rounds out of sight', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(js,/const \[name,label,ms\]=REACTIONS\[cycle%REACTIONS\.length\];cycle\+\+;s\.quest=null;if\(act\(name,ms\)\)caption\(label,ms\)/);
+  assert.match(js,/bubble\.offsetHeight-12-over/,'a speech bubble sits above the caption');assert.match(css,/\.tl-cat-cap\{position:fixed/);
+  assert.match(js,/v\.scrollBy\?\.\(\{left:heading\*Math\.min\(room,v\.clientWidth\*\.45\),behavior:'smooth'\}\)/);
+  assert.match(js,/b\.x-=d;if\(s\.walk\)s\.walk\.x-=d;/,'the bars carry it along as the timeline scrolls');
+  assert.match(js,/'Checking the earlier rounds'/);
 });

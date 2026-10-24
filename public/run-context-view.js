@@ -3,8 +3,8 @@
 
 export const REGIONS={
  codex:{label:'Codex system and tools',color:'#0ea5e9',note:'Codex base instructions, tool definitions and the environment block, loaded before the first request.'},
- prompt:{label:'Pulsar prompt',color:'var(--amethyst)',note:'The command prompt Pulsar sends, plus any follow-up prompts in later rounds.'},
- pulsar:{label:'Pulsar skills',color:'var(--sapphire)',note:'Shared Pulsar guidance the agent read from the library.'},
+ prompt:{label:'Kokoro prompt',color:'var(--amethyst)',note:'The command prompt Kokoro sends, plus any follow-up prompts in later rounds.'},
+ pulsar:{label:'Kokoro skills',color:'var(--sapphire)',note:'Shared Kokoro guidance the agent read from the library.'},
  adapter:{label:'Project adapter',color:'#6366f1',note:'The project adapter and its references under library/projects.'},
  project:{label:'Repo guidance',color:'var(--emerald)',note:'The project repository\'s own AGENTS.md, CONTRIBUTING and agent skills.'},
  github:{label:'GitHub reads',color:'var(--topaz)',note:'PR, check, review and comment data fetched with gh.'},

@@ -14,7 +14,7 @@ export function journeySteps(run){
  return out;
 }
 export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
-// What the Goal band says: the round, and what Pulsar is waiting for while the agent is paused.
+// What the Goal band says: the round, and what Kokoro is waiting for while the agent is paused.
 export function goalBand(run){
  if(run?.action!=='goal')return null;
  const l=run.goal,round=l?.round||1,max=l?.max||5;
