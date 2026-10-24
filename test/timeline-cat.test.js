@@ -147,11 +147,15 @@ test('its lines are read by the local neural voice, one worker kept loaded, each
   assert.match(voice,/\/\^audio\\\/\/\.test/,'only audio is played');assert.match(voice,/samantha/i);assert.doesNotMatch(voice,/u\.pitch=1\.6/);
 });
 
-test('a refresh keeps the ticket in the group box instead of gliding it from CI again', () => {
+test('a refresh keeps the ticket in the group box, and lines from each station still running merge into it', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/lane\.par=par\?\{num:f\.num,rows:rows\?\.innerHTML\|\|''\}:null;/);
+  assert.match(app,/lane\.par=par\?\{num:f\.num,rows:rows\?\.innerHTML\|\|'',busy:runs,x:px\}:null;/);
+  assert.match(app,/const runs=par\?parShown\(\)\.filter\(busy\):\[\]/,'only stations still running get a line');
+  assert.match(app,/if\(xs\.length===1\)\{path\.setAttribute\('d',`M\$\{xt\} \$\{top\}V\$\{tip\}`\);return;\}/,'one running: one straight line');
+  assert.match(app,/xs\.map\(x=>`M\$\{xt\} \$\{ym\}C/,'two running: two branches from one stem');
+  assert.match(app,/<svg class="jl-sky jl-forks"/);assert.match(readFileSync(new URL('../public/styles.css',import.meta.url),'utf8'),/\.jl-stage\.forked \.jl-pin\{opacity:0\}/);
   assert.match(app,/parNow=isLive&&entry&&!replayingNow&&jlRoots\.get\('guide'\)\?\.par\?\.num===entry\.frame\.num/);
-  assert.match(app,/\$\{parNow\?'in-par':''\}/);assert.match(app,/<span class="jl-parrows">\$\{jlRoots\.get\('guide'\)\?\.par\?\.rows\|\|''\}<\/span>/);
+  assert.match(app,/\$\{parNow\?`in-par \$\{jlRoots\.get\('guide'\)\.par\.busy\.length\?'forked':''\}`:''\}/);assert.match(app,/<span class="jl-parrows">\$\{jlRoots\.get\('guide'\)\?\.par\?\.rows\|\|''\}<\/span>/);
 });
 
 const pose=(css={},part={})=>{const cs=o=>({getPropertyValue:k=>o[k]??'',opacity:o.opacity??'0'});

@@ -3219,12 +3219,26 @@ function jlArcControl(a,b,idx,{W,r,Y=JL_Y,k=1}){
  return {x0:xb-d,y0:tip+d,x3:xa,y3:tip-JL_ARROW,peak:tip-(18+Math.abs(b-a)*5+idx*12)*k};
 }
 function jlArcPath(a,b,idx,g){const c=jlArcControl(a,b,idx,g);return `M${c.x0} ${c.y0} C${c.x0} ${c.peak} ${c.x3} ${c.peak} ${c.x3} ${c.y3}`;}
+// While CI and Images run together, a dashed line rises from each one still running and the two merge into one under the
+// ticket; with one still running, one line runs from it to the ticket.
+function jlParFork(root,g=jlGeom(root)){
+ const path=root.querySelector('.jl-fork'),stage=root.querySelector('.jl-stage'),box=root.querySelector('.jl-rider');if(!path||!stage)return;path.ownerSVGElement?.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);
+ const busy=stage.classList.contains('in-par')?jlRoot(root).par?.busy||[]:[];stage.classList.toggle('forked',busy.length>0);
+ if(!busy.length||!box){path.setAttribute('d','');return;}
+ const top=box.offsetTop+box.offsetHeight,tip=g.Y-g.r-3,xs=busy.map(i=>jlFrac(i)*g.W),xt=xs.reduce((a,b)=>a+b,0)/xs.length;
+ if(xs.length===1){path.setAttribute('d',`M${xt} ${top}V${tip}`);return;}
+ // A short stem under the ticket, then each branch curves out to its station and drops straight to it, either side of
+ // the group's label.
+ const ym=top+Math.min(13,(tip-top)*.32),out=Math.min(13,(tip-ym)*.55);
+ path.setAttribute('d',`M${xt} ${top}V${ym}`+xs.map(x=>`M${xt} ${ym}C${xt} ${ym+out*.6} ${x} ${ym+out*.2} ${x} ${ym+out}V${tip}`).join(''));
+}
 function jlLayout(root){
  const g=jlGeom(root),svg=root.querySelector('.jl-orbits');if(!svg)return g;
  svg.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);
  svg.querySelectorAll('[data-arc]').forEach(p=>{const [a,b]=p.dataset.arc.split('-').map(Number);p.setAttribute('d',jlArcPath(a,b,Number(p.dataset.idx),g));});
  root.querySelectorAll('.jl-arrow').forEach(el=>{el.style.top=`${g.Y-g.r}px`;}); const pin=root.querySelector('.jl-pin'),box=root.querySelector('.jl-rider');
  if(pin&&box){const top=box.offsetTop+box.offsetHeight;pin.style.top=`${top}px`;pin.style.height=`${Math.max(0,g.Y-g.r-top-3)}px`;}
+ jlParFork(root,g);
  return g;
 }
 addEventListener('resize',()=>document.querySelectorAll('.jl-journey').forEach(jlLayout));
@@ -4688,6 +4702,7 @@ function jlTrack({key,arcs,at,chain=false}){
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${jlFrac(a)*100}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
    ${parShown().length<2?'':`<i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>`}
+   <svg class="jl-sky jl-forks" viewBox="0 0 1000 ${H}" aria-hidden="true"><path class="jl-fork" d=""/></svg>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
@@ -4901,7 +4916,7 @@ function journeyLive({compact=false,project=null}={}){
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
  ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>PR Journey</strong></header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
- <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?'in-par':''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
+ <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?`in-par ${jlRoots.get('guide').par.busy.length?'forked':''}`:''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${parNow?jlRoots.get('guide').par.x:jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
   ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
@@ -5099,7 +5114,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  // from CI to the box again on every refresh.
  const unpar=(r=root)=>{lane.par=null;r.querySelector('.jl-stage')?.classList.remove('in-par');const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML='';};
  const mark=(r=root)=>{gaps(r);r.querySelector('.jl-stage')?.classList.toggle('in-par',par);
-  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';lane.par=par?{num:f.num,rows:rows?.innerHTML||''}:null;
+  const rows=r.querySelector('.jl-parrows');if(rows)rows.innerHTML=par?parShown().map(i=>{const [t,tone,parts=[[t,tone]]]=parLine(f.islands?.[i],i===JS.rabbit&&Boolean(f.draft));return `<b>${JOURNEY_STATIONS[i][1]}</b><span class="is-${tone}">${parts.map(([w,k])=>`<i class="is-${k}">${esc(w)}</i>`).join(' · ')}</span>`;}).join(''):'';const runs=par?parShown().filter(busy):[],px=runs.length?runs.reduce((t,i)=>t+jlFrac(i)*100,0)/runs.length:jlFrac(JS.images)*100;lane.par=par?{num:f.num,rows:rows?.innerHTML||'',busy:runs,x:px}:null;r.querySelector('.jl-stage')?.style.setProperty('--par-x',px);jlParFork(r);
   r.querySelectorAll('.jl-station').forEach((el,i)=>{
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.

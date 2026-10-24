@@ -957,6 +957,11 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-wave.lit{stroke:var(--tone);stroke-width:2.5;stroke-dasharray:none;filter:drop-shadow(0 0 5px var(--tone));transition:stroke .4s}
 .jl-orbit{fill:none;stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:4 5;vector-effect:non-scaling-stroke;opacity:.9;transition:stroke .3s,opacity .3s}
 .jl-orbit.used{stroke:color-mix(in srgb,var(--amethyst) 55%,var(--line-strong));stroke-dasharray:none}
+.jl-forks{z-index:2;pointer-events:none}
+.jl-fork{fill:none;stroke:var(--tone);stroke-width:2;stroke-dasharray:4 4;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.8;animation:jl-flow .7s linear infinite}
+.jl-stage.forked .jl-pin{opacity:0}
+.jl-stage.in-par .jl-rider{transition:left .6s var(--ease),transform .6s var(--ease)}
+@media (prefers-reduced-motion:reduce){.jl-fork{animation:none}}
 .jl-orbit.live{stroke:var(--tone);stroke-width:2;stroke-dasharray:6 6;animation:jl-flow .6s linear infinite;filter:drop-shadow(0 0 4px var(--tone))}
 @keyframes jl-flow{to{stroke-dashoffset:-12}}
 .jl-arrow{position:absolute;width:0;height:0;margin-top:-1px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--line-strong);transform:translate(-50%,-100%);z-index:1;transition:border-top-color .3s}
