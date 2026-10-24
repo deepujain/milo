@@ -13,9 +13,10 @@ test('a gate blocked on E2E coverage or a crashed reviewer is not a code repair'
  const {nextAction}=await import('../public/pr-status.js');
  const g={name:`Advisor after CI PR #1 head ${H} base x gate true`,status:'completed',conclusion:'failure',url:'https://run/1',id:7};
  const coverage=readiness(basePR({evidence:{head:H,linked:[{...g,jobs:{total:15,passed:14,failed:1,failedNames:['Require no Advisor blockers']},blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}}),facts());
- assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. E2E coverage asked for in 2 areas \(a, b\); the E2E station runs the suites that cover them/);
- // Its gate job is red, yet PRs merge on it: only recommended E2E is advice for the E2E station, not a blocker.
- assert.equal(row(coverage,'gate:Advisor after CI').state,'advisory');assert.equal(row(coverage,'gate:Advisor after CI').owner,null);
+ assert.match(row(coverage,'gate:Advisor after CI').reason,/^No code findings\. E2E coverage unresolved in 2 areas \(a, b\); it stays red until it judges this head again after the E2E that covers them passes/);
+ // A red gate is red: unresolved E2E blocks the handoff like a finding, and the summary says it is coverage.
+ assert.equal(row(coverage,'gate:Advisor after CI').state,'failed');assert.equal(row(coverage,'gate:Advisor after CI').owner,'You');
+ assert.equal(coverage.summary.state,'blocked');assert.equal(coverage.summary.coverage,true);
  assert.deepEqual(row(coverage,'gate:Advisor after CI').tally.e2eAreas,['a','b']);
  const crashed=readiness(basePR({evidence:{head:H,linked:[{...g,incomplete:true,jobs:{total:15,passed:11,failed:1,failedNames:['Specialist / Delivery']}}],workflows:[]}}),facts());
  assert.equal(crashed.summary.incomplete,true);assert.equal(crashed.summary.runId,7);
@@ -25,7 +26,12 @@ test('a gate blocked on E2E coverage or a crashed reviewer is not a code repair'
  const covered=nextAction(keyed(basePR({statusCheckRollup:[]}),coverage));
  assert.notEqual(covered.owner,'Maintainer','recommended E2E needs no maintainer');
  const {prSignals}=await import('../public/pr-status.js'),withGate=basePR({evidence:{head:H,linked:[{...g,blockers:{count:0,areas:[],e2e:{count:2,areas:['a','b']}}}],workflows:[]}});
- assert.equal(prSignals(withGate).ci.failed,0,'an Advisor that only recommends E2E is not a failed check');assert.doesNotMatch(covered.label,/coverage/i);
+ assert.equal(prSignals(withGate).ci.failed,1,'an Advisor red on E2E is a failed check like any other');
+ // The step follows the E2E: covering E2E first, then the Advisor rerun on this head once it passed after the Advisor ran, then a repair.
+ const step=dispatch=>nextAction(keyed(basePR({statusCheckRollup:[]}),{...coverage,summary:{...coverage.summary,rows:[...coverage.rows.map(r=>r.id==='gate:Advisor after CI'?{...r,at:'2026-10-01T10:00:00Z'}:r),...dispatch?[{id:'dispatch',...dispatch}]:[]]}}));
+ assert.equal(step({state:'running'}).label,'E2E running');
+ assert.equal(step({state:'passed',at:'2026-10-01T10:30:00Z'}).label,'Rerun Advisor');
+ assert.equal(step({state:'passed',at:'2026-10-01T09:30:00Z'}).label,'Clear Advisor E2E coverage');
  assert.doesNotMatch(row(coverage,'gate:Advisor after CI').reason,/no supported E2E/);
  assert.equal(nextAction(keyed(basePR({statusCheckRollup:[],maintainer:'maintain'}),crashed)).action,'rerun-gate');
  assert.equal(nextAction(keyed(basePR({statusCheckRollup:[]}),crashed)).action,null,'only a maintainer can rerun the gate');
@@ -60,12 +66,18 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  assert.equal(done.summary.state,'handoff');assert.equal(done.summary.label,'Human-review handoff ready');
  const asked=readiness(basePR({isDraft:false,reviewRequests:[{login:'ericksoa'},{login:'cv'}],evidence:{head:H,linked:[],workflows:[{name:'Review gate',status:'completed',conclusion:'success'}]}}),f);
  assert.equal(asked.summary.state,'handoff');assert.equal(asked.summary.label,'Review requested');assert.deepEqual(asked.summary.asked,['ericksoa','cv']);assert.match(asked.summary.detail,/Waiting on ericksoa, cv\./);
+ // A workflow that runs only on promotion ran then: a later head out of draft does not wait on it.
+ const once=readiness(basePR({isDraft:false}),facts({readyWorkflows:[{name:'Assign',file:'a.yml',pushes:false}]}));
+ assert.equal(row(once,'promotion').state,'n/a');assert.equal(once.summary.state,'handoff');
+ assert.equal(row(readiness(basePR(),facts({readyWorkflows:[{name:'Assign',file:'a.yml',pushes:false}]})),'promotion').state,'pending','a draft still waits for it');
 });
 
 test('only workflows that list ready_for_review are expected to start on promotion',async()=>{
  const files={'.github/workflows/ci.yml':'name: CI\non:\n  pull_request:\n','.github/workflows/gate.yml':'name: "Review gate"\non:\n  pull_request:\n    types: [opened, synchronize, ready_for_review]\n'};
  const gh=async args=>{const path=args.at(-1);if(path.includes('/contents/.github/workflows?'))return JSON.stringify(Object.keys(files).map(p=>({name:p.split('/').pop(),path:p})));const f=Object.keys(files).find(p=>path.includes(p));if(f)return files[f];throw new Error('HTTP 404');};
- assert.deepEqual(await readyWorkflows(gh,'o/r','main'),[{name:'Review gate',file:'.github/workflows/gate.yml'}]);
+ assert.deepEqual(await readyWorkflows(gh,'o/r','main'),[{name:'Review gate',file:'.github/workflows/gate.yml',pushes:true}]);
+ files['.github/workflows/assign.yml']='name: Assign\non:\n  pull_request_target:\n    types: [opened, edited, reopened, ready_for_review]\n';
+ assert.deepEqual((await readyWorkflows(gh,'o/r','main')).find(w=>w.name==='Assign').pushes,false,'one without synchronize runs only on promotion');
  assert.equal(await readyWorkflows(async()=>{throw new Error('HTTP 500');},'o/r','main'),null,'unreadable is unknown, not none');
 });
 

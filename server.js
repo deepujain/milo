@@ -1085,7 +1085,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Pulsar took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
   if(d.rerun){
-   const done=[];for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),'--failed','--repo',pr.repo]);done.push(t.name);}catch{}}
+   const done=[];for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),...(t.full?[]:['--failed']),'--repo',pr.repo]);done.push(t.name);}catch{}}
    if(!done.length)d={stop:'blocked',owner:run.prNext?.[pr.number]?.owner,reason:`Could not rerun the failed jobs on ${String(pr.headRefOid||'').slice(0,7)}. ${run.prNext?.[pr.number]?.reason||''}`.trim()};
    else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at,ended:at,by:'pulsar'});
     run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();

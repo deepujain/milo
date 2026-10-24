@@ -84,13 +84,13 @@ test('the PR Advisor station shows one lane per job its run created, with how ea
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
   assert.deepEqual(found.map(l=>[l.state,l.word]),[['fail','blocking finding'],['fail','blocking finding'],['pass','passed'],['fail','failure']]);
   assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
-  // No code findings, only recommended E2E: the specialists that asked read as a warning and the blocker job says what it waits on.
+  // No code findings, only unresolved E2E: the specialists that left it and the blocker job read as failed, as the gate is red.
   const asked=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:0,areas:[],e2e:2}},{blockers:{count:0,e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}},jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
-  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['warn','asked for E2E'],['warn','asked for E2E'],['pass','passed'],['warn','no findings · 2 E2E areas']]);
-  assert.match(asked[3].reason,/found no code problems.*the Goal dispatches that E2E next/);
-  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking\)\{subs\[JS\.review\]=`passed · \$\{plural\(gate\.tally\.e2e,'E2E area'\)\}`;subTones\[JS\.review\]='pass';\}/);
+  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['fail','E2E unresolved'],['fail','E2E unresolved'],['pass','passed'],['fail','no findings · 2 E2E areas unresolved']]);
+  assert.match(asked[3].reason,/found no code problems.*the Goal dispatches that E2E, then reruns Advisor on this head/);
+  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`\$\{plural\(gate\.tally\.e2e,'E2E area'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
   // The orb stops at the Advisor only on findings; E2E recommendations alone move it on to what runs next.
   assert.match(app,/if\(gate\?\.state==='failed'\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
   const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];

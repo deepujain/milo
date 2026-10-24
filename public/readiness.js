@@ -114,16 +114,13 @@ function gateRows(pr,facts){
   if(raw==='skipped')return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,reason:'Skipped this head, so it has not evaluated it yet. It usually runs once CI passes.',url:w.url,at:w.updatedAt||w.startedAt};
   const b=w.blockers,n=b?.count,areas=b?.areas?.length?` (${b.areas.join(', ')})`:'',e2e=b?.e2e,failed=state==='failed';
   const incomplete=failed&&w.incomplete,coverage=failed&&!incomplete&&e2e?.count>0;
-  const e2eText=coverage?`E2E coverage asked for in ${e2e.count} ${e2e.count===1?'area':'areas'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''}; the E2E station runs the suites that cover ${e2e.count===1?'it':'them'} on this head`:'';
-  /* No code findings, only recommended E2E: the gate job goes red, yet PRs merge on it, so it is advice that picks what
-     the E2E station runs after the Advisor, not a blocker. */
-  const recommends=coverage&&!n;
+  const e2eText=coverage?`E2E coverage unresolved in ${e2e.count} ${e2e.count===1?'area':'areas'}${e2e.areas.length?` (${e2e.areas.join(', ')})`:''}; it stays red until it judges this head again after the E2E that covers ${e2e.count===1?'it':'them'} passes`:'';
   const tally=failed&&n!=null?{blocking:n,areas:b.areas,...(coverage?{e2e:e2e.count,e2eAreas:e2e.areas}:{})}:w.specialists?.total?{passed:w.specialists.passed,total:w.specialists.total,unit:'specialists'}:w.jobs?{passed:w.jobs.passed,total:w.jobs.total}:null;
   const why=incomplete?`The run did not finish${w.jobs?.failedNames?.length?`: ${w.jobs.failedNames.join(', ')} failed`:''}, so it has not judged this head. Rerunning the failed jobs is the fix, not a code change.`
    :coverage?(n?`${n} blocking ${n===1?'finding':'findings'}${areas}; ${e2eText}.`:`No code findings. ${e2eText}.`)
    :n!=null?`${n} blocking ${n===1?'finding':'findings'}${areas}.`:b?.message?`${b.message.replace(/\.?$/,'.')}`:'Reported blocking findings on this head.';
-  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state:recommends?'advisory':state,owner:failed&&!recommends?(incomplete?'Maintainer':'You'):null,tally,
-   ...(incomplete?{incomplete:true,runId:w.id}:{}),
+  return {id:`gate:${gateName(w.name)}`,name:gateName(w.name),kind:'gate',applicability:'required',applicabilityReason:'A follow-up review gate that names this PR and head.',draft:'required',after:'required',state,owner:failed?(incomplete?'Maintainer':'You'):null,tally,
+   ...(incomplete?{incomplete:true,runId:w.id}:{}),...(coverage&&!n?{coverage:true}:{}),
    reason:failed?why:state==='running'?'Evaluating this head.':state==='passed'?`Clear on this head.${w.specialists?.total?` ${w.specialists.passed} of ${w.specialists.total} specialists passed.`:''}`:`Concluded ${String(w.conclusion||w.status).replaceAll('_',' ')}.`,url:w.url,at:w.updatedAt||w.startedAt,attempt:w.attempt};
  });
  for(const name of facts.gateNames||[])if(!rows.some(r=>r.name===name))rows.push({id:`gate:${name}`,name,kind:'gate',applicability:'required',applicabilityReason:`This gate runs on other PRs into ${pr.baseRefName||'this base'}.`,draft:'required',after:'required',state:'pending',reason:'Has not run on this head yet.',url:'',at:''});
@@ -191,12 +188,16 @@ function findingsRow(pr,facts){
 }
 
 function promotionRow(pr,facts){
- const wf=facts.readyWorkflows;
+ let wf=facts.readyWorkflows;
  if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so Pulsar cannot tell what starts on promotion.'};
  if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:'No workflow listens for the ready_for_review event.'};
  const names=wf.map(w=>w.name);
  if(pr.isDraft)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',applicabilityReason:'These workflows list ready_for_review in their triggers.',draft:'none',after:'required',state:'pending',tally:{passed:0,failed:0,total:names.length,waiting:names.length},reason:`Starts when marked ready: ${names.join(', ')}. Other workflows do not rerun on promotion.`};
  const runs=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[];
+ // Out of draft, a workflow that runs only on promotion ran then and never starts on a later head, so nothing waits on it.
+ const once=wf.filter(w=>w.pushes===false&&!runs.some(x=>x.name===w.name));
+ wf=wf.filter(w=>!once.includes(w));
+ if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:`Runs only when the PR leaves draft, not on new pushes: ${once.map(w=>w.name).join(', ')}.`};
  const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
  const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
  const tally={passed:members.filter(m=>m.state==='passed').length,failed:members.filter(m=>m.state==='failed').length,total:members.length,waiting:missing.length};
@@ -317,7 +318,6 @@ export function readiness(pr,facts={}){
 /* The one status line of a review handoff: every station that is green on this head, named the way the timeline names
    them, then the facts that hold. A station is named only when all of its applicable rows passed. */
 export function handoffStatus(rows){
- // An advisory gate found no code problems; its E2E asks are the E2E station's to meet, so it counts as green here.
  const ok=r=>['passed','skipped','advisory'].includes(r.state),live=(rows||[]).filter(r=>r.applicability!=='n/a'&&r.id!=='human');
  const station=(label,of)=>{const x=live.filter(of);return x.length&&x.every(ok)?label:'';};
  const e2e=r=>r.id==='checks:e2e'||r.kind==='dispatch';

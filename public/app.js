@@ -3784,12 +3784,12 @@ const blockedBy=(name,areas)=>{const words=String(name).toLowerCase().replace(/^
  return (areas||[]).some(a=>{const parts=String(a).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);return parts.length>0&&(parts[0]===words[0]||parts.every(w=>words.includes(w)));});};
 function gateJobLanes(x,run){
  const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[],asks=run.blockers?.e2e?.areas||[];
- // A specialist that asked for E2E ran fine too; its recommendation is what the E2E station runs next, so it reads as a warning.
+ // A specialist that left E2E coverage unresolved is why the gate is red, so it reads as failed like one with a finding.
  return run.jobs.list.map((j,k)=>{const done=/^Specialist\b/i.test(j.name)&&j.state==='success',found=done&&blockedBy(j.name,areas),asked=done&&!found&&blockedBy(j.name,asks);
   const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
-  const state=found?'fail':asked||waits?'warn':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
-  const word=found?'blocking finding':asked?'asked for E2E':waits?`no findings · ${plural(x.tally.e2e,'E2E area')}`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
-  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} ran and recommends E2E on this head. The E2E station runs it next.`:waits?`${who} found no code problems. ${j.name} failed because specialists recommend E2E; the Goal dispatches that E2E next.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
+  const state=found||asked?'fail':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
+  const word=found?'blocking finding':asked?'E2E unresolved':waits?`no findings · ${plural(x.tally.e2e,'E2E area')} unresolved`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
+  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} left E2E coverage unresolved on this head. The gate stays red until it judges this head again after the E2E that covers it passes.`:waits?`${who} found no code problems. ${j.name} failed because specialists left E2E coverage unresolved; the Goal dispatches that E2E, then reruns ${who} on this head.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
 function gateRun(pr,x){
@@ -4057,8 +4057,8 @@ function liveFrame(pr,run,local,worktree=local){
  if(spec?.total&&subTones[JS.review]==='pass')subs[JS.review]=`${spec.passed}/${spec.total} specialists passed`;
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
- // No code findings is a pass; its E2E recommendations are areas the E2E station's suites cover, not a count of tests.
- else if(gate?.tally?.e2e>0&&!blocking){subs[JS.review]=`passed · ${plural(gate.tally.e2e,'E2E area')}`;subTones[JS.review]='pass';}
+ // No code findings, but E2E coverage it leaves unresolved keeps it red; the count is areas, not tests.
+ else if(gate?.tally?.e2e>0&&!blocking&&gate.state==='failed'){subs[JS.review]=`${plural(gate.tally.e2e,'E2E area')} unresolved`;subTones[JS.review]='fail';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
     ran on this head and an approval stay. */
@@ -4115,6 +4115,8 @@ function liveFrame(pr,run,local,worktree=local){
   // Waiting on another PR or issue: the headline names it, the line beneath says which jobs and what happens next.
   if(ready.dependsOn){const link=n=>`<a href="https://github.com/${esc(pr.repo)}/issues/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>`;
    return {...base,station,status:`waiting on ${ready.dependsOn.map(n=>'#'+n).join(', ')}`,tone:'amethyst',caption:`${ready.label}.`,captionHtml:`Waiting on ${ready.dependsOn.map(link).join(', ')}`,detail:ready.detail,waiting:true,marks:[],note:checkNote,fresh};}
+  // A gate red on E2E it recommends while that E2E runs: the orb is at E2E, and the gate stays red behind it.
+  if(readyNow.coverage&&ready.owner==='CI')return {...base,station:JS.e2e,status:ready.label.toLowerCase(),tone:'amethyst',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
@@ -4130,7 +4132,6 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,...lap,station:at,status:failing.length===1?`${failing[0].name} failed`:`${checks.failed} failing`,tone:'ruby',caption:failLine(where,`${what}${still}`),captionHtml,detail:since+finished,marks:Array(Math.min(6,checks.failed)).fill('bad'),note:checkNote,fresh};
  }
  if(checks.pending)return (at=>({...base,...lap,station:at,status:at===JS.e2e?'E2E running':at===JS.images?'Images building':'CI running',tone:'amethyst',caption:own.pending?`${own.pending} of ${own.total-own.skipped} checks still running on the pushed head.`:`${checks.pending} of ${checks.total-checks.skipped} checks still running on the pushed head.`,detail:since+finished,note:checkNote,fresh}))(own.pending?imagesTrouble(pr,JS.ci,['running','pending']):JS.ci);
- // E2E recommendations alone are what E2E runs next, so only findings stop the orb at the Advisor.
  if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings'),detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;

@@ -291,18 +291,31 @@ test('a review gate after CI is waited for, and its blocking findings resume the
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
 });
 
-test('an Advisor that only recommends E2E is not a failure: E2E runs next with its recommendations, and passing E2E finishes',()=>{
+test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor is rerun whole, then repaired, and it never ends at ready',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
- const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://gh/run/9',updatedAt:'2026-10-18T10:20:00Z',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
+ const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://github.com/o/r/actions/runs/9',updatedAt:'2026-10-18T10:20:00Z',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];
  const dispatch=goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'pending',members:[]},canDispatch:true});
  assert.equal(dispatch.resume,true);assert.equal(dispatch.signature,'dispatch E2E on abc1234');
  assert.match(dispatch.message,/recommends E2E for operability-recovery, verification-mistake-proofing.*Dispatch it now for this exact head/s);
  assert.doesNotMatch(dispatch.message,/Checks that failed/,'the Advisor is not handed to the agent as a failure');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
  assert.match(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
- const done=goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'passed',members:[{name:'Selected E2E',state:'passed'}]},canDispatch:true});
- assert.equal(done.stop,'rfr','no Advisor rerun: passing E2E completes the journey');
- assert.match(done.reason,/Advisor gate stays red on E2E for operability-recovery, verification-mistake-proofing: a reviewer decides/,'the hand-off names the red gate the reviewer must rule on');
+ const passed={state:'passed',at:'2026-10-18T10:50:00Z',members:[{name:'Selected E2E',state:'passed'}]},nothing={outcome:'nothing-to-fix',next:'wait-review',owner:'reviewer',reason:'The E2E covers every recommendation.'};
+ const rerun=goalDecision({entry:nothing,pr:green,round:2,now,gates:asks,e2e:passed,canDispatch:true});
+ assert.equal(rerun.stop,undefined,'a red Advisor never ends the Goal at ready for review');
+ assert.deepEqual(rerun.rerun,[{id:'9',name:'PR Advisor after CI',full:true}],'the whole Advisor is rerun: its blocker job alone rereads the same receipts');
+ assert.match(rerun.reason,/judged before the E2E dispatched for this head passed/);
+ const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'pulsar'}];
+ assert.match(goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:asks,e2e:passed,canDispatch:true}).reason,/Waiting for the rerun of PR Advisor after CI on abc1234/,'the old result is not the rerun');
+ const again=asks.map(f=>({...f,updatedAt:'2026-10-18T10:58:00Z'}));
+ const repair=goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:again,e2e:passed,canDispatch:true});
+ assert.equal(repair.resume,true,'still red after its rerun: a repair round');
+ assert.match(repair.message,/still fails on abc1234 after Pulsar reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
+ const done=goalDecision({entry:nothing,pr:green,round:3,rounds:[...rounds,{signature:repair.signature,at}],now,gates:again,e2e:passed,canDispatch:true});
+ assert.equal(done.stop,'blocked','still red after the repair round: blocked on the gate, not ready');
+ assert.match(done.reason,/stays red on abc1234.*not ready for review until that gate clears/);
+ assert.equal(goalDecision({entry:nothing,pr:green,round:2,now,gates:again,e2e:passed,canDispatch:true}).resume,true,'an Advisor that already judged after the E2E is repaired without a rerun');
+ assert.equal(goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:[{...asks[0],conclusion:'success',blockers:null,updatedAt:'2026-10-18T10:58:00Z'}],e2e:passed,canDispatch:true}).stop,'rfr','green after its rerun: ready for review');
  assert.equal(goalDecision({entry:ready,pr:green,round:2,now,gates:asks,e2e:{state:'failed',members:[{name:'Selected E2E',state:'failed'}]},canDispatch:true}).resume,true,'a failed E2E is repaired');
 });
 
