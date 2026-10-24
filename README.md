@@ -127,6 +127,21 @@ policy chips. The tabs are:
   project adapter and the repository skills it inherits.
 
   ![Workspace Live tab](docs/screenshots/workspace-live.png)
+
+  The station diagram shows where the PR stands: each station's state and
+  count, the stations a push runs together, and the PR's marker at its current
+  station.
+
+  ![Station diagram](docs/screenshots/stations.png)
+
+  Below it, the Agent Timeline shows each Goal round and the time spent per
+  station, with the totals (Repair, CI, Images, PR Advisor, CodeRabbit, E2E
+  and Idle) across the top. **Clock** draws each round as a row on one clock;
+  **Rounds** makes each round a column with the stations as rows.
+
+  ![Agent Timeline, Clock view](docs/screenshots/timeline-clock.png)
+
+  ![Agent Timeline, Rounds view](docs/screenshots/timeline-rounds.png)
 - **Pull requests:** filter **Open**, **Needs you**, **Waiting on others** or
   **Recently closed**. Each row says whose move it is next, with readiness, CI
   and a stalled tag. Tick PRs and pick an action: **Repair**, **Loop**,
