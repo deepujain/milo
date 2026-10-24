@@ -208,3 +208,10 @@ test('while a Goal round repairs without pushing, the matrix shows only that rou
   assert.match(app,/\{\.\.\.r,state:'not-run',reason:'Runs after the repair is pushed\.',members:null,url:'',at:''\}/);
   assert.match(app,/<strong>Repair in progress<\/strong>/);
 });
+
+test('the timeline records its last round box only after the helpers that box reads exist',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const helper=app.indexOf("const ciTone=l=>({SUCCESS:'pass'"),record=app.indexOf('if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(');
+  assert.ok(helper>0&&record>helper,'a running round reads head(), so recording earlier throws and hides the timeline');
+  assert.match(app,/headLap\(pr,lapsFor\(pr\)\)/,'rounds on a head pushed before the window still draw');
+});
