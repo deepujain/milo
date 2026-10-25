@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {CUES,PHRASES,LOOPS,MUSIC_KEY,MUSIC_STYLES,loopFor,savedMusic,compileLoop,createMusic,pageMusic,sharedContext,musicButton,musicState} from '../public/music.js';
+import {BED,CUES,PHRASES,LOOPS,MUSIC_KEY,MUSIC_STYLES,loopFor,savedMusic,compileLoop,createMusic,pageMusic,sharedContext,musicButton,musicState} from '../public/music.js';
 import {STYLES} from '../public/style-menu.js';
 
 function memory(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),map:m};}
@@ -126,6 +126,9 @@ test('the cat sounds are the theme: light phrases on the style\'s own voices, on
   for(const name of MUSIC_STYLES){const c=CUES[name],voices=new Set(LOOPS[name].tracks.map(t=>t.voice));assert.ok(c,`${name} has cues`);
     assert.ok(voices.has(c.lead),`${name} cues play its lead, ${c.lead}`);}
   for(const [name,ph] of Object.entries(PHRASES))for(const [,,,gain] of ph)assert.ok(gain<=.2,`${name} stays light`);
+  assert.ok(BED>0&&BED<=.5,'the loop plays quietly under the cues');
+  const src=await readFile(new URL('../public/music.js',import.meta.url),'utf8');
+  assert.match(src,/bus\.gain\.setValueAtTime\(fade\?0\.0001:BED,start\);if\(fade\)bus\.gain\.exponentialRampToValueAtTime\(BED,start\+fade\);bus\.connect\(filter\);/,'the loop goes through its own quiet bus, the cues straight to the filter');
   const f=fakeContext(),m=createMusic({makeContext:()=>f.ctx,storage:memory(),theme:'game',timers:noTimers});
   assert.equal(m.cue('hop'),false,'silent while the music is off');
   m.setOn(true);await settle();f.ctx.currentTime=1.03;

@@ -156,7 +156,8 @@ journey, report and **Stop**, or download its report and full log.
   Its sounds are the theme music: with the music on, each landing on a box
   plays a light note in the style's own instrument and scale, higher the
   higher it lands, and eating, tricks and its line get short phrases, all on
-  the beat. With the music off it is silent. Nothing pops up around it: **Nap** is in the menu beside the
+  the beat. The loop plays quietly underneath so these stay clear. With the
+  music off it is silent. Nothing pops up around it: **Nap** is in the menu beside the
   timeline's **Play game** button, which turns the Rounds view into a course:
   jump the bars with Space, eat the food, and each PR is a stage.
 

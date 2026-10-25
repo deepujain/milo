@@ -83,6 +83,8 @@ export const PHRASES={
   down:[[0,3,1,.11],[1,1,2,.1]]
 };
 const CUE_GAP=.09;
+// The loop is a bed under the cat's cues, which play at full level so its hops, bites and tricks stay clear.
+export const BED=.4;
 // The loop that plays for a page style. Normal is the default page style, so anything unknown plays its loop.
 export const loopFor=style=>Object.hasOwn(LOOPS,style)?style:'normal';
 export function savedMusic(storage){try{return storage?.getItem(MUSIC_KEY)==='on';}catch{return false;}}
@@ -184,7 +186,7 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
       const end=env(g,t,e.gain,.02,d*.5,.3);const s=[o];s.startAt=t;note(out,[o,g],s,end);}
   };
   function addPlayer(name,start,fade){
-    const bus=ctx.createGain();bus.gain.setValueAtTime(fade?0.0001:1,start);if(fade)bus.gain.exponentialRampToValueAtTime(1,start+fade);bus.connect(filter);
+    const bus=ctx.createGain();bus.gain.setValueAtTime(fade?0.0001:BED,start);if(fade)bus.gain.exponentialRampToValueAtTime(BED,start+fade);bus.connect(filter);
     const p={name,loop:LOOPS[name],events:COMPILED[name],bus,step:0,time:start,stopAt:Infinity,prev:{}};players.push(p);
     filter.frequency.setTargetAtTime(p.loop.filter,start,.4);
     return p;
