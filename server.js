@@ -1,4 +1,4 @@
-import {stageGuidance} from './lib/stage-guidance.js';
+import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-guidance.js';
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
@@ -11,6 +11,7 @@ import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {goalDecision,promoteNow,dependencyComment,dependencyFrom,goalOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
@@ -732,7 +733,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'kokoro is shutting down.':agentLimitMessage());
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
- const worker=runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
+ const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?'kokoro restarted. The Goal carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
@@ -766,7 +767,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const runtime=await agentRuntime(worker.agent,exec);
-   run.agent=worker.agent;run.model=worker.model;run.phase=`Starting ${worker.label}`;
+   run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
    if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
    if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
@@ -801,6 +802,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
    }
    if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
+   if(data.continuationMessage)prompt+='\nKOKORO CONTINUATION: '+data.continuationMessage;
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
@@ -816,6 +818,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    const command=prompt=>scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,effort:worker.effort,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt});
    const cmd=command(prompt);
+   if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[r.retryKeys.join(','),{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at}])).values()];}
+   const carried=!waited&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
+   if(carried){run.threadId=carried.threadId;run.stageManifest=carried.stageManifest;run.guidanceStage=carried.guidanceStage;run.conversationFrom=carried.id;store.save();}
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
    const fresh=message=>command(`${stall?prompt.replace(stall,''):prompt}\n\nKOKORO GOAL: ${message}`);
    /* One agent turn. A Goal calls it again to resume the same conversation for the next round. A turn the model's
@@ -837,6 +842,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    };
    const turn=async(c,label)=>{
     const guidance=await stageGuidance({root,scope:spec.scope,dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
+    const policyReads=[];
     c={...c,args:[...c.args]};
     const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;
     if(worker.agent==='cursor')c.args[c.args.length-1]=c.args.at(-1).replace(duplicate,'Apply the attached stage guidance.');else c.input=c.input.replace(duplicate,'Apply the attached stage guidance.');
@@ -845,10 +851,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const child=spawn(runtime.binary,c.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    let buffer='';const track=reportTracker();clearTimeout(timer);timer=setTimeout(()=>{run.error=commandTimeoutMessage(run);child.kill('SIGTERM');},60*60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[KOKORO_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[KOKORO_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
-   if(code===0){run.stageManifest=guidance.manifest;store.save();}
+   if(code===0){run.stageManifest=await loadedGuidance({manifest:guidance.manifest,commands:policyReads});store.save();}
    processes.set(run.id,null);return code;
    };
    const kept=waited?.goalStage==='rounds';
@@ -857,7 +863,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
-   const code=direct||kept?0:await once(cmd,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
+   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):cmd;
+   const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
@@ -899,7 +906,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
- }catch(e){if(run.status!=='stopped')run.status='failed';run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
+ }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
  finally{if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  return run;
 }
@@ -1066,14 +1073,15 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
-  if(!pendingChecks(pr).length)try{pr.evidence=await fetchEvidence(pr,gh);}catch{}
+  if(!pendingChecks(pr).length)try{await refreshFailures(pr,gh);pr.evidence=await fetchEvidence(pr,gh);}catch{}
+  if(pr.readinessFacts?.head!==pr.headRefOid||pr.readinessFacts?.baseHead!==pr.baseRefOid)pr.readinessFacts={...await readinessFacts(pr,gh),base:pr.baseRefName,baseHead:pr.baseRefOid};
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   await publishSaved(run,pr,dirs);
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({waitingOn,shared,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:run.goal.rounds,activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({waitingOn,shared,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1087,7 +1095,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.rerun){
    const done=[];for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),...(t.full?[]:['--failed']),'--repo',pr.repo]);done.push(t.name);}catch{}}
    if(!done.length)d={stop:'blocked',owner:run.prNext?.[pr.number]?.owner,reason:`Could not rerun the failed jobs on ${String(pr.headRefOid||'').slice(0,7)}. ${run.prNext?.[pr.number]?.reason||''}`.trim()};
-   else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at,ended:at,by:'kokoro'});
+   else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,retryKeys:d.retryKeys,at,ended:at,by:'kokoro'});
     run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
     await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
   }
@@ -1095,7 +1103,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    if(run.goal.state!=='waiting'){run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; kokoro checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
    run.goal.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
    if(Date.now()-waitedFrom<(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)){await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
-   d={stop:'blocked',reason:`${d.reason} for more than ${(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)/3600000} hours.`};
+   run.resumeGoal=true;run.status='interrupted';addProgress(run,'checks',`${d.reason}. The polling window ended; its continuation is saved.`);store.save();broadcast();return;
   }
   delete run.goal.waitingFor;
   if(d.stop){
@@ -1734,7 +1742,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
-  Object.assign(latest,fresh,{evidence,readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
+  Object.assign(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   return {pr:{...latest},readiness:r};
 }
@@ -1902,17 +1910,18 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
 function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1); }
 async function resumeGoals() {
-  for (const run of store.state.runs.filter(r => r.resumeGoal)) {
+  for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running')) {
     // A server already stopping again leaves the Goal for the next one to pick up.
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
     // A Launch takes its PR out of draft only where the project opts in, as its own rounds did.
     const markReady = run.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : run.permissions?.markReady;
     try { await startCommand({ command: 'goal', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueGoal: run.id }); }
-    catch (e) { if (shuttingDown) return; run.resumeGoal = undefined; run.error = `The Goal could not carry on after kokoro restarted: ${e.message}`; store.save(); broadcast(); }
+    catch (e) { if (shuttingDown) return; if(e.busy)continue; run.resumeGoal = undefined; run.error = `The Goal could not carry on after kokoro restarted: ${e.message}`; store.save(); broadcast(); }
   }
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();
+setInterval(() => { void resumeGoals(); }, GOAL_POLL_MS).unref();
 // Self-improve runs from before context totals were kept read them back from their PR's timeline.
 void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='self-improve'&&r.selfTimeline?.ledger&&!r.selfTimeline.context)){const pr=store.state.prs.find(p=>r.prIds?.includes(p.id));if(!pr)continue;
  try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();
@@ -1929,33 +1938,26 @@ const depStates = (repo, numbers) => Promise.all(numbers.map(async n => {
 }));
 /* Which other open PRs of the repository fail each of this PR's failed checks on their current head, and an open fix
    another tracked PR's Goal already tied those same failures to. Read once per repository every ten minutes. */
-const failMemo = new Map(), SHARED_WINDOW_MS = 12 * 36e5, PER_PR_CHECK = /commit|title|dco|sign-?off|label|description|changelog/i;
+const SHARED_WINDOW_MS = 12 * 36e5, PER_PR_CHECK = /commit|title|dco|sign-?off|label|description|changelog/i;
 async function sharedFailures(pr) {
-  const names = failedChecks(pr).map(f => f.name);
-  if (!names.length) return null;
-  const hit = failMemo.get(pr.repo);
-  let list = hit && Date.now() - hit.at < 6e5 ? hit.value : null;
-  if (!list) {
-    // All open PRs with every check is more than GitHub answers in time; the recently updated ones are where an outage shows.
-    const raw = await gh(['pr', 'list', '-R', pr.repo, '--state', 'open', '--search', 'sort:updated-desc', '--limit', '25', '--json', 'number,statusCheckRollup', '--jq', '[.[]|{number,failed:[.statusCheckRollup[]?|select((.conclusion//.state//"")|ascii_upcase|test("^(FAILURE|ERROR|TIMED_OUT|STARTUP_FAILURE)$"))|{name:(.name//.context),at:(.completedAt//.startedAt//.createdAt//"")}]}]']).then(JSON.parse).catch(() => null);
-    if (!raw) return null;
-    // A failure from days ago on a stale PR says nothing about what broke now.
-    list = raw.map(o => ({ number: o.number, failed: [...new Set(o.failed.filter(f => Date.now() - Date.parse(f.at || 0) < SHARED_WINDOW_MS).map(f => f.name))] }));
-    failMemo.set(pr.repo, { at: Date.now(), value: list });
+  await refreshFailures(pr,gh);
+  const names=failedChecks(pr).map(f=>f.name);if(!names.length)return null;
+  // Refresh each current head and its latest attempts; matching names alone never prove a shared outage.
+  const raw=JSON.parse(await gh(['pr','list','-R',pr.repo,'--state','open','--search','sort:updated-desc','--limit','25','--json','number,headRefOid,statusCheckRollup']));
+  const others=[];
+  for(const p of raw.filter(p=>p.number!==pr.number&&failedChecks(p).some(f=>names.includes(f.name)))){
+    if(!p.statusCheckRollup.some(c=>Date.now()-Date.parse(c.completedAt||c.startedAt||0)<SHARED_WINDOW_MS))continue;
+    p.repo=pr.repo;await refreshFailures(p,gh);others.push(p);
   }
-  const others = list.filter(o => o.number !== pr.number), checks = {};
-  // Checks on a PR's own commits, title or sign-off fail for each PR's own reasons, however many fail at once.
-  for (const n of names) checks[n] = PER_PR_CHECK.test(n) ? [] : others.filter(o => o.failed.includes(n)).map(o => o.number);
-  // Its own open dependency first; then one another Goal found for a failure both PRs share.
-  const own = await openDependency(pr).catch(() => null);
-  let dep = own?.numbers?.length ? { numbers: own.numbers, from: pr.number } : null;
-  for (const o of dep ? [] : store.state.prs.filter(p => p.repo === pr.repo && p.number !== pr.number && p.state === 'OPEN')) {
-    const theirs = others.find(x => x.number === o.number)?.failed || [];
-    if (!names.some(n => checks[n].length && theirs.includes(n))) continue;
-    const open = await openDependency(o).catch(() => null);
-    if (open?.numbers?.length) { dep = { numbers: open.numbers, from: o.number }; break; }
+  const checks=matchingFailures(pr,others);
+  for(const n of names)if(PER_PR_CHECK.test(n))checks[n]=[];
+  const own=await openDependency(pr);
+  let dep=own?.numbers?.length?{numbers:own.numbers,from:pr.number}:null;
+  for(const o of dep?[]:store.state.prs.filter(p=>p.repo===pr.repo&&p.number!==pr.number&&p.state==='OPEN')){
+    if(!names.some(n=>checks[n]?.includes(o.number)))continue;
+    const open=await openDependency(o);if(open?.numbers?.length){dep={numbers:open.numbers,from:o.number};break;}
   }
-  return { checks, dep };
+  return {checks,dep};
 }
 // The fix this head waits on, while any of it is still open; null once it closed or the head moved.
 async function openDependency(pr) {
@@ -1965,12 +1967,14 @@ async function openDependency(pr) {
   return open.length ? { ...dep, numbers: open } : null;
 }
 async function noteDependency(run, pr, d) {
+  const record = store.state.prs.find(p => p.id === pr.id) || pr;
+  record.dependsOn = { head: pr.headRefOid, numbers: d.dependsOn, jobs: d.jobs || [], at: new Date().toISOString(), runId:run.id };
+  run.dependencyContinuation={repo:pr.repo,base:pr.baseRefName,head:pr.headRefOid,numbers:d.dependsOn};store.save();
   const open = (await depStates(pr.repo, d.dependsOn)).filter(x => x?.state === 'open');
-  const record = store.state.prs.find(p => p.id === pr.id) || pr, key = `${pr.headRefOid}:${open.map(x => x.number).join(',')}`;
+  const key = `${pr.headRefOid}:${open.map(x => x.number).join(',')}`;
   const project = store.state.projects.find(p => p.repo.toLowerCase() === pr.repo.toLowerCase() && !p.branchOf);
   const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
   const waits = open.map(x => `#${x.number}`).join(', ');
-  if (open.length) record.dependsOn = { head: pr.headRefOid, numbers: open.map(x => x.number), jobs: d.jobs || [], at: new Date().toISOString() };
   // One comment per head and fix, including one already on GitHub from an earlier server or by hand.
   const said = dependencyFrom(pr.comments || [], pr.headRefOid), already = said && open.every(x => said.numbers.includes(x.number));
   if (!open.length || already || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
@@ -1983,7 +1987,7 @@ async function noteDependency(run, pr, d) {
   event('goal', `Commented on #${pr.number}: it waits on ${waits}.`, pr.id);
   store.save(); broadcast();
 }
-const CARRY_MAX = 3, CARRY_DAY = 864e5, DEP_DAYS = 14;
+const CARRY_MAX = 3, CARRY_DAY = 864e5;
 const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|sandbox|filesystem profile|EPERM/i;
 async function carryOnGoals() {
   if (shuttingDown) return;
@@ -1992,6 +1996,7 @@ async function carryOnGoals() {
     const mine = store.state.runs.filter(r => r.kind === 'command' && (r.prIds || []).includes(pr.id));
     if (mine.some(active)) continue;
     const last = mine.find(r => r.action === 'goal' || r.action === 'launch');
+    if(last?.resumeGoal)continue;
     const target = last && (last.projectIds?.[0] || store.state.projects.find(p => p.repo === last.scope?.[0] && !p.branchOf)?.id);
     const exits = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
     // A Goal that stopped only because it could not leave draft carries on once the project lets kokoro take it out.
@@ -2000,20 +2005,20 @@ async function carryOnGoals() {
     const atCap = last?.goal?.end?.kind === 'cap';
     // kokoro's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
-    // A PR waiting on other open PRs or issues carries on once every one of them has closed, however its last Goal ended.
-    const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried && now - Date.parse(pr.dependsOn.at || 0) < DEP_DAYS * CARRY_DAY ? pr.dependsOn : null;
+    // A saved dependency continues only after its repair is verified on the selected base.
+    const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried ? pr.dependsOn : last?.dependencyContinuation?.head===pr.headRefOid?{...last.dependencyContinuation,jobs:last.goal?.end?.jobs||[]}:null;
     /* A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them. One that
        waits on a fix elsewhere is carried on only when that fix closes. */
     const handed = last?.prNext?.[pr.number], atReview = last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish;
-    const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && (await depStates(pr.repo, deps)).every(x => x && x.state !== 'open');
+    const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && await dependencyLanded(pr,deps,gh).catch(()=>false);
     if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox || atReview) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
-    last.carriedOn = true; if (atDependency) dep.carried = true; store.save();
+    // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: atDependency ? `The previous Goal stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, which ${deps.length > 1 ? 'have' : 'has'} now closed. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
-      run.carriedFrom = last.id; store.save(); broadcast();
+        direction: last.direction, continuationMessage: atDependency ? `The previous Goal stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+      run.carriedFrom = last.id;last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
       event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so kokoro started the Goal again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }

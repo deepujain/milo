@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {refreshFailures,failureCause,matchingFailures,goalDecision,preserveGoalWait,dependencyLanded,codeRabbitReceipt} from '../lib/goal.js';
+
+const head='a'.repeat(40),ready={outcome:'upstream',next:'wait-maintainer',reason:'The prerequisite failed.'};
+const check=(name='selector',id=42)=>({name,status:'COMPLETED',conclusion:'FAILURE',detailsUrl:`https://github.com/o/r/actions/runs/${id}/job/100`});
+const pr=(extra={})=>({id:'p',number:7,repo:'o/r',state:'OPEN',baseRefName:'main',headRefOid:head,statusCheckRollup:[check()],...extra});
+function fixture({attempt=2,conclusion='failure',log='##[error] npm audit failed GHSA-aaaa-bbbb-cccc',blobs=[['package-lock.json','lock'],['src/app.js','code']],prerequisite=false}={}){
+ const calls=[];
+ const gh=async args=>{
+  const path=args[1];calls.push(path);
+  if(path.endsWith('/actions/runs/42'))return JSON.stringify({id:42,head_sha:head,run_attempt:attempt,status:'completed',conclusion,path:'.github/workflows/test.yml'});
+  if(path.includes('/attempts/'))return JSON.stringify({jobs:[{id:100,name:'selector',status:'completed',conclusion}]});
+  if(path.endsWith('/logs'))return log;
+  if(path.includes('/git/trees/'))return JSON.stringify({tree:blobs.map(([path,sha])=>({path,sha,type:'blob'}))});
+  if(path.includes('/actions/runs?'))return JSON.stringify({workflow_runs:prerequisite?[{id:41,head_sha:head,run_attempt:2,status:'completed',conclusion:'success',name:'Managed images'}]:[]});
+  throw new Error(path);
+ };
+ return {gh,calls};
+}
+
+test('pending image retries precede every terminal hand-back and survive worker exit',()=>{
+ const p=pr({statusCheckRollup:[{...check('image'),status:'IN_PROGRESS',conclusion:null}]});
+ for(const outcome of ['local','upstream','blocked']){
+  const d=goalDecision({pr:p,entry:{...ready,outcome},round:12,waitingOn:{head,numbers:[8]},e2e:{state:'failed',members:[{name:'GPU',state:'failed'}]}});
+  assert.equal(d.wait,true,outcome);assert.equal(d.stop,undefined);
+ }
+ assert.equal(goalDecision({pr:p,entry:null,round:1}).wait,true);
+ const saved={action:'goal',prIds:['p'],agentStartedAt:'today',permissions:{publish:false},threadId:'thread',goal:{round:2,rounds:[]}};
+ assert.equal(preserveGoalWait(saved,p),true);
+ assert.equal(saved.resumeGoal,true);assert.equal(saved.goal.state,'waiting');assert.equal(saved.prNext[7].next,'retry-repair');
+ assert.deepEqual(saved.permissions,{publish:false});assert.equal(saved.threadId,'thread');
+ assert.equal(preserveGoalWait({...saved,action:'status'},p),false);
+ assert.equal(preserveGoalWait({...saved,prIds:['p','q']},p),false);
+ assert.equal(preserveGoalWait(saved,pr({statusCheckRollup:[]})),false);
+});
+
+test('latest attempt and prerequisite results replace stale selector failures before classification',async()=>{
+ const p=pr(),passed=fixture({conclusion:'success'});await refreshFailures(p,passed.gh);
+ assert.equal(p.statusCheckRollup[0].conclusion,'SUCCESS');assert.deepEqual(p.goalFailures.items,[]);
+ assert.ok(passed.calls.some(p=>p.includes('/attempts/2/jobs')));
+ const dependent=pr(),f=fixture({log:'##[error] prerequisite Managed images has not published its managed image',prerequisite:true});
+ await refreshFailures(dependent,f.gh);
+ const d=goalDecision({pr:dependent,entry:ready,round:1});
+ assert.equal(d.rerun[0].id,'42');assert.match(d.reason,/prerequisite passed/);
+ const waiting=pr();await refreshFailures(waiting,fixture({log:'##[error] prerequisite Managed images has not published its managed image'}).gh);
+ assert.notEqual(waiting.goalFailures.items[0].key,dependent.goalFailures.items[0].key,'a recovered prerequisite opens one new retry budget');
+ const different=pr({number:8});await refreshFailures(different,fixture({log:'##[error] permission denied'}).gh);
+ const same=pr({number:9});await refreshFailures(same,f.gh);
+ assert.deepEqual(matchingFailures(dependent,[different,same]),{selector:[9]});
+ assert.notEqual(failureCause('##[error] network timeout'),failureCause('##[error] permission denied'));
+});
+
+test('cause and input identity retain exhausted audit retries across unrelated heads',async()=>{
+ const p=pr();await refreshFailures(p,fixture().gh);
+ const d=goalDecision({pr:p,entry:ready,round:1});assert.equal(d.rerun.length,1);
+ const rounds=[{signature:d.signature,retryKeys:d.retryKeys,head,at:'2020-01-01'}];
+ const next=pr();await refreshFailures(next,fixture({blobs:[['package-lock.json','lock'],['src/app.js','new-code']]}).gh);
+ next.headRefOid='b'.repeat(40);next.goalFailures.head=next.headRefOid;
+ const exhausted=goalDecision({pr:next,entry:{outcome:'pushed',next:'wait-review'},round:2,rounds});
+ assert.equal(exhausted.stop,'blocked');assert.match(exhausted.reason,/inputs are unchanged/);assert.equal(exhausted.rerun,undefined);
+ const changed=pr();await refreshFailures(changed,fixture({blobs:[['package-lock.json','new-lock'],['src/app.js','code']]}).gh);
+ assert.equal(goalDecision({pr:changed,entry:ready,round:2,rounds}).rerun.length,1);
+ const different=pr();await refreshFailures(different,fixture({log:'##[error] npm audit failed GHSA-dddd-eeee-ffff'}).gh);
+ assert.equal(goalDecision({pr:different,entry:ready,round:2,rounds}).rerun.length,1);
+});
+
+test('missing evidence cannot classify a shared cause or reuse a retry key',async()=>{
+ const p=pr();await refreshFailures(p,fixture().gh);
+ await assert.rejects(refreshFailures(p,async()=>{throw new Error('unavailable');}),/unavailable/);
+ assert.deepEqual(matchingFailures(p,[p]),{});assert.deepEqual(p.goalFailures.items,[]);
+ const truncated=fixture();await refreshFailures(p,async args=>args[1].includes('/git/trees/')?JSON.stringify({truncated:true,tree:[]}):truncated.gh(args));
+ assert.equal(p.goalFailures.items[0].key,undefined);
+});
+
+test('dependency continuation requires merged repair ancestry on the selected base',async()=>{
+ const paths=[];let merged=true,status='ahead';
+ const gh=async args=>{paths.push(args[1]);if(args[0]==='pr')return JSON.stringify(pr());return JSON.stringify(args[1].includes('/pulls/')?{merged_at:merged?'today':null,merge_commit_sha:'repair'}:{status});};
+ assert.equal(await dependencyLanded(pr(),[8],gh),true);
+ assert.ok(paths.includes('repos/o/r/compare/repair...main'));
+ status='diverged';assert.equal(await dependencyLanded(pr(),[8],gh),false);
+ status='identical';assert.equal(await dependencyLanded(pr(),[8],gh),true);
+ merged=false;assert.equal(await dependencyLanded(pr(),[8],gh),false,'closed without merge is not recovery');
+ await assert.rejects(dependencyLanded(pr(),[8],async()=>{throw new Error('cannot verify');}),/cannot verify/);
+});
+
+test('RFR requires a terminal CodeRabbit receipt on the final head, including paused green checks',()=>{
+ const rabbit={name:'CodeRabbit',status:'COMPLETED',conclusion:'SUCCESS'};
+ const old={author:{login:'coderabbitai'},state:'COMMENTED',body:'Reviewed',commit:{oid:'old'}};
+ const p=pr({statusCheckRollup:[rabbit],reviews:[old],comments:[{author:{login:'coderabbitai'},body:'Reviews paused. Latest commit unreviewed.',createdAt:'2026-10-24'}]});
+ assert.equal(codeRabbitReceipt(p).ok,false);
+ assert.equal(goalDecision({pr:p,entry:{next:'wait-review'},round:1}).stop,'blocked');
+ const current={...old,commit:{oid:head}};
+ assert.equal(goalDecision({pr:{...p,reviews:[current]},entry:{next:'wait-review'},round:1}).stop,'rfr');
+ assert.equal(codeRabbitReceipt({...p,comments:[],statusCheckRollup:[{...rabbit,description:'Reviews paused'}]}).ok,false);
+ assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[],reviews:[],readinessFacts:{head,coderabbitConfig:false}})),null);
+ assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[],readinessFacts:{head,coderabbitConfig:true}})).ok,false);
+});
+
+test('a superseded successful prerequisite cannot hide its newer failed attempt',async()=>{
+ const p=pr(),f=fixture({log:'##[error] prerequisite Managed images is missing'});
+ await refreshFailures(p,async args=>args[1].includes('/actions/runs?')?JSON.stringify({workflow_runs:[
+  {id:50,workflow_id:1,name:'Managed images',head_sha:head,status:'completed',conclusion:'failure'},
+  {id:41,workflow_id:1,name:'Managed images',head_sha:head,status:'completed',conclusion:'success'},
+ ]}):f.gh(args));
+ assert.equal(p.goalFailures.items[0].recovered,false);
+});
+
+test('a new CodeRabbit receipt supersedes requested changes and policy exceptions are base-bound',()=>{
+ const review={author:{login:'coderabbitai'},commit:{oid:head},body:'Reviewed'};
+ const p=pr({statusCheckRollup:[],reviews:[{...review,state:'CHANGES_REQUESTED',submittedAt:'2026-10-23'},{...review,state:'APPROVED',submittedAt:'2026-10-24'}]});
+ assert.equal(codeRabbitReceipt(p).ok,true);
+ const off=pr({baseRefName:'release',statusCheckRollup:[],readinessFacts:{head,base:'release',baseHead:'base',defaultBranch:'main',coderabbitConfig:true,rabbit:{state:'success',description:'Skipped non-default branch'}} ,baseRefOid:'base'});
+ assert.equal(codeRabbitReceipt(off).ok,true);
+ assert.equal(codeRabbitReceipt({...off,baseRefOid:'changed',statusCheckRollup:[{name:'CodeRabbit',status:'COMPLETED',conclusion:'SUCCESS',description:'Skipped'}]}).ok,false,'stale base evidence cannot waive a skipped review');
+});

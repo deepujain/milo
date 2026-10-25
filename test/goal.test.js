@@ -429,7 +429,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(cmd,/,'the wait comes before the agent starts');
+ assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
  assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
@@ -447,7 +447,7 @@ test('a Goal waiting on GitHub when kokoro restarts carries on in the same run',
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !goalWaiting\(/,'a waiting Goal does not hold a dev restart');
  assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
  assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
- assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; run\.resumeGoal = undefined;/);
+ assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; if\(e.busy\)continue; run\.resumeGoal = undefined;/);
  assert.match(server,/const run=made\|\|Object\.assign\(waited,\{status:'running'/);
  assert.match(server,/run\.goal=run\.goalStage==='rounds'&&run\.goal\?\{\.\.\.run\.goal,state:'working'\}/,'rounds and promotion survive');
 });
@@ -554,7 +554,7 @@ test('a Goal blocked on another open PR names it once on the PR and carries on w
  assert.match(server,/const said = dependencyFrom\(pr\.comments \|\| \[\], pr\.headRefOid\), already = said && open\.every/,'a fix already named on the head is not commented again');
  assert.match(server,/if\(d\.dependsOn\?\.length\)await noteDependency\(run,pr,d\)/);
  assert.match(server,/policy\.some\(l => l\.id === 'ai-no-replies'\) \|\| record\.dependencyNote === key/);
- assert.match(server,/atDependency = Boolean\(last\) && deps\.length > 0 && \(await depStates\(pr\.repo, deps\)\)\.every\(x => x && x\.state !== 'open'\)/);
+ assert.match(server,/atDependency = Boolean\(last\) && deps\.length > 0 && await dependencyLanded\(pr,deps,gh\)\.catch\(\(\)=>false\)/);
 });
 
 test('a PR keeps the dependency its comment names for that head, and its next step waits on it',async()=>{

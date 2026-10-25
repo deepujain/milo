@@ -29,3 +29,14 @@ Classification: verified repair and authoritative maintainer disposition.
 - Logged only: engine RFR at 18:30 preceded the 22:57 maintainer waiver despite
   the failed Advisor gate and paused CodeRabbit. Terminal checks alone did not
   establish complete review evidence. Preserve this distinction in Goal receipts.
+
+
+## 2026-10-25: recovery sequences, committed parity and scenario prerequisites
+
+Source: https://github.com/NVIDIA/NemoClaw/pull/13651
+Classification: verified repairs; prerequisite mismatch also recorded in the archived environment finding for https://github.com/NVIDIA/NemoClaw/pull/13582.
+
+- Merged into existing validation rules: keyless retained-provider recovery now includes restart and the next credential mutation, for existing and new slots. Three hosted failures required separate repairs; this sequence exposes their common lifecycle boundary before dispatch.
+- Merged into the parity rule: attest to the final committed base/candidate SHAs. A working-tree pass preceded a failing committed candidate; any later commit invalidates that evidence.
+- Merged into workflow/config correctness: check runtime, network, architecture and credential-profile prerequisites before dispatch. The public-provider scenario returned HTTP 401 under the internal credential profile and passed after moving to the compatible suite.
+- Pruned: removed the obsolete E2E shell-command/coverage-map inventory, whose owning repository guidance supplies current commands, and replaced the unrelated package-publication example. Existing paused-review guidance remains unchanged.

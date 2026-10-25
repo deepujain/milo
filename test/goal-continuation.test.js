@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {dependencyLanded} from '../lib/goal.js';
+const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+
+test('automatic dependency continuation verifies landing and preserves scope and original authorization',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main',dependsOn:{head:'head',numbers:[8],jobs:['audit'],at:'2026-01-01'}};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,fullAccess:false,markReady:false},standing:'maintainer',direction:'Only the selected PR',goal:{end:{kind:'blocked',dependsOn:[8]}}};
+ const calls=[];let merged=false,refused=false;
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,
+  gh:async args=>JSON.stringify(args[0]==='pr'?pr:args[1].includes('/pulls/')?{merged_at:merged?'today':null,merge_commit_sha:'fix'}:{status:'ahead'}),
+  startCommand:async data=>{calls.push(data);if(refused)throw new Error('busy');return {id:'new'};},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,0,'closed without a merged repair cannot resume');
+ merged=true;refused=true;await context.invoke();assert.equal(last.carriedOn,undefined,'failed startup retains the continuation');assert.equal(pr.dependsOn.carried,undefined);
+ refused=false;await context.invoke();assert.equal(calls.length,2);
+ const next=calls.at(-1);assert.deepEqual(Array.from(next.prIds),['p']);assert.equal(next.target,'project');
+ assert.equal(next.publish,false);assert.equal(next.merge,false);assert.equal(next.fullAccess,false);assert.equal(next.markReady,false);
+ assert.equal(next.standing,last.standing);assert.equal(next.direction,last.direction);
+ assert.match(next.continuationMessage,/verified on main/);assert.equal(last.carriedOn,true);assert.equal(pr.dependsOn.carried,true);
+});
+
+test('saved polling continuation resumes the same run once with unchanged permissions',async()=>{
+ const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,markReady:false,fullAccess:false},direction:'Original scope',standing:'maintainer'};
+ const calls=[],context={store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+  startCommand:async data=>{calls.push(data);run.status='running';run.resumeGoal=undefined;},broadcast(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals()'),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
+ await context.invoke();await context.invoke();assert.equal(calls.length,1);
+ const next=calls[0];assert.equal(next.continueGoal,'r');assert.deepEqual(Array.from(next.prIds),['p']);assert.equal(next.publish,false);assert.equal(next.merge,false);assert.equal(next.direction,'Original scope');
+});
+
+
+test('a busy agent slot retains the saved polling continuation for the next attempt',async()=>{
+ const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r']};
+ const context={store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+  startCommand:async()=>{throw Object.assign(new Error('slots busy'),{busy:true});},broadcast(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals()'),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
+ await context.invoke();assert.equal(run.resumeGoal,true);assert.equal(run.status,'interrupted');
+});

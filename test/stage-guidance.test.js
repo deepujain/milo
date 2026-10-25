@@ -45,5 +45,50 @@ test('server attaches refreshes to every actual turn, preserving both agent tran
  const turn=server.slice(server.indexOf('   const turn=async(c,label)=>{'),server.indexOf('   const kept=waited?'));
  assert.match(turn,/await stageGuidance/);
  assert.match(turn,/c\.args\[c\.args\.length-1\]\+='\\n'\+guidance.prompt;else c.input\+='\\n'\+guidance.prompt/);
- assert.match(turn,/if\(code===0\)\{run.stageManifest=guidance.manifest;store.save\(\);\}/);
+ assert.match(turn,/if\(code===0\)\{run.stageManifest=await loadedGuidance\(\{manifest:guidance.manifest,commands:policyReads\}\);store.save\(\);\}/);
+});
+
+test('linked references actually read in the conversation survive resume and refresh only when changed',async()=>{
+ const {loadedGuidance}=await import('../lib/stage-guidance.js');
+ const {texts,options}=setup();
+ texts.set('/p/library/projects/demo/SKILL.md','adapter policy [Recovery](references/recovery.md)');
+ texts.set('/p/library/projects/demo/references/recovery.md','recovery policy');
+ const first=await stageGuidance(options);
+ const loaded=await loadedGuidance({manifest:first.manifest,read:options.read,commands:['cat references/recovery.md\nrecovery policy\nExit: 0']});
+ assert.ok(loaded.files['/p/library/projects/demo/references/recovery.md']);
+ const resumed=await stageGuidance({...options,previous:JSON.parse(JSON.stringify(loaded))});
+ assert.match(resumed.prompt,/No policy changed/);assert.doesNotMatch(resumed.prompt,/recovery policy/);
+ texts.set('/p/library/projects/demo/references/recovery.md','changed recovery policy');
+ const refreshed=await stageGuidance({...options,previous:loaded});
+ assert.match(refreshed.prompt,/changed recovery policy/);assert.doesNotMatch(refreshed.prompt,/adapter policy/);
+ const partial=await loadedGuidance({manifest:first.manifest,read:options.read,commands:['sed references/recovery.md\nchanged\nExit: 0']});
+ assert.equal(partial.files['/p/library/projects/demo/references/recovery.md'],undefined);
+ const failed=await loadedGuidance({manifest:first.manifest,read:options.read,commands:['cat references/recovery.md\nchanged recovery policy\nExit: 1']});
+ assert.equal(failed.files['/p/library/projects/demo/references/recovery.md'],undefined);
+});
+
+test('inapplicable stage owners retain hashes and refresh upon entering that stage',async()=>{
+ const {texts,options}=setup();
+ const review=await stageGuidance(options),repair=await stageGuidance({...options,stage:'repair',previous:review.manifest});
+ texts.set('/p/library/references/execution-guardrails.md','updated repair policy');
+ const back=await stageGuidance({...options,stage:'review',previous:repair.manifest});
+ assert.doesNotMatch(back.prompt,/updated repair policy|review policy/);
+ assert.ok(back.manifest.files['/p/library/references/execution-guardrails.md']);
+ const again=await stageGuidance({...options,stage:'repair',previous:back.manifest});
+ assert.match(again.prompt,/updated repair policy/);
+});
+
+test('conversation reuse keeps selected scope, authority, direction, policy line and transport compatible',async()=>{
+ const {compatibleConversation}=await import('../lib/stage-guidance.js');
+ const worker={agent:'codex',model:'chosen'},spec={scope:[{repo:'o/r'}],publish:false,standing:{id:'maintainer'},direction:'Only this PR'};
+ const run={threadId:'t',status:'completed',agent:'codex',model:'chosen',prIds:['p'],scope:['o/r'],permissions:{publish:false},standing:'maintainer',direction:'Only this PR',stageManifest:{version:1,files:{}}};
+ const opts={spec,worker,prIds:['p']};
+ assert.equal(compatibleConversation(run,opts),true);
+ assert.equal(compatibleConversation({...run,projectIds:['main-project']},{...opts,projectIds:['main-project']}),true,'a default project with a registered sibling line keeps its explicit identity');
+ assert.equal(compatibleConversation(run,{...opts,prIds:['q']}),false);
+ assert.equal(compatibleConversation(run,{...opts,spec:{...spec,publish:true}}),false);
+ assert.equal(compatibleConversation(run,{...opts,spec:{...spec,direction:'Another task'}}),false);
+ assert.equal(compatibleConversation(run,{...opts,spec:{...spec,scope:[{repo:'o/r',id:'v1',branch:'v1'}]}}),false);
+ assert.equal(compatibleConversation(run,{...opts,worker:{agent:'cursor',model:'chosen'}}),false);
+ assert.equal(compatibleConversation({...run,status:'running'},opts),false);
 });

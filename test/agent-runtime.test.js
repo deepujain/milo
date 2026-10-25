@@ -8,7 +8,7 @@ test('a Cursor team policy that disables Run Everything is recognised and explai
  assert.equal(cursorWriteBlocked('Cursor exited with code 1.'),false);
  assert.match(CURSOR_WRITE_BLOCKED,/Codex/);assert.doesNotMatch(CURSOR_WRITE_BLOCKED,/—/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const worker=runAgent\(\);assertCanWrite\(worker,spec\.readOnly&&!spec\.reviewTask\);/,'command runs refuse Cursor writes once the policy is known');
+ assert.match(server,/const worker=[^;]+;assertCanWrite\(worker,spec\.readOnly&&!spec\.reviewTask\);/,'command runs refuse Cursor writes once the policy is known');
  assert.match(server,/const worker=runAgent\(\);assertCanWrite\(worker,action!=='fix'\);/,'local fixes refuse Cursor writes once the policy is known');
  assert.match(server,/agentFailure\(worker,spec\.readOnly,e\.message\)/,'the raw Cursor error is replaced with the explanation');
 });
