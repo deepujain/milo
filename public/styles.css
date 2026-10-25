@@ -1241,6 +1241,8 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-sha b{position:absolute;left:13px;top:11px;transform:rotate(-45deg);transform-origin:left top;font:650 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap;background:var(--surface);padding:1px 3px;border-radius:3px}
 .jl-tl-stop{position:absolute;top:3px;bottom:3px;border-left:2px solid var(--ruby);z-index:3}
 .jl-tl-stop b{position:absolute;left:4px;top:2px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--ruby) 14%,var(--surface));color:var(--ruby-ink,var(--ruby));font-size:10px;font-weight:700;white-space:nowrap}
+.jl-tl-stop.past{border-left:2px dashed var(--muted,#8a8a99);opacity:.7}
+.jl-tl-stop.past b{background:color-mix(in srgb,var(--muted,#8a8a99) 14%,var(--surface));color:var(--muted,#8a8a99)}
 .jl-tl-end{position:absolute;top:3px;bottom:3px;border-left:2px dashed var(--ruby);z-index:3}.jl-tl-end.tone-pass{border-color:var(--emerald)}
 .jl-tl-end b{position:absolute;right:4px;bottom:2px;display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:var(--ruby);color:#fff;font-size:10px;font-weight:700;white-space:nowrap}.jl-tl-end.tone-pass b{background:var(--emerald)}.jl-tl-end.after b{right:auto;left:4px}
 .jl-tl-end b svg{width:9px;height:9px}
@@ -2215,6 +2217,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-rg-thru{position:absolute;width:0;margin-left:-.75px;border-left:1.5px solid var(--muted);opacity:.55;z-index:2}
 .jl-rg-thru[class*=' k-']{border-left-color:var(--tl-c,var(--muted));opacity:.75}
 .jl-rg-stop{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ruby);z-index:3}
+.jl-rg-stop.past{background:none;border-left:2px dashed var(--muted,#8a8a99);opacity:.7}
 .jl-rg-idle{position:absolute;top:8px;bottom:8px;border-radius:4px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--topaz) 30%,transparent) 0 4px,transparent 4px 8px)}
 .jl-rg-time{display:flex;flex-direction:column;padding:5px 6px 0;border-left:1px solid var(--line);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .jl-rg-time small{font-size:10px;opacity:.8}

@@ -4460,6 +4460,10 @@ function jlTimeline(pr,run=null){
   if(m&&Number.isFinite(Date.parse(p.at)))e2eStops.push({k:'e2e',at:Date.parse(p.at)-1,oid:m[1],label:'E2E failed',why:`The Goal read it and resumed the agent. ${m[2].slice(0,240)}`});}
  for(const st of e2eStops.sort((a,b)=>a.at-b.at)){const near=rows.flatMap(r=>r.stops).find(o=>o.k==='e2e'&&Math.abs(o.at-st.at)<15*6e4);
   if(near)Object.assign(near,{label:st.label,why:st.why});else within(st.at)?.stops.push(st);}
+ // An E2E failure on the head whose latest dispatch is now green was got past by a rerun: drawn, but no longer a failure.
+ if(!pr.issue&&!fails.length&&!busyE2E&&dispatchMembers(pr).length)for(const r of rows)for(const st of r.stops)
+  if(st.k==='e2e'&&st.oid&&pr.headRefOid?.startsWith(st.oid))Object.assign(st,{past:true,label:'E2E failed, rerun passed',why:`A rerun on the same commit passed. ${st.why||''}`.trim()});
+ const liveStops=r=>r.stops.filter(st=>!st.past);
  /* The repair ends at the turn's last push; what the agent does after it (PR description, a status read) changes no code
     on the PR, so it is drawn apart as the wrap-up rather than as repair the checks have not seen. */
  const pushTimes=laps.map(l=>Date.parse(l.at)).filter(Number.isFinite);
@@ -4509,8 +4513,8 @@ function jlTimeline(pr,run=null){
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
  const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;
   // A failure the round got past (a rerun went green and its Goal ended ready afterwards) no longer names the round.
-  const past=r.ended&&run?.goal?.end&&PASSED_END.has(run.goal.end.kind)&&(Date.parse(run.finishedAt)||0)>(r.stops.at(-1)?.at??Infinity);
-  if(r.stops.length&&!past)return {kind:'fail',text:r.stops.at(-1).label};
+  const stops=liveStops(r),past=r.ended&&run?.goal?.end&&PASSED_END.has(run.goal.end.kind)&&(Date.parse(run.finishedAt)||0)>(stops.at(-1)?.at??Infinity);
+  if(stops.length&&!past)return {kind:'fail',text:stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or kokoro restarting.'};
    if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?r.hookFail?{kind:'fail',text:'Push failed',why:r.hookFail.why}:{kind:'fail',text:'Failed',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
@@ -4519,7 +4523,7 @@ function jlTimeline(pr,run=null){
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
- const rowTone=r=>r.stops.length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
+ const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
  const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:TL_LEAD),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
@@ -4581,7 +4585,7 @@ function jlTimeline(pr,run=null){
    return `<i class="jl-rg-thru k-${k}" style="left:${b.x}%;${j<mid?`top:${reach}px;bottom:0`:`top:0;height:${reach}px`}"></i>`;}).join('');
   const cell=(r,k,j)=>{const segs=packed(r,k),n=Math.max(1,...segs.map(s=>s.lane+1));
    const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
-   const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
+   const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop${st.past?' past':''}" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
    return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
     // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
     return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${links(r,j,k)}${pushes}${stops}</div>`;};
@@ -4615,7 +4619,7 @@ function jlTimeline(pr,run=null){
       ${items.map(it=>runSeg(r,it)).join('')}
       ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
       ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
-      ${r.stops.map(st=>`<i class="jl-tl-stop" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
+      ${r.stops.map(st=>`<i class="jl-tl-stop${st.past?' past':''}" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
      </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
     ${done?`<i class="jl-tl-now landed" style="left:${x(now)}%" title="${esc(`Landed ${tlClock(now)}`)}"><b>Landed ${esc(tlClock(now))}</b></i>`:`<i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>${ticks.filter(t=>t>now).map(t=>`<i class="jl-tl-future-tick" style="left:${x(t)}%"></i>`).join('')}
