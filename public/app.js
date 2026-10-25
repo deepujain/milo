@@ -4531,13 +4531,19 @@ function jlTimeline(pr,run=null){
  const all=rows.flatMap(r=>Object.entries(r.cells)),work=f=>tlUnion(all.flatMap(([k,c])=>c.filter(s=>!s.point&&f(k,s)).map(s=>[s.a,s.b])));
  const hosted=work(k=>!['agent','ready'].includes(k)),agentWork=work((k,s)=>k==='agent'&&s.tone!=='wait'),busy=tlUnion([...hosted,...agentWork]);
  const sum=l=>l.reduce((t,[a,b])=>t+b-a,0),idleIn=(a,b)=>{const out=[];let cur=a;for(const [x,y] of [...busy.filter(([x,y])=>y>a&&x<b),[b,b]]){if(Math.max(a,x)-cur>=10*6e4)out.push([cur,Math.max(a,x)]);cur=Math.max(cur,Math.min(b,y));}return out;};
+ // Where each agent ended: its last round's row, unless it is still running.
+ rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
+  if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.goal?.end?.kind==='rfr'?'pass':'stop',why:run.goal?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
+ // A latest round that ended passed stops 15 minutes after its last activity, rather than running on as idle until
+ // something new starts a round.
+ const lastRow=rows.at(-1);
+ if(lastRow?.round&&lastRow.ended?.tone==='pass'){const segs=Object.entries(lastRow.cells).filter(([k])=>k!=='ready').flatMap(([,c])=>c);
+  if(!segs.some(s=>s.open)){const cap=Math.max(lastRow.ended.at,...segs.map(s=>s.b))+TL_AFTER;
+   if(cap<lastRow.to){lastRow.to=cap;for(const s of lastRow.cells.ready)s.b=Math.min(s.b,cap);}}}
  for(const r of rows){r.end=Math.max(r.to,...Object.values(r.cells).flat().map(s=>s.b));r.idle=idleIn(r.from,r.to);}
  const idle=rows.flatMap(r=>r.idle);
  // Time each station took across the rounds shown: its runs' union, and the agent's working time for Repair.
  const stageTime=k=>sum(k==='agent'?agentWork:work(kk=>kk===k));
- // Where each agent ended: its last round's row, unless it is still running.
- rows.forEach((r,i)=>{const run=r.round?.run;if(!run||run.status==='running'||rows[i+1]?.round?.run===run)return;const at=runEndAt(run);
-  if(Number.isFinite(at))r.ended={at,label:runEndLabel(run),tone:run.goal?.end?.kind==='rfr'?'pass':'stop',why:run.goal?.end?.reason||run.prNext?.[pr.number]?.reason||''};});
  // Self-improve and its apply runs come after landing: each is its own row past Land, kept out of repair, idle and rounds.
  if(done&&!pr.issue)rows.push(...state.runs.filter(r=>r.kind==='command'&&!prWork(r)&&r.startedAt&&runCoversPR(r,pr)).map(run=>{const a=Date.parse(run.startedAt),open=run.status==='running',b=Math.max(a,open?Date.now():Date.parse(run.finishedAt||run.lastActivityAt||run.startedAt)||a);
   return Number.isFinite(a)?{from:a,to:b,round:null,self:run,cells:{...Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),agent:[{a,b,open,tone:open?'run':'agent',run,label:run.intent==='self-apply'?'apply fixes':'self-improve'}]},pushes:[],stops:[],idle:[],end:b}:null;}).filter(Boolean).sort((p,q)=>p.from-q.from));

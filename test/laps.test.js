@@ -265,3 +265,10 @@ test('a repair tooltip says what it was fixing and what the agent reported doing
   assert.match(app,/review comments from \$\{people\.join\(', '\)\}\$\{asked\?' \(changes requested\)':''\}/);
   assert.match(app,/\$\{why\?`\\nFixing: \$\{why\}`:''\}\$\{did\?`\\nDone: \$\{did\}`:''\}/);
 });
+
+test('a latest round that ended passed stops 15 minutes after its last activity instead of running on as idle', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/if\(lastRow\?\.round&&lastRow\.ended\?\.tone==='pass'\)/,'only a round whose Goal ended passed');
+  assert.match(app,/if\(!segs\.some\(s=>s\.open\)\)\{const cap=Math\.max\(lastRow\.ended\.at,\.\.\.segs\.map\(s=>s\.b\)\)\+TL_AFTER;/,'and nothing in it still running');
+  assert.ok(app.indexOf('lastRow.to=cap')<app.indexOf('r.idle=idleIn(r.from,r.to)'),'idle is counted after the round is capped');
+});
