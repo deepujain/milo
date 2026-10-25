@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CAT_H,STEP} from '../public/cat-physics.js';
-import {LIVES,FOOD,HOP_X,HOP_Y,HANG,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
+import {LIVES,FOOD,HOP_X,HOP_Y,HANG,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,GOLD_MIN_W,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
 
 // The Rounds view of a PR as the timeline draws it: station lanes about 28 px apart, a quiet stretch between rounds.
 const segs=[{l:133,r:194,y:111,tone:'agent'},{l:229,r:246,y:111,tone:'agent'},{l:704,r:716,y:111},{l:1317,r:1575,y:111},{l:1606,r:1683,y:55,tone:'fail'},{l:1606,r:1829,y:83,tone:'pass'},{l:1908,r:1938,y:55}];
@@ -44,13 +44,17 @@ test('in the air it catches a rope, the arrows pump the swing, and Space lets go
   stepPlayer(p,{},STEP,c.bars,{ropes:[rope]});assert.equal(p.rope,null,'and it does not catch the same rope straight away');
 });
 
-test('cat food is placed the same way every time: more on failed bars, gold high over long ones, a piece at each rope', () => {
+test('cat food is sparse and the same every time: one piece a bar, two on a long failed one, gold over very long bars', () => {
   const c=course(),food=placeFood(c);
   assert.deepEqual(food,placeFood(course()),'the same course always has the same food');
-  const on=(b)=>food.filter(f=>f.kind==='kibble'&&f.y===b.y-14&&f.x>b.l&&f.x<b.r).length;
-  assert.equal(on(segs[4]),2,'a failed 77 px bar carries twice the kibble of a passing one');assert.equal(on({l:1683,r:1829,y:83}),2);
-  const gold=food.filter(f=>f.kind==='gold');assert.ok(gold.length>=3&&gold.every(f=>c.bars.some(b=>Math.abs(f.y-(b.y-CAT_H*2.2))<.01)));
-  assert.ok(c.ropes.length>0);for(const r of c.ropes)assert.ok(food.some(f=>f.x===r.x&&f.y===r.top+r.len+HANG*.5),'each rope carries a piece');
+  const kibble=food.filter(f=>f.kind==='kibble'),gold=food.filter(f=>f.kind==='gold');
+  const on=b=>kibble.filter(f=>f.y===b.y-14&&f.x>b.l&&f.x<b.r).length;
+  assert.equal(on({l:133,r:194,y:111}),1,'a bar gets one piece');assert.equal(on({l:1606,r:1683,y:55}),1,'a short failed bar too');
+  assert.equal(on({l:704,r:716,y:111}),0,'a bar too short to land on easily gets none');
+  assert.equal(placeFood({bars:[{l:0,r:200,y:100,tone:'fail'}]}).filter(f=>f.kind==='kibble').length,2,'a long failed bar gets two');
+  assert.ok(kibble.length<=c.bars.length+1,`no more than about one piece a bar (${kibble.length} for ${c.bars.length} bars)`);
+  assert.equal(gold.length,2,'gold only over the very long bars');assert.ok(gold.every(f=>c.bars.some(b=>b.r-b.l>=GOLD_MIN_W&&Math.abs(f.y-(b.y-CAT_H*2.2))<.01)));
+  assert.ok(!food.some(f=>c.ropes.some(r=>f.x===r.x)),'none at the ropes');
   assert.equal(points([{kind:'kibble'},{kind:'gold'},{kind:'kibble'}]),2*FOOD.kibble+FOOD.gold);
 });
 

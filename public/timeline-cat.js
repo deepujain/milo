@@ -331,7 +331,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return {sig:`${segs.length}:${view.scrollWidth}`,course:buildCourse(segs,{width:view.scrollWidth,height:view.clientHeight,inset:lw})};}
  function paintFood(){const c=g.course;
   track.style.width=`${c.width}px`;track.style.height=`${c.height}px`;
-  track.innerHTML=c.ropes.map(r=>`<b class="tl-rope" data-rope="${esc(r.key)}" style="left:${r.x.toFixed(1)}px;top:${r.top.toFixed(1)}px;height:${r.len.toFixed(1)}px"></b>`).join('')
+  track.innerHTML=c.ropes.map(r=>`<b class="tl-rope" data-rope="${esc(r.key)}" data-len="${r.len.toFixed(1)}" style="animation-delay:${(-(r.x%3.2)).toFixed(2)}s;left:${r.x.toFixed(1)}px;top:${r.top.toFixed(1)}px;height:${r.len.toFixed(1)}px"></b>`).join('')
    +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
    +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`;}
  function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}
@@ -365,8 +365,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
   else{const surf=surfacesOf(c);acc+=dt;
    while(acc>=STEP){const r=stepPlayer(g.p,keys,STEP,surf,{left:c.inset+CAT_W/2,right:c.width-CAT_W/2,ropes:c.ropes});keys.pressed=false;acc-=STEP;if(r.landed)landT=t;}
-   const held=g.p.rope?.key||null;if(held!==g.held){if(g.held)track.querySelector(`[data-rope="${CSS.escape(g.held)}"]`)?.style.removeProperty('transform');g.held=held;}
-   if(held)track.querySelector(`[data-rope="${CSS.escape(held)}"]`)?.style.setProperty('transform',`rotate(${(-g.p.th).toFixed(3)}rad)`);
+   const held=g.p.rope?.key||null,ropeEl=k=>track.querySelector(`[data-rope="${CSS.escape(k)}"]`);
+   if(held!==g.held){const was=g.held&&ropeEl(g.held);if(was){was.classList.remove('held');was.style.removeProperty('transform');was.style.height=`${was.dataset.len}px`;}g.held=held;}
+   if(held){const el=ropeEl(held);if(el){el.classList.add('held');el.style.height=`${g.p.ropeLen.toFixed(1)}px`;el.style.transform=`rotate(${(-g.p.th).toFixed(3)}rad)`;}}
    if(g.p.ground)g.safe={...safeSpot(g.p,g.p.ground),on:g.p.ground};
    const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
     if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}

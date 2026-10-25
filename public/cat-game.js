@@ -39,14 +39,14 @@ export function buildCourse(segs,{width,height,inset=0}){
 }
 export const surfacesOf=c=>c.bars;
 
-// Cat food, the same for a course every time: kibble along each bar (twice as much on a failed one), a gold piece high
-// over each long bar that takes a held jump, and a piece at each rope's tip.
+// Cat food, the same for a course every time and kept sparse: one piece on each bar long enough to land on, a second on
+// a long failed one, and a gold piece high over each very long bar that takes a held jump to reach.
+export const FOOD_MIN_W=40,GOLD_MIN_W=160;
 export function placeFood(c){
  const out=new Map(),add=(kind,x,y)=>{const id=`${kind}:${Math.round(x)}:${Math.round(y)}`;if(!out.has(id))out.set(id,{id,kind,x,y});};
- for(const b of c.bars){const w=b.r-b.l,n=Math.max(1,Math.floor(w/56))*(b.tone==='fail'?2:1);
-  for(let i=0;i<n;i++)add('kibble',b.l+(i+.5)*w/n,b.y-14);
-  if(w>=60)add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);}
- for(const r of c.ropes||[])add('kibble',r.x,r.top+r.len+HANG*.5);
+ for(const b of c.bars){const w=b.r-b.l;if(w<FOOD_MIN_W)continue;
+  if(b.tone==='fail'&&w>=120){add('kibble',b.l+w/3,b.y-14);add('kibble',b.l+2*w/3,b.y-14);}else add('kibble',(b.l+b.r)/2,b.y-14);
+  if(w>=GOLD_MIN_W)add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);}
  return [...out.values()].sort((a,b)=>a.x-b.x);
 }
 
