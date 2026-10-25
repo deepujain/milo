@@ -1,35 +1,47 @@
 /* Game mode: the Agent Timeline as a course. The cat runs and jumps under the same physics as on the timeline (cat-physics.js):
-   the bars are one-way platforms it jumps up through and lands on, the bottom of the timeline is the ground, and a long
-   stretch where nothing ran is a pit it falls out through. Cat food sits on and above the bars and along the ground; the
-   bowl at the right end (the newest round) clears the stage. Everything is in the course's own coordinates: x from the
-   left of the scrolled content, y from the top of the view; inset is the width of the sticky lane labels on the left. */
+   the bars are one-way platforms it jumps up through and lands on, and there is no ground: falling out of the bottom of
+   the timeline costs a life. It starts on the first bar and the bowl sits at the end of the last one; where the next bar
+   is too far or too high to jump to, small ledges bridge the gap so every stage can be finished. Cat food sits on and
+   above the bars. Everything is in the course's own coordinates: x from the left of the scrolled content, y from the top
+   of the view; inset is the width of the sticky lane labels on the left. */
 import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from './cat-physics.js';
 
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
-export const PIT_GAP=220,PIT_W=80,EDGE_SAFE=180,RUNWAY=120,FOOD={kibble:10,gold:25},CLEAR_BONUS=50;
+// The farthest and highest a ledge-to-ledge jump is asked to go, well inside a held running jump (about 167 and 109 px).
+// A short bar still gives a jump MIN_W px to land on, centred on the bar.
+export const HOP_X=96,HOP_Y=78,LEDGE_W=44,MIN_W=32,RUNWAY=120,FOOD={kibble:10,gold:25},CLEAR_BONUS=50;
+
+// The ledges that take the cat from bar a to bar b, none when a plain jump or a walk off the end gets there.
+export function bridge(a,b){
+ const apart=b.l>a.r,rise=a.y-b.y;
+ if(!apart&&rise<=HOP_Y)return [];
+ const sx=apart?a.r-8:Math.min(a.r-12,Math.max(a.l+12,b.l+18)),tx=apart?b.l+8:sx;
+ const n=Math.max(Math.ceil((tx-sx)/HOP_X),Math.ceil(Math.max(0,rise)/HOP_Y),1);
+ const out=[];for(let i=1;i<n;i++){const x=sx+(tx-sx)*i/n,y=a.y+(b.y-a.y)*i/n;
+  out.push({l:x-LEDGE_W/2,r:x+LEDGE_W/2,y,tone:'ledge',ledge:true,key:`ledge:${Math.round(x)}:${Math.round(y)}`});}
+ return out;
+}
 
 // The course from the timeline's bars, given as {l,r,y,tone} in course coordinates.
 export function buildCourse(segs,{width,height,inset=0}){
- const bars=segs.filter(s=>s.r-s.l>=10&&s.y>0&&s.y<height-8).map(s=>({l:s.l,r:s.r,y:s.y,tone:s.tone||'',key:`${Math.round(s.l)}:${Math.round(s.y)}`})).sort((a,b)=>a.l-b.l||a.y-b.y);
- const floorY=height-6,spans=[];
- for(const b of bars){const last=spans.at(-1);if(last&&b.l<=last.r)last.r=Math.max(last.r,b.r);else spans.push({l:b.l,r:b.r});}
- // A pit opens in the middle of a long stretch where nothing ran, narrow enough for a running jump.
- const pits=[];for(let i=1;i<spans.length;i++){const a=spans[i-1].r,z=spans[i].l;if(z-a<PIT_GAP)continue;const mid=(a+z)/2;
-  if(mid-PIT_W/2<inset+EDGE_SAFE||mid+PIT_W/2>width-EDGE_SAFE)continue;pits.push({l:mid-PIT_W/2,r:mid+PIT_W/2});}
- const floor=[];let at=0;for(const p of pits){floor.push({l:at,r:p.l});at=p.r;}floor.push({l:at,r:width});
- return {width,height,inset,floorY,bars,pits,floor,start:{x:inset+48,y:floorY},end:width-28};
+ const bars=segs.filter(s=>s.r-s.l>=10&&s.y>0&&s.y<height-8).map(s=>{const pad=Math.max(0,(MIN_W-(s.r-s.l))/2);return {l:s.l-pad,r:s.r+pad,y:s.y,tone:s.tone||'',key:`${Math.round(s.l)}:${Math.round(s.y)}`};}).sort((a,b)=>a.l-b.l||a.y-b.y);
+ const ledges=[],path=bars.length?[bars[0]]:[];
+ // The route: from each bar, on to the bar that starts soonest among those reaching further right.
+ for(let cur=bars[0];cur;){const next=bars.filter(b=>b.r>cur.r+8).sort((a,b)=>a.l-b.l||a.y-b.y)[0];if(!next)break;ledges.push(...bridge(cur,next));path.push(next);cur=next;}
+ const first=path[0],goal=path.at(-1);
+ return {width,height,inset,bars,ledges,path,goal,
+  start:first&&{x:first.l+Math.min(16,(first.r-first.l)/2),y:first.y,on:first},end:goal?goal.r-10:width-28};
 }
-export const surfacesOf=c=>[...c.floor.map(f=>({...f,y:c.floorY,floor:true,key:`floor:${Math.round(f.l)}`})),...c.bars];
+export const surfacesOf=c=>[...c.bars,...c.ledges];
 
 // Cat food, the same for a course every time: kibble along each bar (twice as much on a failed one), a gold piece high
-// over each long bar that takes a held jump, kibble along the ground and one over each pit.
+// over each long bar that takes a held jump, and a piece on each ledge.
 export function placeFood(c){
  const out=new Map(),add=(kind,x,y)=>{const id=`${kind}:${Math.round(x)}:${Math.round(y)}`;if(!out.has(id))out.set(id,{id,kind,x,y});};
  for(const b of c.bars){const w=b.r-b.l,n=Math.max(1,Math.floor(w/56))*(b.tone==='fail'?2:1);
   for(let i=0;i<n;i++)add('kibble',b.l+(i+.5)*w/n,b.y-14);
   if(w>=60)add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);}
- for(let x=(c.inset||0)+120;x<c.end-80;x+=180)if(!c.pits.some(p=>x>p.l-20&&x<p.r+20))add('kibble',x,c.floorY-14);
- for(const p of c.pits)add('kibble',(p.l+p.r)/2,c.floorY-64);
+ for(const l of c.ledges)add('kibble',(l.l+l.r)/2,l.y-14);
  return [...out.values()].sort((a,b)=>a.x-b.x);
 }
 
@@ -42,7 +54,8 @@ export function stepPlayer(p,input,dt,surf,{left=CAT_W/2,right=Infinity}={}){
  p.coyote=p.ground?COYOTE:Math.max(0,(p.coyote||0)-dt);
  p.drop=Math.max(0,(p.drop||0)-dt);
  let jumped=false,landed=false;
- if(input.down&&p.ground&&!p.ground.floor){p.dropKey=p.ground.key;p.drop=.25;p.ground=null;p.coyote=0;}
+ // Down only drops through to something below, so it is never a way to fall out of the course.
+ if(input.down&&p.ground&&surf.some(o=>o!==p.ground&&o.y>p.y+4&&p.x>=o.l&&p.x<=o.r)){p.dropKey=p.ground.key;p.drop=.25;p.ground=null;p.coyote=0;}
  if(p.buffer>0&&p.coyote>0){p.vy=-JUMP_V;p.ground=null;p.coyote=0;p.buffer=0;p.cut=false;jumped=true;}
  if(!input.jump&&p.vy<0&&!p.cut){p.vy*=JUMP_CUT;p.cut=true;}
  const clamp=()=>{if(p.x<left){p.x=left;p.vx=Math.max(0,p.vx);}else if(p.x>right){p.x=right;p.vx=Math.min(0,p.vx);}};
@@ -52,7 +65,7 @@ export function stepPlayer(p,input,dt,surf,{left=CAT_W/2,right=Infinity}={}){
   if(p.vy>0){const hit=landingOn(open,p.x,y0,p.y);if(hit){p.y=hit.y;p.vy=0;p.ground=hit;landed=true;}}}
  return {jumped,landed};
 }
-export const player=c=>({x:c.start.x,y:c.start.y,vx:0,vy:0,ground:null,coyote:0,buffer:0,drop:0,cut:true});
+export const player=c=>({x:c.start.x,y:c.start.y,vx:0,vy:0,ground:c.start.on||null,coyote:0,buffer:0,drop:0,cut:true});
 
 // The food the cat's body touches this step, marked as got.
 export function collect(p,food,got){
@@ -62,9 +75,9 @@ export function collect(p,food,got){
 }
 export const points=list=>list.reduce((n,f)=>n+(FOOD[f.kind]||0),0);
 export const fellOut=(p,c)=>p.y>c.height+CAT_H;
-export const cleared=(p,c)=>p.x>=c.end-6;
-// Where a lost life starts again: the last thing it stood on, a run-up back from the edge it fell from, so the next try
-// can take the jump at speed instead of standing at the lip.
+export const cleared=(p,c)=>Boolean(c.goal)&&p.ground?.key===c.goal.key&&p.x>=c.end-6;
+// Where a lost life starts again: the last bar or ledge it stood on, a run-up back from the edge it fell from, so the
+// next try can take the jump at speed instead of standing at the lip.
 export const safeSpot=(p,s)=>({x:Math.max(s.l+16,Math.min(s.r-RUNWAY,p.x)),y:s.y});
 // The stage after this PR in the row of PRs under the timeline, or null after the last one.
 export function nextStage(ids,current){const i=ids.indexOf(current);return i>=0&&i<ids.length-1?ids[i+1]:null;}
