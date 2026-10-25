@@ -28,14 +28,15 @@ export const CUTE={
  chirp:{ms:150,f0:[[0,900],[1,1300]],open:[[0,1800],[1,3600]],vol:.38},
  sad:{ms:700,f0:[[0,880],[.3,920],[1,560]],open:[[0,1000],[.3,3000],[1,900]],vol:.42,vib:22},
  hup:{ms:110,f0:[[0,430],[1,880]],open:[[0,1200],[1,2600]],vol:.22,air:.25,toneless:true},
- pat:{ms:90,f0:[[0,210],[1,110]],open:[[0,900],[1,500]],vol:.5,air:.5,thud:true},
+ pat:{ms:90,f0:[[0,210],[1,110]],open:[[0,900],[1,500]],vol:.5,air:.35,thud:true,toneless:true},
  nom:{ms:120,f0:[[0,520],[.5,600],[1,480]],open:[[0,700],[.5,1600],[1,700]],vol:.3,air:.6,crunch:true,toneless:true}
 };
 /* Its meows are real ones: four short public domain (CC0) recordings of cats asking for food, from the
-   "Micro Pack - Cat Meows" sound pack. Each call picks one and plays it a little higher or lower, a mew higher and
-   shorter, a chirp just the start of one. */
+   "Micro Pack - Cat Meows" sound pack, chosen for a clear, high meow (about 700 to 900 Hz) with no growl, and cut
+   above 350 Hz so no rumble is left. Each call picks one and plays it a little higher or lower, a mew higher and
+   shorter, a chirp just the start of one. Played slower than as recorded a meow turns to a growl, so none is. */
 export const MEOWS=[1,2,3,4].map(n=>`/sounds/meow-${n}.m4a`);
-export const MEOW={meow:{rate:[.97,1.07],gain:.5},mew:{rate:[1.14,1.26],gain:.4},sad:{rate:[.8,.88],gain:.38},trill:{rate:[1.22,1.32],gain:.3,cut:.34},chirp:{rate:[1.3,1.42],gain:.26,cut:.2}};
+export const MEOW={meow:{rate:[.97,1.07],gain:.5},mew:{rate:[1.14,1.26],gain:.4},sad:{rate:[.96,1],gain:.38},trill:{rate:[1.22,1.32],gain:.3,cut:.34},chirp:{rate:[1.3,1.42],gain:.26,cut:.2}};
 // Where a value is at fraction u through a list of [fraction, value] points.
 export function along(points,u){
  if(u<=points[0][0])return points[0][1];
@@ -51,11 +52,11 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  function load(){if(clips||!win.fetch)return;clips=[];for(const u of MEOWS)win.fetch(u).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>ctx.decodeAudioData(a)).then(b=>clips.push(b)).catch(()=>{});}
  function meow(name,{pitch=1,gain=1}={}){
   const m=MEOW[name];if(!m||!ready()||!clips?.length)return false;
-  const buf=clips[Math.floor(Math.random()*clips.length)],src=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime+.01;
+  const buf=clips[Math.floor(Math.random()*clips.length)],src=ctx.createBufferSource(),g=ctx.createGain(),hp=ctx.createBiquadFilter(),t=ctx.currentTime+.01;hp.type='highpass';hp.frequency.value=380;hp.Q.value=.6;
   src.buffer=buf;src.playbackRate.value=pitch*(m.rate[0]+Math.random()*(m.rate[1]-m.rate[0]));
   const len=Math.min(buf.duration,m.cut||buf.duration),end=t+len/src.playbackRate.value;
   g.gain.setValueAtTime(m.gain*gain,t);if(m.cut){g.gain.setValueAtTime(m.gain*gain,Math.max(t,end-.06));g.gain.linearRampToValueAtTime(0,end);}
-  src.connect(g).connect(ctx.destination);src.start(t,0,len+.01);return true;}
+  src.connect(hp).connect(g).connect(ctx.destination);src.start(t,0,len+.01);return true;}
  for(const e of ['pointerdown','keydown'])doc.addEventListener(e,wake,{capture:true,passive:true});
  const ready=()=>on&&ctx&&ctx.state==='running';
  function noise(sec){const n=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*sec),ctx.sampleRate),d=n.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){last=(last+.04*(Math.random()*2-1))/1.04;d[i]=last*3.5;}const src=ctx.createBufferSource();src.buffer=n;return src;}

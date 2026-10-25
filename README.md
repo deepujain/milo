@@ -140,8 +140,9 @@ journey, report and **Stop**, or download its report and full log.
   sagging a little under the cat while it stands there. Every step jiggles
   it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, climbs the
   timeline's upright lines like ropes (down to let go onto the bar below, or
-  up onto the bar above), scrolls to rounds out of view, and sometimes
-  falls out and comes back on one of its nine lives. It shares its time
+  up onto the bar above), and scrolls to rounds out of view. It never falls
+  out for good: a drop past the bottom lands it back on the nearest bar, and
+  it loses no life. It shares its time
   evenly between three places, staying a good while in each before moving on:
   the PR journey's stations, the timeline's bars (where it often heads for an
   edge and scrolls the rounds left or right), and the row of PR chips below

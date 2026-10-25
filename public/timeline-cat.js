@@ -35,7 +35,7 @@ export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
  sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],eat:[],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
-export const IDLE=[['wander',20],['explore',26],['pounce',10],['rope',22],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
+export const IDLE=[['wander',20],['explore',26],['pounce',10],['rope',22],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4]];
 export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
 export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
 
@@ -469,7 +469,6 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   else if(Math.random()<.3&&scout())return true;
   const a=pickWeighted(Math.random());
   if(a==='rope')return climb()||walkTo(rand(s.surf.l,s.surf.r));
-  if(a==='slip')return overEdge('slip')||act('look',1400);
   if(a==='scout')return scout()||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
   if(a==='mischief')return shove()||walkTo(rand(s.surf.l,s.surf.r));
@@ -551,7 +550,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  }
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
- function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
+ function fellOut(){if(s.leaving&&!s.comeback){el.hidden=true;hide();return;}
+  // It never falls for good: it lands back on the nearest bar in view, and loses no life.
+  const t=all.filter(p=>!p.floor).sort((a,c)=>Math.abs((a.l+a.r)/2-b.x)-Math.abs((c.l+c.r)/2-b.x))[0];
+  if(!t){el.hidden=true;hide();awayUntil=now()+1200;return;}
+  s.falling=false;s.hop=null;s.route=null;s.walk=null;b.x=Math.max(t.l+12,Math.min(t.r-12,b.x));b.y=t.y-CAT_H*1.4;b.vx=0;b.vy=0;s.mode='air';s.surf=null;pose('jump');caption('Phew!',1200);voice.call('mew');}
  function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())e.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.

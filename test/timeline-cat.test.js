@@ -255,7 +255,7 @@ test('tapping cycles its tricks, and a clicked bar sends it there after a wrong 
   assert.equal(typeof catVoice({win:{},doc:{addEventListener(){}},store:{getItem:()=>null,setItem(){}}}).scritch,'function');
 });
 
-test('it hangs off the end of a bar and drops onto one below, and a slip off an open end costs one of its nine lives', () => {
+test('the ends of bars: where a drop lands, and a fall below the timeline never costs a life', () => {
   // A staircase of rows as the timeline draws them: lower rows sit beside and below a bar's ends, not straight under them.
   const all=[{l:490,r:618,y:151},{l:626,r:712,y:119},{l:626,r:712,y:167},{l:392,r:421,y:275},{l:312,r:384,y:243},{l:411,r:482,y:243}];
   const from151=edgeSpots({l:490,r:618},151,all,{left:317,right:1109});
@@ -267,10 +267,10 @@ test('it hangs off the end of a bar and drops onto one below, and a slip off an 
   assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:317,right:1109}).slip.map(x=>x.side),[-1,1],'the ends of the lowest bar have nothing below');
   assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:390,right:1109}).slip.map(x=>x.side),[1],'an end at the edge of the view runs on out of sight, so it is not an edge');
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.match(js,/flyStep\(b,dt,s\.falling\?\[\]:/,'a slip is a real fall: no bar catches it');
-  assert.match(js,/if\(back\)\{lives=true;awayUntil=now\(\)\+rand\(1400,2400\);\}/,'it is gone a moment before it comes back');
-  assert.ok(NINE_LIVES.every(l=>/nine lives/i.test(l)));assert.match(js,/speakLine\(NINE_LIVES\[/);
-  assert.ok(IDLE.some(([a])=>a==='rope')&&IDLE.some(([a])=>a==='slip')&&IDLE.some(([a])=>a==='scout'));
+  assert.ok(!IDLE.some(([a])=>a==='slip'),'it never slips off on purpose');
+  assert.match(js,/b\.y=t\.y-CAT_H\*1\.4;b\.vx=0;b\.vy=0;s\.mode='air';s\.surf=null;pose\('jump'\);caption\('Phew!',1200\);/,'a fall out of the timeline lands it back on the nearest bar');
+  assert.doesNotMatch(js,/lives=true/,'and it loses no life');
+  assert.ok(IDLE.some(([a])=>a==='rope')&&IDLE.some(([a])=>a==='scout'));
 });
 
 test('a trick is named over its head, and the timeline scrolls when it heads for rounds out of sight', () => {
