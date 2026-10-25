@@ -149,9 +149,10 @@ journey, report and **Stop**, or download its report and full log.
   and before long climbs back up. The page scrolls to follow it, unless you
   have just scrolled yourself. Left alone, the stations spring back home. Tap it for its next
   trick (a caption names it) and double-click it to hear the PR's status line.
-  Double-click anywhere else and it plots a course there: a paw marker shows
-  the spot, and it gets there the long way round, with a wrong turn, a hop
-  or a trick on the way, and a little celebration when it makes it.
+  Double-click anywhere else to drop a fish there: it falls onto the surface
+  below, and the cat plots a course to it the long way round, with a wrong
+  turn, a hop or a trick on the way. There it eats the fish in a few bites,
+  does a trick, and says the PR's line.
   It meows, mews, trills and purrs in a voice synthesized the way a cat makes
   one: a soft buzzing throat through a mouth that opens and closes on the
   "m-ee-ow", with no sound files. Nothing pops up around it: **Nap** and **Sound** are in the menu beside the

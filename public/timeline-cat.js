@@ -22,18 +22,18 @@ export const MOODS=[['nap','Nap'],['thinking','Thinking'],['hype','Hype'],['sulk
 export const TOUCH=[['poke','Poke'],['drag','Drag'],['shake','Shake'],['say','Say a line']];
 // The pose each act is done from; the stylesheet moves the paws, head, ears and tail on top of it.
 export const BASE={hello:'sit',highfive:'upright',headscratch:'sit',stretch:'stretch',tickle:'back',facepalm:'sit',shrug:'upright',thumbsup:'upright',dance:'upright',bellydrum:'upright',slowclap:'upright',peekaboo:'sit',
- selfhug:'upright',flex:'upright',laugh:'sit',sneeze:'sit',nap:'sleep',thinking:'sit',hype:'upright',sulk:'sit',focus:'crouch',sad:'sit',poke:'stand',dizzy:'stand',groom:'sit',scratch:'stand',swat:'stand',look:'sit',say:'sit',beg:'sit'};
+ selfhug:'upright',flex:'upright',laugh:'sit',sneeze:'sit',nap:'sleep',thinking:'sit',hype:'upright',sulk:'sit',focus:'crouch',sad:'sit',poke:'stand',dizzy:'stand',groom:'sit',scratch:'stand',swat:'stand',look:'sit',say:'sit',beg:'sit',eat:'crouch'};
 // What an act shows besides the pose, at its moment: a speech bubble, a glyph that floats up from the head, a burst at
 // the paw, or a nudge to the body.
 const FX={hello:[[250,'say','Hi!']],highfive:[[650,'paw','\u2726']],headscratch:[[300,'head','~'],[1100,'head','~']],tickle:[[200,'say','hehe'],[1200,'say','hehehe!']],facepalm:[[500,'say','\u2026']],
  shrug:[[300,'say','meh']],thumbsup:[[500,'paw','\u2726'],[700,'say','nice']],dance:[[0,'head','\u266A'],[600,'head','\u266B'],[1200,'head','\u266A'],[1800,'head','\u266B'],[2400,'head','\u266A']],
  bellydrum:[[300,'paw','dum'],[900,'paw','dum'],[1500,'paw','dum!']],slowclap:[[700,'paw','clap'],[1400,'paw','clap'],[2100,'paw','clap']],peekaboo:[[1350,'say','boo!']],selfhug:[[400,'head','\u2665'],[900,'head','\u2665'],[1400,'head','\u2665']],
  flex:[[500,'paw','\u2727'],[900,'paw','\u2727'],[1300,'say','strong']],laugh:[[150,'say','ha ha'],[1100,'say','ha ha ha']],sneeze:[[1150,'say','achoo!'],[1150,'push',0]],poke:[[0,'head','!']],
- dizzy:[[0,'stars',0]],drag:[[0,'say','Grab me and drag me']],groom:[],swat:[],look:[],beg:[[200,'say','prrrt?']]};
+ dizzy:[[0,'stars',0]],eat:[[350,'say','nom'],[900,'say','nom nom'],[1450,'head','\u2665']],drag:[[0,'say','Grab me and drag me']],groom:[],swat:[],look:[],beg:[[200,'say','prrrt?']]};
 // What it says out loud during each act or mood, and when. A purr lasts until the act or mood ends.
 export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[300,'mrrp']],stretch:[[250,'yawn']],tickle:[[150,'trill'],[1150,'trill']],facepalm:[[450,'grumble']],
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
- sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
+ sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],eat:[[200,'mrrp'],[1500,'trill']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
 export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
 export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
@@ -183,11 +183,23 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const match=k=>all.find(p=>p.key===k);
  // The surface a spot on the page means: the one under it, else the nearest, a surface above the spot counting farther.
  function nearest(x,y){let best=null,d=Infinity;for(const p of all){if(p.floor)continue;const dx=Math.max(0,p.l-x,x-p.r),dy=p.y>=y-6?p.y-y:(y-p.y)*2.5,k=Math.hypot(dx,dy);if(k<d){d=k;best=p;}}return best;}
- // Where a double-click sent it: a marker on the spot until it gets there or gives up.
- let goalEl=null;
- function mark(q){if(!goalEl){goalEl=doc.createElement('i');goalEl.className='tl-cat-goal';goalEl.setAttribute('aria-hidden','true');doc.body.append(goalEl);}goalEl.hidden=false;goalEl.dataset.key=q.key;placeMark();}
- function placeMark(){if(!goalEl||goalEl.hidden)return;const q=s.quest;if(!q?.goof||!sc){goalEl.hidden=true;return;}const t=match(q.key);
+ /* A double-click drops a fish there: it falls from the pointer onto the surface below and waits. Getting there, the
+    cat eats it in a few bites, does a trick, and says its line. A trip that is given up or cut short takes the fish away. */
+ let goalEl=null,fish=null;
+ function mark(q,at){if(!goalEl){goalEl=doc.createElement('i');goalEl.className='tl-cat-goal';goalEl.setAttribute('aria-hidden','true');fish=doc.createElement('i');fish.className='tl-food tl-cat-fish';goalEl.append(fish);doc.body.append(goalEl);}
+  goalEl.hidden=false;fish.style.scale='';fish.classList.remove('got');s.feast=false;goalEl.style.transition='none';
+  if(at)goalEl.style.transform=`translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;void goalEl.offsetWidth;
+  goalEl.style.transition='transform .6s cubic-bezier(.3,1.55,.55,1)';later(650,()=>{if(goalEl)goalEl.style.transition='';});placeMark();}
+ function placeMark(){if(!goalEl||goalEl.hidden)return;const q=s.quest?.goof?s.quest:s.feast;if(!q||!sc){goalEl.hidden=true;return;}const t=match(q.key);
   goalEl.style.transform=`translate(${(sc.box.left+q.x).toFixed(1)}px,${(sc.box.top+(t?t.y:q.y)).toFixed(1)}px)`;}
+ // At the fish: a few bites, a trick, then the PR's line. The next step starts just before the last one ends.
+ function feast(trip){const q=s.feast={key:trip.key,x:trip.x,y:trip.y};s.face=q.x>=b.x?1:-1;caption('Fish!',1100);voice.call('meow');
+  if(!act('eat',1800)){s.feast=false;return false;}win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},9000);
+  [[420,.72],[900,.45],[1380,.2]].forEach(([ms,k])=>later(ms,()=>{if(s.act?.name==='eat'&&fish)fish.style.scale=String(k);}));
+  later(1760,()=>{if(fish)fish.classList.add('got');win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},400);
+   if(s.act?.name!=='eat')return;const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms))caption(label,ms);
+   later(ms-40,()=>{if(s.act?.name===name&&s.mode==='idle')readLine();});});
+  return true;}
  // The next hop of a route: walk to the takeoff, crouch, then leap with the launch the arc needs.
  function nextHop(){
   const next=s.route?.[0]&&(match(s.route[0].key)||all.find(p=>Math.abs(p.y-s.route[0].y)<4&&p.r>s.route[0].l&&p.l<s.route[0].r));
@@ -201,9 +213,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function goTo(target,goal={}){const r=route(all,s.surf,target);if(!r?.length)return false;s.route=r;s.goal=goal;return nextHop();}
  function quest(){
   const q=s.quest,t=match(q.key)||all.find(p=>!p.floor&&Math.abs(p.y-q.y)<4&&q.x>=p.l-4&&q.x<=p.r+4);if(!t){s.quest=null;return false;}
-  if(s.surf&&!s.surf.floor&&Math.abs(s.surf.y-t.y)<2){const w=span(s.surf);if(q.x>=w.l-2&&q.x<=w.r+2&&(s.surf.key!==t.key||Math.abs(b.x-q.x)>10)&&!q.walked){q.walked=true;if(walkTo(q.x))return true;}}
-  if(s.surf===t||s.surf?.key===t.key){if(Math.abs(b.x-q.x)>10&&!q.walked){q.walked=true;return walkTo(q.x);}s.quest=null;voice.call('trill');
-   if(q.goof){caption('Made it!',1600);voice.call('meow');return act(Math.random()<.5?'dance':'flex',Math.random()<.5?3000:2000);}return act('hello',1900);}
+  if(s.surf&&!s.surf.floor&&Math.abs(s.surf.y-t.y)<2){const w=span(s.surf);if(q.x>=w.l-2&&q.x<=w.r+2&&(s.surf.key!==t.key||Math.abs(b.x-q.x)>10)&&!q.walked){q.walked=true;if(walkTo(q.goof?q.x-(q.x>=b.x?1:-1)*CAT_W*.42:q.x))return true;}}
+  // To a fish it stops just short, facing it, rather than standing on it.
+  const to=q.goof?q.x-(q.x>=b.x?1:-1)*CAT_W*.42:q.x;
+  if(s.surf===t||s.surf?.key===t.key){if(Math.abs(b.x-to)>10&&!q.walked){q.walked=true;return walkTo(to);}s.quest=null;voice.call('trill');
+   if(q.goof)return feast(q);return act('hello',1900);}
   if(q.detours>0){q.detours--;const r=Math.random(),away=((t.l+t.r)/2>b.x?-1:1)*rand(40,90);
    if(q.goof&&r<.3){const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms)){caption(label,ms);return true;}}
    if(r<.35&&walkTo(b.x+away))return true;
@@ -424,7 +438,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -581,12 +595,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   tapTimer=win.setTimeout(()=>{tapTimer=0;trick();},TAP_GAP);});
  // A tap plays its next trick; it wakes up first if it is asleep, and a tap ends a mood.
  function trick(){if(s.mood){mood(null);return;}if(el.dataset.pose==='sleep'){endAct();act('stretch',1500);return;}
-  if(!['idle','walk','land'].includes(s.mode))return;const [name,label,ms]=REACTIONS[cycle%REACTIONS.length];cycle++;s.quest=null;if(act(name,ms))caption(label,ms);}
+  if(!['idle','walk','land'].includes(s.mode))return;const [name,label,ms]=REACTIONS[cycle%REACTIONS.length];cycle++;s.quest=null;s.feast=false;if(act(name,ms))caption(label,ms);}
  const busy=()=>g||el.hidden||!sc||['carry','peek'].includes(s.mode);
- function sendTo(t,x,goof=false){
+ function sendTo(t,x,goof=false,at=null){
   if(s.mood)mood(null);endAct();s.route=null;s.goal=null;if(s.mode==='walk')s.mode='idle';s.walk=null;
   s.quest={key:t.key,y:t.y,x:Math.max(t.l+10,Math.min(t.r-10,x)),goof,detours:goof?2+Math.floor(Math.random()*2):Math.random()<.8?1+(Math.random()<.45?1:0):0};
-  if(goof)mark(s.quest);s.face=x>=b.x?1:-1;glyph('head','!');voice.call('chirp');s.nextThink=now()+380;}
+  if(goof)mark(s.quest,at);s.face=x>=b.x?1:-1;glyph('head','!');voice.call('chirp');s.nextThink=now()+380;}
  doc.addEventListener('click',e=>{const seg=e.target.closest?.('.jl-tl-seg');if(!seg||busy())return;
   const r=seg.getBoundingClientRect(),x=e.clientX-sc.box.left,y=r.top-sc.box.top,t=all.find(p=>!p.floor&&Math.abs(p.y-y)<4&&x>=p.l-4&&x<=p.r+4);if(!t)return;
   sendTo(t,x);});
@@ -594,7 +608,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
     with a marker on it, goofing about on the way. Controls, text fields and anything with its own click action keep their double-click. */
  doc.addEventListener('dblclick',e=>{if(busy()||el.contains(e.target)||e.target.closest?.('button,a,input,textarea,select,label,[contenteditable],[data-do],.jl-cat-menu'))return;
   const x=e.clientX-sc.box.left,y=e.clientY-sc.box.top,t=nearest(x,y);if(!t)return;
-  const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true);});
+  const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true,{x:e.clientX,y:e.clientY});});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
  win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap',sound:voice.on}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),

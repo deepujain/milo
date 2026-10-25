@@ -205,14 +205,19 @@ test('up on the journey it stays a while bouncing the stations on their rope, go
   assert.match(js,/placeMark\(\);keepInView\(\);/);
 });
 
-test('a double-click off the cat sends it to the spot the long way round, with a marker there', () => {
+test('a double-click off the cat drops a fish there; it goes the long way round, eats it, does a trick and says its line', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu'\)\)return;/,'not on the cat or a control');
-  assert.match(js,/t=nearest\(x,y\);if\(!t\)return;/);assert.match(js,/sendTo\(t,x,true\);/);
+  assert.match(js,/t=nearest\(x,y\);if\(!t\)return;/);
   assert.match(js,/detours:goof\?2\+Math\.floor\(Math\.random\(\)\*2\):/,'it always goofs about on the way');
   assert.match(js,/if\(q\.goof&&r<\.3\)\{const \[name,label,ms\]=REACTIONS\[/,'a trick or two on the way');
-  assert.match(js,/if\(q\.goof\)\{caption\('Made it!',1600\);/);
-  assert.match(js,/if\(!q\?\.goof\|\|!sc\)\{goalEl\.hidden=true;return;\}/,'the marker goes once the trip ends');
+  assert.match(js,/if\(q\.goof\)return feast\(q\);/,'getting there, it has the fish');
+  assert.match(js,/const to=q\.goof\?q\.x-\(q\.x>=b\.x\?1:-1\)\*CAT_W\*\.42:q\.x;/,'stopping just short of it, facing it');
+  assert.match(js,/if\(!act\('eat',1800\)\)/);assert.equal(BASE.eat,'crouch');
+  assert.match(js,/\[\[420,\.72\],\[900,\.45\],\[1380,\.2\]\]/,'eaten in bites');
+  assert.match(js,/const \[name,label,ms\]=REACTIONS\[Math\.floor\(Math\.random\(\)\*REACTIONS\.length\)\];if\(act\(name,ms\)\)caption\(label,ms\);\n\s+later\(ms-40,\(\)=>\{if\(s\.act\?\.name===name&&s\.mode==='idle'\)readLine\(\);\}\);/,'then a trick, then its line');
+  assert.match(js,/const q=s\.quest\?\.goof\?s\.quest:s\.feast;if\(!q\|\|!sc\)\{goalEl\.hidden=true;return;\}/,'the fish goes once eaten or the trip is given up');
+  assert.match(js,/sendTo\(t,x,true,\{x:e\.clientX,y:e\.clientY\}\)/,'it drops from the pointer');
   assert.match(css,/\.tl-cat-goal\{position:fixed;[^}]*pointer-events:none/);
 });
 
@@ -245,7 +250,7 @@ test('it hangs off the end of a bar and drops onto one below, and a slip off an 
 
 test('a trick is named over its head, and the timeline scrolls when it heads for rounds out of sight', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(js,/const \[name,label,ms\]=REACTIONS\[cycle%REACTIONS\.length\];cycle\+\+;s\.quest=null;if\(act\(name,ms\)\)caption\(label,ms\)/);
+  assert.match(js,/const \[name,label,ms\]=REACTIONS\[cycle%REACTIONS\.length\];cycle\+\+;s\.quest=null;s\.feast=false;if\(act\(name,ms\)\)caption\(label,ms\)/);
   assert.match(js,/bubble\.offsetHeight-12-over/,'a speech bubble sits above the caption');assert.match(css,/\.tl-cat-cap\{position:fixed/);
   assert.match(js,/v\.scrollBy\?\.\(\{left:heading\*Math\.min\(room,v\.clientWidth\*\.45\),behavior:'smooth'\}\)/);
   assert.match(js,/b\.x-=d;if\(s\.walk\)s\.walk\.x-=d;/,'the bars carry it along as the timeline scrolls');
