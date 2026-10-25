@@ -144,26 +144,28 @@ journey, report and **Stop**, or download its report and full log.
   evenly between three places, staying a good while in each before moving on:
   the PR journey's stations, the timeline's bars (where it often heads for an
   edge and scrolls the rounds left or right), and the row of PR chips below
-  the timeline, which it drops down to and leaps back up from. The PR chips,
-  the key's boxes, the header's controls and the stations' pills are loose
-  chips: landing knocks one down and along, each step nudges it, and from the
+  the timeline, which it drops down to and leaps back up from. The PR chips
+  and the stations' pills are loose chips (the key's boxes and the header's
+  controls are perches that stay put): landing knocks one down and along, each step nudges it, and from the
   end of one the cat shoves the next, which knocks the rest of the row on
   before they all slide back home. Moving a chip changes nothing it stands
   for. The stations hang on the journey's line like beads on a rope: each one
   it lands on bounces and tugs its neighbours, and at some it stops to swat
   the station about and haul the line down, dragging the stations either side
   out of place. The page scrolls up and down to follow it, unless you have
-  just scrolled yourself. Left alone, the stations spring back home. Tap it for its next
+  just scrolled yourself; then it makes for whichever place is in view and
+  plays there. Left alone, the stations spring back home. Tap it for its next
   trick (a caption names it) and double-click it to hear the PR's status line.
   Double-click anywhere else to drop a fish there: it falls onto the surface
   below, and the cat plots a course to it the long way round, with a wrong
   turn, a hop or a trick on the way. There it eats the fish in a few bites,
   does a trick, and says the PR's line.
-  Its sounds are the theme music: with the music on, each landing on a box
-  plays a light note in the style's own instrument and scale, higher the
-  higher it lands, and eating, tricks and its line get short phrases, all on
-  the beat. The loop plays quietly underneath so these stay clear. With the
-  music off it is silent. Nothing pops up around it: **Nap** is in the menu beside the
+  With the music on, the cat makes its own cute kitten sounds up front: a
+  high little mew or meow, a hup as it jumps, a soft pat as it lands and a
+  nom for each bite, synthesized with no sound files. Tricks and its line get
+  short phrases in the style's own instrument, on the beat, and the loop plays
+  quietly underneath so all of these stay clear. With the music off it is
+  silent. Nothing pops up around it: **Nap** is in the menu beside the
   timeline's **Play game** button, which turns the Rounds view into a course:
   jump the bars with Space, eat the food, and each PR is a stage.
 

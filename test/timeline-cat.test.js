@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,covered,PICK_UP,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
 import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
-import {CALLS,along,catVoice} from '../public/cat-voice.js';
+import {CUTE,CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
 import {EventEmitter} from 'node:events';
@@ -99,9 +99,14 @@ test('the cat has a voice: each sound it makes is defined, and on the page it so
   assert.match(app,/startTimelineCat\(\{reducedMotion,waiting:\(\)=>pageStyle\(\)==='game',music,/,'its sounds come from the page music');
   assert.match(js,/const voice=\{cue:\(n,o\)=>Boolean\(music\?\.cue\?\.\(n,o\)\)/);assert.match(js,/purrOn\(\)\{\},purrOff\(\)\{\}/,'no heavy purr');
   assert.match(js,/speak:t=>music\?\.on\?speech\.speak\(t\):Promise\.resolve\(false\)/,'its line is read only with the music on');
-  assert.match(js,/voice\.cue\('hop',\{height:\(sc\.floor-hit\.y\)\/\(sc\.floor\+320\)\}\)/,'a note as it lands, higher the higher it is');
+  assert.match(js,/sfx:\(n,o\)=>Boolean\(music\?\.on&&speech\.cute\(n,o\)\)/,'its own kitten sounds, only with the music on');
+  assert.match(js,/voice\.sfx\('pat',\{gain:hard\?1:\.75\}\)/,'a soft pat as it lands');assert.match(js,/voice\.sfx\('hup',/,'a hup as it jumps');
+  assert.match(js,/caption\('Fish!',1100\);voice\.call\('meow'\);/,'a meow for the fish');
+  for(const n of ['mew','meow','trill','chirp','sad','hup','pat','nom'])assert.ok(CUTE[n],`${n} is a kitten sound`);
+  assert.ok(along(CUTE.mew.f0,.35)>along(CUTE.mew.f0,0)&&along(CUTE.mew.f0,1)<along(CUTE.mew.f0,.35)&&along(CUTE.mew.f0,0)>=700,'a high mew that rises and falls');
+  const kv=catVoice({win:{},doc:{addEventListener(){}},store:{getItem:()=>'on',setItem(){}}});assert.equal(kv.cute('mew'),false,'silent until the page has had a click');
   assert.match(js,/if\(TRICKS\.has\(name\)\)voice\.cue\('trick'\);else sound\(name\);/,'a flourish for a trick');
-  assert.match(js,/fish\.style\.scale=String\(k\);voice\.cue\('bite'\);/,'a bite for each bite');
+  assert.match(js,/fish\.style\.scale=String\(k\);voice\.sfx\('nom',/,'a nom for each bite');
   assert.match(js,/function readLine\(\)\{if\(s\.mood\)mood\(null\);voice\.cue\('line'\);/);
   assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-voice\.js':'cat-voice\.js'/);
 });
@@ -214,8 +219,8 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   assert.match(js,/el\.style\.rotate=`\$\{w\.th\.toFixed\(4\)\}rad`/);
   assert.match(js,/dip=plank\?tiltAt\(plank,b\.x\):0/,'the cat sits on the tilted top and leans with it');
   assert.match(js,/if\(s\.surf\?\.li\)kick\(s\.surf\.li,-L\.vy\*\.35,-L\.vx\);/,'and pushing off one kicks it back');
-  assert.match(js,/if\(gem&&gem\.top<80&&Date\.now\(\)-userScrollAt>4000\)\{win\.scrollBy/,'the page scrolls the journey into view to climb up');
-  assert.match(js,/function keepInView\(\)\{[^\n]*t-userScrollAt<4000\)return;/,'and follows the cat, but never fights the user scrolling');
+  assert.match(js,/if\(gem&&gem\.top<80&&Date\.now\(\)-userScrollAt>FOLLOW_USER\)\{pageScrollAt=Date\.now\(\)\+1400;win\.scrollBy/,'the page scrolls the journey into view to climb up');
+  assert.match(js,/function keepInView\(\)\{[^\n]*t-userScrollAt<FOLLOW_USER\)return;/,'and follows the cat, but never fights the user scrolling');
   assert.match(js,/placeMark\(\);keepInView\(\);/);
 });
 
@@ -275,7 +280,7 @@ test('it climbs from the bars onto the key boxes, then up to the stations, and d
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.ok(IDLE.some(([a])=>a==='mischief'),'mischief is one of the things it does');
   assert.match(js,/doc\.querySelectorAll\(CHIP_ROW\)\.forEach/,'the boxes of the timeline key are the first step up');
-  assert.match(js,/perch:'box',chip:e,key:`perch:box:\$\{i\}`/);assert.doesNotMatch(js,/perch:'card'/,'not the top edge of the timeline card');
+  assert.match(js,/perch:'box',key:`perch:box:\$\{i\}`/);assert.doesNotMatch(js,/perch:'card'/,'not the top edge of the timeline card');
   assert.match(js,/perch:'gem',li,station:at,key:`perch:gem:\$\{at\}`/);assert.match(js,/perch:'chip',li,chip:li\.querySelector\('\.jl-label small'\),station:at,key:`perch:chip:\$\{at\}`/,'then a station subtitle, then its diamond');
   assert.match(js,/if\(s\.goal\?\.mischief&&s\.surf\?\.perch==='gem'\)\{s\.goal=null;mess\(\);return;\}/,'on the diamond it messes with the station');
   assert.match(js,/if\(len>z\.rest\)\{const f=ROPE\.rope\*\(len-z\.rest\)\/len;/,'a taut rope drags the next station along');
@@ -309,7 +314,9 @@ test('the pills are loose chips: knocked along they slide back home, bounce, and
   assert.match(js,/if\(hit\.chip\)nudge\(hit\.chip,/,'landing knocks it');assert.match(js,/if\(s\.surf\?\.chip\)nudge\(s\.surf\.chip,-L\.vx\*\.3,-L\.vy\*\.15\);/,'pushing off kicks it');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.chip&&t>=\(s\.stepAt\|\|0\)\)/,'each step nudges it');
   assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find/,'the cat rides the chip it stands on');
-  assert.match(js,/if\(s\.surf\?\.perch==='box'&&Math\.random\(\)<\.55&&shove\(\)\)return true;/,'up on a chip it shoves the next one');
+  assert.match(js,/function shove\(\)\{const here=s\.surf;if\(here\?\.perch!=='pick'\)return false;/,'it shoves PR chips, and leaves the timeline header still');
+  assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(PICKS\)\]\.map\(homeOf\)/);
+  assert.match(js,/if\(Date\.now\(\)-userScrollAt<FOLLOW_USER\)\{const v=inView\(\);if\(!v\[s\.zone\]\)\{const z=v\[here\]\?here:/,'scrolled away, it makes for what is in view');
   assert.match(js,/unwobAll\(\);unchipAll\(\);/,'and every chip goes home when it leaves');
 });
 

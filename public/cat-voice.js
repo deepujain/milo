@@ -18,6 +18,19 @@ export const CALLS={
  protest:{ms:800,f0:[[0,520],[.3,760],[.7,700],[1,450]],f1:[[0,420],[.3,1050],[1,600]],f2:[[0,1800],[.3,2200],[1,1200]],f3:[[0,2900],[1,2600]],open:[[0,700],[.25,4200],[.8,3000],[1,900]],vol:.8,vib:7,breath:.16},
  yawn:{ms:1000,f0:[[0,440],[.3,540],[1,270]],f1:[[0,500],[.35,1000],[1,420]],f2:[[0,1500],[.4,1300],[1,800]],f3:[[0,2600],[1,2300]],open:[[0,800],[.35,3000],[1,600]],vol:.45,breath:.3}
 };
+/* The kitten sounds the cat makes on the page: high, round and short, a pure little voice (its pitch, a soft octave
+   above and a trace of the next) gliding up and back down, with a mouth that opens on the "m" and closes on the "w".
+   hup is the push-off of a jump, pat a soft landing, nom a nibble. */
+export const CUTE={
+ mew:{ms:300,f0:[[0,820],[.35,1180],[1,900]],open:[[0,900],[.3,3600],[1,1400]],vol:.55,vib:14},
+ meow:{ms:560,f0:[[0,700],[.28,1080],[.62,980],[1,640]],open:[[0,800],[.25,3800],[.7,2600],[1,900]],vol:.6,vib:18},
+ trill:{ms:360,f0:[[0,760],[1,1040]],open:[[0,1400],[1,3000]],vol:.4,trill:24},
+ chirp:{ms:150,f0:[[0,900],[1,1300]],open:[[0,1800],[1,3600]],vol:.38},
+ sad:{ms:700,f0:[[0,880],[.3,920],[1,560]],open:[[0,1000],[.3,3000],[1,900]],vol:.42,vib:22},
+ hup:{ms:110,f0:[[0,430],[1,880]],open:[[0,1200],[1,2600]],vol:.22,air:.25},
+ pat:{ms:90,f0:[[0,210],[1,110]],open:[[0,900],[1,500]],vol:.5,air:.5,thud:true},
+ nom:{ms:120,f0:[[0,520],[.5,600],[1,480]],open:[[0,700],[.5,1600],[1,700]],vol:.3,air:.6,crunch:true}
+};
 // Where a value is at fraction u through a list of [fraction, value] points.
 export function along(points,u){
  if(u<=points[0][0])return points[0][1];
@@ -60,6 +73,19 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
   if(c.trill){const lfo=ctx.createOscillator(),d=ctx.createGain(),am=ctx.createGain();am.gain.value=.6;lfo.frequency.value=c.trill;d.gain.value=.4;lfo.connect(d).connect(am.gain);env.disconnect();env.connect(am).connect(out);lfo.start(t);lfo.stop(end);}
   src.start(t);src.stop(end+.02);
  }
+ function cute(name,{pitch=1,gain=1}={}){
+  const c=CUTE[name];if(!c||!ready())return false;
+  const t=ctx.currentTime+.01,ms=c.ms*(0.92+Math.random()*.16),p=pitch*(0.95+Math.random()*.1),end=t+ms/1000,steps=24;
+  const env=ctx.createGain(),mouth=ctx.createBiquadFilter(),out=master();mouth.type='lowpass';mouth.Q.value=.7;mouth.connect(env).connect(out);
+  const voices=c.thud?[[1,'sine',1]]:[[1,'sine',1],[2,'sine',.28],[3,'triangle',.06]],oscs=voices.map(([h,type,g])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=type;og.gain.value=g;o.connect(og).connect(mouth);return [o,h];});
+  for(let i=0;i<=steps;i++){const u=i/steps,at=t+u*ms/1000,f=along(c.f0,u)*p;for(const [o,h] of oscs)o.frequency.linearRampToValueAtTime(f*h,at);mouth.frequency.linearRampToValueAtTime(along(c.open,u),at);}
+  if(c.vib){const lfo=ctx.createOscillator(),d=ctx.createGain();lfo.frequency.value=6;d.gain.value=c.vib;for(const [o] of oscs)d.connect(o.detune);lfo.connect(d);lfo.start(t);lfo.stop(end);}
+  const g=env.gain,v=c.vol*gain,att=c.thud||c.crunch?.004:.03;g.setValueAtTime(0,t);g.linearRampToValueAtTime(v,t+att);g.setTargetAtTime(0,end-ms/1000*(c.thud?.8:.35),ms/1000*(c.thud?.25:.12));
+  if(c.trill){const lfo=ctx.createOscillator(),d=ctx.createGain(),am=ctx.createGain();am.gain.value=.65;lfo.frequency.value=c.trill;d.gain.value=.35;lfo.connect(d).connect(am.gain);env.disconnect();env.connect(am).connect(out);lfo.start(t);lfo.stop(end);}
+  if(c.air){const air=noise(ms/1000+.05),f=ctx.createBiquadFilter(),ag=ctx.createGain();f.type=c.thud?'lowpass':'bandpass';f.frequency.value=c.thud?700:c.crunch?2400:1800;f.Q.value=c.crunch?3:.8;
+   ag.gain.setValueAtTime(c.air*gain,t);ag.gain.setTargetAtTime(0,t+.01,c.crunch?.018:.03);air.connect(f).connect(ag).connect(out);air.start(t);air.stop(end+.05);}
+  for(const [o] of oscs){o.start(t);o.stop(end+.15);}
+  return true;}
  function hiss(){}
  function sneeze(){if(!ready())return;call('chirp',{pitch:1.1});const t=ctx.currentTime+.2,src=noise(.2),f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='bandpass';f.frequency.value=1800;f.Q.value=.7;
   const end=envelope(g,t,170,.5);src.connect(f).connect(g).connect(master());src.start(t);src.stop(end);}
@@ -89,5 +115,5 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  // Loads the neural voice ahead of the first line, so that line is not slow.
  function warm(){if(on&&win.fetch)win.fetch('/api/cat/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'Meow.'})}).catch(()=>{});}
  function setOn(v){on=Boolean(v);try{store?.setItem(KEY,on?'on':'off');}catch{}if(!on){purrOff();stopTalk();}else wake();return on;}
- return {call,hiss,sneeze,scritch,purrOn,purrOff,speak,warm,stopTalk,get on(){return on;},setOn,get ready(){return ready();}};
+ return {call,cute,hiss,sneeze,scritch,purrOn,purrOff,speak,warm,stopTalk,get on(){return on;},setOn,get ready(){return ready();}};
 }

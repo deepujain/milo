@@ -84,7 +84,7 @@ export const PHRASES={
 };
 const CUE_GAP=.09;
 // The loop is a bed under the cat's cues, which play at full level so its hops, bites and tricks stay clear.
-export const BED=.4;
+export const BED=.2;
 // The loop that plays for a page style. Normal is the default page style, so anything unknown plays its loop.
 export const loopFor=style=>Object.hasOwn(LOOPS,style)?style:'normal';
 export function savedMusic(storage){try{return storage?.getItem(MUSIC_KEY)==='on';}catch{return false;}}
