@@ -340,16 +340,17 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
     rocks back past level, wobbles a few times smaller each time, and settles, sagging a little under the cat while it
     stands there. Pushing off kicks it, every step jiggles it, and a wave runs out along it from under the cat's feet.
     The cat rides it, tilting with it. */
- const WOB={k:170,c:3.4,tk:190,tc:3.2,sub:1/240,push:.22,most:170,spin:.42,sag:2.2,lean:.012,end:9,amp:2.6,len:150,wave:84,hz:3.2,fade:1.6};
+ const WOB={k:170,c:3.4,tk:190,tc:3.2,sub:1/240,push:.22,most:170,spin:.42,sag:2.2,lean:.012,end:9,amp:2,len:150,wave:84,hz:3.2,fade:1.6,stepWave:.12};
  const wob=new Map(),barIds=new WeakMap();let barN=0;
  const barKey=e=>{let id=barIds.get(e);if(!id){id=++barN;barIds.set(e,id);}return `bar:${id}`;};
  // Where the bar is without its tilt: the box of a rotated bar grows, but its centre stays put.
  function barRect(e){const r=e.getBoundingClientRect();if(!wob.has(e))return r;const cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,W=e.offsetWidth,H=e.offsetHeight;
   return {left:cx-W/2,right:cx+W/2,top:cy-H/2,width:W};}
- function jiggle(el,vy,x){if(!el?.isConnected||reducedMotion())return;const w=wob.get(el)||{y:0,v:0,th:0,om:0,a:0,x0:x,t0:now(),cx:x,W:el.offsetWidth||100};
+ function jiggle(el,vy,x,step=false){if(!el?.isConnected||reducedMotion())return;const w=wob.get(el)||{y:0,v:0,th:0,om:0,a:0,x0:x,t0:now(),cx:x,W:el.offsetWidth||100};
   const r=barRect(el);w.cx=(r.left+r.right)/2-sc.box.left;w.W=el.offsetWidth||w.W;
   const J=Math.max(-WOB.most,Math.min(WOB.most,vy*WOB.push));w.v+=J;w.om+=J*(x-w.cx)*6/(w.W*w.W)*WOB.spin;
-  const hit=Math.min(1,Math.abs(vy)/650);if(hit>w.a*.5){w.x0=x;w.t0=now();}w.a=Math.min(1,w.a+hit);wob.set(el,w);}
+  // A step only stirs a faint ripple; a landing sends a real wave.
+  const hit=Math.min(1,Math.abs(vy)/650)*(step?.25:1);if(!step&&hit>w.a*.5||w.a<.03){w.x0=x;w.t0=now();}w.a=Math.min(step?Math.max(w.a,WOB.stepWave):1,w.a+hit);wob.set(el,w);}
  // How far the bar's top under x sits below its middle, from its tilt.
  const tiltAt=(w,x)=>(x-w.cx)*Math.tan(w.th);
  function wobStep(dt){if(!wob.size||!dt)return;const t=now();
@@ -500,7 +501,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
   if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){const back=s.comeback;el.hidden=true;hide();if(back&&want())enter();}return;}
-  if(s.mode==='walk'&&s.surf?.el&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=RUN?190:s.walk.pace>=TROT?240:300);jiggle(s.surf.el,s.walk.pace>=RUN?150:s.walk.pace>=TROT?110:80,b.x);}
+  if(s.mode==='walk'&&s.surf?.el&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=RUN?190:s.walk.pace>=TROT?240:300);jiggle(s.surf.el,s.walk.pace>=RUN?80:s.walk.pace>=TROT?60:45,b.x,true);}
   if(s.mode==='walk'&&s.surf?.chip&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=TROT?220:300);nudge(s.surf.chip,0,12);}
   if(s.mode==='walk'){const r=walkStep(b.x,b.vx,s.walk.x,s.walk.pace,dt);b.x=r.x;b.vx=r.v;if(Math.abs(r.v)>8)s.face=r.v>0?1:-1;if(r.done)arrived();return;}
   b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;

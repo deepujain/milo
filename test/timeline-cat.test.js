@@ -210,6 +210,8 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
   assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.el&&t>=\(s\.stepAt\|\|0\)\)/,'each step jiggles the bar');
+  assert.match(js,/jiggle\(s\.surf\.el,s\.walk\.pace>=RUN\?80:s\.walk\.pace>=TROT\?60:45,b\.x,true\);/);
+  assert.match(js,/w\.a=Math\.min\(step\?Math\.max\(w\.a,WOB\.stepWave\):1,w\.a\+hit\)/,'but steps only stir a faint ripple, however long it walks');
   assert.match(js,/el\.style\.clipPath=`polygon\(\$\{top\.concat\(bot\)\.join\(','\)\}\)`/,'a wave runs along the bar');
   assert.match(js,/else if\(s\.surf\?\.el\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)b\.y\+=p\.y-s\.surf\.y;\}/,'and the cat rides the bounce');
   assert.match(js,/clearTimers\(\);ropeReset\(\);unwobAll\(\);/);
