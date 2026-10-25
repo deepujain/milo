@@ -206,7 +206,7 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]';/,'the PR chips are a play area');
   assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{i\}`/,'loose chips like the others');
   assert.match(js,/through:next\.y>s\.surf\.y\+6&&\(\(next\.perch==='pick'&&s\.surf\.perch!=='pick'\)\|\|\(s\.surf\.perch&&s\.surf\.perch!=='pick'\)\)\?next\.y-2:null/,'it drops through the bottom of the timeline to them, and down between the key pills');
-  assert.match(js,/if\(!hit&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
+  assert.match(js,/if\(!hit&&b\.vy>0&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
   assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
   assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.el&&t>=\(s\.stepAt\|\|0\)\)/,'each step jiggles the bar');
@@ -268,7 +268,11 @@ test('the ends of bars: where a drop lands, and a fall below the timeline never 
   assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:390,right:1109}).slip.map(x=>x.side),[1],'an end at the edge of the view runs on out of sight, so it is not an edge');
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.ok(!IDLE.some(([a])=>a==='slip'),'it never slips off on purpose');
-  assert.match(js,/b\.y=t\.y-CAT_H\*1\.4;b\.vx=0;b\.vy=0;s\.mode='air';s\.surf=null;pose\('jump'\);caption\('Phew!',1200\);/,'a fall out of the timeline lands it back on the nearest bar');
+  assert.match(js,/L=launch\(b,to,\{maxUp:Infinity,maxVx:Infinity\}\);[\s\S]{0,80}s\.mode='air';s\.surf=null;b\.vx=L\.vx;b\.vy=L\.vy;/,'a fall out of the timeline springs it back up onto the nearest bar, in sight');
+  assert.doesNotMatch(js,/b\.y=t\.y-CAT_H\*1\.4/,'it is never moved there out of sight');
+  assert.match(js,/s\.falling\?all\.filter\(p=>p\.y>s\.fallFrom\+8\)/,'a slip lands on a bar below');
+  assert.match(js,/if\(!t\)\{if\(!late\)return act\('look',600\);s\.quest=null;return false;\}/,'a fish target missing for a moment keeps the fish');
+  assert.match(js,/else if\(el\.hidden\|\|\(lostAt\|\|=now\(\)\)\+LOST_MS<now\(\)\)sc=null;/,'a timeline missing for a moment only pauses the cat');
   assert.doesNotMatch(js,/lives=true/,'and it loses no life');
   assert.ok(IDLE.some(([a])=>a==='rope')&&IDLE.some(([a])=>a==='scout'));
 });

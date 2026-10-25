@@ -202,7 +202,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function nearest(x,y){let best=null,d=Infinity;for(const p of all){if(p.floor)continue;const dx=Math.max(0,p.l-x,x-p.r),dy=p.y>=y-6?p.y-y:(y-p.y)*2.5,k=Math.hypot(dx,dy);if(k<d){d=k;best=p;}}return best;}
  /* A double-click drops a fish there: it falls from the pointer onto the surface below and waits. Getting there, the
     cat eats it in a few bites, does a trick, and says its line. A trip that is given up or cut short takes the fish away. */
- let goalEl=null,fish=null;
+ let goalEl=null,fish=null;const QUEST_WAIT=12000;
  function mark(q,at){if(!goalEl){goalEl=doc.createElement('i');goalEl.className='tl-cat-goal';goalEl.setAttribute('aria-hidden','true');fish=doc.createElement('i');fish.className='tl-food tl-cat-fish';goalEl.append(fish);doc.body.append(goalEl);}
   goalEl.hidden=false;fish.style.scale='';fish.classList.remove('got');s.feast=false;goalEl.style.transition='none';
   if(at)goalEl.style.transform=`translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;void goalEl.offsetWidth;
@@ -231,8 +231,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return true;
  }
  function goTo(target,goal={}){const r=route(all,s.surf,target);if(!r?.length)return false;s.route=r;s.goal=goal;return nextHop();}
+ // While the page animates, such as the orb flying between stations, its target can be missing or out of reach for a
+ // while: it keeps the fish and tries again until QUEST_WAIT runs out.
  function quest(){
-  const q=s.quest,t=match(q.key)||all.find(p=>!p.floor&&Math.abs(p.y-q.y)<4&&q.x>=p.l-4&&q.x<=p.r+4);if(!t){s.quest=null;return false;}
+  const q=s.quest;q.until??=now()+QUEST_WAIT;const late=now()>q.until;
+  const t=match(q.key)||all.find(p=>!p.floor&&Math.abs(p.y-q.y)<4&&q.x>=p.l-4&&q.x<=p.r+4);if(!t){if(!late)return act('look',600);s.quest=null;return false;}
   if(s.surf&&!s.surf.floor&&Math.abs(s.surf.y-t.y)<2){const w=span(s.surf);if(q.x>=w.l-2&&q.x<=w.r+2&&(s.surf.key!==t.key||Math.abs(b.x-q.x)>10)&&!q.walked){q.walked=true;if(walkTo(q.goof?q.x-(q.x>=b.x?1:-1)*CAT_W*.42:q.x))return true;}}
   // To a fish it stops just short, facing it, rather than standing on it.
   const to=q.goof?q.x-(q.x>=b.x?1:-1)*CAT_W*.42:q.x;
@@ -245,6 +248,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    const nb=all.filter(p=>p!==s.surf&&!p.floor&&p.key!==t.key&&canHop(s.surf,p));if(nb.length&&goTo(nb[Math.floor(Math.random()*nb.length)]))return true;}
   if(goTo(t))return true;
   // Out of reach: it gets as close as it can underneath and looks up at it.
+  if(!late){if(!q.under){q.under=true;if(walkTo((t.l+t.r)/2))return true;}return act('look',700);}
   s.quest=null;glyph('head','?');voice.call('mew');return walkTo((t.l+t.r)/2)||act('look',1400);
  }
  /* Over the end of its walkway: to hang there and drop onto the bar below, or, now and then, to slip off where nothing is
@@ -296,7 +300,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   else{b.y=p.y;land(p,200);caption('Made it!',1200);}}
  function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){c.el.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
- function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
+ function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;s.fallFrom=b.y;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
  // To look at rounds out of view it heads for the timeline's edge on that side, hopping over to a bar that reaches it.
  function scout(){if(s.surf?.perch)return false;const v=sc.view,sides=[v.scrollLeft>4?-1:0,v.scrollLeft<v.scrollWidth-v.clientWidth-4?1:0].filter(Boolean);if(!sides.length)return false;
@@ -500,8 +504,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='climb'){climbStep(t,dt);return;}
   if(s.mode==='hang'){const h=s.hang,k=(t-h.t0)/1000;b.y=h.top+h.depth;s.tilt=Math.sin(k*5.2)*9*Math.exp(-k*.7);if(t>=h.until)letGo();return;}
   edgeScroll(t);
-  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?[]:s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
-   if(!hit&&b.y>sc.bottom+6){fellOut();return;}
+  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?all.filter(p=>p.y>s.fallFrom+8):s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
+   if(!hit&&b.vy>0&&b.y>sc.bottom+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
   if(s.surf?.li||s.surf?.chip){const p=all.find(q=>q.key===s.surf.key);if(p){const dx=p.l-s.surf.l;b.x+=dx;if(s.walk)s.walk.x+=dx;b.y+=p.y-s.surf.y;}}
@@ -548,13 +552,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   let over=0;if(!cap.hidden){if(now()>capUntil)cap.hidden=true;else{const p=headAt();over=cap.offsetHeight+4;cap.style.transform=`translate(${(p.x-cap.offsetWidth/2).toFixed(1)}px,${(p.y-cap.offsetHeight-8).toFixed(1)}px)`;}}
   if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12-over).toFixed(1)}px)`;}}
  }
- /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
-    came in, on its next life. */
+ /* It never falls for good and never vanishes: dropping past the lowest bar, it springs straight back up from where it is
+    onto the bar nearest it, the same cat in plain sight. */
  function fellOut(){if(s.leaving&&!s.comeback){el.hidden=true;hide();return;}
-  // It never falls for good: it lands back on the nearest bar in view, and loses no life.
-  const t=all.filter(p=>!p.floor).sort((a,c)=>Math.abs((a.l+a.r)/2-b.x)-Math.abs((c.l+c.r)/2-b.x))[0];
-  if(!t){el.hidden=true;hide();awayUntil=now()+1200;return;}
-  s.falling=false;s.hop=null;s.route=null;s.walk=null;b.x=Math.max(t.l+12,Math.min(t.r-12,b.x));b.y=t.y-CAT_H*1.4;b.vx=0;b.vy=0;s.mode='air';s.surf=null;pose('jump');caption('Phew!',1200);voice.call('mew');}
+  const gap=p=>Math.max(0,p.l-b.x,b.x-p.r),t=all.filter(p=>!p.floor&&p.r-p.l>=24).sort((a,c)=>gap(a)-gap(c)||c.y-a.y)[0];
+  if(!t){b.y=sc.bottom;b.vx=0;b.vy=0;return;}
+  const inset=Math.min(30,(t.r-t.l)/2),to={x:Math.max(t.l+inset,Math.min(t.r-inset,b.x)),y:t.y},L=launch(b,to,{maxUp:Infinity,maxVx:Infinity});
+  s.falling=false;s.hop=null;s.route=null;s.walk=null;s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('Phew!',1200);voice.call('mew');}
  function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())e.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
@@ -667,15 +671,18 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!k)return;e.preventDefault();if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
  doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k)return;e.preventDefault();keys[k]=false;});
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+ let lostAt=0;const LOST_MS=1500;
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
   ropeStep(dt);wobStep(dt);chipsStep(dt);swayStep(dt);
   const on=Boolean(GAME)&&doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
   if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
   else if(g&&!on)endGame();
-  sc=scene();
-  if(sc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);follow();}
+  // A timeline missing for a moment, as while the page redraws it, only pauses the cat; it goes once it stays gone.
+  const seenSc=scene();if(seenSc){sc=seenSc;lostAt=0;}else if(el.hidden||(lostAt||=now())+LOST_MS<now())sc=null;
+  if(seenSc){all=surfaces(sc.plats,sc.floor,sc.left-CAT_W*2,sc.right+CAT_W*2).filter(p=>!p.floor);follow();}
   if(!sc){if(!el.hidden){el.hidden=true;hide();}}
+  else if(!seenSc){win.requestAnimationFrame(frame);return;}
   else if(want()&&el.hidden){if(now()>=awayUntil)enter();}
   else if(want()&&s.leaving&&!s.comeback)s.leaving=false;
   else if(!want()&&!el.hidden&&!s.leaving){if(reducedMotion()){el.hidden=true;hide();}else{hide();s.leaving=true;}}
