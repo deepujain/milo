@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CAT_H,STEP} from '../public/cat-physics.js';
-import {LIVES,FOOD,HOP_X,HOP_Y,LEDGE_W,MIN_W,RUNWAY,bridge,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
+import {LIVES,FOOD,HOP_X,HOP_Y,HANG,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
 
 // The Rounds view of a PR as the timeline draws it: station lanes about 28 px apart, a quiet stretch between rounds.
 const segs=[{l:133,r:194,y:111,tone:'agent'},{l:229,r:246,y:111,tone:'agent'},{l:704,r:716,y:111},{l:1317,r:1575,y:111},{l:1606,r:1683,y:55,tone:'fail'},{l:1606,r:1829,y:83,tone:'pass'},{l:1908,r:1938,y:55}];
@@ -12,32 +12,45 @@ const run=(c,p,input,secs)=>{const surf=surfacesOf(c);for(let t=0;t<secs;t+=STEP
 test('the timeline becomes a course of bars only: it starts on the first bar and the bowl is at the end of the last', () => {
   const c=course();
   assert.deepEqual([c.start.x,c.start.y,c.start.on.key],[149,111,'133:111'],'it starts standing on the first bar');
-  assert.equal(c.goal.key,'1908:55');assert.equal(c.end,c.goal.r-10,'the bowl sits near the end of the last bar');
+  assert.equal(c.goal.key,'1908:55');assert.ok(!('ledges' in c),'no made-up platforms');assert.equal(c.end,c.goal.r-10,'the bowl sits near the end of the last bar');
   assert.deepEqual(c.path.map(b=>b.key),['133:111','229:111','704:111','1317:111','1606:55','1606:83','1908:55'],'the route walks the bars left to right');
   assert.ok(!('floor' in c)&&!('pits' in c),'there is no ground to run along');
   const short=c.bars.find(b=>b.key==='704:111');assert.equal(short.r-short.l,MIN_W,'a 12 px bar still gives a jump room to land');
   assert.deepEqual(buildCourse(segs,{width:2400,height:302}).ledges,buildCourse(segs,{width:2400,height:302}).ledges,'the same timeline always builds the same course');
 });
 
-test('ledges bridge only the gaps a jump cannot make, spaced so each hop can', () => {
-  assert.deepEqual(bridge({l:0,r:100,y:111},{l:150,r:250,y:111}),[],'a short gap is jumped');
-  assert.deepEqual(bridge({l:0,r:100,y:111},{l:60,r:250,y:150}),[],'a lower bar it overlaps is walked off onto');
-  assert.deepEqual(bridge({l:0,r:300,y:150},{l:100,r:250,y:83}),[],'a bar a jump above is jumped up through');
-  const far=bridge({l:0,r:100,y:111},{l:700,r:800,y:111});
-  assert.ok(far.length>=5&&far.every(l=>l.ledge&&l.r-l.l===LEDGE_W));
-  const xs=[92,...far.map(l=>(l.l+l.r)/2),708];for(let k=1;k<xs.length;k++)assert.ok(xs[k]-xs[k-1]<=HOP_X+.01,'no hop is wider than HOP_X');
-  const tall=bridge({l:0,r:300,y:280},{l:100,r:250,y:40});
-  assert.ok(tall.length>=3,'a bar far above gets a stair of ledges');
-  const ys=[280,...tall.map(l=>l.y),40];for(let k=1;k<ys.length;k++)assert.ok(ys[k-1]-ys[k]<=HOP_Y+.01,'no step is higher than HOP_Y');
+test('the bars are never added to: ropes hang from the top over the gaps a jump cannot make', () => {
+  const c=course();assert.deepEqual(c.bars.map(b=>b.key).sort(),segs.map(b=>`${b.l}:${b.y}`).sort(),'the course has exactly the timeline\'s bars');
+  assert.deepEqual(surfacesOf(c),c.bars,'nothing else can be stood on');
+  assert.deepEqual(ropesBetween({l:0,r:100,y:111},{l:150,r:250,y:111}),[],'a short gap is jumped');
+  assert.deepEqual(ropesBetween({l:0,r:100,y:111},{l:60,r:250,y:150}),[],'a lower bar it overlaps is walked off onto');
+  assert.deepEqual(ropesBetween({l:0,r:300,y:150},{l:100,r:250,y:83}),[],'a bar a jump above is jumped up through');
+  const a={l:0,r:100,y:111},b={l:700,r:800,y:111},far=ropesBetween(a,b,{height:302});
+  assert.ok(far.length>=4&&far.every(r=>r.top===0),'a long gap gets ropes hanging from the top');
+  assert.ok(far[0].x-a.r<=ROPE_END+.01&&b.l-far.at(-1).x<=ROPE_END+.01,'the first and last rope are a jump from the bars');
+  for(let k=1;k<far.length;k++)assert.ok(far[k].x-far[k-1].x<=ROPE_GAP+.01,'no two ropes are more than ROPE_GAP apart');
+  assert.ok(far.every(r=>Math.abs(r.top+r.len+HANG-(111+8))<.01),'a hanging cat\'s feet are just below the bars\' line');
+  assert.deepEqual(ropePoint({x:10,top:0},100,0),{x:10,y:100});
 });
 
-test('cat food is placed the same way every time: more on failed bars, gold high over long ones, a piece on each ledge', () => {
+test('in the air it catches a rope, the arrows pump the swing, and Space lets go with the swing\'s speed', () => {
+  const rope={x:300,top:0,len:120,key:'r'},bar={l:0,r:200,y:200,key:'a'},c={width:900,height:302,inset:0,bars:[bar],ropes:[rope],start:{x:150,y:200,on:bar}};
+  const p=player(c);Object.assign(p,{x:290,y:120+HANG+4,vx:180,vy:40,ground:null});
+  stepPlayer(p,{},STEP,c.bars,{ropes:[rope]});assert.equal(p.rope?.key,'r','its paws reach the rope and it holds on');
+  let top=0;for(let t=0;t<3;t+=STEP){stepPlayer(p,{right:p.w>0,left:p.w<0},STEP,c.bars,{ropes:[rope]});top=Math.max(top,Math.abs(p.th));}
+  assert.ok(top>.6,`pumping swings it high (${top.toFixed(2)} rad)`);
+  while(!(p.w>0&&p.th>.3))stepPlayer(p,{right:true},STEP,c.bars,{ropes:[rope]});
+  const r=stepPlayer(p,{pressed:true},STEP,c.bars,{ropes:[rope]});assert.ok(r.let&&!p.rope&&p.vx>150&&p.vy<0,'letting go on the upswing flies it on and up');
+  stepPlayer(p,{},STEP,c.bars,{ropes:[rope]});assert.equal(p.rope,null,'and it does not catch the same rope straight away');
+});
+
+test('cat food is placed the same way every time: more on failed bars, gold high over long ones, a piece at each rope', () => {
   const c=course(),food=placeFood(c);
   assert.deepEqual(food,placeFood(course()),'the same course always has the same food');
   const on=(b)=>food.filter(f=>f.kind==='kibble'&&f.y===b.y-14&&f.x>b.l&&f.x<b.r).length;
   assert.equal(on(segs[4]),2,'a failed 77 px bar carries twice the kibble of a passing one');assert.equal(on({l:1683,r:1829,y:83}),2);
   const gold=food.filter(f=>f.kind==='gold');assert.ok(gold.length>=3&&gold.every(f=>c.bars.some(b=>Math.abs(f.y-(b.y-CAT_H*2.2))<.01)));
-  for(const l of c.ledges)assert.ok(food.some(f=>f.x===(l.l+l.r)/2&&f.y===l.y-14),'each ledge carries a piece');
+  assert.ok(c.ropes.length>0);for(const r of c.ropes)assert.ok(food.some(f=>f.x===r.x&&f.y===r.top+r.len+HANG*.5),'each rope carries a piece');
   assert.equal(points([{kind:'kibble'},{kind:'gold'},{kind:'kibble'}]),2*FOOD.kibble+FOOD.gold);
 });
 
@@ -59,22 +72,27 @@ test('falling off the bars costs a life, and it starts again on what it last sto
   const c=course(),p=player(c);run(c,p,{right:true},1.5);
   assert.ok(fellOut(p,c),'running off the end of a bar with nothing below, it falls out of the course');
   assert.deepEqual(safeSpot({x:500},{l:300,r:507}),{x:387,y:undefined},'a run-up back from the edge it fell from');
-  assert.deepEqual(safeSpot({x:320},{l:300,r:360}),{x:316,y:undefined},'a short ledge keeps it on the ledge');
+  assert.deepEqual(safeSpot({x:320},{l:300,r:360}),{x:316,y:undefined},'a short bar keeps it on the bar');
   assert.equal(LIVES,9);
 });
 
-test('every hop on the route can be made: a simple player finishes the course without falling', () => {
-  const c=course(),surf=surfacesOf(c),route=[c.path[0]];for(let k=1;k<c.path.length;k++)route.push(...bridge(c.path[k-1],c.path[k]),c.path[k]);
-  for(let k=1;k<route.length;k++){const A=route[k-1],B=route[k],p=player(c),apart=B.l>A.r,lower=B.y>A.y+4;
-    const tx=apart?(B.l+Math.min(B.r,B.l+60))/2:Math.max(B.l+14,Math.min(B.r-14,(Math.max(A.l,B.l)+Math.min(A.r,B.r))/2)),take=apart?A.r-6:Math.max(A.l+4,Math.min(A.r-4,tx));
-    Object.assign(p,{x:apart?Math.max(A.l+4,A.r-RUNWAY):A.l+4,y:A.y,ground:A});let jumped=false,ok=false;
-    for(let t=0;t<5&&!ok;t+=STEP){const inp={};
-      if(p.ground?.key===A.key){if(lower&&!apart){if(Math.abs(p.x-tx)<10)inp.down=true;else inp[tx>p.x?'right':'left']=true;}
-        else if(apart?p.x>=take:Math.abs(p.x-take)<8){inp.pressed=!jumped;inp.jump=true;jumped=true;}else inp[take>p.x?'right':'left']=true;}
-      else{inp.jump=p.vy<0&&(p.y>B.y-30||Math.abs(tx-p.x)>70);const e=tx-(p.x+p.vx*.12);if(Math.abs(e)>4)inp[e>0?'right':'left']=true;}
-      stepPlayer(p,inp,STEP,surf,{left:c.inset+28,right:c.width-28});
-      assert.ok(!fellOut(p,c),`hop ${k} from ${A.key} to ${B.key} does not fall`);ok=p.ground?.key===B.key;}
-    assert.ok(ok,`hop ${k} from ${A.key} reaches ${B.key}`);}
+test('every gap on the route can be crossed: a simple player finishes the course without falling', () => {
+  const c=course(),surf=surfacesOf(c),opts={left:c.inset+28,right:c.width-28,ropes:c.ropes};
+  const aim=(B,ropes,k)=>k<ropes.length?{x:ropes[k].x,y:ropes[k].top+ropes[k].len+HANG}:{x:(B.l+Math.min(B.r,B.l+60))/2,y:B.y};
+  const steer=(q,T)=>{const e=T.x-(q.x+q.vx*.15);return {jump:q.vy<0&&q.y>T.y-20,...(Math.abs(e)>4?{[e>0?'right':'left']:true}:{})};};
+  // Lets go only when letting go now carries it to the next rope or onto the bar.
+  const makes=(p0,ropes,k,B)=>{const q={...p0};let first=true;for(let t=0;t<1.6;t+=STEP){stepPlayer(q,first?{pressed:true}:steer(q,aim(B,ropes,k)),STEP,surf,{...opts,ropes});first=false;
+    if(q.rope&&q.rope.key===ropes[k]?.key)return true;if(q.ground)return q.ground.key===B.key&&k>=ropes.length;if(fellOut(q,c))return false;}return false;};
+  for(let n=1;n<c.path.length;n++){const A=c.path[n-1],B=c.path[n],ropes=ropesBetween(A,B,{height:c.height}),apart=B.l>A.r,lower=B.y>A.y+4,p=player(c);
+    Object.assign(p,{x:apart?Math.max(A.l+4,A.r-RUNWAY):A.l+4,y:A.y,ground:A});let k=0,jumped=false,ok=false,hold=0;
+    for(let t=0;t<12&&!ok;t+=STEP){const T=aim(B,ropes,k);let inp;
+      if(p.rope){hold+=STEP;inp=hold>.15&&makes(p,ropes,k,B)?{pressed:true}:{[p.w>=0?'right':'left']:true};}
+      else if(p.ground?.key===A.key){if(lower&&!apart&&!ropes.length)inp=Math.abs(p.x-T.x)<10?{down:true}:{[T.x>p.x?'right':'left']:true};
+        else if(apart||ropes.length?p.x>=A.r-6:Math.abs(p.x-T.x)<8){inp={pressed:!jumped,jump:true};jumped=true;}else inp={[T.x>p.x?'right':'left']:true};}
+      else inp=steer(p,T);
+      const was=p.rope;stepPlayer(p,inp,STEP,surf,{...opts,ropes});if(p.rope&&p.rope!==was){assert.equal(p.rope.key,ropes[k].key);k++;hold=0;}
+      assert.ok(!fellOut(p,c),`crossing ${n} from ${A.key} to ${B.key} does not fall`);ok=p.ground?.key===B.key;}
+    assert.ok(ok,`crossing ${n} reaches ${B.key}`);}
 });
 
 test('it eats the food its body touches, once, and the bowl at the newest round clears the stage', () => {
