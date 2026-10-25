@@ -2466,6 +2466,12 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat-say.think{border-radius:16px;letter-spacing:2px}
 .tl-cat-say.think::after{width:6px;height:6px;margin-left:-14px;bottom:-9px;border-radius:50%;transform:none}
 @keyframes ct-pop{from{opacity:0;transform:var(--t,none) scale(.7)}}
+.tl-cat-goal{position:fixed;left:-9px;top:-14px;z-index:40;width:18px;height:18px;pointer-events:none}
+.tl-cat-goal::before{content:'';position:absolute;inset:0;border-radius:50%;border:2px dashed #7c6bd6;background:color-mix(in srgb,#7c6bd6 18%,transparent);animation:tl-cat-goal 1.4s ease-in-out infinite}
+.tl-cat-goal::after{content:'\1F43E';position:absolute;inset:0;display:grid;place-items:center;font-size:10px;line-height:1}
+.tl-cat-goal[hidden]{display:none}
+@keyframes tl-cat-goal{50%{scale:1.25}}
+@media (prefers-reduced-motion:reduce){.tl-cat-goal::before{animation:none}}
 .tl-cat-fx{position:fixed;z-index:41;pointer-events:none;font:700 13px/1 var(--font,system-ui);color:#7c6bd6;font-style:normal;animation:ct-float 1.6s ease-out forwards}
 .tl-cat-fx.fx-paw{color:#f59e0b;font-size:12px;animation:ct-burst 1s ease-out forwards}
 .tl-cat-fx.fx-head{color:#f0567a}

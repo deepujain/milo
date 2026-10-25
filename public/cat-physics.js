@@ -38,6 +38,9 @@ export function route(all,from,to){
 // edge to just inside b's near end.
 export function hopPoints(a,b,x){
  const lo=Math.max(a.l,b.l)+10,hi=Math.min(a.r,b.r)-10,inB=v=>Math.max(b.l+12,Math.min(b.r-12,v));
+ // Down onto a lower surface it overlaps, it steps off whichever end of its own has the lower one beyond it, nearer first;
+ // jumping in the middle would only land it back where it stood.
+ if(lo<=hi&&b.y>a.y+6){const R=b.r-a.r>=24,L=a.l-b.l>=24;if(R||L){const right=R&&(!L||a.r-x<=x-a.l);return right?{from:a.r-8,to:inB(a.r+22)}:{from:a.l+8,to:inB(a.l-22)};}}
  if(lo<=hi){const from=Math.max(lo,Math.min(hi,x));return {from,to:inB(from+(b.l+b.r>2*from?14:-14))};}
  return b.l>=a.r?{from:a.r-8,to:inB(b.l+18)}:{from:a.l+8,to:inB(b.r-18)};
 }

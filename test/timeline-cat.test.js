@@ -38,6 +38,8 @@ test('a bar out of reach is climbed to through lower ones, and an unreachable on
   assert.equal(route(all,floor,{l:500,r:600,y:-300,key:'sky'}),null);
   assert.deepEqual(hopPoints(floor,low,50),{from:110,to:124},'under a bar it hops straight up onto it');
   assert.deepEqual(hopPoints(low,mid,150),{from:192,to:238},'beside one it goes edge to near end');
+  assert.deepEqual(hopPoints({l:100,r:140,y:50},{l:0,r:400,y:200},110),{from:108,to:78},'down onto a wider bar below it steps off its nearer end');
+  assert.deepEqual(hopPoints({l:100,r:140,y:50},{l:120,r:400,y:200},110),{from:132,to:162},'or the end the lower bar runs on past');
 });
 
 test('walking speeds up, brakes in time and stops on the spot; friction stops a slide', () => {
@@ -177,6 +179,17 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   assert.equal(M.ground,47.8,"paws press a little into the bar, as fur does");
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
+});
+
+test('a double-click off the cat sends it to the spot the long way round, with a marker there', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu'\)\)return;/,'not on the cat or a control');
+  assert.match(js,/t=nearest\(x,y\);if\(!t\)return;/);assert.match(js,/sendTo\(t,x,true\);/);
+  assert.match(js,/detours:goof\?2\+Math\.floor\(Math\.random\(\)\*2\):/,'it always goofs about on the way');
+  assert.match(js,/if\(q\.goof&&r<\.3\)\{const \[name,label,ms\]=REACTIONS\[/,'a trick or two on the way');
+  assert.match(js,/if\(q\.goof\)\{caption\('Made it!',1600\);/);
+  assert.match(js,/if\(!q\?\.goof\|\|!sc\)\{goalEl\.hidden=true;return;\}/,'the marker goes once the trip ends');
+  assert.match(css,/\.tl-cat-goal\{position:fixed;[^}]*pointer-events:none/);
 });
 
 test('tapping cycles its tricks, and a clicked bar sends it there after a wrong turn or two', () => {
