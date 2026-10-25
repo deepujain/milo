@@ -2268,11 +2268,9 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
  transition:--pitch .22s,--l1 .18s,--l2 .18s,--l3 .18s,--l4 .18s,--tail .3s,--ear .15s,--hr .22s,--roll .35s,--hx .22s,--hy .22s,--fy .16s,--tuck .22s,--sq .12s,--eye .15s}
 .tl-cat[hidden],.tl-cat-say[hidden],.tl-cat-cap[hidden]{display:none}
 /* A station the cat shoves slides quickly and wobbles; let go, it springs back home. */
-.jl-station{transition:translate .7s cubic-bezier(.34,1.56,.64,1)}
-.jl-station.tl-cat-shoved{transition:translate .16s ease-out}
 .jl-station.tl-cat-shoved .jl-gem{animation:tl-cat-wobble .5s ease-out}
 @keyframes tl-cat-wobble{25%{rotate:-9deg}55%{rotate:6deg}80%{rotate:-2deg}}
-@media (prefers-reduced-motion:reduce){.jl-station,.jl-station.tl-cat-shoved{transition:none}.jl-station.tl-cat-shoved .jl-gem{animation:none}}
+@media (prefers-reduced-motion:reduce){.jl-station.tl-cat-shoved .jl-gem{animation:none}}
 .tl-cat[data-pose=dangle]{cursor:grabbing}
 .tl-cat-svg{width:100%;height:100%;overflow:visible;display:block}
 .tl-cat .tl-cat-3d{position:absolute;pointer-events:none}

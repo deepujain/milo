@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {G,CAT_H,MAX_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG} from '../public/cat-physics.js';
+import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG} from '../public/cat-physics.js';
 import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
 import {CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
@@ -215,15 +215,24 @@ test('a trick is named over its head, and the timeline scrolls when it heads for
   assert.match(js,/'Checking the earlier rounds'/);
 });
 
-test('it climbs from the bars to the stations and messes with them, and each one springs back home', () => {
+test('it climbs from the bars onto the key boxes, then up to the stations, and drags them about on their rope', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.ok(IDLE.some(([a])=>a==='mischief'),'mischief is one of the things it does');
-  assert.match(js,/out=\[\{l:v\.left-box\.left,r:v\.right-box\.left,y:0,perch:'card',key:'perch:card'\}\]/,'the timeline card top is the first step up');
+  assert.match(js,/\.jl-tl\[data-tl-id\] \.jl-tl-key > span'\)\.forEach/,'the boxes of the timeline key are the first step up');
+  assert.match(js,/perch:'box',key:`perch:box:\$\{i\}`/);assert.doesNotMatch(js,/perch:'card'/,'not the top edge of the timeline card');
   assert.match(js,/perch:'gem',li,station:at,key:`perch:gem:\$\{at\}`/);assert.match(js,/perch:'chip',li,station:at,key:`perch:chip:\$\{at\}`/,'then a station subtitle, then its diamond');
   assert.match(js,/if\(s\.goal\?\.mischief&&s\.surf\?\.perch==='gem'\)\{s\.goal=null;mess\(\);return;\}/,'on the diamond it messes with the station');
-  assert.match(js,/c\.t=win\.setTimeout\(\(\)=>\{li\.style\.translate='';li\.classList\.remove\('tl-cat-shoved'\);shoved\.delete\(li\);\},5200\)/,'a shoved station goes back on its own');
-  assert.match(js,/clearTimers\(\);unshoveAll\(\);/,'and at once when the cat goes');
-  assert.match(js,/if\(s\.surf\?\.li\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)b\.x\+=p\.l-s\.surf\.l;\}/,'it rides a station as it slides');
-  assert.match(css,/\.jl-station\{transition:translate \.7s cubic-bezier\(\.34,1\.56,\.64,1\)\}/);
+  assert.match(js,/if\(len>z\.rest\)\{const f=ROPE\.rope\*\(len-z\.rest\)\/len;/,'a taut rope drags the next station along');
+  assert.match(js,/sag=Math\.max\(0,z\.base-len\)\*\.7/,'a slack rope sags');
+  assert.match(js,/const d=ropePath\(rope\);for\(const p of rope\.paths\)p\.setAttribute\('d',d\);/,'the journey line is redrawn through the moved stations');
+  assert.match(js,/<2\)\)\{ropeReset\(\);return;\}/,'once home, the stations and line are put back exactly');
+  assert.match(js,/clearTimers\(\);ropeReset\(\);/,'and at once when the cat goes');
+  assert.match(js,/if\(s\.surf\?\.li\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{b\.x\+=p\.l-s\.surf\.l;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station as it is dragged');
+  assert.doesNotMatch(css,/\.jl-station\{transition:translate/,'the rope moves the stations, not a CSS transition');
   assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
+});
+
+test('a hop up to a perch above the timeline may rise four body heights; one between bars, three', () => {
+  const bar={l:0,r:200,y:300},box={l:120,r:200,y:300-CAT_H*3.6,perch:'box'},high={l:120,r:200,y:300-CAT_H*3.6};
+  assert.equal(BIG_UP,CAT_H*4);assert.ok(canHop(bar,box),'the key box to a station subtitle is in reach');assert.ok(!canHop(bar,high),'a bar that high is not');
 });

@@ -24,7 +24,9 @@ export const crouchFor=(from,to)=>Math.round(140+Math.max(0,from.y-to.y)*2.2+Mat
 export function surfaces(plats,floor,left,right){return [{l:left,r:right,y:floor,floor:true,key:'floor'},...plats.map(p=>({...p,key:p.key??`${Math.round(p.l)}:${Math.round(p.y)}`}))];}
 export const gapBetween=(a,b)=>Math.max(0,b.l-a.r,a.l-b.r);
 // One hop from a to b: close enough sideways, not too high, and not a step along the same level.
-export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=MAX_UP-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8);}
+// Up to the stations above the timeline it takes a bigger leap, four body heights, as a cat does for a high shelf.
+export const BIG_UP=CAT_H*4;
+export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=(b.perch?BIG_UP:MAX_UP)-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8);}
 // The fewest hops from one surface to another, as the list of surfaces after the start; null when it cannot get there.
 export function route(all,from,to){
  if(from===to)return [];
