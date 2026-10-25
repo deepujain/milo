@@ -1,9 +1,9 @@
-// The timeline cat's physics: one body under gravity on one-way platforms (the timeline's bars) above a floor. Scale is
-// set by the cat: 42 px tall is about 25 cm, so 1 m is about 168 px and gravity is 9.8 m/s² in those units. A real cat
+// The timeline cat's physics: one body under gravity on one-way platforms (the timeline's bars) above a floor. 1 m is
+// 168 px and gravity is 9.8 m/s² in those units, so the cat is a big kitten about 30 cm tall. A real cat
 // clears four to five times its height from a crouch, but it picks easy hops; the planner keeps every hop under three
 // body heights up and reaches higher bars by climbing through lower ones, the way a cat climbs shelves.
 
-export const CAT_W=56,CAT_H=42,PX_PER_M=168,G=9.8*PX_PER_M;
+export const CAT_W=70,CAT_H=52.5,PX_PER_M=168,G=9.8*PX_PER_M;
 export const MAX_UP=CAT_H*3,MAX_GAP=170,MAX_VX=460,MAX_THROW=1500;
 export const WALK=62,TROT=120,RUN=230,ACCEL=700,BRAKE=1300,FRICTION=1900,AIR_DRAG=.08;
 export const STEP=1/120;
@@ -20,7 +20,8 @@ export function launch(from,to,{g=G,maxUp=MAX_UP,maxVx=MAX_VX}={}){
 export const crouchFor=(from,to)=>Math.round(140+Math.max(0,from.y-to.y)*2.2+Math.abs(to.x-from.x)*.6);
 
 // What the cat can stand on: the floor and every bar, as {l,r,y}. Surfaces are matched between frames by position.
-export function surfaces(plats,floor,left,right){return [{l:left,r:right,y:floor,floor:true,key:'floor'},...plats.map(p=>({...p,key:`${Math.round(p.l)}:${Math.round(p.y)}`}))];}
+// A surface that can move under the cat (a station it shoves) brings its own key.
+export function surfaces(plats,floor,left,right){return [{l:left,r:right,y:floor,floor:true,key:'floor'},...plats.map(p=>({...p,key:p.key??`${Math.round(p.l)}:${Math.round(p.y)}`}))];}
 export const gapBetween=(a,b)=>Math.max(0,b.l-a.r,a.l-b.r);
 // One hop from a to b: close enough sideways, not too high, and not a step along the same level.
 export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=MAX_UP-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8);}

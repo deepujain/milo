@@ -104,7 +104,7 @@ test('the cat turns through a front view instead of mirroring, and is drawn as o
 
 test('it stands only on bars, explores bars, and scratches the glass facing you with its paws close together', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.doesNotMatch(js,/shelves\(/);assert.match(js,/all\.filter\(p=>p!==s\.surf&&!p\.floor\)/);
+  assert.doesNotMatch(js,/shelves\(/);assert.match(js,/all\.filter\(p=>p!==s\.surf&&!p\.floor&&!p\.perch\)/,'it explores bars, not the stations it climbs to for mischief');
   assert.match(js,/\.filter\(p=>!p\.floor\)/,'the floor is never a surface');assert.match(js,/function fellOut\(\)/);
   assert.doesNotMatch(js,/land\(all\[0\]/);assert.match(js,/const FRONT=new Set\(\['scratch'\]\)/);
   const paws=[...CAT_SVG.matchAll(/class="ct-arm ct-a\d"><path[^>]*\/><ellipse class="ct-paw" cx="([\d.]+)"/g)].map(m=>Number(m[1]));
@@ -213,4 +213,17 @@ test('a trick is named over its head, and the timeline scrolls when it heads for
   assert.match(js,/v\.scrollBy\?\.\(\{left:heading\*Math\.min\(room,v\.clientWidth\*\.45\),behavior:'smooth'\}\)/);
   assert.match(js,/b\.x-=d;if\(s\.walk\)s\.walk\.x-=d;/,'the bars carry it along as the timeline scrolls');
   assert.match(js,/'Checking the earlier rounds'/);
+});
+
+test('it climbs from the bars to the stations and messes with them, and each one springs back home', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.ok(IDLE.some(([a])=>a==='mischief'),'mischief is one of the things it does');
+  assert.match(js,/out=\[\{l:v\.left-box\.left,r:v\.right-box\.left,y:0,perch:'card',key:'perch:card'\}\]/,'the timeline card top is the first step up');
+  assert.match(js,/perch:'gem',li,station:at,key:`perch:gem:\$\{at\}`/);assert.match(js,/perch:'chip',li,station:at,key:`perch:chip:\$\{at\}`/,'then a station subtitle, then its diamond');
+  assert.match(js,/if\(s\.goal\?\.mischief&&s\.surf\?\.perch==='gem'\)\{s\.goal=null;mess\(\);return;\}/,'on the diamond it messes with the station');
+  assert.match(js,/c\.t=win\.setTimeout\(\(\)=>\{li\.style\.translate='';li\.classList\.remove\('tl-cat-shoved'\);shoved\.delete\(li\);\},5200\)/,'a shoved station goes back on its own');
+  assert.match(js,/clearTimers\(\);unshoveAll\(\);/,'and at once when the cat goes');
+  assert.match(js,/if\(s\.surf\?\.li\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)b\.x\+=p\.l-s\.surf\.l;\}/,'it rides a station as it slides');
+  assert.match(css,/\.jl-station\{transition:translate \.7s cubic-bezier\(\.34,1\.56,\.64,1\)\}/);
+  assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
 });

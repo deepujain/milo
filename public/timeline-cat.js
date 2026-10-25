@@ -35,7 +35,7 @@ export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
  sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
-export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
+export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
 export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
 export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
 
@@ -120,8 +120,19 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
   const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
-  const plats=platformsIn(bars,v,box);
-  return {id:tl.dataset.tlId,view,box,plats,floor:v.bottom-box.top-4,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
+  const plats=platformsIn(bars,v,box),left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2;
+  return {id:tl.dataset.tlId,view,box,plats:[...plats,...perches(box,v,left,right)],floor:v.bottom-box.top-4,left,right};
+ }
+ /* Above the timeline it climbs to the PR journey: the timeline card's top edge, each station's subtitle pill, and the
+    top of each station's diamond, in reach of one another one hop at a time. Only stations over the timeline's view. */
+ function perches(box,v,left,right){
+  if(box.top<CAT_H)return [];
+  const out=[{l:v.left-box.left,r:v.right-box.left,y:0,perch:'card',key:'perch:card'}];
+  for(const li of doc.querySelectorAll('.jl-station:not([hidden])')){const g=li.querySelector('.jl-gem')?.getBoundingClientRect(),sub=li.querySelector('.jl-label small')?.getBoundingClientRect(),at=li.dataset.station;
+   if(!g||g.width<12||g.top<4)continue;const cx=g.left+g.width/2-box.left;if(cx<left||cx>right)continue;
+   out.push({l:cx-20,r:cx+20,y:g.top+g.height*.32-box.top,perch:'gem',li,station:at,key:`perch:gem:${at}`});
+   if(sub?.width>=28)out.push({l:sub.left-box.left,r:sub.right-box.left,y:sub.top-box.top,perch:'chip',li,station:at,key:`perch:chip:${at}`});}
+  return out;
  }
  // Effects, placed against the cat's head or paw on the page.
  const headAt=()=>({x:sc.box.left+b.x+s.face*14,y:sc.box.top+b.y-CAT_H+(['upright','back'].includes(el.dataset.pose)?-10:4)});
@@ -202,8 +213,22 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
  function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
- function scout(){const v=sc.view,side=v.scrollLeft>4?-1:v.scrollLeft<v.scrollWidth-v.clientWidth-4?1:0;if(!side)return false;
+ function scout(){if(s.surf?.perch)return false;const v=sc.view,side=v.scrollLeft>4?-1:v.scrollLeft<v.scrollWidth-v.clientWidth-4?1:0;if(!side)return false;
   const w=span(s.surf),x=side<0?w.l+6:w.r-6;if(side<0?x>sc.left+60:x<sc.right-60)return false;caption(side<0?'Checking the earlier rounds':'Checking what is next',1800);return walkTo(x,TROT);}
+ /* Mischief: it climbs up to a station and messes with it, a few swats that slide the station along the track while it
+    rides it, then hops off. A shoved station springs back home a few seconds after its last shove. */
+ const MESS=['Rearranging your stations','This one goes over here','Fixing the pipeline myself','Who put this here?','Helping'];
+ const shoved=new Map();
+ function shove(li,dx){const c=shoved.get(li)||{x:0,t:0};win.clearTimeout(c.t);c.x=Math.max(-44,Math.min(44,c.x+dx));li.style.translate=`${c.x.toFixed(1)}px 0`;
+  li.classList.remove('tl-cat-shoved');void li.offsetWidth;li.classList.add('tl-cat-shoved');
+  c.t=win.setTimeout(()=>{li.style.translate='';li.classList.remove('tl-cat-shoved');shoved.delete(li);},5200);shoved.set(li,c);}
+ function unshoveAll(){for(const [li,c] of shoved){win.clearTimeout(c.t);li.style.translate='';li.classList.remove('tl-cat-shoved');}shoved.clear();}
+ function mischief(){const gems=all.filter(p=>p.perch==='gem'&&p!==s.surf);if(!gems.length)return false;
+  const t=gems[Math.floor(Math.random()*gems.length)];return goTo(t,{mischief:true});}
+ function mess(){const li=s.surf?.li;if(!li)return false;let beats=3+Math.floor(Math.random()*3);caption(MESS[Math.floor(Math.random()*MESS.length)],2200);
+  const beat=()=>{if(s.surf?.li!==li||!['idle','land'].includes(s.mode))return;const dir=Math.random()<.5?-1:1;s.face=dir;act('swat',720);shove(li,dir*rand(9,15));
+   if(--beats>0)later(620,beat);else later(700,()=>{if(s.surf?.li===li&&s.mode==='idle')act('look',900);});};
+  beat();return true;}
  function think(){
   if(s.quest)return quest();
   const a=pickWeighted(Math.random());
@@ -211,7 +236,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(a==='slip')return overEdge('slip')||act('look',1400);
   if(a==='scout')return scout()||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
-  if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor);
+  if(a==='mischief')return mischief()||walkTo(rand(s.surf.l,s.surf.r));
+  if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor&&!p.perch);
    const t=pool[Math.floor(Math.random()*pool.length)];if(t&&goTo(t,{pounce:a==='pounce'&&t.open}))return true;
    return walkTo(rand(s.surf.l,s.surf.r));}
   if(a==='sit'){if(Math.random()<.2)later(400,()=>s.act?.name==='look'&&voice.call(Math.random()<.5?'mew':'meow'));return act('look',rand(2200,4200));}
@@ -239,6 +265,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?[]:all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
    if(!hit&&b.y>sc.floor+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
+  // A station sliding under it carries it along.
+  if(s.surf?.li){const p=all.find(q=>q.key===s.surf.key);if(p)b.x+=p.l-s.surf.l;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
@@ -248,7 +276,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to);set('act',null);
    if(!L){s.route=null;s.hop=null;s.mode='idle';act('look',1400);return;}
    b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
-  if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(!s.after&&Math.random()<.5)act('look',1500);}return;}
+  if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(s.goal?.mischief&&s.surf?.perch==='gem'){s.goal=null;mess();return;}if(!s.after&&Math.random()<.5)act('look',1500);}return;}
   if(s.act){if(t<s.act.until)return;endAct();}
   if(s.mood){if(s.mood==='focus'&&pointer)s.face=pointer.x>=b.x?1:-1;return;}
   if(reducedMotion()){if(el.dataset.pose!=='sleep'){set('act','nap');pose('sleep');}return;}
@@ -259,13 +287,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  }
  /* Heading for the edge of a timeline that scrolls on that side, it scrolls the rounds beyond into view; the bars carry it
     along as they move (see follow). */
- function edgeScroll(t){const v=sc.view;if(!v||t<scrollAt||s.leaving||!['walk','prep','air','idle'].includes(s.mode))return;
+ function edgeScroll(t){const v=sc.view;if(!v||t<scrollAt||s.leaving||s.surf?.perch||!['walk','prep','air','idle'].includes(s.mode))return;
   const heading=s.mode==='air'?Math.sign(b.vx):s.mode==='walk'?Math.sign(s.walk.x-b.x):s.mode==='prep'?Math.sign(s.hop.to.x-b.x):s.face;
   const room=heading<0?v.scrollLeft:v.scrollWidth-v.clientWidth-v.scrollLeft;
   if(!heading||room<4||(heading<0?b.x>sc.left+40:b.x<sc.right-40))return;
   scrollAt=t+1800;v.scrollBy?.({left:heading*Math.min(room,v.clientWidth*.45),behavior:'smooth'});}
  // A timeline scrolled sideways moves the bars under the cat, so the cat moves with them.
- function follow(){const v=sc.view,x=v?.scrollLeft||0;if(seen?.view!==v){seen={view:v,x};return;}const d=x-seen.x;seen.x=x;if(!d||el.hidden||s.mode==='carry')return;
+ function follow(){const v=sc.view,x=v?.scrollLeft||0;if(seen?.view!==v){seen={view:v,x};return;}const d=x-seen.x;seen.x=x;if(!d||el.hidden||s.mode==='carry'||s.surf?.perch)return;
   b.x-=d;if(s.walk)s.walk.x-=d;if(s.hop)s.hop.to.x-=d;if(s.edge)s.edge.x-=d;if(s.quest)s.quest.x-=d;s.route=null;}
  function draw(){
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
@@ -280,7 +308,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;closeMenu();hush();clearTimers();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();unshoveAll();stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -444,7 +472,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.face=x>=b.x?1:-1;glyph('head','!');voice.call('chirp');s.nextThink=now()+380;});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap',sound:voice.on}),menuDo,readLine,edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap',sound:voice.on}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

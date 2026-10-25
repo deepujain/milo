@@ -3,6 +3,7 @@
 // the pose values the SVG cat is animated with (the CSS custom properties on its parts), so every pose, act and mood
 // carries over, and turning around is a real rotation. Its lowest point always rests on the surface it stands on.
 // Without WebGL it returns null and the SVG cat is shown instead.
+import {CAT_W} from './cat-physics.js';
 
 // The model, in the SVG's units (y down, z toward the viewer). Shared by the shader and by the contact and paw maths.
 export const M={
@@ -158,7 +159,7 @@ export function cat3d(root,{win=window,doc=document}={}){
  const loc=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
  const U={};const u=n=>U[n]??=gl.getUniformLocation(prog,n);
  // The canvas covers the SVG's units from (-26,-44) to (90,56), so raised paws, a raised tail and a jump fit.
- const VIEW=[-26,-44,116,100],PX=56/64;
+ const VIEW=[-26,-44,116,100],PX=CAT_W/64;
  Object.assign(canvas.style,{left:`${VIEW[0]*PX}px`,top:`${VIEW[1]*PX}px`,width:`${VIEW[2]*PX}px`,height:`${VIEW[3]*PX}px`});
  const dpr=Math.min(2,win.devicePixelRatio||1);canvas.width=Math.round(VIEW[2]*PX*dpr);canvas.height=Math.round(VIEW[3]*PX*dpr);
  root.prepend(canvas);root.classList.add('is-3d');

@@ -136,7 +136,9 @@ journey, report and **Stop**, or download its report and full log.
 - **The cat** comes out in the Game style and goofs around on the Agent
   Timeline whatever the PR is doing. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
-  falls out and comes back on one of its nine lives. Tap it for its next
+  falls out and comes back on one of its nine lives. Now and then it climbs
+  up to the PR journey and swats a station along the track; the station
+  springs back home a few seconds later. Tap it for its next
   trick (a caption names it) and double-click it to hear the PR's status line.
   Nothing pops up around it: **Nap** and **Sound** are in the menu beside the
   timeline's **Play game** button, which turns the Rounds view into a course:
