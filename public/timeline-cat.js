@@ -331,7 +331,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return {sig:`${segs.length}:${view.scrollWidth}`,course:buildCourse(segs,{width:view.scrollWidth,height:view.clientHeight,inset:lw})};}
  function paintFood(){const c=g.course;
   track.style.width=`${c.width}px`;track.style.height=`${c.height}px`;
-  track.innerHTML=c.pits.map(p=>`<b class="tl-pit" style="left:${p.l.toFixed(1)}px;width:${(p.r-p.l).toFixed(1)}px;top:${c.floorY}px"></b>`).join('')
+  track.innerHTML=c.floor.map(f=>`<b class="tl-ground" style="left:${f.l.toFixed(1)}px;width:${(f.r-f.l).toFixed(1)}px;top:${c.floorY}px"></b>`).join('')
+   +c.pits.map(p=>`<b class="tl-pit" style="left:${p.l.toFixed(1)}px;width:${(p.r-p.l).toFixed(1)}px;top:${c.floorY}px"></b>`).join('')
    +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
    +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.floorY}px" aria-hidden="true"></span>`;}
  function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}

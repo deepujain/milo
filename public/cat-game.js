@@ -6,7 +6,7 @@
 import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from './cat-physics.js';
 
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
-export const PIT_GAP=220,PIT_W=96,EDGE_SAFE=180,FOOD={kibble:10,gold:25},CLEAR_BONUS=50;
+export const PIT_GAP=220,PIT_W=80,EDGE_SAFE=180,RUNWAY=120,FOOD={kibble:10,gold:25},CLEAR_BONUS=50;
 
 // The course from the timeline's bars, given as {l,r,y,tone} in course coordinates.
 export function buildCourse(segs,{width,height,inset=0}){
@@ -63,8 +63,9 @@ export function collect(p,food,got){
 export const points=list=>list.reduce((n,f)=>n+(FOOD[f.kind]||0),0);
 export const fellOut=(p,c)=>p.y>c.height+CAT_H;
 export const cleared=(p,c)=>p.x>=c.end-6;
-// Where a lost life starts again: the middle of the last thing it stood on, kept clear of its ends.
-export const safeSpot=(p,s)=>({x:Math.max(s.l+16,Math.min(s.r-16,p.x)),y:s.y});
+// Where a lost life starts again: the last thing it stood on, a run-up back from the edge it fell from, so the next try
+// can take the jump at speed instead of standing at the lip.
+export const safeSpot=(p,s)=>({x:Math.max(s.l+16,Math.min(s.r-RUNWAY,p.x)),y:s.y});
 // The stage after this PR in the row of PRs under the timeline, or null after the last one.
 export function nextStage(ids,current){const i=ids.indexOf(current);return i>=0&&i<ids.length-1?ids[i+1]:null;}
 // Best scores, per PR and for a whole run, kept in the browser.

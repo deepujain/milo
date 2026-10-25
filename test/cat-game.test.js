@@ -50,7 +50,8 @@ test('a pit costs a life unless it jumps it, and a running jump clears one', () 
   const jump=player(c),surf=surfacesOf(c);jump.x=pit.l-120;let input={right:true};
   for(let t=0;t<2;t+=STEP){if(!input.done&&jump.x>pit.l-30){input={right:true,jump:true,pressed:true,done:true};}stepPlayer(jump,input,STEP,surf,{left:0,right:c.width});input.pressed=false;}
   assert.ok(!fellOut(jump,c)&&jump.x>pit.r&&jump.ground?.floor,'a held jump from the edge carries it over');
-  assert.deepEqual(safeSpot({x:500},{l:300,r:507}),{x:491,y:undefined},'a lost life starts again clear of the edge it fell from');
+  assert.deepEqual(safeSpot({x:500},{l:300,r:507}),{x:387,y:undefined},'a lost life starts again a run-up back from the edge it fell from');
+  assert.deepEqual(safeSpot({x:320},{l:300,r:360}),{x:316,y:undefined},'a short ledge keeps it on the ledge');
   assert.equal(LIVES,9);
 });
 
@@ -85,4 +86,16 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   assert.match(cat,/if\(!k\)return;e\.preventDefault\(\);/,'Space and the arrows never scroll the page while playing');
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);
   assert.match(css,/@media \(pointer:coarse\) and \(hover:none\)\{\.jl-tl-game\{display:none\}\}/,'without a keyboard there is no Game switch');
+});
+
+test('after falling in, the cat respawns with room to run and clears the pit with a running jump',()=>{
+  const c=buildCourse([{l:100,r:300,y:60},{l:900,r:1100,y:60}],{width:1400,height:200});
+  const pit=c.pits[0],surf=surfacesOf(c);assert.ok(pit,'a long gap opens a pit');
+  const spot=safeSpot({x:pit.l-2},surf.find(x=>x.floor)),p=player(c);Object.assign(p,{x:spot.x,y:spot.y});
+  assert.ok(pit.l-spot.x>=100,'the respawn is a run-up back from the lip');
+  let jumped=false,made=false;
+  for(let i=0;i<900&&!made;i++){const go=!jumped&&p.x>=pit.l-12;if(go)jumped=true;
+    stepPlayer(p,{right:true,jump:true,pressed:go},1/120,surf,{left:12,right:1400});
+    assert.ok(!fellOut(p,c),'it does not fall in');made=p.ground&&p.x>pit.r+20;}
+  assert.ok(made,'it lands on the far side');
 });

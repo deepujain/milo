@@ -2169,11 +2169,13 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-game{position:fixed;left:0;top:0;z-index:39;pointer-events:none;overflow:hidden}
 .tl-game[hidden],.tl-game-card[hidden]{display:none}
 .tl-game-track{position:absolute;left:0;top:0;will-change:transform}
-.tl-food{position:absolute;width:12px;height:10px;margin:-5px 0 0 -6px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 35% 30%,#e9b26b,#b9742f 70%);box-shadow:0 1px 0 rgb(80 40 10/.35);transition:transform .25s,opacity .25s}
-.tl-food.gold{width:15px;height:15px;margin:-7px 0 0 -7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f2b81c 60%,#c98a06);box-shadow:0 0 10px rgb(242 184 28/.7);animation:tl-food-glow 1.6s ease-in-out infinite}
-.tl-food.got{transform:translateY(-18px) scale(.3);opacity:0}
-@keyframes tl-food-glow{50%{box-shadow:0 0 3px rgb(242 184 28/.4)}}
-.tl-pit{position:absolute;height:12px;margin-top:-6px;border-radius:6px;background:repeating-linear-gradient(135deg,rgb(30 20 40/.55) 0 5px,rgb(30 20 40/.25) 5px 10px)}
+.tl-food{position:absolute;width:20px;height:13px;margin:-7px 0 0 -10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 14'%3E%3Cpath d='M15 7 21 2v10z' fill='%23fdba74' stroke='%23c2410c' stroke-width='1.2' stroke-linejoin='round'/%3E%3Cellipse cx='8.5' cy='7' rx='7.5' ry='5' fill='%23fdba74' stroke='%23c2410c' stroke-width='1.2'/%3E%3Cpath d='M11 3.5q2 3.5 0 7' fill='none' stroke='%23c2410c' stroke-width='1'/%3E%3Ccircle cx='4.6' cy='6' r='1.2' fill='%23222'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 1px 0 rgb(80 30 10/.3));transition:transform .25s,opacity .25s;animation:tl-food-bob 1.8s ease-in-out infinite}
+.tl-food.gold{width:28px;height:18px;margin:-9px 0 0 -14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 14'%3E%3Cpath d='M15 7 21 2v10z' fill='%23fde047' stroke='%23a16207' stroke-width='1.2' stroke-linejoin='round'/%3E%3Cellipse cx='8.5' cy='7' rx='7.5' ry='5' fill='%23fde047' stroke='%23a16207' stroke-width='1.2'/%3E%3Cpath d='M11 3.5q2 3.5 0 7' fill='none' stroke='%23a16207' stroke-width='1'/%3E%3Ccircle cx='4.6' cy='6' r='1.2' fill='%23222'/%3E%3C/svg%3E") center/contain no-repeat;animation:tl-food-bob 1.8s ease-in-out infinite,tl-food-glow 1.6s ease-in-out infinite}
+.tl-food.got{transform:translateY(-18px) scale(.3);opacity:0;animation:none}
+@keyframes tl-food-bob{50%{translate:0 -2px}}
+@keyframes tl-food-glow{0%,100%{filter:drop-shadow(0 0 6px rgb(250 204 21/.85))}50%{filter:drop-shadow(0 0 2px rgb(250 204 21/.4))}}
+.tl-ground{position:absolute;height:6px;background:linear-gradient(#86c440 0 2px,#9a6a3a 2px)}
+.tl-pit{position:absolute;height:6px;background:linear-gradient(rgb(20 12 30/.7),rgb(20 12 30/.95));box-shadow:inset 2px 0 0 #6b4423,inset -2px 0 0 #6b4423}
 .tl-bowl{position:absolute;width:34px;height:16px;margin:-16px 0 0 -17px;border-radius:4px 4px 17px 17px;background:linear-gradient(#f472b6,#be3c84);box-shadow:inset 0 3px 0 rgb(255 255 255/.35),0 2px 4px rgb(80 20 50/.3)}
 .tl-bowl::before{content:'';position:absolute;left:5px;right:5px;top:-5px;height:8px;border-radius:50%;background:radial-gradient(circle,#c98a3e 30%,#a8662a 70%)}
 .tl-game-hud{position:absolute;top:6px;right:8px;display:flex;align-items:center;gap:10px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--surface,#fff) 88%,transparent);box-shadow:var(--shadow);font:700 11.5px/1.4 var(--font,system-ui);color:var(--ink)}
