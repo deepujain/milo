@@ -96,7 +96,7 @@ const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(sty
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
-import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',
+import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
  home:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
  line:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
  // The line the PR reads in Live: what its running agent is doing, else the PR row's status.

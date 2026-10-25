@@ -62,6 +62,27 @@ export const LOOPS={
 };
 
 export const MUSIC_STYLES=Object.keys(LOOPS);
+// The cat's sounds are part of the music: short phrases on the playing style's own lead and tap voices, in its scale,
+// starting on the next sixteenth of the beat, and kept light. They only sound while the music plays.
+export const CUES={
+  game:{lead:'toy',tap:'block',scale:[72,74,76,79,81,84,86,88]},
+  crayon:{lead:'toy',tap:'block',scale:[72,74,76,79,81,84,86,88]},
+  halloween:{lead:'harpsi',tap:'bone',scale:[69,72,74,76,79,81,84,86]},
+  normal:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]}
+};
+// [sixteenths after the first, scale degree ('h' picks it from the height asked for, 'tap' is the tap voice), length in
+// sixteenths, gain].
+export const PHRASES={
+  hop:[[0,'h',1,.18]],
+  note:[[0,'h',1,.1]],
+  bite:[[0,'tap',1,.2],[0,0,1,.07]],
+  swat:[[0,'tap',1,.14]],
+  trick:[[0,2,1,.13],[1,3,1,.13],[2,4,1,.14],[3,6,2,.15]],
+  tada:[[0,4,1,.14],[2,7,3,.16]],
+  line:[[0,5,1,.1],[1,4,1,.1],[2,2,2,.1]],
+  down:[[0,3,1,.11],[1,1,2,.1]]
+};
+const CUE_GAP=.09;
 // The loop that plays for a page style. Normal is the default page style, so anything unknown plays its loop.
 export const loopFor=style=>Object.hasOwn(LOOPS,style)?style:'normal';
 export function savedMusic(storage){try{return storage?.getItem(MUSIC_KEY)==='on';}catch{return false;}}
@@ -243,12 +264,23 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
     };
   }
   const playing=()=>on&&running()&&players.some(p=>p.stopAt===Infinity);
+  // A cue from the cat, on the beat; the same cue twice within a moment plays once.
+  const lastCue={},cues={};
+  function cue(name,{height=.5}={}){
+    const ph=PHRASES[name],p=players.find(q=>q.stopAt===Infinity);if(!ph||!p||!playing()||!filter)return false;
+    const now=ctx.currentTime;if(now-(lastCue[name]??-1)<CUE_GAP)return false;lastCue[name]=now;cues[name]=(cues[name]||0)+1;
+    const c=CUES[style]||CUES.normal,step=60/p.loop.bpm/4,top=c.scale.length-1;
+    let t0=p.time-Math.floor((p.time-now)/step)*step;if(t0<now+.01)t0+=step;
+    for(const [at,deg,len,gain] of ph){const tap=deg==='tap',i=deg==='h'?Math.round(Math.max(0,Math.min(1,height))*top):tap?0:Math.min(top,deg);
+      try{VOICES[tap?c.tap:c.lead](filter,t0+at*step,{midi:c.scale[i],gain},len*step);}catch{}}
+    return true;
+  }
   function debug(){
     return {on,playing:playing(),state:ctx?.state||'none',style,loop:LOOPS[style].title,currentTime:ctx?.currentTime??null,
-      players:players.map(p=>({name:p.name,step:p.step,fading:p.stopAt!==Infinity})),liveNotes:live,notesScheduled:notes,
+      players:players.map(p=>({name:p.name,step:p.step,fading:p.stopAt!==Infinity})),liveNotes:live,notesScheduled:notes,cues:{...cues},
       recording:Boolean(link),recordingDirect:Boolean(link?.direct),contextsMade:contexts,volume};
   }
-  return {setOn,toggle:()=>setOn(!on),gesture,setTheme,visibility,attach,debug,
+  return {setOn,toggle:()=>setOn(!on),gesture,setTheme,visibility,attach,debug,cue,
     get on(){return on;},get playing(){return playing();},get style(){return style;},get waiting(){return on&&!playing();},get loop(){return LOOPS[style].title;}};
 }
 
@@ -264,7 +296,7 @@ const svg=(cls,body)=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" 
 export function musicState(m){
   const on=Boolean(m?.on),playing=Boolean(m?.playing);
   return {on,playing,label:on?'Music on':'Music off',
-    title:!on?'Music off. Select to play music for this style.':playing?`Music on: ${m.loop}. Select to turn off.`:'Music on. It starts with your next click.'};
+    title:!on?'Music off. Select to play music for this style, with the cat\'s sounds.':playing?`Music on: ${m.loop}, with the cat's sounds. Select to turn off.`:'Music on. It starts with your next click.'};
 }
 export function musicButton(m,{still=false}={}){
   const s=musicState(m);

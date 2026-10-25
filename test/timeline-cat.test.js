@@ -68,12 +68,12 @@ test('bars, and the edges between rows, are the surfaces it can stand on', () =>
   assert.equal(landingOn(rows,30,115,150),null,'only from above');
 });
 
-test('the cat has every reaction, mood and touch, each from a pose, and a two-item menu of nap and sound', () => {
+test('the cat has every reaction, mood and touch, each from a pose, and a one-item menu: nap', () => {
   assert.equal(REACTIONS.length,16);assert.equal(MOODS.length,6);assert.deepEqual(TOUCH.map(t=>t[1]),['Poke','Drag','Shake','Say a line']);
   for(const [id] of [...REACTIONS,...MOODS])assert.ok(BASE[id],`${id} has a pose`);
   const m=menuMarkup();
-  assert.deepEqual(MENU.map(x=>x[1]),['Nap','Sound']);for(const [id] of MENU)assert.match(m,new RegExp(`data-do="catMenuDo" data-cat-do="${id}"`));
-  assert.match(menuMarkup({nap:true,sound:true}),/aria-checked="true"[^>]*data-cat-do="nap"[\s\S]*Wake up[\s\S]*Sound on/);
+  assert.deepEqual(MENU.map(x=>x[1]),['Nap'],'sound is the page music switch, not the cat\'s');for(const [id] of MENU)assert.match(m,new RegExp(`data-do="catMenuDo" data-cat-do="${id}"`));
+  assert.match(menuMarkup({nap:true}),/aria-checked="true"[^>]*data-cat-do="nap"[\s\S]*Wake up/);assert.doesNotMatch(menuMarkup(),/Sound/);
   assert.equal(pickWeighted(0),IDLE[0][0]);assert.equal(pickWeighted(.99999),IDLE.at(-1)[0]);
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   for(const [id] of [...REACTIONS,...MOODS])assert.match(css,new RegExp(`data-(?:act|mood|pose)=${id}\\]`),`${id} is drawn`);
@@ -86,7 +86,7 @@ test('the cat is served, loaded lazily, and comes out in the Game style whatever
   assert.match(app,/startTimelineCat\(\{reducedMotion,waiting:\(\)=>pageStyle\(\)==='game',/,'only the page style decides');
 });
 
-test('the cat has a voice: each sound it makes is defined, a meow rises then falls, and it can be muted', () => {
+test('the cat has a voice: each sound it makes is defined, and on the page it sounds through the theme music', () => {
   for(const [name,cues] of Object.entries(VOICE))for(const [,what] of cues)assert.ok(CALLS[what]||['purr','sneeze'].includes(what),`${name}: ${what}`);
   const m=CALLS.meow.f0;assert.ok(along(m,.35)>along(m,0)&&along(m,1)<along(m,.35));
   assert.equal(along([[0,100],[1,200]],.5),150);
@@ -95,7 +95,14 @@ test('the cat has a voice: each sound it makes is defined, a meow rises then fal
   const kept={},store={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}},doc={addEventListener(){}};
   const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['kokoro.cat.voice'],'off');
   assert.equal(catVoice({win:{},doc,store}).on,false);v.call('meow');v.purrOn();v.speak('hi');
-  assert.match(menuMarkup(),/data-cat-do="sound"/);
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/startTimelineCat\(\{reducedMotion,waiting:\(\)=>pageStyle\(\)==='game',music,/,'its sounds come from the page music');
+  assert.match(js,/const voice=\{cue:\(n,o\)=>Boolean\(music\?\.cue\?\.\(n,o\)\)/);assert.match(js,/purrOn\(\)\{\},purrOff\(\)\{\}/,'no heavy purr');
+  assert.match(js,/speak:t=>music\?\.on\?speech\.speak\(t\):Promise\.resolve\(false\)/,'its line is read only with the music on');
+  assert.match(js,/voice\.cue\('hop',\{height:\(sc\.floor-hit\.y\)\/\(sc\.floor\+320\)\}\)/,'a note as it lands, higher the higher it is');
+  assert.match(js,/if\(TRICKS\.has\(name\)\)voice\.cue\('trick'\);else sound\(name\);/,'a flourish for a trick');
+  assert.match(js,/fish\.style\.scale=String\(k\);voice\.cue\('bite'\);/,'a bite for each bite');
+  assert.match(js,/function readLine\(\)\{if\(s\.mood\)mood\(null\);voice\.cue\('line'\);/);
   assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-voice\.js':'cat-voice\.js'/);
 });
 
@@ -121,7 +128,7 @@ test('nothing pops up beside the cat: a tap plays a trick, a double tap reads th
   assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
   assert.match(js,/if\(tapTimer\)\{win\.clearTimeout\(tapTimer\);tapTimer=0;readLine\(\);return;\}/);
   assert.match(js,/tapTimer=win\.setTimeout\(\(\)=>\{tapTimer=0;trick\(\);\},TAP_GAP\)/);
-  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap',sound:voice\.on\}\),menuDo,readLine/);
+  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),menuDo,readLine/);
   assert.match(app,/data-do="catMenu" aria-haspopup="menu" aria-expanded="\$\{catMenu\}"/);
   assert.match(app,/catMenuDo:t=>\{window\.kokoroCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
   assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'a double tap reads the line the PR shows');
@@ -188,7 +195,7 @@ test('up on the journey it stays a while bouncing the stations on their rope, go
   assert.match(js,/const TOP=\{stay:\[25000,45000\],away:\[14000,28000\],first:\[5000,10000\]\}/);
   assert.match(js,/if\(upTop\(\)\)\{if\(!s\.topUntil\)s\.topUntil=t\+rand\(\.\.\.TOP\.stay\);if\(t<s\.topUntil\)return topPlay\(\);[^\n]*return goDown\(\);\}/,'it plays up top, then goes down');
   assert.match(js,/if\(t>=s\.nextTop\)\{s\.nextTop=t\+2500;if\(climbUp\(\)\)/,'and climbs back up');
-  assert.match(js,/if\(hit\.li\)\{kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
+  assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
   assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.el&&t>=\(s\.stepAt\|\|0\)\)/,'each step jiggles the bar');
   assert.match(js,/el\.style\.clipPath=`polygon\(\$\{top\.concat\(bot\)\.join\(','\)\}\)`/,'a wave runs along the bar');

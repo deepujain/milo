@@ -33,7 +33,7 @@ const FX={hello:[[250,'say','Hi!']],highfive:[[650,'paw','\u2726']],headscratch:
 // What it says out loud during each act or mood, and when. A purr lasts until the act or mood ends.
 export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[300,'mrrp']],stretch:[[250,'yawn']],tickle:[[150,'trill'],[1150,'trill']],facepalm:[[450,'grumble']],
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
- sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],eat:[[200,'mrrp'],[1500,'trill']],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
+ sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],eat:[],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
 export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
 export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
@@ -68,10 +68,10 @@ const FRONT=new Set(['scratch']);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 // Nothing pops up beside the cat: a tap plays its next trick and a double-click reads the line. Nap and sound live in
 // the menu under the timeline's Play game button.
-export const MENU=[['nap','Nap','\u{1F634}'],['sound','Sound','\u{1F50A}']];
-export function menuMarkup({nap=false,sound=false}={}){
+export const MENU=[['nap','Nap','\u{1F634}']];
+export function menuMarkup({nap=false}={}){
  const item=(id,icon,label,on)=>`<button type="button" class="jl-cat-mi" role="menuitemcheckbox" aria-checked="${on}" data-do="catMenuDo" data-cat-do="${id}"><span aria-hidden="true">${icon}</span>${esc(label)}</button>`;
- return item('nap','\u{1F634}',nap?'Wake up':'Nap',nap)+item('sound',sound?'\u{1F50A}':'\u{1F507}',sound?'Sound on':'Sound off',sound);
+ return item('nap','\u{1F634}',nap?'Wake up':'Nap',nap);
 }
 
 // What it says: a joke, how the round is going, or something about the bar it is sitting on.
@@ -99,7 +99,7 @@ export function catLine({bar,status,r=Math.random}={}){
  return !pool.length||r()<.3?pick(JOKES):pick(pool);
 }
 
-export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,read=()=>'',home=()=>null}={}){
+export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,read=()=>'',home=()=>null,music=null}={}){
  const el=doc.createElement('div');
  el.className='tl-cat';el.hidden=true;el.innerHTML=`${CAT_SVG}<span class="tl-cat-z" aria-hidden="true">z<b>z</b><i>z</i></span>`;
  el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.');
@@ -108,7 +108,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  // The caption over its head names the trick or move it is doing.
  const cap=doc.createElement('div');cap.className='tl-cat-cap';cap.hidden=true;cap.setAttribute('aria-live','polite');
  doc.body.append(el,bubble,fog,cap);
- const voice=catVoice({win,doc});
+ /* Its sounds are the page's theme music: light cues on the style's own instruments, on the beat, heard only while the
+    music is on. Its line is read out loud on the same switch. */
+ const speech=catVoice({win,doc,store:{getItem:()=>'on',setItem(){}}});
+ const CUE_OF={chirp:'note',trill:'note',meow:'note',mew:'note',mrrp:'note',protest:'down',sad:'down',grumble:'down',yawn:'down'};
+ const voice={cue:(n,o)=>Boolean(music?.cue?.(n,o)),call(n,o){return voice.cue(CUE_OF[n]||n,o);},purrOn(){},purrOff(){},sneeze(){voice.cue('swat');},scritch(){},
+  speak:t=>music?.on?speech.speak(t):Promise.resolve(false),warm(){if(music?.on)speech.warm();},stopTalk:()=>speech.stopTalk(),get on(){return Boolean(music?.on);}};
+ const TRICKS=new Set(REACTIONS.map(([n])=>n));
  let r3d=null;try{r3d=cat3d(el,{win,doc});}catch(e){win.console?.warn?.(e);}
  const b={x:0,y:0,vx:0,vy:0};
  const s={mode:'idle',face:1,vis:1,tilt:0,surf:null,walk:null,hop:null,route:null,goal:null,prepUntil:0,landUntil:0,act:null,mood:null,leaving:false,carry:null,down:null,shakes:0,after:null,nextThink:0};
@@ -160,7 +166,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function clearTimers(){for(const t of timers)win.clearTimeout(t);timers=[];}
  // An act holds the cat still for its length; a mood holds until it is tapped off.
  function act(name,ms){if(['air','carry','peek'].includes(s.mode))return false;
-  clearTimers();voice.purrOff();s.route=null;s.goal=null;s.walk=null;s.mode='idle';s.front=FRONT.has(name);s.act={name,until:now()+ms};set('act',name);pose(BASE[name]||'stand');fx(name);sound(name);if(name==='scratch')claws();return true;}
+  clearTimers();voice.purrOff();s.route=null;s.goal=null;s.walk=null;s.mode='idle';s.front=FRONT.has(name);s.act={name,until:now()+ms};set('act',name);pose(BASE[name]||'stand');fx(name);if(TRICKS.has(name))voice.cue('trick');else sound(name);if(name==='scratch')claws();return true;}
  function endAct(){if(s.act)voice.purrOff();s.front=false;s.act=null;set('act',null);if(!s.mood)pose('stand');}
  function mood(name){
   const off=s.mood===name||!name;clearTimers();hush();voice.purrOff();s.mood=off?null:name;set('mood',s.mood);s.act=null;set('act',null);s.route=null;s.walk=null;s.hop=null;if(s.mode==='walk'||s.mode==='prep')s.mode='idle';
@@ -193,9 +199,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function placeMark(){if(!goalEl||goalEl.hidden)return;const q=s.quest?.goof?s.quest:s.feast;if(!q||!sc){goalEl.hidden=true;return;}const t=match(q.key);
   goalEl.style.transform=`translate(${(sc.box.left+q.x).toFixed(1)}px,${(sc.box.top+(t?t.y:q.y)).toFixed(1)}px)`;}
  // At the fish: a few bites, a trick, then the PR's line. The next step starts just before the last one ends.
- function feast(trip){const q=s.feast={key:trip.key,x:trip.x,y:trip.y};s.face=q.x>=b.x?1:-1;caption('Fish!',1100);voice.call('meow');
+ function feast(trip){const q=s.feast={key:trip.key,x:trip.x,y:trip.y};s.face=q.x>=b.x?1:-1;caption('Fish!',1100);voice.cue('tada');
   if(!act('eat',1800)){s.feast=false;return false;}win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},9000);
-  [[420,.72],[900,.45],[1380,.2]].forEach(([ms,k])=>later(ms,()=>{if(s.act?.name==='eat'&&fish)fish.style.scale=String(k);}));
+  [[420,.72],[900,.45],[1380,.2]].forEach(([ms,k])=>later(ms,()=>{if(s.act?.name==='eat'&&fish){fish.style.scale=String(k);voice.cue('bite');}}));
   later(1760,()=>{if(fish)fish.classList.add('got');win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},400);
    if(s.act?.name!=='eat')return;const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms))caption(label,ms);
    later(ms-40,()=>{if(s.act?.name===name&&s.mode==='idle')readLine();});});
@@ -372,9 +378,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  }
  function land(hit,vy){
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
-  if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
+  voice.cue('hop',{height:(sc.floor-hit.y)/(sc.floor+320)});if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
   if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('kokoro.cat.hint')){win.sessionStorage?.setItem('kokoro.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks. Double-click and I read the line.',3600));}}catch{}}
-  if(hit.li){kick(hit.li,vy,b.vx);if(Math.random()<.3)voice.call('mrrp');}if(hit.el)jiggle(hit.el,vy,b.x);
+  if(hit.li)kick(hit.li,vy,b.vx);if(hit.el)jiggle(hit.el,vy,b.x);
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
@@ -567,7 +573,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(el.hidden){last=0;acc=0;win.setTimeout(()=>win.requestAnimationFrame(frame),700);}else win.requestAnimationFrame(frame);
  }
  // The Play game menu's two items.
- function menuDo(d){if(d==='sound'){voice.setOn(!voice.on);if(voice.on)voice.call('mew');}else if(d==='nap'){mood('nap');caption(s.mood==='nap'?'Nap time':'Awake',1600);}}
+ function menuDo(d){if(d==='nap'){mood('nap');caption(s.mood==='nap'?'Nap time':'Awake',1600);}}
  function touch(name){
   if(name==='poke')return poke();
   if(name==='say')return talk();
@@ -581,7 +587,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   let shown=false;const show=()=>{if(shown||s.act?.name!=='say')return;shown=true;const ms=Math.max(2600,text.length*70);say(text,ms);s.act.until=now()+ms;};
   later(2500,show);await voice.speak(text);show();}
  // A double-click reads the PR's line out loud; without one it falls back to its usual chatter.
- function readLine(){if(s.mood)mood(null);const t=String(read(sc?.id)||'').trim();talk(t?`${prNum(sc?.id)}: ${t}.`.replace(/\.\.$/,'.'):'');}
+ function readLine(){if(s.mood)mood(null);voice.cue('line');const t=String(read(sc?.id)||'').trim();talk(t?`${prNum(sc?.id)}: ${t}.`.replace(/\.\.$/,'.'):'');}
  // Touch: a tap plays the next trick, a double tap reads the line, and a drag carries it by the scruff. A single tap
  // waits out the double-tap window so a double-click does not also start a trick.
  const meter=shakeMeter(),TAP_GAP=260;let tapTimer=0;
@@ -611,7 +617,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true,{x:e.clientX,y:e.clientY});});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap',sound:voice.on}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

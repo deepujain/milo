@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {LOOPS,MUSIC_KEY,MUSIC_STYLES,loopFor,savedMusic,compileLoop,createMusic,pageMusic,sharedContext,musicButton,musicState} from '../public/music.js';
+import {CUES,PHRASES,LOOPS,MUSIC_KEY,MUSIC_STYLES,loopFor,savedMusic,compileLoop,createMusic,pageMusic,sharedContext,musicButton,musicState} from '../public/music.js';
 import {STYLES} from '../public/style-menu.js';
 
 function memory(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),map:m};}
@@ -107,7 +107,7 @@ test('the top bar button reports its state and the app wires it outside render',
   assert.match(off,/id="music-toggle" data-do="music" aria-pressed="false" aria-label="Music off" title="[^"]+"/);
   assert.match(off,/music-off/);
   const on=musicButton({on:true,playing:true,loop:'Stadium march'},{still:true});
-  assert.match(on,/aria-pressed="true" aria-label="Music on" title="Music on: Stadium march\. Select to turn off\." data-playing data-still/);
+  assert.match(on,/aria-pressed="true" aria-label="Music on" title="Music on: Stadium march, with the cat's sounds\. Select to turn off\." data-playing data-still/);
   assert.equal(musicState({on:true,playing:false}).label,'Music on');
   const [app,css,src]=await Promise.all(['../public/app.js','../public/styles.css','../public/music.js'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
   const shell=app.slice(app.indexOf('function shell('),app.indexOf('function brandMark('));
@@ -120,4 +120,20 @@ test('the top bar button reports its state and the app wires it outside render',
   assert.match(app,/visibilitychange',\(\)=>music\.visibility\(\)/);
   assert.match(css,/@media \(prefers-reduced-motion:no-preference\)\{\n \.music-toggle\[data-playing\]:not\(\[data-still\]\) \.music-eq i\{animation/,'the bars only move with motion allowed');
   assert.doesNotMatch(src,/fetch\(|\.mp3|\.ogg|new Audio\(|requestAnimationFrame|setInterval/,'made on the fly, scheduled on the audio clock');
+});
+
+test('the cat sounds are the theme: light phrases on the style\'s own voices, on the beat, only while the music plays',async()=>{
+  for(const name of MUSIC_STYLES){const c=CUES[name],voices=new Set(LOOPS[name].tracks.map(t=>t.voice));assert.ok(c,`${name} has cues`);
+    assert.ok(voices.has(c.lead),`${name} cues play its lead, ${c.lead}`);}
+  for(const [name,ph] of Object.entries(PHRASES))for(const [,,,gain] of ph)assert.ok(gain<=.2,`${name} stays light`);
+  const f=fakeContext(),m=createMusic({makeContext:()=>f.ctx,storage:memory(),theme:'game',timers:noTimers});
+  assert.equal(m.cue('hop'),false,'silent while the music is off');
+  m.setOn(true);await settle();f.ctx.currentTime=1.03;
+  const before=f.started.length;assert.equal(m.cue('trick'),true);
+  const notes=f.started.slice(before),step=60/LOOPS.game.bpm/4;
+  assert.equal(notes.filter(n=>n.kind==='osc').length,PHRASES.trick.length*2,'one toy note per step of the phrase (two partials each)');
+  const first=Math.min(...notes.map(n=>n.t));assert.ok(first>1.03&&first<=1.03+step+.011,'it starts on the next sixteenth');
+  assert.ok(Math.abs(((first-.05)/step)-Math.round((first-.05)/step))<1e-6,'on the beat grid');
+  assert.equal(m.cue('trick'),false,'the same cue at once plays once');
+  m.setOn(false);assert.equal(m.cue('bite'),false);
 });

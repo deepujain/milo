@@ -153,9 +153,10 @@ journey, report and **Stop**, or download its report and full log.
   below, and the cat plots a course to it the long way round, with a wrong
   turn, a hop or a trick on the way. There it eats the fish in a few bites,
   does a trick, and says the PR's line.
-  It meows, mews, trills and purrs in a voice synthesized the way a cat makes
-  one: a soft buzzing throat through a mouth that opens and closes on the
-  "m-ee-ow", with no sound files. Nothing pops up around it: **Nap** and **Sound** are in the menu beside the
+  Its sounds are the theme music: with the music on, each landing on a box
+  plays a light note in the style's own instrument and scale, higher the
+  higher it lands, and eating, tricks and its line get short phrases, all on
+  the beat. With the music off it is silent. Nothing pops up around it: **Nap** is in the menu beside the
   timeline's **Play game** button, which turns the Rounds view into a course:
   jump the bars with Space, eat the food, and each PR is a stage.
 
