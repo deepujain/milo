@@ -2477,23 +2477,16 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat-fog{position:fixed;left:0;top:0;width:18px;height:13px;z-index:42;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,rgb(255 255 255/.55),rgb(255 255 255/.18) 60%,transparent);filter:blur(.6px);animation:ct-fog 1.3s ease-in-out infinite}
 .tl-cat-fog[hidden]{display:none}
 @keyframes ct-fog{0%,100%{opacity:.35;scale:.85}45%{opacity:.85;scale:1.08}}
-/* The cat's menu: three paw beans in a column beside it, on the side with room, so the cat and its bubble stay in sight. */
-.tl-cat-menu{position:fixed;left:0;top:0;z-index:60;display:flex;flex-direction:column;align-items:flex-start;gap:9px;translate:0 0;pointer-events:auto;padding:6px 4px 6px 2px;--fur:#ffe9cf;--edge:#b9773f;--bean:#f6a3b2;font:600 11px/1.2 var(--font,system-ui);animation:tcm-in .22s cubic-bezier(.2,1.4,.4,1)}
-.tl-cat-menu.left{align-items:flex-end;translate:-100% 0;padding:6px 2px 6px 4px}
-.tl-cat-menu[hidden]{display:none}
-.tcm-b{position:relative;width:32px;height:28px;padding:0;border:1.5px solid var(--edge);border-radius:48% 48% 44% 44%/58% 58% 42% 42%;background:radial-gradient(circle at 40% 35%,#fff8ee,var(--fur) 70%);
- box-shadow:0 3px 8px rgb(120 60 20/.22),inset 0 -2px 0 rgb(185 119 63/.18);cursor:pointer;display:grid;place-items:center;transition:scale .15s,filter .15s}
-.tcm-b span{font-size:14px;line-height:1}
-.tcm-b::before,.tcm-b::after{content:'';position:absolute;width:6px;height:7px;border-radius:50% 50% 45% 45%;background:var(--bean);box-shadow:0 0 0 1px rgb(185 119 63/.45)}
-.tcm-b::before{left:2px;top:-5px;filter:drop-shadow(22px 0 0 var(--bean))}
-.tcm-b::after{left:9px;top:-8px;filter:drop-shadow(8px 0 0 var(--bean))}
-.tcm-b:hover,.tcm-b:focus-visible{scale:1.08;filter:drop-shadow(0 0 5px rgb(255 150 60/.6));outline:none}
-.tcm-b:active{scale:.92}
-.tcm-b.on{background:radial-gradient(circle at 40% 35%,#ffd7a6,#ff9f43 75%);border-color:#a8551c}
-.tcm-hint{white-space:nowrap;color:#8a5530;background:#fff8ee;border:1px solid rgb(185 119 63/.45);border-radius:999px;padding:2px 8px;box-shadow:0 2px 6px rgb(120 60 20/.14)}
-@keyframes tcm-in{from{opacity:0;scale:.7}}
-[data-theme="dark"] .tl-cat-menu{--fur:#f1d2ae;--edge:#d8925a}
-@media (prefers-reduced-motion:reduce){.tl-cat-menu{animation:none}.tcm-b{transition:none}}
+/* The cat's menu hangs under the Play game button: nap and sound. */
+.jl-cat-pick{position:relative;display:inline-flex;align-items:center;gap:2px}
+.jl-tl-game.jl-cat-caret{padding-inline:4px}
+.jl-cat-caret svg{transition:rotate .15s}
+.jl-cat-caret[aria-expanded="true"] svg{rotate:180deg}
+.jl-cat-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:flex;flex-direction:column;min-width:140px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg)}
+.jl-cat-mi{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap}
+.jl-cat-mi:hover,.jl-cat-mi:focus-visible{background:var(--surface-3);outline:none}
+.jl-cat-mi[aria-checked="true"]{font-weight:600}
+@media (prefers-reduced-motion:reduce){.jl-cat-caret svg{transition:none}}
 @keyframes ct-draw{to{stroke-dashoffset:0}}
 @keyframes ct-claw{0%,60%{opacity:1}100%{opacity:0}}
 .tl-cat-stars{position:fixed;z-index:41;width:32px;height:12px;pointer-events:none;animation:ct-spin 1s linear infinite;transform-origin:16px 6px}

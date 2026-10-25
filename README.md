@@ -136,14 +136,15 @@ journey, report and **Stop**, or download its report and full log.
 - **The cat** comes out in the Game style and goofs around on the Agent
   Timeline whatever the PR is doing. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
-  falls out and comes back on one of its nine lives. Tap it for tricks and
-  moods; a caption names what it is doing. The timeline's **Game** button turns
-  the Rounds view into a course: jump the bars with Space, eat the food, and
-  each PR is a stage.
+  falls out and comes back on one of its nine lives. Tap it for its next
+  trick (a caption names it) and double-click it to hear the PR's status line.
+  Nothing pops up around it: **Nap** and **Sound** are in the menu beside the
+  timeline's **Play game** button, which turns the Rounds view into a course:
+  jump the bars with Space, eat the food, and each PR is a stage.
 
-  | Paw menu | Trick caption | Hanging on | Nine lives |
+  | Cat menu | Trick caption | Hanging on | Nine lives |
   | --- | --- | --- | --- |
-  | ![Cat paw menu](docs/screenshots/cat-ring.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) | ![Cat hanging off a bar](docs/screenshots/cat-hang.png) | ![Cat back on its nine lives](docs/screenshots/cat-nine-lives.png) |
+  | ![Cat menu under Play game](docs/screenshots/cat-menu.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) | ![Cat hanging off a bar](docs/screenshots/cat-hang.png) | ![Cat back on its nine lives](docs/screenshots/cat-nine-lives.png) |
 
 ## Get started
 

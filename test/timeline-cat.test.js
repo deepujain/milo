@@ -66,12 +66,12 @@ test('bars, and the edges between rows, are the surfaces it can stand on', () =>
   assert.equal(landingOn(rows,30,115,150),null,'only from above');
 });
 
-test('the cat has every reaction, mood and touch, each from a pose, and a small menu of three paw beans', () => {
+test('the cat has every reaction, mood and touch, each from a pose, and a two-item menu of nap and sound', () => {
   assert.equal(REACTIONS.length,16);assert.equal(MOODS.length,6);assert.deepEqual(TOUCH.map(t=>t[1]),['Poke','Drag','Shake','Say a line']);
   for(const [id] of [...REACTIONS,...MOODS])assert.ok(BASE[id],`${id} has a pose`);
   const m=menuMarkup();
-  assert.deepEqual(MENU.map(x=>x[1]),['Talk','Nap','Sound']);for(const [id] of MENU)assert.match(m,new RegExp(`data-cat-do="${id}"`));
-  assert.match(m,/Tap me for tricks/);
+  assert.deepEqual(MENU.map(x=>x[1]),['Nap','Sound']);for(const [id] of MENU)assert.match(m,new RegExp(`data-do="catMenuDo" data-cat-do="${id}"`));
+  assert.match(menuMarkup({nap:true,sound:true}),/aria-checked="true"[^>]*data-cat-do="nap"[\s\S]*Wake up[\s\S]*Sound on/);
   assert.equal(pickWeighted(0),IDLE[0][0]);assert.equal(pickWeighted(.99999),IDLE.at(-1)[0]);
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   for(const [id] of [...REACTIONS,...MOODS])assert.match(css,new RegExp(`data-(?:act|mood|pose)=${id}\\]`),`${id} is drawn`);
@@ -112,10 +112,15 @@ test('it stands only on bars, explores bars, and scratches the glass facing you 
   assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });
 
-test('pointing at the cat shows its menu beside it, out of the way of the cat and its bubble', () => {
-  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring/);assert.match(js,/if\(near\|\|menuHover\)menuUntil=now\(\)\+1200/);
-  assert.match(js,/const x=right\?cx\+CAT_W\/2\+6:cx-CAT_W\/2-6/);assert.match(js,/Tap me for tricks/);
+test('nothing pops up beside the cat: a tap plays a trick, a double tap reads the line, and its menu sits under Play game', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
+  assert.match(js,/if\(tapTimer\)\{win\.clearTimeout\(tapTimer\);tapTimer=0;readLine\(\);return;\}/);
+  assert.match(js,/tapTimer=win\.setTimeout\(\(\)=>\{tapTimer=0;trick\(\);\},TAP_GAP\)/);
+  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap',sound:voice\.on\}\),menuDo,readLine/);
+  assert.match(app,/data-do="catMenu" aria-haspopup="menu" aria-expanded="\$\{catMenu\}"/);
+  assert.match(app,/catMenuDo:t=>\{window\.kokoroCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
+  assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'a double tap reads the line the PR shows');
 });
 
 test('it talks about the bar it is on, how the round is going, or tells a joke', () => {

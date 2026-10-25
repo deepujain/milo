@@ -98,7 +98,9 @@ startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',
  home:id=>{const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
- line:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;}}),()=>{});
+ line:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
+ // The line the PR reads in Live: what its running agent is doing, else the PR row's status.
+ read:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
 // from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
 const audioContext=sharedContext(window);
@@ -4316,6 +4318,11 @@ let tlByRound=(()=>{try{return localStorage.getItem('kokoro.tlByRound')==='1';}c
 // The cat lives in the Game page style, and its Game mode plays the Rounds view as a course (cat-game.js).
 let tlGame=(()=>{try{return localStorage.getItem('kokoro.cat.game')==='1';}catch{return false;}})();
 const gameOn=()=>tlGame&&pageStyle()==='game';
+// The cat's menu under Play game: nap and sound. A click anywhere else or Esc closes it.
+let catMenu=false;
+const closeCatMenu=()=>{if(!catMenu)return;catMenu=false;journeyRerender();};
+document.addEventListener('click',e=>{if(catMenu&&!e.target.closest?.('.jl-cat-pick'))closeCatMenu();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatMenu();});
 const markGame=()=>document.documentElement.toggleAttribute('data-cat-game',gameOn());markGame();
 // A landed PR opens on its whole life, start to landing; an open one on the last hour, following now.
 const tlHome=id=>tlLanded.has(id)?{z:1,left:0,follow:true}:{span:TL_DEFAULT_SPAN,follow:true};
@@ -4602,7 +4609,7 @@ function jlTimeline(pr,run=null){
    <span class="jl-tl-key">${TL_ROWS.filter(([i,k])=>k!=='ready'&&(k==='agent'||!jlHidden.has(i))).map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
-   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span>${pageStyle()==='game'?`<button type="button" class="jl-tl-game" data-do="tlGame" aria-pressed="${gameOn()}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${gameOn()?`${icon('stop')}Stop game`:`${icon('play')}Play game`}</button>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game" data-do="tlGame" aria-pressed="${gameOn()}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${gameOn()?`${icon('stop')}Stop game`:`${icon('play')}Play game`}</button><button type="button" class="jl-tl-game jl-cat-caret" data-do="catMenu" aria-haspopup="menu" aria-expanded="${catMenu}" aria-label="Cat menu" title="Cat: nap and sound">${icon('down')}</button>${catMenu&&window.kokoroCat?.menuItems?`<span class="jl-cat-menu" role="menu" aria-label="Cat">${window.kokoroCat.menuItems()}</span>`:''}</span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   ${pr.issue?'':loopBanner(pr)}
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
@@ -5830,6 +5837,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  tlRounds:t=>{const id=t.dataset.id;if(tlAllRounds.has(id))tlAllRounds.delete(id);else tlAllRounds.add(id);journeyRerender();},
  tlGame:()=>{if(!gameOn()&&!window.kokoroCat?.playable){toast('The game is not loaded yet. Stop the kokoro server and start it again, then reload.','error');return;}tlGame=!gameOn();try{localStorage.setItem('kokoro.cat.game',tlGame?'1':'');}catch{}markGame();journeyRerender();},
+ catMenu:()=>{catMenu=!catMenu;journeyRerender();},
+ catMenuDo:t=>{window.kokoroCat?.menuDo?.(t.dataset.catDo);catMenu=false;journeyRerender();},
  tlByRound:t=>{tlByRound=t.dataset.value==='rounds';if(!tlByRound&&tlGame){tlGame=false;try{localStorage.setItem('kokoro.cat.game','');}catch{}markGame();}try{localStorage.setItem('kokoro.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
  tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){rgScroll.delete(id);tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},

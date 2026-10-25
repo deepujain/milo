@@ -118,7 +118,7 @@ test('stages run PR by PR, best scores are kept, and the camera follows inside t
 test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and is served with the cat', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/\$\{pageStyle\(\)==='game'\?`<button type="button" class="jl-tl-game" data-do="tlGame" aria-pressed="\$\{gameOn\(\)\}"/,'the Game button only shows in the Game style');assert.match(app,/fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play/);
+  assert.match(app,/\$\{pageStyle\(\)==='game'\?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game" data-do="tlGame" aria-pressed="\$\{gameOn\(\)\}"/,'the Game button only shows in the Game style');assert.match(app,/fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play/);
   assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/waiting:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');
   assert.match(app,/localStorage\.setItem\('kokoro\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
   assert.match(server,/'\/cat-game\.js':'cat-game\.js'/);
