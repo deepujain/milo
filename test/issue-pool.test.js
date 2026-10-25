@@ -29,8 +29,13 @@ test('every project triage applies the same gates; a maintainer may accept needs
     assert.match(plain,/readiness gates, ranking and evidence rules of the issue-triage skill/);assert.doesNotMatch(plain,/MAINTAINER TRIAGE/);
   }
   const skill=readFileSync('library/skills/issue-triage/SKILL.md','utf8').replace(/\s+/g,' ');
-  assert.match(skill,/needs-triage, needs-decision, wontfix, frozen or an equivalent means not accepted/);
+  assert.match(skill,/needs-decision, wontfix, frozen, a maintainer declining it or asking for more information, or an equivalent means not accepted/);
+  assert.match(skill,/A concrete defect needs no acceptance[\s\S]*needs-triage alone does not fail it: begin the reason with "Not yet triaged:"/);
+  assert.match(skill,/`Low-hanging fruit`[\s\S]*`Defect`[\s\S]*`Docs`[\s\S]*`Tests`/);
   assert.match(skill,/A test can prove the fix/);
+  const plain=commandPrompt(spec,'/r');
+  assert.match(plain,/A concrete defect \(a bug the current code shows, docs that contradict the code, or a missing or broken test\) passes the accepted gate without a label/);
+  assert.match(plain,/default lanes \(Low-hanging fruit, Defect, Docs, Tests\)/);
   const lead=commandPrompt(spec,'/r',{author:'me',maintainer:'maintain'});
   assert.match(lead,/MAINTAINER TRIAGE: the user \(@me\) holds maintain permission on o\/r/);
   assert.match(lead,/Accept before starting:/);assert.match(lead,/design proposals still need the project's own agreement process/);

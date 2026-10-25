@@ -36,8 +36,13 @@ An issue is ready only when every gate passes:
    part of the issue is prior work, not competing work: name it in the reason
    as "Partial fix #N merged" and judge the issue on what remains.
 3. Accepted direction: a maintainer accepted it through a triage-accepted label, a
-   milestone, or a comment inviting a PR. needs-triage, needs-decision, wontfix,
-   frozen or an equivalent means not accepted.
+   milestone, or a comment inviting a PR. needs-decision, wontfix, frozen, a
+   maintainer declining it or asking for more information, or an equivalent
+   means not accepted. A concrete defect needs no acceptance: a bug whose wrong
+   behavior the current code shows, docs that contradict the code, or a missing
+   or broken test. It passes this gate unless the live repository policy
+   requires acceptance or assignment before a PR (quote it). needs-triage alone
+   does not fail it: begin the reason with "Not yet triaged:".
 4. Not a design proposal: an enhancement proposal or RFC-style item goes through
    its design process, not a PR.
 5. Not already fixed: no merged change covers it, and the code the issue names
@@ -58,8 +63,8 @@ needs-assessment means no gate failed and Research can settle the unsure ones by
 reading code or reproducing. An issue that still needs a design, policy, release
 or cross-team agreement fails gate 3 or 4: Research cannot make that decision.
 
-A maintainer of the repository can accept a bug fix or small compatible
-improvement that only lacks acceptance: mark it ready and begin the reason with
+A maintainer of the repository can accept a small compatible improvement that
+only lacks acceptance: mark it ready and begin the reason with
 "Accept before starting:". Features, API or behavior changes and designs still
 need the project's own agreement process.
 
@@ -69,6 +74,18 @@ Ranking orders the issues marked ready; it never changes the screening order.
 After the project's rules: maintainer priority labels and milestones, then
 accepted status, then recent maintainer activity, then clear scope. Newcomer
 labels such as good first issue only break ties.
+
+When the project names no priority lanes, give each ready or needs-assessment
+issue one of these lanes, and rank ready issues in this lane order after
+maintainer priority:
+
+1. `Low-hanging fruit`: a small, clear fix in one or two files with an obvious
+   test.
+2. `Defect`: a low or medium severity bug with a clear cause in the code.
+3. `Docs`: docs or examples that are wrong, missing or out of date.
+4. `Tests`: a missing, broken or flaky test.
+
+Anything else, such as a feature or refactor, gets no lane.
 
 ## Using project triage skills
 
