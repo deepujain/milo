@@ -194,6 +194,11 @@ test('up on the journey it stays a while bouncing the stations on their rope, go
   assert.match(js,/el\.style\.clipPath=`polygon\(\$\{top\.concat\(bot\)\.join\(','\)\}\)`/,'a wave runs along the bar');
   assert.match(js,/else if\(s\.surf\?\.el\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)b\.y\+=p\.y-s\.surf\.y;\}/,'and the cat rides the bounce');
   assert.match(js,/clearTimers\(\);ropeReset\(\);unwobAll\(\);/);
+  assert.match(js,/w\.v\+=J;w\.om\+=J\*\(x-w\.cx\)\*6\/\(w\.W\*w\.W\)\*WOB\.spin;/,'a landing shoves the bar down and tips it toward the end it landed nearer');
+  assert.match(js,/w\.v\+=\(-WOB\.k\*\(w\.y-yEq\)-WOB\.c\*w\.v\)\*h;/,'it springs back past level and the swings die away');
+  assert.match(js,/const yEq=on\?WOB\.sag:0/,'and it sags a little under the cat while it stands there');
+  assert.match(js,/el\.style\.rotate=`\$\{w\.th\.toFixed\(4\)\}rad`/);
+  assert.match(js,/dip=plank\?tiltAt\(plank,b\.x\):0/,'the cat sits on the tilted top and leans with it');
   assert.match(js,/if\(s\.surf\?\.li\)kick\(s\.surf\.li,-L\.vy\*\.35,-L\.vx\);/,'and pushing off one kicks it back');
   assert.match(js,/if\(gem&&gem\.top<80&&Date\.now\(\)-userScrollAt>4000\)\{win\.scrollBy/,'the page scrolls the journey into view to climb up');
   assert.match(js,/function keepInView\(\)\{[^\n]*t-userScrollAt<4000\)return;/,'and follows the cat, but never fights the user scrolling');

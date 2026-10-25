@@ -119,7 +119,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function scene(){
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
-  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {el:e,key:barKey(e),left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
+  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=barRect(e);return {el:e,key:barKey(e),left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box),left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2;
   return {id:tl.dataset.tlId,view,box,plats:[...plats,...perches(box,v,left,right)],floor:v.bottom-box.top-4,left,right};
  }
@@ -267,24 +267,36 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   for(let i=1;i<nodes.length;i++){const a=nodes[i-1],z=nodes[i],len=Math.hypot(z.hx+z.x-a.hx-a.x,z.hy+z.y-a.hy-a.y),sag=Math.max(0,z.base-len)*.7;
    d+=` Q${(((a.hx+a.x+z.hx+z.x)/2)*ux).toFixed(1)} ${(((a.hy+a.y+z.hy+z.y)/2+sag*2)*uy).toFixed(1)} ${X(z)} ${Y(z)}`;}
   return `${d} L1000 ${y0}`;}
- /* The bars are springy too. Landing on one bounces it, pushing off kicks it, and every step jiggles it, and a wave runs
-    out along it from under the cat's feet and dies away. The cat rides the bounce. */
- const WOB={k:230,c:5,sub:1/240,amp:3.2,len:150,wave:84,hz:3.2,fade:1.5};
+ /* The bars are planks on springs. Landing on one shoves it down and tips it toward the end the cat landed nearer; it
+    rocks back past level, wobbles a few times smaller each time, and settles, sagging a little under the cat while it
+    stands there. Pushing off kicks it, every step jiggles it, and a wave runs out along it from under the cat's feet.
+    The cat rides it, tilting with it. */
+ const WOB={k:170,c:3.4,tk:190,tc:3.2,sub:1/240,push:.22,most:170,spin:.42,sag:2.2,lean:.012,end:9,amp:2.6,len:150,wave:84,hz:3.2,fade:1.6};
  const wob=new Map(),barIds=new WeakMap();let barN=0;
  const barKey=e=>{let id=barIds.get(e);if(!id){id=++barN;barIds.set(e,id);}return `bar:${id}`;};
- function jiggle(el,vy,x){if(!el?.isConnected||reducedMotion())return;const w=wob.get(el)||{y:0,v:0,a:0,x0:x,t0:now()};
-  w.v+=Math.max(-150,Math.min(260,vy*.2));const hit=Math.min(1,Math.abs(vy)/650);if(hit>w.a*.5){w.x0=x;w.t0=now();}w.a=Math.min(1,w.a+hit);wob.set(el,w);}
+ // Where the bar is without its tilt: the box of a rotated bar grows, but its centre stays put.
+ function barRect(e){const r=e.getBoundingClientRect();if(!wob.has(e))return r;const cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,W=e.offsetWidth,H=e.offsetHeight;
+  return {left:cx-W/2,right:cx+W/2,top:cy-H/2,width:W};}
+ function jiggle(el,vy,x){if(!el?.isConnected||reducedMotion())return;const w=wob.get(el)||{y:0,v:0,th:0,om:0,a:0,x0:x,t0:now(),cx:x,W:el.offsetWidth||100};
+  const r=barRect(el);w.cx=(r.left+r.right)/2-sc.box.left;w.W=el.offsetWidth||w.W;
+  const J=Math.max(-WOB.most,Math.min(WOB.most,vy*WOB.push));w.v+=J;w.om+=J*(x-w.cx)*6/(w.W*w.W)*WOB.spin;
+  const hit=Math.min(1,Math.abs(vy)/650);if(hit>w.a*.5){w.x0=x;w.t0=now();}w.a=Math.min(1,w.a+hit);wob.set(el,w);}
+ // How far the bar's top under x sits below its middle, from its tilt.
+ const tiltAt=(w,x)=>(x-w.cx)*Math.tan(w.th);
  function wobStep(dt){if(!wob.size||!dt)return;const t=now();
   for(const [el,w] of wob){if(!el.isConnected){wob.delete(el);continue;}
-   for(let left=dt;left>1e-6;left-=WOB.sub){const h=Math.min(WOB.sub,left);w.v+=(-WOB.k*w.y-WOB.c*w.v)*h;w.y+=w.v*h;}
+   const on=s.surf?.el===el&&!['air','carry','peek','hang'].includes(s.mode),most=Math.min(.07,WOB.end/(w.W/2||1));
+   const yEq=on?WOB.sag:0,thEq=on?Math.max(-most,Math.min(most,WOB.lean*2*(b.x-w.cx)/(w.W||1))):0;
+   for(let left=dt;left>1e-6;left-=WOB.sub){const h=Math.min(WOB.sub,left);
+    w.v+=(-WOB.k*(w.y-yEq)-WOB.c*w.v)*h;w.y+=w.v*h;w.om+=(-WOB.tk*(w.th-thEq)-WOB.tc*w.om)*h;w.th=Math.max(-most,Math.min(most,w.th+w.om*h));}
    w.a*=Math.exp(-dt*WOB.fade);
-   if(Math.abs(w.y)<.15&&Math.abs(w.v)<2&&w.a<.03){el.style.translate='';el.style.clipPath='';wob.delete(el);continue;}
-   el.style.translate=`0 ${w.y.toFixed(2)}px`;
+   if(!on&&Math.abs(w.y)<.15&&Math.abs(w.v)<2&&Math.abs(w.th)<.0005&&Math.abs(w.om)<.01&&w.a<.03){el.style.translate='';el.style.rotate='';el.style.clipPath='';wob.delete(el);continue;}
+   el.style.translate=`0 ${w.y.toFixed(2)}px`;el.style.rotate=`${w.th.toFixed(4)}rad`;
    const W=el.offsetWidth,H=el.offsetHeight,A=WOB.amp*w.a;if(!W||A<.15){el.style.clipPath='';continue;}
-   const x0=w.x0-(el.getBoundingClientRect().left-sc.box.left),ph=(t-w.t0)/1000*WOB.hz*Math.PI*2,top=[],bot=[];
+   const x0=w.x0-(w.cx-W/2),ph=(t-w.t0)/1000*WOB.hz*Math.PI*2,top=[],bot=[];
    for(let x=0;x<=W+.1;x+=Math.max(8,W/48)){const d=Math.abs(x-x0),y=A*Math.exp(-d/WOB.len)*Math.sin(d/WOB.wave*Math.PI*2-ph);top.push(`${x.toFixed(1)}px ${(A+y).toFixed(2)}px`);bot.unshift(`${x.toFixed(1)}px ${(H-A+y).toFixed(2)}px`);}
    el.style.clipPath=`polygon(${top.concat(bot).join(',')})`;}}
- function unwobAll(){for(const el of wob.keys()){el.style.translate='';el.style.clipPath='';}wob.clear();}
+ function unwobAll(){for(const el of wob.keys()){el.style.translate='';el.style.rotate='';el.style.clipPath='';}wob.clear();}
  function ropeAt(li){const R=ropeOf(li);return R?.nodes.find(n=>n.li===li)||null;}
  // Its weight on a station: landing bounces it down and sideways, pushing off kicks it back, and the rope passes it on.
  function kick(li,vy,vx){const n=li&&ropeAt(li);if(!n)return;n.vy+=Math.max(-160,Math.min(300,vy*.28));n.vx+=Math.max(-160,Math.min(160,vx*.22));
@@ -399,8 +411,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   b.x-=d;if(s.walk)s.walk.x-=d;if(s.hop)s.hop.to.x-=d;if(s.edge)s.edge.x-=d;if(s.quest)s.quest.x-=d;s.route=null;}
  function draw(){
   placeMark();keepInView();
-  el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
-  const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
+  const plank=s.surf?.el&&!['air','carry','peek','hang'].includes(s.mode)?wob.get(s.surf.el):null,dip=plank?tiltAt(plank,b.x):0;
+  el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y+dip-CAT_H+1).toFixed(1)}px)`;
+  const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${(s.tilt+(plank?plank.th*180/Math.PI:0)).toFixed(1)}deg`);
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}

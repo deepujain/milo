@@ -134,9 +134,11 @@ journey, report and **Stop**, or download its report and full log.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record:** saves a Live journey replay as a 1440p, 60 fps video.
 - **The cat** comes out in the Game style and goofs around on the Agent
-  Timeline whatever the PR is doing. The bars are springy: each one bounces
-  when it lands, jiggles with every step, and a wave runs along it from under
-  its feet. It hops between bars, hangs off an
+  Timeline whatever the PR is doing. The bars are planks on springs: a landing
+  shoves a bar down and tips it toward the end the cat landed nearer, it
+  rocks back past level, wobbles a few times smaller each time and settles,
+  sagging a little under the cat while it stands there. Every step jiggles
+  it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
   falls out and comes back on one of its nine lives. Every so often it hops
   onto the boxes of the timeline's key and leaps up to the PR journey, where
