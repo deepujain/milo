@@ -4507,7 +4507,10 @@ function jlTimeline(pr,run=null){
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
  const hue=r=>r.round?TL_AGENT_HUES[(agentNo(r.round.run)-1)%TL_AGENT_HUES.length]:null;
  // How a round ended: the station that failed in it, else why its agent ended, else what resumed the agent.
- const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;if(r.stops.length)return {kind:'fail',text:r.stops.at(-1).label};
+ const endOf=r=>{if(r.self)return r.self.status==='running'?{kind:'run',text:'Running'}:r.self.status==='completed'?{kind:'done',text:'Finished'}:{kind:'interrupt',text:'Stopped'};const run=r.round?.run;
+  // A failure the round got past (a rerun went green and its Goal ended ready afterwards) no longer names the round.
+  const past=r.ended&&run?.goal?.end&&PASSED_END.has(run.goal.end.kind)&&(Date.parse(run.finishedAt)||0)>(r.stops.at(-1)?.at??Infinity);
+  if(r.stops.length&&!past)return {kind:'fail',text:r.stops.at(-1).label};
   if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or kokoro restarting.'};
    if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?r.hookFail?{kind:'fail',text:'Push failed',why:r.hookFail.why}:{kind:'fail',text:'Failed',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
