@@ -2475,6 +2475,10 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat-fx{position:fixed;z-index:41;pointer-events:none;font:700 13px/1 var(--font,system-ui);color:#7c6bd6;font-style:normal;animation:ct-float 1.6s ease-out forwards}
 .tl-cat-fx.fx-paw{color:#f59e0b;font-size:12px;animation:ct-burst 1s ease-out forwards}
 .tl-cat-fx.fx-head{color:#f0567a}
+.jl-tl-tracks .tl-cat-rope,.tl-cat-rope{transform-origin:50% 0;border-left-color:#d9a066!important;background:#d9a066!important;box-shadow:0 0 0 1px rgba(217,160,102,.35);width:3px!important;margin-left:-1.5px;transition:rotate .15s}
+.tl-cat-fx.fx-heart{color:#f0567a;font-size:15px;animation:ct-float 1.4s ease-out forwards}
+.tl-cat-fx.fx-smell{color:#f4a259;font-size:18px;animation:ct-smell 1.3s ease-in-out forwards}
+@keyframes ct-smell{0%{opacity:0;transform:translate(0,0) scale(.8)}25%{opacity:.9}100%{opacity:0;transform:translate(var(--dx,0),var(--dy,0)) scale(1.15)}}
 .tl-cat-fx.fx-dust{color:#b8a48c;font-size:16px;letter-spacing:4px;animation:ct-dust .5s ease-out forwards}
 @keyframes ct-float{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-32px) scale(1.1)}}
 @keyframes ct-burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:translateY(-10px) scale(1)}}

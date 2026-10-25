@@ -28,10 +28,11 @@ export const gapBetween=(a,b)=>Math.max(0,b.l-a.r,a.l-b.r);
 export const BIG_UP=CAT_H*4,PICK_UP=CAT_H*5.4;
 export const upFrom=(a,b)=>a?.perch==='pick'?PICK_UP:b?.perch?BIG_UP:MAX_UP;
 // Not down onto a bar that lies under its own with no end to step off past: it would only land back where it stood.
-// The PR chips below the timeline are the exception; it drops through the timeline to them (see the hop's through), and
+// Off a perch (the timeline's key, a station) it drops down between the pills, and the PR chips below the timeline
+// are the other exception: it drops through the timeline to them (see the hop's through), and
 // leaps back up from them into the timeline, a little higher than it does to the stations.
 export const covered=(a,b)=>!a.floor&&b.y>a.y+6&&b.r-a.r<24&&a.l-b.l<24&&b.l<a.r&&b.r>a.l;
-export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=upFrom(a,b)-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8)&&((b.perch==='pick'&&a.perch!=='pick')||!covered(a,b));}
+export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=upFrom(a,b)-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8)&&((b.perch==='pick'&&a.perch!=='pick')||(a.perch&&a.perch!=='pick')||!covered(a,b));}
 // The fewest hops from one surface to another, as the list of surfaces after the start; null when it cannot get there.
 export function route(all,from,to){
  if(from===to)return [];

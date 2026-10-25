@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,covered,PICK_UP,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
 import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
 import {CUTE,CALLS,along,catVoice} from '../public/cat-voice.js';
@@ -205,7 +205,7 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   assert.match(js,/return Boolean\(edge&&goTo\(edge,\{scout:side\}\)\);/,'heading for a bar that reaches the edge');
   assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]';/,'the PR chips are a play area');
   assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{i\}`/,'loose chips like the others');
-  assert.match(js,/through:next\.perch==='pick'&&s\.surf\?\.perch!=='pick'\?next\.y-2:null/,'it drops through the bottom of the timeline to them');
+  assert.match(js,/through:next\.y>s\.surf\.y\+6&&\(\(next\.perch==='pick'&&s\.surf\.perch!=='pick'\)\|\|\(s\.surf\.perch&&s\.surf\.perch!=='pick'\)\)\?next\.y-2:null/,'it drops through the bottom of the timeline to them, and down between the key pills');
   assert.match(js,/if\(!hit&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
   assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
   assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
@@ -228,7 +228,11 @@ test('a double-click off the cat drops a fish there; it goes the long way round,
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu'\)\)return;/,'not on the cat or a control');
   assert.match(js,/t=nearest\(x,y\);if\(!t\)return;/);
-  assert.match(js,/detours:goof\?2\+Math\.floor\(Math\.random\(\)\*2\):/,'it always goofs about on the way');
+  assert.match(js,/detours:goof\?0:/,'hungry, it heads straight for the fish');
+  assert.match(js,/if\(goof\)\{mark\(s\.quest,at\);hungry\(at\);\}/,'it smells the fish and says it is hungry');
+  assert.match(js,/function hungry\(at\)\{voice\.call\('meow'\);say\(HUNGRY\[/);
+  assert.match(css,/\.tl-cat-fx\.fx-smell\{[^}]*animation:ct-smell/,'wisps drift from the fish to its nose');
+  assert.match(js,/say\(YUM\[Math\.floor\(Math\.random\(\)\*YUM\.length\)\],1500\);voice\.call\('meow',\{pitch:1\.08\}\);[^\n]*glyph\('heart'/,'after eating: yummy, a happy meow and hearts');
   assert.match(js,/if\(q\.goof&&r<\.3\)\{const \[name,label,ms\]=REACTIONS\[/,'a trick or two on the way');
   assert.match(js,/if\(q\.goof\)return feast\(q\);/,'getting there, it has the fish');
   assert.match(js,/const to=q\.goof\?q\.x-\(q\.x>=b\.x\?1:-1\)\*CAT_W\*\.42:q\.x;/,'stopping just short of it, facing it');
@@ -264,7 +268,7 @@ test('it hangs off the end of a bar and drops onto one below, and a slip off an 
   assert.match(js,/flyStep\(b,dt,s\.falling\?\[\]:/,'a slip is a real fall: no bar catches it');
   assert.match(js,/if\(back\)\{lives=true;awayUntil=now\(\)\+rand\(1400,2400\);\}/,'it is gone a moment before it comes back');
   assert.ok(NINE_LIVES.every(l=>/nine lives/i.test(l)));assert.match(js,/speakLine\(NINE_LIVES\[/);
-  assert.ok(IDLE.some(([a])=>a==='hang')&&IDLE.some(([a])=>a==='slip')&&IDLE.some(([a])=>a==='scout'));
+  assert.ok(IDLE.some(([a])=>a==='rope')&&IDLE.some(([a])=>a==='slip')&&IDLE.some(([a])=>a==='scout'));
 });
 
 test('a trick is named over its head, and the timeline scrolls when it heads for rounds out of sight', () => {
@@ -327,4 +331,29 @@ test('it does not hop down onto a bar its own bar covers, but drops through to t
   assert.equal(canHop(under,a),true,'and up is always fine');
   assert.equal(canHop(pick,{...pick,y:300}),false,'from one row of PR chips to the row below it steps off an end');
   assert.equal(canHop(pick,{l:150,r:300,y:260-PICK_UP+10}),true,'and it leaps back up from them into the timeline');assert.equal(canHop(pick,{l:150,r:300,y:260-PICK_UP-10}),false);
+});
+
+test('the timeline\'s upright lines are ropes: it climbs down one and drops onto the bar below, or up onto the bar above', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.ok(IDLE.some(([a,w])=>a==='rope'&&w>=20),'often');
+  assert.match(js,/const ROPES='\.jl-tl-push,\.jl-tl-stop,\.jl-tl-now,\.jl-tl-future-tick'/);
+  assert.match(js,/\.filter\(r=>r\.bot-r\.top>60&&/,'only lines long enough to climb');
+  assert.match(js,/if\(a==='rope'\)return climb\(\)\|\|walkTo\(/,'no more hanging in the air off the end of a bar');
+  assert.match(js,/if\(walkTo\(o\.r\.x,TROT\)\)s\.walk\.then='climb';else grabRope\(\);/,'it walks to the rope first');
+  assert.match(js,/if\(s\.mode==='climb'\)\{climbStep\(t,dt\);return;\}/);
+  assert.match(js,/b\.x=ropeX\(c\)\+beat\*1\.5;s\.tilt=beat\*CLIMB\.sway;/,'hand over hand on the rope, which follows the timeline as it scrolls');
+  assert.match(js,/if\(down\)\{s\.mode='air';s\.surf=null;s\.hop=null;b\.vx=0;b\.vy=0;/,'letting go it falls onto whatever is below');
+  assert.match(js,/else\{b\.y=p\.y;land\(p,200\);/,'or it climbs onto the bar above');
+  assert.match(js,/function hide\(\)\{fog\.hidden=true;cap\.hidden=true;dropRope\(\);/);
+  assert.match(css,/\.tl-cat-rope\{transform-origin:50% 0;/,'the rope it holds shows and swings');
+});
+
+test('its meows are real recordings, played a little higher or lower each time; no whistling tones on hops and bites', () => {
+  const v=readFileSync(new URL('../public/cat-voice.js',import.meta.url),'utf8'),js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  for(let n=1;n<=4;n++){assert.ok(existsSync(new URL(`../public/sounds/meow-${n}.m4a`,import.meta.url)));assert.ok(server.includes(`'/sounds/meow-${n}.m4a':'sounds/meow-${n}.m4a'`),'served');}
+  assert.match(server,/url\.pathname\.endsWith\('\.m4a'\)\?'audio\/mp4'/);
+  assert.match(v,/public domain \(CC0\)/);
+  assert.match(js,/call\(n,o\)\{return Boolean\(music\?\.on&&speech\.meow\(CUTE_OF\[n\]\|\|'mew',o\)\);\}/,'every meow, mew and chirp is a recorded one');
+  assert.match(v,/hup:\{[^}]*toneless:true\}/);assert.match(v,/nom:\{[^}]*toneless:true\}/);
+  assert.match(v,/const voices=c\.toneless\?\[\]:/,'a hop is a breath of air and a bite a crunch');
 });

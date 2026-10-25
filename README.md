@@ -138,8 +138,9 @@ journey, report and **Stop**, or download its report and full log.
   shoves a bar down and tips it toward the end the cat landed nearer, it
   rocks back past level, wobbles a few times smaller each time and settles,
   sagging a little under the cat while it stands there. Every step jiggles
-  it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, hangs off an
-  end and drops to the one below, scrolls to rounds out of view, and sometimes
+  it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, climbs the
+  timeline's upright lines like ropes (down to let go onto the bar below, or
+  up onto the bar above), scrolls to rounds out of view, and sometimes
   falls out and comes back on one of its nine lives. It shares its time
   evenly between three places, staying a good while in each before moving on:
   the PR journey's stations, the timeline's bars (where it often heads for an
@@ -157,12 +158,13 @@ journey, report and **Stop**, or download its report and full log.
   plays there. Left alone, the stations spring back home. Tap it for its next
   trick (a caption names it) and double-click it to hear the PR's status line.
   Double-click anywhere else to drop a fish there: it falls onto the surface
-  below, and the cat plots a course to it the long way round, with a wrong
-  turn, a hop or a trick on the way. There it eats the fish in a few bites,
-  does a trick, and says the PR's line.
-  With the music on, the cat makes its own cute kitten sounds up front: a
-  high little mew or meow, a hup as it jumps, a soft pat as it lands and a
-  nom for each bite, synthesized with no sound files. Tricks and its line get
+  below, and the cat smells it, meows that it is hungry and heads there,
+  dropping down between the key's boxes when it has to. It eats the fish in a
+  few bites, says it was yummy with a happy meow and hearts, does a trick, and
+  says the PR's line.
+  With the music on, the cat meows, mews and chirps with real recorded cat
+  meows (public domain), played a little higher or lower each time, and makes
+  a soft breath as it jumps, a pat as it lands and a crunch for each bite. Tricks and its line get
   short phrases in the style's own instrument, on the beat, and the loop plays
   quietly underneath so all of these stay clear. With the music off it is
   silent. Nothing pops up around it: **Nap** is in the menu beside the

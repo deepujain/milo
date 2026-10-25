@@ -35,7 +35,7 @@ export const VOICE={hello:[[200,'meow']],highfive:[[600,'chirp']],headscratch:[[
  shrug:[[250,'mew']],thumbsup:[[500,'chirp']],dance:[[0,'trill'],[1200,'trill']],peekaboo:[[1350,'meow']],selfhug:[[300,'purr']],flex:[[450,'mrrp']],laugh:[[100,'trill'],[1050,'trill']],
  sneeze:[[1100,'sneeze']],poke:[[0,'mew']],dizzy:[[150,'protest']],beg:[[150,'trill']],swat:[[100,'chirp']],eat:[],groom:[[500,'purr']],nap:[[700,'purr']],sad:[[300,'sad']],sulk:[[350,'grumble']],hype:[[0,'chirp']],say:[]};
 // What it does with nothing to do, and how often.
-export const IDLE=[['wander',20],['explore',26],['pounce',10],['hang',9],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
+export const IDLE=[['wander',20],['explore',26],['pounce',10],['rope',22],['mischief',7],['scout',6],['sit',8],['groom',7],['headscratch',5],['stretch',5],['scratch',5],['nap',5],['look',5],['react',4],['slip',2]];
 export const NINE_LIVES=['Cats have nine lives.','Cats have nine lives. I have eight left.','I meant to do that. Cats have nine lives.'];
 export function pickWeighted(r,list=IDLE){const total=list.reduce((n,[,w])=>n+w,0);let at=r*total;for(const [name,w] of list){if(at<w)return name;at-=w;}return list.at(-1)[0];}
 
@@ -114,7 +114,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Over the music's quiet bed it makes its own kitten sounds, up front: a mew or meow, a little hup as it jumps, a soft
     pat as it lands, a nom for each bite. */
  const CUTE_OF={chirp:'chirp',trill:'trill',meow:'meow',mew:'mew',mrrp:'trill',protest:'meow',sad:'sad',grumble:'mew',yawn:'mew'};
- const voice={cue:(n,o)=>Boolean(music?.cue?.(n,o)),sfx:(n,o)=>Boolean(music?.on&&speech.cute(n,o)),call(n,o){return voice.sfx(CUTE_OF[n]||'mew',o);},purrOn(){},purrOff(){},sneeze(){voice.sfx('chirp');},scritch(){},
+ const voice={cue:(n,o)=>Boolean(music?.cue?.(n,o)),sfx:(n,o)=>Boolean(music?.on&&speech.cute(n,o)),call(n,o){return Boolean(music?.on&&speech.meow(CUTE_OF[n]||'mew',o));},purrOn(){},purrOff(){},sneeze(){voice.call('chirp');},scritch(){},
   speak:t=>music?.on?speech.speak(t):Promise.resolve(false),warm(){if(music?.on)speech.warm();},stopTalk:()=>speech.stopTalk(),get on(){return Boolean(music?.on);}};
  const TRICKS=new Set(REACTIONS.map(([n])=>n));
  let r3d=null;try{r3d=cat3d(el,{win,doc});}catch(e){win.console?.warn?.(e);}
@@ -214,8 +214,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!act('eat',1800)){s.feast=false;return false;}win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},9000);
   [[420,.72],[900,.45],[1380,.2]].forEach(([ms,k])=>later(ms,()=>{if(s.act?.name==='eat'&&fish){fish.style.scale=String(k);voice.sfx('nom',{pitch:rand(.9,1.15)});}}));
   later(1760,()=>{if(fish)fish.classList.add('got');win.setTimeout(()=>{if(s.feast===q){s.feast=false;placeMark();}},400);
-   if(s.act?.name!=='eat')return;const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms))caption(label,ms);
-   later(ms-40,()=>{if(s.act?.name===name&&s.mode==='idle')readLine();});});
+   if(s.act?.name!=='eat')return;
+   // Yummy: a happy meow, hearts, a lick of the lips, then a trick and the PR's line.
+   say(YUM[Math.floor(Math.random()*YUM.length)],1500);voice.call('meow',{pitch:1.08});for(let i=0;i<3;i++)later(i*180,()=>glyph('heart','\u2665'));
+   act('groom',1100);later(1080,()=>{if(s.act?.name!=='groom')return;const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms))caption(label,ms);
+    later(ms-40,()=>{if(s.act?.name===name&&s.mode==='idle')readLine();});});});
   return true;}
  // The next hop of a route: walk to the takeoff, crouch, then leap with the launch the arc needs.
  function nextHop(){
@@ -224,7 +227,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const hp=hopPoints(s.surf,next,b.x);
   if(Math.abs(hp.from-b.x)>3&&walkTo(hp.from,TROT)){s.walk.then='hop';return true;}
   const to={x:s.goal?.pounce&&s.route.length===1?Math.max(next.l+10,next.r-14):hp.to,y:next.y};
-  s.hop={to,key:next.key,up:upFrom(s.surf,next),through:next.perch==='pick'&&s.surf?.perch!=='pick'?next.y-2:null};s.mode='prep';s.prepUntil=now()+crouchFor(b,to)+(s.goal?.pounce&&s.route.length===1?900:0);s.face=to.x>=b.x?1:-1;pose('crouch');set('act',s.goal?.pounce&&s.route.length===1?'stalk':null);
+  s.hop={to,key:next.key,up:upFrom(s.surf,next),through:next.y>s.surf.y+6&&((next.perch==='pick'&&s.surf.perch!=='pick')||(s.surf.perch&&s.surf.perch!=='pick'))?next.y-2:null};s.mode='prep';s.prepUntil=now()+crouchFor(b,to)+(s.goal?.pounce&&s.route.length===1?900:0);s.face=to.x>=b.x?1:-1;pose('crouch');set('act',s.goal?.pounce&&s.route.length===1?'stalk':null);
   return true;
  }
  function goTo(target,goal={}){const r=route(all,s.surf,target);if(!r?.length)return false;s.route=r;s.goal=goal;return nextHop();}
@@ -252,6 +255,36 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function hang(){const e=s.edge;if(!e||!s.surf)return;s.mode='hang';s.face=e.side;s.front=true;b.x=e.x;b.y=s.surf.y+(e.depth??HANG);b.vx=0;b.vy=0;
   s.hang={t0:now(),until:now()+rand(1400,2800),top:s.surf.y,depth:e.depth??HANG};set('act','hang');pose('stand');voice.call('mrrp');caption('Hanging on',1800);}
  function letGo(){const vx=s.edge?.vx??s.face*24;s.front=false;set('act',null);s.hang=null;s.edge=null;s.mode='air';s.surf=null;b.vx=vx;b.vy=0;pose('jump');caption('Let go!',1100);}
+ /* The timeline's upright lines, where each round starts, now and the stops, are ropes. It walks to one that runs past
+    its bar, grabs it and climbs hand over hand: down, now and then up a little first, letting go to drop onto the bar
+    below, or up and onto the bar above. */
+ const ROPES='.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
+ function ropeLines(){if(!sc)return [];return [...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:r.left+r.width/2-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};})
+  .filter(r=>r.bot-r.top>60&&r.x>sc.left+CAT_W&&r.x<sc.right-CAT_W);}
+ const bars=x=>all.filter(p=>!p.perch&&p.l+10<x&&p.r-10>x);
+ function climb(){if(!s.surf||s.surf.perch)return false;const w=span(s.surf),y=s.surf.y;
+  const found=ropeLines().filter(r=>r.x>w.l+8&&r.x<w.r-8&&r.top<y+4).map(r=>({r,down:r.bot-y>CAT_H*.6,below:bars(r.x).filter(p=>p.y>y+20).sort((a,c)=>a.y-c.y)[0],above:bars(r.x).filter(p=>p.y<y-CAT_H&&p.y-CAT_H>r.top-4).sort((a,c)=>c.y-a.y)[0]}))
+   .filter(o=>o.down||o.above);
+  if(!found.length)return false;const o=found[Math.floor(Math.random()*found.length)],down=o.down&&(!o.above||Math.random()<.65);
+  // Down, it lets go just over the bar below, or at the rope's end and drops the rest of the way.
+  s.climb={el:o.r.el,to:down?{bar:o.below,foot:Math.min(o.r.bot+CAT_H*.35,o.below?o.below.y-CLIMB.clear:Infinity),down:true}:{bar:o.above,down:false}};
+  if(walkTo(o.r.x,TROT))s.walk.then='climb';else grabRope();return true;}
+ function ropeX(c){const r=c.el.getBoundingClientRect();return r.left+r.width/2-sc.box.left;}
+ function grabRope(){const c=s.climb;if(!c||!s.surf||!c.el.isConnected){dropRope();return;}const y=s.surf.y,{bar,down,foot}=c.to,top=c.el.getBoundingClientRect().top-sc.box.top;
+  // Legs: where its feet go, one after another. Going down it sometimes climbs a little way up first.
+  c.legs=down?[...(Math.random()<.35&&y-top>CAT_H*1.6?[y-rand(14,Math.min(40,y-top-CAT_H))]:[]),Math.max(y+CLIMB.grip,foot)]:[bar.y];
+  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();c.el.classList.add('tl-cat-rope');set('act','climb');pose('stand');
+  voice.call('mrrp');caption(down?'Down the rope':'Up the rope',1600);}
+ function climbStep(t,dt){const c=s.climb;if(!c?.legs||!c.el.isConnected){dropRope();s.mode='air';pose('jump');return;}
+  const k=(t-c.t0)/1000,beat=Math.sin(k*CLIMB.pull*Math.PI),goal=c.legs[0],d=goal-b.y;
+  // Hand over hand: it pulls, eases, pulls again, swinging the rope a little each time.
+  b.y+=Math.sign(d)*Math.min(Math.abs(d),CLIMB.speed*(.3+.7*Math.abs(beat))*dt);b.x=ropeX(c)+beat*1.5;s.tilt=beat*CLIMB.sway;s.face=beat>=0?1:-1;
+  c.el.style.rotate=`${(-beat*.6).toFixed(2)}deg`;
+  if(Math.abs(goal-b.y)>.5)return;c.legs.shift();if(c.legs.length)return;
+  const {bar,down}=c.to,p=bar&&(all.find(q=>q.key===bar.key)||bar);dropRope();s.tilt=0;
+  if(down){s.mode='air';s.surf=null;s.hop=null;b.vx=0;b.vy=0;pose('jump');caption('Wheee!',1100);voice.call('chirp');}
+  else{b.y=p.y;land(p,200);caption('Made it!',1200);}}
+ function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){c.el.classList.remove('tl-cat-rope');c.el.style.rotate='';}}
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
  function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
@@ -321,7 +354,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const tiltAt=(w,x)=>(x-w.cx)*Math.tan(w.th);
  function wobStep(dt){if(!wob.size||!dt)return;const t=now();
   for(const [el,w] of wob){if(!el.isConnected){wob.delete(el);continue;}
-   const on=s.surf?.el===el&&!['air','carry','peek','hang'].includes(s.mode),most=Math.min(.07,WOB.end/(w.W/2||1));
+   const on=s.surf?.el===el&&!['air','carry','peek','hang','climb'].includes(s.mode),most=Math.min(.07,WOB.end/(w.W/2||1));
    const yEq=on?WOB.sag:0,thEq=on?Math.max(-most,Math.min(most,WOB.lean*2*(b.x-w.cx)/(w.W||1))):0;
    for(let left=dt;left>1e-6;left-=WOB.sub){const h=Math.min(WOB.sub,left);
     w.v+=(-WOB.k*(w.y-yEq)-WOB.c*w.v)*h;w.y+=w.v*h;w.om+=(-WOB.tk*(w.th-thEq)-WOB.tc*w.om)*h;w.th=Math.max(-most,Math.min(most,w.th+w.om*h));}
@@ -341,11 +374,11 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   c.vx+=Math.max(-m,Math.min(m,vx));c.vy+=Math.max(-m,Math.min(m,vy));chips.set(e,c);}
  const homeOf=e=>{const r=e.getBoundingClientRect(),c=chips.get(e)||{x:0,y:0,vx:0,vy:0};return {e,c,l:r.left-c.x,r:r.right-c.x,t:r.top-c.y,b:r.bottom-c.y};};
  function chipsStep(dt){if(!chips.size||!dt)return;
-  for(const [e,c] of chips){if(!e.isConnected){chips.delete(e);continue;}chipSpring(c,dt,s.surf?.chip===e&&!['air','carry','peek','hang'].includes(s.mode)?CHIP.sag:0);}
+  for(const [e,c] of chips){if(!e.isConnected){chips.delete(e);continue;}chipSpring(c,dt,s.surf?.chip===e&&!['air','carry','peek','hang','climb'].includes(s.mode)?CHIP.sag:0);}
   const row=[...doc.querySelectorAll(PICKS)].map(homeOf).sort((a,c)=>Math.round(a.t/12)-Math.round(c.t/12)||a.l-c.l);
   for(let i=0;i+1<row.length;i++){const a=row[i],n=row[i+1];if(a.b<=n.t||n.b<=a.t||!(chips.has(a.e)||chips.has(n.e)))continue;
    if(bump(a,n)){chips.set(a.e,a.c);chips.set(n.e,n.c);}}
-  for(const [e,c] of chips){const on=s.surf?.chip===e&&!['air','carry','peek','hang'].includes(s.mode);
+  for(const [e,c] of chips){const on=s.surf?.chip===e&&!['air','carry','peek','hang','climb'].includes(s.mode);
    if(!on&&chipAtRest(c)){e.style.translate='';chips.delete(e);continue;}e.style.translate=`${c.x.toFixed(2)}px ${c.y.toFixed(2)}px`;}}
  function unchipAll(){for(const e of chips.keys())e.style.translate='';chips.clear();}
  // Up on a chip it walks to the end nearer the next one along and shoves it, and the row knocks on.
@@ -414,7 +447,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.quest)return quest();
   const t=now();
   if(!s.zone){s.zone='timeline';s.zoneUntil=t+rand(...ZONE.first);s.zoneMiss=0;}
-  if(t>=s.zoneUntil){s.zone=ZONE.order[(ZONE.order.indexOf(s.zone)+1)%ZONE.order.length];s.zoneUntil=t+rand(...ZONE.stay);s.zoneMiss=0;caption(ZONE.say[s.zone],1400);}
+  if(t>=s.zoneUntil){s.zone=ZONE.order[(ZONE.order.indexOf(s.zone)+1)%ZONE.order.length];s.zoneUntil=t+rand(...ZONE.stay);s.zoneMiss=0;caption(ZONE.say[s.zone],1400);voice.call(Math.random()<.5?'meow':'mew');}
   const here=zoneOf(s.surf);
   // Scrolled by the user, it makes for whichever place is now in view instead of pulling the page back.
   if(Date.now()-userScrollAt<FOLLOW_USER){const v=inView();if(!v[s.zone]){const z=v[here]?here:Object.keys(v).filter(k=>v[k]).sort((a,c)=>v[a]-v[c])[0];
@@ -424,7 +457,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   else if(here==='chips')return chipPlay();
   else if(Math.random()<.3&&scout())return true;
   const a=pickWeighted(Math.random());
-  if(a==='hang')return overEdge('hang')||walkTo(rand(s.surf.l,s.surf.r));
+  if(a==='rope')return climb()||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='slip')return overEdge('slip')||act('look',1400);
   if(a==='scout')return scout()||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='wander')return walkTo(rand(s.surf.l,s.surf.r))||act('look',1600);
@@ -432,7 +465,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(a==='explore'||a==='pounce'){const open=all.filter(p=>p.open&&p!==s.surf),pool=a==='pounce'&&open.length?open:all.filter(p=>p!==s.surf&&!p.floor&&!p.perch);
    const t=pool[Math.floor(Math.random()*pool.length)];if(t&&goTo(t,{pounce:a==='pounce'&&t.open}))return true;
    return walkTo(rand(s.surf.l,s.surf.r));}
-  if(a==='sit'){if(Math.random()<.2)later(400,()=>s.act?.name==='look'&&voice.call(Math.random()<.5?'mew':'meow'));return act('look',rand(2200,4200));}
+  if(a==='sit'){if(Math.random()<.5)later(400,()=>s.act?.name==='look'&&voice.call(Math.random()<.5?'mew':'meow'));return act('look',rand(2200,4200));}
   if(a==='nap')return act('nap',rand(7000,12000));
   if(a==='react'){const [name,,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];return act(name,ms);}
   return act(a,{groom:rand(2600,4000),headscratch:2100,stretch:1800,scratch:2200,look:2000}[a]);
@@ -445,7 +478,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
- function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();else if(then==='hang')hang();else if(then==='slip')slip();else if(then==='shove')shoveNow();}
+ function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();else if(then==='hang')hang();else if(then==='climb')grabRope();else if(then==='slip')slip();else if(then==='shove')shoveNow();}
  // Turning around takes a moment: the body narrows to a front view with its head kept round, then widens facing the other way.
  function tick(dt){
   const aim=s.front?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));
@@ -453,6 +486,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='peek'){peekStep();return;}
   if(s.mode==='carry'){carryStep(b,dt,s.carry);b.y=Math.min(b.y,sc.floor);s.tilt=Math.max(-28,Math.min(28,b.vx*.035));return;}
   // Hanging by its front paws from the end of a bar, swinging a little less each time, until it lets go.
+  if(s.climb&&s.mode!=='climb'&&s.walk?.then!=='climb')dropRope();
+  if(s.mode==='climb'){climbStep(t,dt);return;}
   if(s.mode==='hang'){const h=s.hang,k=(t-h.t0)/1000;b.y=h.top+h.depth;s.tilt=Math.sin(k*5.2)*9*Math.exp(-k*.7);if(t>=h.until)letGo();return;}
   edgeScroll(t);
   if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?[]:s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
@@ -493,10 +528,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   b.x-=d;if(s.walk)s.walk.x-=d;if(s.hop)s.hop.to.x-=d;if(s.edge)s.edge.x-=d;if(s.quest)s.quest.x-=d;s.route=null;}
  function draw(){
   placeMark();keepInView();
-  const plank=s.surf?.el&&!['air','carry','peek','hang'].includes(s.mode)?wob.get(s.surf.el):null,dip=plank?tiltAt(plank,b.x):0;
+  const plank=s.surf?.el&&!['air','carry','peek','hang','climb'].includes(s.mode)?wob.get(s.surf.el):null,dip=plank?tiltAt(plank,b.x):0;
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y+dip-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${(s.tilt+(plank?plank.th*180/Math.PI:0)).toFixed(1)}deg`);
-  const grounded=Boolean(s.surf)&&!['air','carry','peek','hang'].includes(s.mode)&&el.dataset.pose!=='jump';
+  const grounded=Boolean(s.surf)&&!['air','carry','peek','hang','climb'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
   // The caption sits just over its head; a speech bubble goes above the caption while both show.
@@ -506,7 +541,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;dropRope();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -667,8 +702,14 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const busy=()=>g||el.hidden||!sc||['carry','peek'].includes(s.mode);
  function sendTo(t,x,goof=false,at=null){
   if(s.mood)mood(null);endAct();s.route=null;s.goal=null;if(s.mode==='walk')s.mode='idle';s.walk=null;
-  s.quest={key:t.key,y:t.y,x:Math.max(t.l+10,Math.min(t.r-10,x)),goof,detours:goof?2+Math.floor(Math.random()*2):Math.random()<.8?1+(Math.random()<.45?1:0):0};
-  if(goof)mark(s.quest,at);s.face=x>=b.x?1:-1;glyph('head','!');voice.call('chirp');s.nextThink=now()+380;}
+  s.quest={key:t.key,y:t.y,x:Math.max(t.l+10,Math.min(t.r-10,x)),goof,detours:goof?0:Math.random()<.8?1+(Math.random()<.45?1:0):0};
+  if(goof){mark(s.quest,at);hungry(at);}else{glyph('head','!');voice.call('chirp');}s.face=x>=b.x?1:-1;s.nextThink=now()+(goof?900:380);}
+ // A fish dropped: it smells it, wisps drifting from the fish to its nose, says it is hungry, and sets off.
+ function hungry(at){voice.call('meow');say(HUNGRY[Math.floor(Math.random()*HUNGRY.length)],1500);
+  const nose=headAt(),from=at||nose;for(let i=0;i<3;i++)later(i*220,()=>{const g=doc.createElement('i');g.className='tl-cat-fx fx-smell';g.textContent='\u223F';
+   g.style.left=`${from.x+rand(-6,6)}px`;g.style.top=`${from.y-10+rand(-4,4)}px`;g.style.setProperty('--dx',`${(nose.x-from.x).toFixed(0)}px`);g.style.setProperty('--dy',`${(nose.y-from.y).toFixed(0)}px`);
+   doc.body.append(g);win.setTimeout(()=>g.remove(),1500);});}
+ const HUNGRY=['Hungry!','Is that fish?','Sniff sniff','Mine!','Food!'],YUM=['Yummy!','Yum yum!','Delicious!','Mmm, fish'];
  doc.addEventListener('click',e=>{const seg=e.target.closest?.('.jl-tl-seg');if(!seg||busy())return;
   const r=seg.getBoundingClientRect(),x=e.clientX-sc.box.left,y=r.top-sc.box.top,t=all.find(p=>!p.floor&&Math.abs(p.y-y)<4&&x>=p.l-4&&x<=p.r+4);if(!t)return;
   sendTo(t,x);});
@@ -679,7 +720,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true,{x:e.clientX,y:e.clientY});});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={playable:Boolean(GAME),where:()=>({zone:s.zone,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),ropes:()=>ropeLines().length,where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

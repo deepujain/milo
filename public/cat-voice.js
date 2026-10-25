@@ -27,10 +27,15 @@ export const CUTE={
  trill:{ms:360,f0:[[0,760],[1,1040]],open:[[0,1400],[1,3000]],vol:.4,trill:24},
  chirp:{ms:150,f0:[[0,900],[1,1300]],open:[[0,1800],[1,3600]],vol:.38},
  sad:{ms:700,f0:[[0,880],[.3,920],[1,560]],open:[[0,1000],[.3,3000],[1,900]],vol:.42,vib:22},
- hup:{ms:110,f0:[[0,430],[1,880]],open:[[0,1200],[1,2600]],vol:.22,air:.25},
+ hup:{ms:110,f0:[[0,430],[1,880]],open:[[0,1200],[1,2600]],vol:.22,air:.25,toneless:true},
  pat:{ms:90,f0:[[0,210],[1,110]],open:[[0,900],[1,500]],vol:.5,air:.5,thud:true},
- nom:{ms:120,f0:[[0,520],[.5,600],[1,480]],open:[[0,700],[.5,1600],[1,700]],vol:.3,air:.6,crunch:true}
+ nom:{ms:120,f0:[[0,520],[.5,600],[1,480]],open:[[0,700],[.5,1600],[1,700]],vol:.3,air:.6,crunch:true,toneless:true}
 };
+/* Its meows are real ones: four short public domain (CC0) recordings of cats asking for food, from the
+   "Micro Pack - Cat Meows" sound pack. Each call picks one and plays it a little higher or lower, a mew higher and
+   shorter, a chirp just the start of one. */
+export const MEOWS=[1,2,3,4].map(n=>`/sounds/meow-${n}.m4a`);
+export const MEOW={meow:{rate:[.97,1.07],gain:.5},mew:{rate:[1.14,1.26],gain:.4},sad:{rate:[.8,.88],gain:.38},trill:{rate:[1.22,1.32],gain:.3,cut:.34},chirp:{rate:[1.3,1.42],gain:.26,cut:.2}};
 // Where a value is at fraction u through a list of [fraction, value] points.
 export function along(points,u){
  if(u<=points[0][0])return points[0][1];
@@ -41,7 +46,16 @@ export function along(points,u){
 export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  let ctx=null,purr=null,on=(()=>{try{return store?.getItem(KEY)!=='off';}catch{return true;}})();
  const AC=win.AudioContext||win.webkitAudioContext;
- const wake=()=>{if(!AC)return;if(!ctx)try{ctx=new AC();}catch{return;}if(ctx.state==='suspended')ctx.resume().catch(()=>{});};
+ const wake=()=>{if(!AC)return;if(!ctx)try{ctx=new AC();}catch{return;}if(ctx.state==='suspended')ctx.resume().catch(()=>{});load();};
+ let clips=null;
+ function load(){if(clips||!win.fetch)return;clips=[];for(const u of MEOWS)win.fetch(u).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>ctx.decodeAudioData(a)).then(b=>clips.push(b)).catch(()=>{});}
+ function meow(name,{pitch=1,gain=1}={}){
+  const m=MEOW[name];if(!m||!ready()||!clips?.length)return false;
+  const buf=clips[Math.floor(Math.random()*clips.length)],src=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime+.01;
+  src.buffer=buf;src.playbackRate.value=pitch*(m.rate[0]+Math.random()*(m.rate[1]-m.rate[0]));
+  const len=Math.min(buf.duration,m.cut||buf.duration),end=t+len/src.playbackRate.value;
+  g.gain.setValueAtTime(m.gain*gain,t);if(m.cut){g.gain.setValueAtTime(m.gain*gain,Math.max(t,end-.06));g.gain.linearRampToValueAtTime(0,end);}
+  src.connect(g).connect(ctx.destination);src.start(t,0,len+.01);return true;}
  for(const e of ['pointerdown','keydown'])doc.addEventListener(e,wake,{capture:true,passive:true});
  const ready=()=>on&&ctx&&ctx.state==='running';
  function noise(sec){const n=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*sec),ctx.sampleRate),d=n.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){last=(last+.04*(Math.random()*2-1))/1.04;d[i]=last*3.5;}const src=ctx.createBufferSource();src.buffer=n;return src;}
@@ -77,7 +91,7 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
   const c=CUTE[name];if(!c||!ready())return false;
   const t=ctx.currentTime+.01,ms=c.ms*(0.92+Math.random()*.16),p=pitch*(0.95+Math.random()*.1),end=t+ms/1000,steps=24;
   const env=ctx.createGain(),mouth=ctx.createBiquadFilter(),out=master();mouth.type='lowpass';mouth.Q.value=.7;mouth.connect(env).connect(out);
-  const voices=c.thud?[[1,'sine',1]]:[[1,'sine',1],[2,'sine',.28],[3,'triangle',.06]],oscs=voices.map(([h,type,g])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=type;og.gain.value=g;o.connect(og).connect(mouth);return [o,h];});
+  const voices=c.toneless?[]:c.thud?[[1,'sine',1]]:[[1,'sine',1],[2,'sine',.28],[3,'triangle',.06]],oscs=voices.map(([h,type,g])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=type;og.gain.value=g;o.connect(og).connect(mouth);return [o,h];});
   for(let i=0;i<=steps;i++){const u=i/steps,at=t+u*ms/1000,f=along(c.f0,u)*p;for(const [o,h] of oscs)o.frequency.linearRampToValueAtTime(f*h,at);mouth.frequency.linearRampToValueAtTime(along(c.open,u),at);}
   if(c.vib){const lfo=ctx.createOscillator(),d=ctx.createGain();lfo.frequency.value=6;d.gain.value=c.vib;for(const [o] of oscs)d.connect(o.detune);lfo.connect(d);lfo.start(t);lfo.stop(end);}
   const g=env.gain,v=c.vol*gain,att=c.thud||c.crunch?.004:.03;g.setValueAtTime(0,t);g.linearRampToValueAtTime(v,t+att);g.setTargetAtTime(0,end-ms/1000*(c.thud?.8:.35),ms/1000*(c.thud?.25:.12));
@@ -115,5 +129,5 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  // Loads the neural voice ahead of the first line, so that line is not slow.
  function warm(){if(on&&win.fetch)win.fetch('/api/cat/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'Meow.'})}).catch(()=>{});}
  function setOn(v){on=Boolean(v);try{store?.setItem(KEY,on?'on':'off');}catch{}if(!on){purrOff();stopTalk();}else wake();return on;}
- return {call,cute,hiss,sneeze,scritch,purrOn,purrOff,speak,warm,stopTalk,get on(){return on;},setOn,get ready(){return ready();}};
+ return {call,cute,meow,hiss,sneeze,scritch,purrOn,purrOff,speak,warm,stopTalk,get on(){return on;},setOn,get ready(){return ready();}};
 }
