@@ -147,9 +147,9 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/jl-status'\)\.textContent=f\.ticketStatus\|\|chipStatus\(f\);/,'the ticket shows the same station and state as its chip');
   assert.match(app,/const tag=s\.url\?'a':'i',link=s\.url\?` href="\$\{esc\(s\.url\)\}" target="_blank" rel="noopener noreferrer"`/,'a timeline bar with a run opens it on GitHub');
   assert.match(app,/\/\^https:\\\/\\\/github\\\.com\\\/\/\.test\(s\.url\|\|''\)/,'only GitHub links become bar links');
-  assert.match(app,/const newest=\[\.\.\.rows\]\.reverse\(\),foldable=newest\.length>TL_SHOWN\+1,unfolded=!foldable\|\|done\|\|tlAllRounds\.has\(pr\.id\),shown=unfolded\?newest:newest\.slice\(0,TL_SHOWN\);/,'the timeline lists the newest round first and folds the older ones');
+  assert.match(app,/const keep=done\?TL_LANDED:TL_SHOWN,newest=\[\.\.\.rows\]\.reverse\(\),foldable=newest\.length>keep\+\(done\?0:1\),unfolded=!foldable\|\|tlAllRounds\.has\(pr\.id\),shown=unfolded\?newest:newest\.slice\(0,keep\);/,'the timeline lists the newest round first and folds the older ones');
   assert.match(app,/<div class="jl-tl-labels">\$\{shown\.map\(/);assert.match(app,/\$\{shown\.map\(r=>\{const \{items,count\}=lanes\(r\)/,'labels and lanes list the same rounds in the same order');
-  assert.match(app,/Show \$\{plural\(newest\.length-TL_SHOWN,"earlier round"\)\}/);assert.match(app,/tlRounds:t=>\{const id=t\.dataset\.id;if\(tlAllRounds\.has\(id\)\)/,'one button shows every round and folds them again');
+  assert.match(app,/Show \$\{plural\(newest\.length-keep,"earlier round"\)\}/);assert.match(app,/tlRounds:t=>\{const id=t\.dataset\.id;if\(tlAllRounds\.has\(id\)\)/,'one button shows every round and folds them again');
   // A watched PR belongs to another agent: Live offers only the read-only Explain and says so.
   assert.match(app,/pr\.state&&pr\.state!=='OPEN'\|\|pr\.watch\)return null;/,'a watched PR never asks to start a Goal');
   assert.match(app,/if\(pr\.watch\)return liveFailing\(entry\)&&!f\.round\?\{kind:'explain'/,'the dock offers a watched PR only Explain');

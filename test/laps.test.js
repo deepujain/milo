@@ -108,7 +108,8 @@ test('a landed PR\'s timeline stops at its landing and says how long it took', a
   assert.match(app,/Landed in <b>\$\{tlDur\(endAt-began\)\}<\/b>/);
   assert.match(app,/const since=Math\.min\(Date\.parse\(d\.since\|\|0\)\|\|0,done&&Number\.isFinite\(began\)\?began:Infinity\)/,'a landed PR starts where its issue work started');
   assert.match(app,/const tlHome=id=>tlLanded\.has\(id\)\?\{z:1,left:0,follow:true\}/,'and opens fitted, start to landing');
-  assert.match(app,/unfolded=!foldable\|\|done\|\|tlAllRounds/,'with every round shown');
+  assert.match(app,/const keep=done\?TL_LANDED:TL_SHOWN,/,'on its last two rounds');assert.match(app,/const fitRows=done\?\[\.\.\.shown\]\.reverse\(\):rows;/,'its clock fits the rounds it shows');
+  assert.match(app,/const vis=Math\.max\(1,done\?shown\.length:/,'and so do the Rounds view columns');
   assert.match(app,/\)\)\)\)-\(done\?TL_AFTER:TL_LEAD\),t1=/,'15 minutes before its start as after its landing, and 10 minutes of lead-in on an open PR');
   assert.match(app,/a=r\.from-Math\.min\(TL_LEAD,Math\.max\(6e4,\(b-r\.from\)\*\.05\)\)/,'each round in the Rounds view opens with a short lead-in');
   assert.match(app,/\.filter\(s=>s&&!\(done&&s\.a>=endAt\)\)\.map\(s=>done&&s\.b>endAt\?\{\.\.\.s,b:endAt\}:s\)/,'a job GitHub runs because the PR merged is not part of its journey');

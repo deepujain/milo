@@ -4313,7 +4313,7 @@ function tlAgent(pr,now){
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
-const TL_SHOWN=3,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,tlView=new Map(),tlLanded=new Set();
+const TL_SHOWN=3,TL_LANDED=2,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,tlView=new Map(),tlLanded=new Set();
 let tlByRound=(()=>{try{return localStorage.getItem('kokoro.tlByRound')==='1';}catch{return false;}})();
 // The cat lives in the Game page style, and its Game mode plays the Rounds view as a course (cat-game.js).
 let tlGame=(()=>{try{return localStorage.getItem('kokoro.cat.game')==='1';}catch{return false;}})();
@@ -4532,8 +4532,13 @@ function jlTimeline(pr,run=null){
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
- // One clock for every row, so a push's work lines up with the idle stretches and the other pushes.
- const t0=Math.max(since,Math.min(rows[0].from,...rows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:TL_LEAD),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
+ // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
+ // open PR; a landed one opens on its last two rounds.
+ const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
+ // One clock for every row, so a push's work lines up with the idle stretches and the other pushes. A landed PR's clock
+ // fits the rounds it shows.
+ const fitRows=done?[...shown].reverse():rows;
+ const t0=Math.max(since,Math.min(fitRows[0].from,...fitRows.flatMap(r=>Object.values(r.cells).flat().map(s=>s.a))))-(done?TL_AFTER:TL_LEAD),t1=Math.max(now,...rows.map(r=>r.to),t0+36e5)+(done?TL_AFTER:TL_AHEAD);
  // Opens on the last 6 hours, scrolled to now; earlier work is a drag to the left.
  if(done)tlLanded.add(pr.id);else tlLanded.delete(pr.id);
  if(!tlView.has(pr.id))tlView.set(pr.id,tlHome(pr.id));
@@ -4568,15 +4573,14 @@ function jlTimeline(pr,run=null){
    const y=11+it.lane*TL_LANE_PX+(TL_LANE_PX-3)/2,down=y>=mid,top=Math.min(y,mid),h=Math.max(1,Math.abs(y-mid)),after=Math.max(0,(it.s.a-p.at));
    return `<i class="jl-tl-link ${down?'down':'up'} k-${it.k}" style="left:${px}%;width:${it.l-px}%;top:${top}px;height:${h}px" title="${esc(`${name(it.k)} on ${p.l.oid.slice(0,7)} started ${after<6e4?'under a minute':tlDur(after)} after the push`)}"></i>`;});}).join('');
  // The orb takes the color of the agent on the latest round, in that round's shade.
- // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing.
- const newest=[...rows].reverse(),foldable=newest.length>TL_SHOWN+1,unfolded=!foldable||done||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,TL_SHOWN);
- const more=foldable?`<button type="button" class="jl-tl-more" data-do="tlRounds" data-id="${esc(pr.id)}" aria-expanded="${unfolded}">${icon(unfolded?"up":"down")}${unfolded?`Show the latest ${TL_SHOWN} only`:`Show ${plural(newest.length-TL_SHOWN,"earlier round")}`}</button>`:"";
+ const more=foldable?`<button type="button" class="jl-tl-more" data-do="tlRounds" data-id="${esc(pr.id)}" aria-expanded="${unfolded}">${icon(unfolded?"up":"down")}${unfolded?`Show the latest ${keep} only`:`Show ${plural(newest.length-keep,"earlier round")}`}</button>`:"";
  const lastRound=newest.find(r=>r.round);jl.agentTone.set(pr.id,lastRound?{hue:hue(lastRound),k:Math.min(3,shade(lastRound))}:null);
  /* Rounds view: one equal column per round, oldest first, and one row per station, so a short round reads as clearly as a
     long one. Inside a column its bars keep that round's own clock; the bottom edge says when each round began. */
  const roundGrid=()=>{
   // Every round is drawn; the hour range sets the column width so the rounds in it fill the view, and earlier ones are a scroll or drag to the left.
-  const vis=Math.max(1,(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
+  // A landed PR's columns fit the rounds the timeline shows.
+  const vis=Math.max(1,done?shown.length:(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
   const at=(r,t)=>{const b=Math.max(r.end,r.from+6e4),a=r.from-Math.min(TL_LEAD,Math.max(6e4,(b-r.from)*.05));return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
   const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
   /* Repair sits in the middle row, as it runs along the rail in the Clock view, and each check that started on a push
@@ -4599,7 +4603,7 @@ function jlTimeline(pr,run=null){
   const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
-   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before the last ${span/36e5}h. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
+   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
    ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
    ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}

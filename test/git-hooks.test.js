@@ -146,7 +146,7 @@ test('the timeline switches between rounds as rows on one clock and rounds as co
   assert.match(app, /class="jl-rg-cell \$\{head\(r\)\?'head':''\} \$\{j%2\?'alt':''\}"/, 'rows alternate light and dark');
   assert.match(app, /class="jl-rg-time">\$\{tlClock\(r\.from\)\}/, 'the bottom edge gives each round its start time');
   assert.match(app, /localStorage\.setItem\('kokoro\.tlByRound'/, 'the choice is remembered');
-  assert.match(app, /const vis=Math\.max\(1,\(span\?rows\.filter\(r=>r\.to>=now-span\|\|head\(r\)\):rows\)\.length\)/, 'the hour range sets how many rounds fill the view');
+  assert.match(app, /const vis=Math\.max\(1,done\?shown\.length:\(span\?rows\.filter\(r=>r\.to>=now-span\|\|head\(r\)\):rows\)\.length\)/, 'the hour range sets how many rounds fill the view');
   const grid = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(grid, /\.jl-rg\{display:grid;grid-template-columns:104px repeat\(var\(--cols\),max\(64px,calc\(\(100cqw - 104px\) \/ var\(--vis,1\)\)\)\)/, 'earlier rounds sit to the left, a scroll away');
   assert.match(app, /document\.addEventListener\('pointerdown',e=>\{const v=e\.target\.closest\?\.\('\.jl-rg-scroll\[data-rg\]'\)/, 'the grid can be dragged');
