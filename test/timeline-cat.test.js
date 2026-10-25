@@ -338,16 +338,19 @@ test('it does not hop down onto a bar its own bar covers, but drops through to t
 test('the timeline\'s upright lines are ropes: it climbs down one and drops onto the bar below, or up onto the bar above', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.ok(IDLE.some(([a,w])=>a==='rope'&&w>=20),'often');
-  assert.match(js,/const ROPES='\.jl-tl-push,\.jl-tl-stop,\.jl-tl-now,\.jl-tl-future-tick'/);
+  assert.match(js,/const ROPES='\.jl-tl-link,\.jl-tl-push,\.jl-tl-stop,\.jl-tl-now,\.jl-tl-future-tick'/);
   assert.match(js,/\.filter\(r=>r\.bot-r\.top>60&&/,'only lines long enough to climb');
   assert.match(js,/if\(a==='rope'\)return climb\(\)\|\|walkTo\(/,'no more hanging in the air off the end of a bar');
-  assert.match(js,/if\(walkTo\(o\.r\.x,TROT\)\)s\.walk\.then='climb';else grabRope\(\);/,'it walks to the rope first');
+  assert.match(js,/if\(walkTo\(Math\.max\(w\.l\+6,Math\.min\(w\.r-6,o\.r\.x\)\),TROT\)\)s\.walk\.then='climb';else grabRope\(\);/,'it walks to the rope first, even one at the very end of its bar');
   assert.match(js,/if\(s\.mode==='climb'\)\{climbStep\(t,dt\);return;\}/);
   assert.match(js,/b\.x=ropeX\(c\)\+beat\*1\.5;s\.tilt=beat\*CLIMB\.sway;/,'hand over hand on the rope, which follows the timeline as it scrolls');
   assert.match(js,/if\(down\)\{s\.mode='air';s\.surf=null;s\.hop=null;b\.vx=0;b\.vy=0;/,'letting go it falls onto whatever is below');
   assert.match(js,/else\{b\.y=p\.y;land\(p,200\);/,'or it climbs onto the bar above');
   assert.match(js,/function hide\(\)\{fog\.hidden=true;cap\.hidden=true;dropRope\(\);/);
-  assert.match(css,/\.tl-cat-rope\{transform-origin:50% 0;/,'the rope it holds shows and swings');
+  assert.match(css,/\.tl-cat-rope\{filter:drop-shadow\(0 0 4px var\(--amethyst\)\)\}/,'the rope it holds glows');
+  assert.match(css,/\.jl-tl-link::before\{[^}]*width:2\.5px;[^}]*background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)\}/,'a push\'s links look like the stations\' line');
+  assert.match(js,/w\.om\+=\(-SWAY\.k\*\(w\.th-to\)-SWAY\.c\*w\.om\)\*h;/,'and swing like a rope under the cat, settling once it lets go');
+  assert.match(js,/swayStep\(dt\);/);
 });
 
 test('its meows are real recordings, played a little higher or lower each time; no whistling tones on hops and bites', () => {

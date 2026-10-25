@@ -258,33 +258,43 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* The timeline's upright lines, where each round starts, now and the stops, are ropes. It walks to one that runs past
     its bar, grabs it and climbs hand over hand: down, now and then up a little first, letting go to drop onto the bar
     below, or up and onto the bar above. */
- const ROPES='.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
- function ropeLines(){if(!sc)return [];return [...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:r.left+r.width/2-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};})
+ const ROPES='.jl-tl-link,.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
+ // A link between a push and its checks is drawn by its left border; the other lines by their middle.
+ const lineX=(e,r)=>(e.classList.contains('jl-tl-link')?r.left:r.left+r.width/2);
+ function ropeLines(){if(!sc)return [];return [...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:lineX(e,r)-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};})
   .filter(r=>r.bot-r.top>60&&r.x>sc.left+CAT_W&&r.x<sc.right-CAT_W);}
- const bars=x=>all.filter(p=>!p.perch&&p.l+10<x&&p.r-10>x);
+ const bars=x=>all.filter(p=>!p.perch&&p.l-4<x&&p.r+4>x);
  function climb(){if(!s.surf||s.surf.perch)return false;const w=span(s.surf),y=s.surf.y;
-  const found=ropeLines().filter(r=>r.x>w.l+8&&r.x<w.r-8&&r.top<y+4).map(r=>({r,down:r.bot-y>CAT_H*.6,below:bars(r.x).filter(p=>p.y>y+20).sort((a,c)=>a.y-c.y)[0],above:bars(r.x).filter(p=>p.y<y-CAT_H&&p.y-CAT_H>r.top-4).sort((a,c)=>c.y-a.y)[0]}))
+  const found=ropeLines().filter(r=>r.x>w.l-14&&r.x<w.r+14&&r.top<y+4).map(r=>({r,down:r.bot-y>CAT_H*.6,below:bars(r.x).filter(p=>p.y>y+20).sort((a,c)=>a.y-c.y)[0],above:bars(r.x).filter(p=>p.y<y-CAT_H&&p.y-CAT_H>r.top-4).sort((a,c)=>c.y-a.y)[0]}))
    .filter(o=>o.down||o.above);
   if(!found.length)return false;const o=found[Math.floor(Math.random()*found.length)],down=o.down&&(!o.above||Math.random()<.65);
   // Down, it lets go just over the bar below, or at the rope's end and drops the rest of the way.
   s.climb={el:o.r.el,to:down?{bar:o.below,foot:Math.min(o.r.bot+CAT_H*.35,o.below?o.below.y-CLIMB.clear:Infinity),down:true}:{bar:o.above,down:false}};
-  if(walkTo(o.r.x,TROT))s.walk.then='climb';else grabRope();return true;}
- function ropeX(c){const r=c.el.getBoundingClientRect();return r.left+r.width/2-sc.box.left;}
+  if(walkTo(Math.max(w.l+6,Math.min(w.r-6,o.r.x)),TROT))s.walk.then='climb';else grabRope();return true;}
+ function ropeX(c){const r=c.el.getBoundingClientRect();return lineX(c.el,r)-sc.box.left;}
+ /* Like the stations' line, it is a rope: the cat's weight swings it as it climbs, and let go, it swings on and
+    settles. */
+ const SWAY={k:60,c:2.2,pull:1.2,kick:9,sub:1/240},sway=new Map();
+ function swayStep(dt){if(!sway.size||!dt)return;
+  for(const [e,w] of sway){if(!e.isConnected){sway.delete(e);continue;}const held=s.climb?.el===e&&s.mode==='climb',to=held?w.pull:0;
+   for(let left=dt;left>1e-6;left-=SWAY.sub){const h=Math.min(SWAY.sub,left);w.om+=(-SWAY.k*(w.th-to)-SWAY.c*w.om)*h;w.th+=w.om*h;}
+   if(!held&&Math.abs(w.th)<.01&&Math.abs(w.om)<.05){e.style.rotate='';sway.delete(e);continue;}e.style.rotate=`${w.th.toFixed(3)}deg`;}}
+ const swing=(e,kick)=>{const w=sway.get(e)||{th:0,om:0,pull:0};w.om+=kick;sway.set(e,w);return w;};
  function grabRope(){const c=s.climb;if(!c||!s.surf||!c.el.isConnected){dropRope();return;}const y=s.surf.y,{bar,down,foot}=c.to,top=c.el.getBoundingClientRect().top-sc.box.top;
   // Legs: where its feet go, one after another. Going down it sometimes climbs a little way up first.
   c.legs=down?[...(Math.random()<.35&&y-top>CAT_H*1.6?[y-rand(14,Math.min(40,y-top-CAT_H))]:[]),Math.max(y+CLIMB.grip,foot)]:[bar.y];
-  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();c.el.classList.add('tl-cat-rope');set('act','climb');pose('stand');
+  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();c.el.classList.add('tl-cat-rope');swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);set('act','climb');pose('stand');
   voice.call('mrrp');caption(down?'Down the rope':'Up the rope',1600);}
  function climbStep(t,dt){const c=s.climb;if(!c?.legs||!c.el.isConnected){dropRope();s.mode='air';pose('jump');return;}
   const k=(t-c.t0)/1000,beat=Math.sin(k*CLIMB.pull*Math.PI),goal=c.legs[0],d=goal-b.y;
   // Hand over hand: it pulls, eases, pulls again, swinging the rope a little each time.
   b.y+=Math.sign(d)*Math.min(Math.abs(d),CLIMB.speed*(.3+.7*Math.abs(beat))*dt);b.x=ropeX(c)+beat*1.5;s.tilt=beat*CLIMB.sway;s.face=beat>=0?1:-1;
-  c.el.style.rotate=`${(-beat*.6).toFixed(2)}deg`;
+  swing(c.el,0).pull=-beat*SWAY.pull;
   if(Math.abs(goal-b.y)>.5)return;c.legs.shift();if(c.legs.length)return;
   const {bar,down}=c.to,p=bar&&(all.find(q=>q.key===bar.key)||bar);dropRope();s.tilt=0;
   if(down){s.mode='air';s.surf=null;s.hop=null;b.vx=0;b.vy=0;pose('jump');caption('Wheee!',1100);voice.call('chirp');}
   else{b.y=p.y;land(p,200);caption('Made it!',1200);}}
- function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){c.el.classList.remove('tl-cat-rope');c.el.style.rotate='';}}
+ function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){c.el.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
  function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
@@ -542,7 +552,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;dropRope();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())e.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -656,7 +666,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
-  ropeStep(dt);wobStep(dt);chipsStep(dt);
+  ropeStep(dt);wobStep(dt);chipsStep(dt);swayStep(dt);
   const on=Boolean(GAME)&&doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
   if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
   else if(g&&!on)endGame();

@@ -1233,9 +1233,11 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-event.draft::after{border-color:color-mix(in srgb,var(--amethyst) 40%,transparent)}
 .jl-event b{display:block;padding:2px 8px;border-radius:999px;background:var(--surface);border:1px solid color-mix(in srgb,var(--emerald) 45%,transparent);color:var(--emerald-ink,var(--emerald));font-size:10px;font-weight:650;white-space:nowrap}
 .jl-event.draft b{border-color:color-mix(in srgb,var(--amethyst) 40%,transparent);color:color-mix(in srgb,var(--amethyst) 80%,var(--muted))}
-.jl-tl-link{position:absolute;box-sizing:border-box;border-left:1.5px solid var(--tl-c,var(--muted));pointer-events:auto;z-index:2;opacity:.75}
-.jl-tl-link.down{border-bottom:1.5px solid var(--tl-c,var(--muted));border-bottom-left-radius:5px}
-.jl-tl-link.up{border-top:1.5px solid var(--tl-c,var(--muted));border-top-left-radius:5px}
+/* Drawn like the journey's line through the stations: the same purple, as thick, with the same glow. */
+.jl-tl-link{position:absolute;box-sizing:border-box;pointer-events:auto;z-index:2;transform-origin:0 0;--tl-leg:1.5px solid color-mix(in srgb,var(--amethyst) 40%,transparent)}
+.jl-tl-link::before{content:'';position:absolute;left:-1.25px;top:0;bottom:0;width:2.5px;border-radius:2px;background:var(--amethyst);box-shadow:0 0 6px var(--amethyst)}
+.jl-tl-link.down{border-bottom:var(--tl-leg)}
+.jl-tl-link.up{border-top:var(--tl-leg)}
 .jl-tl-sha{--push:#d97706;position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;transform:rotate(45deg);border-radius:3px;background:var(--surface);border:2.5px solid var(--push);box-shadow:0 0 0 2px var(--surface);z-index:4;box-sizing:border-box}
 .jl-tl-sha.head{background:var(--push)}
 .jl-tl-sha b{position:absolute;left:13px;top:11px;transform:rotate(-45deg);transform-origin:left top;font:650 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap;background:var(--surface);padding:1px 3px;border-radius:3px}
@@ -2475,7 +2477,8 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat-fx{position:fixed;z-index:41;pointer-events:none;font:700 13px/1 var(--font,system-ui);color:#7c6bd6;font-style:normal;animation:ct-float 1.6s ease-out forwards}
 .tl-cat-fx.fx-paw{color:#f59e0b;font-size:12px;animation:ct-burst 1s ease-out forwards}
 .tl-cat-fx.fx-head{color:#f0567a}
-.jl-tl-tracks .tl-cat-rope,.tl-cat-rope{transform-origin:50% 0;border-left-color:#d9a066!important;background:#d9a066!important;box-shadow:0 0 0 1px rgba(217,160,102,.35);width:3px!important;margin-left:-1.5px;transition:rotate .15s}
+.tl-cat-rope{filter:drop-shadow(0 0 4px var(--amethyst))}
+.tl-cat-rope:not(.jl-tl-link){transform-origin:50% 0;border-left-color:var(--amethyst)!important;background:var(--amethyst)!important;width:2.5px!important;margin-left:-1.25px}
 .tl-cat-fx.fx-heart{color:#f0567a;font-size:15px;animation:ct-float 1.4s ease-out forwards}
 .tl-cat-fx.fx-smell{color:#f4a259;font-size:18px;animation:ct-smell 1.3s ease-in-out forwards}
 @keyframes ct-smell{0%{opacity:0;transform:translate(0,0) scale(.8)}25%{opacity:.9}100%{opacity:0;transform:translate(var(--dx,0),var(--dy,0)) scale(1.15)}}
