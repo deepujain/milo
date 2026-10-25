@@ -242,7 +242,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   for(let i=1;i<nodes.length;i++){const n=nodes[i];n.base=Math.hypot(n.hx-nodes[i-1].hx,n.hy-nodes[i-1].hy);n.rest=n.base*ROPE.give;}
   // The orb and pin that mark the station the PR is at move with that station.
   const riders=[...inner.querySelectorAll('.jl-orb,.jl-pin')].map(e=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-sr.left;return {e,n:nodes.find(n=>Math.abs(n.hx-cx)<3)};}).filter(r=>r.n);
-  rope={nodes,paths,d0:paths.map(p=>p.getAttribute('d')),riders,ux:vb.width/sr.width,uy:vb.height/sr.height,loose:now()+9000};
+  rope={nodes,paths,d0:paths.map(p=>p.getAttribute('d')),riders,ux:vb.width/sr.width,uy:vb.height/sr.height,loose:now()};
   return rope;
  }
  function ropeReset(){if(!rope)return;for(const n of rope.nodes){n.li.style.translate='';n.li.classList.remove('tl-cat-shoved');}for(const r of rope.riders)r.e.style.translate='';
@@ -268,6 +268,31 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    d+=` Q${(((a.hx+a.x+z.hx+z.x)/2)*ux).toFixed(1)} ${(((a.hy+a.y+z.hy+z.y)/2+sag*2)*uy).toFixed(1)} ${X(z)} ${Y(z)}`;}
   return `${d} L1000 ${y0}`;}
  function ropeAt(li){const R=ropeOf(li);return R?.nodes.find(n=>n.li===li)||null;}
+ // Its weight on a station: landing bounces it down and sideways, pushing off kicks it back, and the rope passes it on.
+ function kick(li,vy,vx){const n=li&&ropeAt(li);if(!n)return;n.vy+=Math.max(-160,Math.min(300,vy*.28));n.vx+=Math.max(-160,Math.min(160,vx*.22));
+  rope.loose=Math.max(rope.loose,now()+1600);li.classList.remove('tl-cat-shoved');void li.offsetWidth;li.classList.add('tl-cat-shoved');}
+ /* Up on the journey it stays a good while: it hops from station to station over the rope, bouncing each one it lands on,
+    and stops at some to mess with them. Then it goes back down to the bars, and before long climbs back up. */
+ const TOP={stay:[25000,45000],away:[14000,28000],first:[5000,10000]};
+ const upTop=()=>Boolean(s.surf?.li);
+ function topPlay(){
+  const here=s.surf,gems=all.filter(p=>p.perch==='gem'&&p.station!==here.station).sort((a,c)=>Math.abs(a.l-here.l)-Math.abs(c.l-here.l)),r=Math.random();
+  if(here.perch==='gem'&&r<.35&&mess())return true;
+  if(r<.85&&gems.length){const t=gems[Math.min(gems.length-1,Math.floor(Math.random()*Math.random()*4))];if(goTo(t,{mischief:Math.random()<.45}))return true;}
+  if(here.perch==='chip'){const g=all.find(p=>p.perch==='gem'&&p.station===here.station);if(g&&goTo(g,{mischief:true}))return true;}
+  return act(['look','groom','swat'][Math.floor(Math.random()*3)],rand(900,1800));}
+ function goDown(){const bars=all.filter(p=>!p.floor&&!p.perch);const t=bars[Math.floor(Math.random()*bars.length)];caption('Back to work',1400);return Boolean(t&&goTo(t))||act('look',1200);}
+ // Up to the journey, scrolling the page to bring it into view first when it is above the window.
+ function climbUp(){const gem=doc.querySelector('.jl-station:not([hidden]) .jl-gem')?.getBoundingClientRect();
+  if(gem&&gem.top<80&&Date.now()-userScrollAt>4000){win.scrollBy?.({top:gem.top-170,behavior:'smooth'});return false;}
+  return mischief();}
+ // The page follows the cat up and down, unless the user has just scrolled it themselves.
+ let userScrollAt=0,pageScrollAt=0;
+ for(const ev of ['wheel','touchmove','keydown'])win.addEventListener?.(ev,()=>{userScrollAt=Date.now();},{passive:true});
+ function keepInView(){if(!sc||el.hidden||g||s.mode==='carry'||s.mode==='peek'||s.leaving)return;const t=Date.now();if(t<pageScrollAt||t-userScrollAt<4000)return;
+  const top=sc.box.top+b.y-CAT_H,bot=sc.box.top+b.y,H=win.innerHeight;let dy=0;
+  if(top<60)dy=top-150;else if(bot>H-30)dy=bot-H+170;
+  if(dy){pageScrollAt=t+1400;win.scrollBy?.({top:dy,behavior:'smooth'});}}
  function mischief(){const gems=all.filter(p=>p.perch==='gem'&&p!==s.surf);if(!gems.length)return false;
   const t=gems[Math.floor(Math.random()*gems.length)];return goTo(t,{mischief:true});}
  function mess(){const li=s.surf?.li,n=li&&ropeAt(li);if(!n)return false;rope.loose=now()+9000;
@@ -283,6 +308,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   beat();return true;}
  function think(){
   if(s.quest)return quest();
+  const t=now();
+  if(upTop()){if(!s.topUntil)s.topUntil=t+rand(...TOP.stay);if(t<s.topUntil)return topPlay();s.topUntil=0;s.nextTop=t+rand(...TOP.away);return goDown();}
+  s.topUntil=0;if(!s.nextTop)s.nextTop=t+rand(...TOP.first);
+  if(t>=s.nextTop){s.nextTop=t+2500;if(climbUp()){s.nextTop=t+rand(...TOP.away);return true;}}
   const a=pickWeighted(Math.random());
   if(a==='hang')return overEdge('hang')||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='slip')return overEdge('slip')||act('look',1400);
@@ -301,6 +330,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
   if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('kokoro.cat.hint')){win.sessionStorage?.setItem('kokoro.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks. Double-click and I read the line.',3600));}}catch{}}
+  if(hit.li)kick(hit.li,vy,b.vx);
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
@@ -327,7 +357,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;
   if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to,{maxUp:s.hop.big?BIG_UP:MAX_UP});set('act',null);
    if(!L){s.route=null;s.hop=null;s.mode='idle';act('look',1400);return;}
-   b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
+   if(s.surf?.li)kick(s.surf.li,-L.vy*.35,-L.vx);b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
   if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(s.goal?.mischief&&s.surf?.perch==='gem'){s.goal=null;mess();return;}if(!s.after&&Math.random()<.5)act('look',1500);}return;}
   if(s.act){if(t<s.act.until)return;endAct();}
   if(s.mood){if(s.mood==='focus'&&pointer)s.face=pointer.x>=b.x?1:-1;return;}
@@ -348,7 +378,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function follow(){const v=sc.view,x=v?.scrollLeft||0;if(seen?.view!==v){seen={view:v,x};return;}const d=x-seen.x;seen.x=x;if(!d||el.hidden||s.mode==='carry'||s.surf?.perch)return;
   b.x-=d;if(s.walk)s.walk.x-=d;if(s.hop)s.hop.to.x-=d;if(s.edge)s.edge.x-=d;if(s.quest)s.quest.x-=d;s.route=null;}
  function draw(){
-  placeMark();
+  placeMark();keepInView();
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${s.tilt.toFixed(1)}deg`);
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang'].includes(s.mode)&&el.dataset.pose!=='jump';

@@ -136,11 +136,14 @@ journey, report and **Stop**, or download its report and full log.
 - **The cat** comes out in the Game style and goofs around on the Agent
   Timeline whatever the PR is doing. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
-  falls out and comes back on one of its nine lives. Now and then it hops
-  onto the boxes of the timeline's key, leaps up to a station of the PR
-  journey, and messes with it: it swats the station about and hauls the
-  journey's line down like a rope, dragging the stations either side out of
-  place. A few seconds later they all spring back home. Tap it for its next
+  falls out and comes back on one of its nine lives. Every so often it hops
+  onto the boxes of the timeline's key and leaps up to the PR journey, where
+  it stays a good while. The stations hang on the journey's line like beads
+  on a rope: each one it lands on bounces and tugs its neighbours, and at
+  some it stops to swat the station about and haul the line down, dragging
+  the stations either side out of place. Then it heads back down to the bars,
+  and before long climbs back up. The page scrolls to follow it, unless you
+  have just scrolled yourself. Left alone, the stations spring back home. Tap it for its next
   trick (a caption names it) and double-click it to hear the PR's status line.
   Double-click anywhere else and it plots a course there: a paw marker shows
   the spot, and it gets there the long way round, with a wrong turn, a hop

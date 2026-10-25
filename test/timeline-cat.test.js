@@ -181,6 +181,18 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
 });
 
+test('up on the journey it stays a while bouncing the stations on their rope, goes down, comes back, and the page follows', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/const TOP=\{stay:\[25000,45000\],away:\[14000,28000\],first:\[5000,10000\]\}/);
+  assert.match(js,/if\(upTop\(\)\)\{if\(!s\.topUntil\)s\.topUntil=t\+rand\(\.\.\.TOP\.stay\);if\(t<s\.topUntil\)return topPlay\(\);[^\n]*return goDown\(\);\}/,'it plays up top, then goes down');
+  assert.match(js,/if\(t>=s\.nextTop\)\{s\.nextTop=t\+2500;if\(climbUp\(\)\)/,'and climbs back up');
+  assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
+  assert.match(js,/if\(s\.surf\?\.li\)kick\(s\.surf\.li,-L\.vy\*\.35,-L\.vx\);/,'and pushing off one kicks it back');
+  assert.match(js,/if\(gem&&gem\.top<80&&Date\.now\(\)-userScrollAt>4000\)\{win\.scrollBy/,'the page scrolls the journey into view to climb up');
+  assert.match(js,/function keepInView\(\)\{[^\n]*t-userScrollAt<4000\)return;/,'and follows the cat, but never fights the user scrolling');
+  assert.match(js,/placeMark\(\);keepInView\(\);/);
+});
+
 test('a double-click off the cat sends it to the spot the long way round, with a marker there', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu'\)\)return;/,'not on the cat or a control');
