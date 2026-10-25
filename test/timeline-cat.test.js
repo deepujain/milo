@@ -302,10 +302,10 @@ test('a hop up to a perch above the timeline may rise four body heights; one bet
   assert.equal(BIG_UP,CAT_H*4);assert.ok(canHop(bar,box),'the key box to a station subtitle is in reach');assert.ok(!canHop(bar,high),'a bar that high is not');
 });
 
-test('the pills are loose chips: knocked along they slide back home, bounce, and shove their neighbours down the row',()=>{
+test('the pills are loose chips: knocked along they slide back home without swinging, and shove their neighbours down the row',()=>{
   const c={x:0,y:0,vx:CHIP.shove,vy:-40};let far=0,crossed=false;
   for(let i=0;i<240;i++){chipSpring(c,1/60);far=Math.max(far,c.x);if(c.x<0)crossed=true;}
-  assert.ok(far>15&&far<=CHIP.reach,`a shove slides it a visible way, ${far.toFixed(1)}px`);assert.ok(crossed,'it swings back past home');
+  assert.ok(far>15&&far<=CHIP.reach,`a shove slides it a visible way, ${far.toFixed(1)}px`);assert.ok(!crossed,'it eases home without swinging back and forth');
   for(let i=0;i<600;i++)chipSpring(c,1/60);assert.ok(chipAtRest(c),'and settles home');
   const on={x:0,y:0,vx:0,vy:200};for(let i=0;i<300;i++)chipSpring(on,1/60,CHIP.sag);assert.ok(chipAtRest(on,CHIP.sag),'it sags a little under the cat');
   const a={l:0,r:50,c:{x:8,y:0,vx:300,vy:0}},n={l:56,r:100,c:{x:0,y:0,vx:0,vy:0}};
