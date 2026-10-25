@@ -1,20 +1,22 @@
-// The timeline cat's voice, synthesized with Web Audio: no sound files. A meow is a soft voice (a few sine harmonics
-// that fall off like a throat's) whose pitch rises and falls while two resonances move from "ee" to "ow". Everything is
-// quiet and rounded off above 3.5 kHz so nothing is shrill. Browsers keep audio silent until the page has had a click or
-// key press, so sounds before that are dropped.
+// The timeline cat's voice, synthesized with Web Audio: no sound files. It is made the way a cat makes it: a buzzy
+// throat (a source rich in harmonics, with a little jitter in its pitch and some breath) through three resonances that
+// move like a mouth saying "m-ee-ow", the mouth itself opening from the closed "m" and rounding shut on the "w". Nothing
+// above 4.5 kHz, so nothing is shrill. Browsers keep audio silent until the page has had a click or key press, so sounds
+// before that are dropped.
 
-const KEY='kokoro.cat.voice',LOUD=.11;
-// Pitch (Hz), first and second resonance (Hz) at points through the sound, as fractions of its length.
+const KEY='kokoro.cat.voice',LOUD=.12;
+// Pitch (Hz), the three resonances (Hz), and how open the mouth is (a cutoff, Hz) at points through the sound, as
+// fractions of its length. breath is how much air is in the voice.
 export const CALLS={
- meow:{ms:640,f0:[[0,430],[.3,620],[1,400]],f1:[[0,700],[.35,1150],[1,650]],f2:[[0,2300],[.35,1900],[1,1300]],vol:.9},
- mew:{ms:300,f0:[[0,650],[.4,760],[1,600]],f1:[[0,900],[.5,1200],[1,900]],f2:[[0,2500],[1,2000]],vol:.7},
- sad:{ms:900,f0:[[0,560],[.25,600],[1,360]],f1:[[0,800],[.3,1000],[1,600]],f2:[[0,2100],[1,1200]],vol:.6,vib:7},
- trill:{ms:420,f0:[[0,480],[1,640]],f1:[[0,800],[1,1000]],f2:[[0,1900],[1,2300]],vol:.55,trill:24},
- chirp:{ms:160,f0:[[0,680],[1,920]],f1:[[0,1000],[1,1300]],f2:[[0,2300],[1,2700]],vol:.5},
- mrrp:{ms:300,f0:[[0,340],[.5,450],[1,400]],f1:[[0,600],[1,900]],f2:[[0,1500],[1,1900]],vol:.55,trill:20},
- grumble:{ms:650,f0:[[0,220],[1,190]],f1:[[0,450],[1,400]],f2:[[0,1100],[1,1000]],vol:.45,trill:16},
- protest:{ms:720,f0:[[0,480],[.3,700],[.7,660],[1,430]],f1:[[0,800],[.3,1200],[1,700]],f2:[[0,2400],[1,1500]],vol:.8,vib:6},
- yawn:{ms:900,f0:[[0,420],[.3,520],[1,260]],f1:[[0,600],[.35,1000],[1,450]],f2:[[0,1800],[1,1000]],vol:.4}
+ meow:{ms:720,f0:[[0,540],[.32,780],[.7,700],[1,470]],f1:[[0,380],[.3,980],[.75,760],[1,460]],f2:[[0,1750],[.3,2150],[.7,1400],[1,950]],f3:[[0,2900],[.35,3300],[1,2600]],open:[[0,650],[.22,4200],[.75,3200],[1,900]],vol:.9,breath:.12},
+ mew:{ms:320,f0:[[0,700],[.4,860],[1,640]],f1:[[0,450],[.35,900],[1,620]],f2:[[0,1900],[.4,2300],[1,1600]],f3:[[0,3000],[1,3200]],open:[[0,800],[.3,4000],[1,1500]],vol:.7,breath:.1},
+ sad:{ms:1000,f0:[[0,620],[.25,660],[1,380]],f1:[[0,420],[.3,850],[1,480]],f2:[[0,1800],[.35,1900],[1,1000]],f3:[[0,2800],[1,2500]],open:[[0,700],[.3,3200],[1,800]],vol:.6,vib:9,breath:.18},
+ trill:{ms:440,f0:[[0,480],[1,660]],f1:[[0,500],[1,800]],f2:[[0,1500],[1,1900]],f3:[[0,2700],[1,2900]],open:[[0,1200],[.4,2600],[1,2200]],vol:.55,trill:26,breath:.08},
+ chirp:{ms:170,f0:[[0,700],[1,980]],f1:[[0,600],[1,950]],f2:[[0,2000],[1,2500]],f3:[[0,3000],[1,3300]],open:[[0,1500],[.5,3800],[1,3000]],vol:.5,breath:.06},
+ mrrp:{ms:320,f0:[[0,360],[.5,480],[1,430]],f1:[[0,420],[1,760]],f2:[[0,1300],[1,1800]],f3:[[0,2500],[1,2800]],open:[[0,700],[.5,2400],[1,1800]],vol:.6,trill:22,breath:.1},
+ grumble:{ms:680,f0:[[0,230],[1,195]],f1:[[0,450],[1,400]],f2:[[0,1100],[1,1000]],f3:[[0,2400],[1,2300]],open:[[0,900],[.3,1600],[1,900]],vol:.5,trill:17,breath:.16},
+ protest:{ms:800,f0:[[0,520],[.3,760],[.7,700],[1,450]],f1:[[0,420],[.3,1050],[1,600]],f2:[[0,1800],[.3,2200],[1,1200]],f3:[[0,2900],[1,2600]],open:[[0,700],[.25,4200],[.8,3000],[1,900]],vol:.8,vib:7,breath:.16},
+ yawn:{ms:1000,f0:[[0,440],[.3,540],[1,270]],f1:[[0,500],[.35,1000],[1,420]],f2:[[0,1500],[.4,1300],[1,800]],f3:[[0,2600],[1,2300]],open:[[0,800],[.35,3000],[1,600]],vol:.45,breath:.3}
 };
 // Where a value is at fraction u through a list of [fraction, value] points.
 export function along(points,u){
@@ -30,23 +32,33 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  for(const e of ['pointerdown','keydown'])doc.addEventListener(e,wake,{capture:true,passive:true});
  const ready=()=>on&&ctx&&ctx.state==='running';
  function noise(sec){const n=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*sec),ctx.sampleRate),d=n.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){last=(last+.04*(Math.random()*2-1))/1.04;d[i]=last*3.5;}const src=ctx.createBufferSource();src.buffer=n;return src;}
- function master(){const out=ctx.createGain(),soft=ctx.createBiquadFilter();soft.type='lowpass';soft.frequency.value=3500;soft.Q.value=.5;out.gain.value=LOUD;out.connect(soft).connect(ctx.destination);return out;}
+ function master(){const out=ctx.createGain(),soft=ctx.createBiquadFilter();soft.type='lowpass';soft.frequency.value=4500;soft.Q.value=.5;out.gain.value=LOUD;out.connect(soft).connect(ctx.destination);return out;}
  function envelope(g,t,ms,vol){const end=t+ms/1000;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.07,ms/3500));g.gain.setValueAtTime(vol,Math.max(t+.07,end-.16));g.gain.linearRampToValueAtTime(0,end);return end;}
+ // The throat: every harmonic, falling off as a voice's do, so it buzzes softly rather than whistling.
+ let throat=null;
+ const glottal=()=>throat||(throat=(()=>{const n=32,re=new Float32Array(n),im=new Float32Array(n);for(let h=1;h<n;h++)im[h]=1/Math.pow(h,1.25);return ctx.createPeriodicWave(re,im);})());
 
  function call(name,{pitch=1}={}){
   const c=CALLS[name];if(!c||!ready())return;
-  const t=ctx.currentTime+.01,ms=c.ms*(0.92+Math.random()*.16),p=pitch*(0.95+Math.random()*.1),steps=20,end=t+ms/1000;
-  const voice=ctx.createGain(),out=master(),env=ctx.createGain(),r1=ctx.createBiquadFilter(),r2=ctx.createBiquadFilter(),dry=ctx.createGain();
-  r1.type='bandpass';r1.Q.value=4;r2.type='bandpass';r2.Q.value=5;dry.gain.value=.25;
-  // Harmonics 1 to 4, each quieter, all on the same pitch line.
-  const oscs=[1,2,3,4].map((h,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';g.gain.value=[1,.55,.3,.14][i];o.connect(g).connect(voice);o.h=h;return o;});
-  for(let i=0;i<=steps;i++){const u=i/steps,at=t+u*ms/1000,f0=along(c.f0,u)*p;for(const o of oscs)o.frequency.linearRampToValueAtTime(f0*o.h,at);
-   r1.frequency.linearRampToValueAtTime(along(c.f1,u),at);r2.frequency.linearRampToValueAtTime(along(c.f2,u),at);}
-  if(c.vib){const lfo=ctx.createOscillator(),d=ctx.createGain();lfo.frequency.value=5.5;d.gain.value=c.vib;lfo.connect(d);for(const o of oscs)d.connect(o.detune);lfo.start(t);lfo.stop(end);}
-  voice.connect(r1).connect(env);voice.connect(r2).connect(env);voice.connect(dry).connect(env);env.connect(out);
+  const t=ctx.currentTime+.01,ms=c.ms*(0.9+Math.random()*.2),p=pitch*(0.94+Math.random()*.12),steps=32,end=t+ms/1000;
+  const src=ctx.createOscillator(),sum=ctx.createGain(),mouth=ctx.createBiquadFilter(),env=ctx.createGain(),out=master();
+  src.setPeriodicWave(glottal());mouth.type='lowpass';mouth.Q.value=.9;
+  // Three resonances side by side, the first loudest, plus a little of the bare throat.
+  const res=[[c.f1,9,1.6],[c.f2,11,.9],[c.f3,13,.35]].map(([line,q,gain])=>{const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='bandpass';f.Q.value=q;g.gain.value=gain;src.connect(f).connect(g).connect(sum);return {f,line};});
+  const dry=ctx.createGain();dry.gain.value=.06;src.connect(dry).connect(sum);
+  for(let i=0;i<=steps;i++){const u=i/steps,at=t+u*ms/1000;src.frequency.linearRampToValueAtTime(along(c.f0,u)*p,at);
+   // Jitter: a real voice never holds its pitch perfectly still.
+   src.detune.linearRampToValueAtTime((Math.random()-.5)*22,at);
+   for(const r of res)r.f.frequency.linearRampToValueAtTime(along(r.line,u),at);mouth.frequency.linearRampToValueAtTime(along(c.open,u),at);}
+  if(c.vib){const lfo=ctx.createOscillator(),d=ctx.createGain();lfo.frequency.value=5.5;d.gain.value=c.vib;lfo.connect(d).connect(src.detune);lfo.start(t);lfo.stop(end);}
+  // Breath: air through the same mouth, mostly at the start and as it closes.
+  if(c.breath){const air=noise(ms/1000+.05),hp=ctx.createBiquadFilter(),ag=ctx.createGain();hp.type='highpass';hp.frequency.value=900;
+   ag.gain.setValueAtTime(c.breath*1.6,t);ag.gain.linearRampToValueAtTime(c.breath*.6,t+ms/2000);ag.gain.linearRampToValueAtTime(c.breath*1.2,end);
+   air.connect(hp).connect(ag);for(const r of res)ag.connect(r.f);air.start(t);air.stop(end+.02);}
+  sum.connect(mouth).connect(env);env.connect(out);
   envelope(env,t,ms,c.vol);
   if(c.trill){const lfo=ctx.createOscillator(),d=ctx.createGain(),am=ctx.createGain();am.gain.value=.6;lfo.frequency.value=c.trill;d.gain.value=.4;lfo.connect(d).connect(am.gain);env.disconnect();env.connect(am).connect(out);lfo.start(t);lfo.stop(end);}
-  for(const o of oscs){o.start(t);o.stop(end+.02);}
+  src.start(t);src.stop(end+.02);
  }
  function hiss(){}
  function sneeze(){if(!ready())return;call('chirp',{pitch:1.1});const t=ctx.currentTime+.2,src=noise(.2),f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='bandpass';f.frequency.value=1800;f.Q.value=.7;

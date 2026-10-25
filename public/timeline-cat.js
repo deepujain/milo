@@ -119,7 +119,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function scene(){
   const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<40||v.top>win.innerHeight-20)return null;
-  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
+  const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {el:e,key:barKey(e),left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box),left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2;
   return {id:tl.dataset.tlId,view,box,plats:[...plats,...perches(box,v,left,right)],floor:v.bottom-box.top-4,left,right};
  }
@@ -203,7 +203,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const q=s.quest,t=match(q.key)||all.find(p=>!p.floor&&Math.abs(p.y-q.y)<4&&q.x>=p.l-4&&q.x<=p.r+4);if(!t){s.quest=null;return false;}
   if(s.surf&&!s.surf.floor&&Math.abs(s.surf.y-t.y)<2){const w=span(s.surf);if(q.x>=w.l-2&&q.x<=w.r+2&&(s.surf.key!==t.key||Math.abs(b.x-q.x)>10)&&!q.walked){q.walked=true;if(walkTo(q.x))return true;}}
   if(s.surf===t||s.surf?.key===t.key){if(Math.abs(b.x-q.x)>10&&!q.walked){q.walked=true;return walkTo(q.x);}s.quest=null;voice.call('trill');
-   if(q.goof){caption('Made it!',1600);return act(Math.random()<.5?'dance':'flex',Math.random()<.5?3000:2000);}return act('hello',1900);}
+   if(q.goof){caption('Made it!',1600);voice.call('meow');return act(Math.random()<.5?'dance':'flex',Math.random()<.5?3000:2000);}return act('hello',1900);}
   if(q.detours>0){q.detours--;const r=Math.random(),away=((t.l+t.r)/2>b.x?-1:1)*rand(40,90);
    if(q.goof&&r<.3){const [name,label,ms]=REACTIONS[Math.floor(Math.random()*REACTIONS.length)];if(act(name,ms)){caption(label,ms);return true;}}
    if(r<.35&&walkTo(b.x+away))return true;
@@ -267,6 +267,24 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   for(let i=1;i<nodes.length;i++){const a=nodes[i-1],z=nodes[i],len=Math.hypot(z.hx+z.x-a.hx-a.x,z.hy+z.y-a.hy-a.y),sag=Math.max(0,z.base-len)*.7;
    d+=` Q${(((a.hx+a.x+z.hx+z.x)/2)*ux).toFixed(1)} ${(((a.hy+a.y+z.hy+z.y)/2+sag*2)*uy).toFixed(1)} ${X(z)} ${Y(z)}`;}
   return `${d} L1000 ${y0}`;}
+ /* The bars are springy too. Landing on one bounces it, pushing off kicks it, and every step jiggles it, and a wave runs
+    out along it from under the cat's feet and dies away. The cat rides the bounce. */
+ const WOB={k:230,c:5,sub:1/240,amp:3.2,len:150,wave:84,hz:3.2,fade:1.5};
+ const wob=new Map(),barIds=new WeakMap();let barN=0;
+ const barKey=e=>{let id=barIds.get(e);if(!id){id=++barN;barIds.set(e,id);}return `bar:${id}`;};
+ function jiggle(el,vy,x){if(!el?.isConnected||reducedMotion())return;const w=wob.get(el)||{y:0,v:0,a:0,x0:x,t0:now()};
+  w.v+=Math.max(-150,Math.min(260,vy*.2));const hit=Math.min(1,Math.abs(vy)/650);if(hit>w.a*.5){w.x0=x;w.t0=now();}w.a=Math.min(1,w.a+hit);wob.set(el,w);}
+ function wobStep(dt){if(!wob.size||!dt)return;const t=now();
+  for(const [el,w] of wob){if(!el.isConnected){wob.delete(el);continue;}
+   for(let left=dt;left>1e-6;left-=WOB.sub){const h=Math.min(WOB.sub,left);w.v+=(-WOB.k*w.y-WOB.c*w.v)*h;w.y+=w.v*h;}
+   w.a*=Math.exp(-dt*WOB.fade);
+   if(Math.abs(w.y)<.15&&Math.abs(w.v)<2&&w.a<.03){el.style.translate='';el.style.clipPath='';wob.delete(el);continue;}
+   el.style.translate=`0 ${w.y.toFixed(2)}px`;
+   const W=el.offsetWidth,H=el.offsetHeight,A=WOB.amp*w.a;if(!W||A<.15){el.style.clipPath='';continue;}
+   const x0=w.x0-(el.getBoundingClientRect().left-sc.box.left),ph=(t-w.t0)/1000*WOB.hz*Math.PI*2,top=[],bot=[];
+   for(let x=0;x<=W+.1;x+=Math.max(8,W/48)){const d=Math.abs(x-x0),y=A*Math.exp(-d/WOB.len)*Math.sin(d/WOB.wave*Math.PI*2-ph);top.push(`${x.toFixed(1)}px ${(A+y).toFixed(2)}px`);bot.unshift(`${x.toFixed(1)}px ${(H-A+y).toFixed(2)}px`);}
+   el.style.clipPath=`polygon(${top.concat(bot).join(',')})`;}}
+ function unwobAll(){for(const el of wob.keys()){el.style.translate='';el.style.clipPath='';}wob.clear();}
  function ropeAt(li){const R=ropeOf(li);return R?.nodes.find(n=>n.li===li)||null;}
  // Its weight on a station: landing bounces it down and sideways, pushing off kicks it back, and the rope passes it on.
  function kick(li,vy,vx){const n=li&&ropeAt(li);if(!n)return;n.vy+=Math.max(-160,Math.min(300,vy*.28));n.vx+=Math.max(-160,Math.min(160,vx*.22));
@@ -296,7 +314,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function mischief(){const gems=all.filter(p=>p.perch==='gem'&&p!==s.surf);if(!gems.length)return false;
   const t=gems[Math.floor(Math.random()*gems.length)];return goTo(t,{mischief:true});}
  function mess(){const li=s.surf?.li,n=li&&ropeAt(li);if(!n)return false;rope.loose=now()+9000;
-  let beats=3+Math.floor(Math.random()*3);caption(MESS[Math.floor(Math.random()*MESS.length)],2200);
+  voice.call('meow');let beats=3+Math.floor(Math.random()*3);caption(MESS[Math.floor(Math.random()*MESS.length)],2200);
   const done=()=>{n.tx=n.ty=null;if(rope)rope.loose=now()+ROPE.rest;};
   const beat=()=>{if(s.surf?.li!==li||!['idle','land'].includes(s.mode)||!rope){done();return;}const dir=Math.random()<.5?-1:1;s.face=dir;act('swat',720);
    n.tx=Math.max(-ROPE.reach,Math.min(ROPE.reach,(n.tx??n.x)+dir*rand(16,28)));n.ty=Math.max(-14,Math.min(ROPE.reach,(n.ty??n.y)+rand(-10,18)));
@@ -330,7 +348,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   if(hard)voice.call('mrrp');if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
   if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('kokoro.cat.hint')){win.sessionStorage?.setItem('kokoro.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks. Double-click and I read the line.',3600));}}catch{}}
-  if(hit.li)kick(hit.li,vy,b.vx);
+  if(hit.li){kick(hit.li,vy,b.vx);if(Math.random()<.3)voice.call('mrrp');}if(hit.el)jiggle(hit.el,vy,b.x);
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
@@ -349,15 +367,17 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
   if(s.surf?.li){const p=all.find(q=>q.key===s.surf.key);if(p){b.x+=p.l-s.surf.l;b.y+=p.y-s.surf.y;}}
+  else if(s.surf?.el){const p=all.find(q=>q.key===s.surf.key);if(p)b.y+=p.y-s.surf.y;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
   if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){const back=s.comeback;el.hidden=true;hide();if(back&&want())enter();}return;}
+  if(s.mode==='walk'&&s.surf?.el&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=RUN?190:s.walk.pace>=TROT?240:300);jiggle(s.surf.el,s.walk.pace>=RUN?150:s.walk.pace>=TROT?110:80,b.x);}
   if(s.mode==='walk'){const r=walkStep(b.x,b.vx,s.walk.x,s.walk.pace,dt);b.x=r.x;b.vx=r.v;if(Math.abs(r.v)>8)s.face=r.v>0?1:-1;if(r.done)arrived();return;}
   b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;
   if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to,{maxUp:s.hop.big?BIG_UP:MAX_UP});set('act',null);
    if(!L){s.route=null;s.hop=null;s.mode='idle';act('look',1400);return;}
-   if(s.surf?.li)kick(s.surf.li,-L.vy*.35,-L.vx);b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
+   if(s.surf?.li)kick(s.surf.li,-L.vy*.35,-L.vx);if(s.surf?.el)jiggle(s.surf.el,-L.vy*.35,b.x);b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
   if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(s.goal?.mischief&&s.surf?.perch==='gem'){s.goal=null;mess();return;}if(!s.after&&Math.random()<.5)act('look',1500);}return;}
   if(s.act){if(t<s.act.until)return;endAct();}
   if(s.mood){if(s.mood==='focus'&&pointer)s.face=pointer.x>=b.x?1:-1;return;}
@@ -391,7 +411,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -505,7 +525,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
-  ropeStep(dt);
+  ropeStep(dt);wobStep(dt);
   const on=Boolean(GAME)&&doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
   if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
   else if(g&&!on)endGame();

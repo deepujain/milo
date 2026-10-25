@@ -67,7 +67,7 @@ export function landingOn(all,x,y0,y1){return all.filter(p=>x>=p.l&&x<=p.r&&p.y>
 // The bars it can stand on, in the timeline box's coordinates: wide enough for a cat and inside the scrolled view.
 export function platformsIn(bars,view,box){
  return bars.filter(b=>b.width>=28&&b.right>view.left+10&&b.left<view.right-10&&b.top>view.top&&b.top<view.bottom-8)
-  .map(b=>({l:Math.max(b.left,view.left)-box.left,r:Math.min(b.right,view.right)-box.left,y:b.top-box.top,open:Boolean(b.open),...(b.info&&{info:b.info})}));
+  .map(b=>({l:Math.max(b.left,view.left)-box.left,r:Math.min(b.right,view.right)-box.left,y:b.top-box.top,open:Boolean(b.open),...(b.info&&{info:b.info}),...(b.el&&{el:b.el,key:b.key})}));
 }
 
 // The edges between the timeline's rows are shelves: rows side by side at one height make one shelf, and a shelf a bar

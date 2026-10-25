@@ -90,6 +90,8 @@ test('the cat has a voice: each sound it makes is defined, a meow rises then fal
   for(const [name,cues] of Object.entries(VOICE))for(const [,what] of cues)assert.ok(CALLS[what]||['purr','sneeze'].includes(what),`${name}: ${what}`);
   const m=CALLS.meow.f0;assert.ok(along(m,.35)>along(m,0)&&along(m,1)<along(m,.35));
   assert.equal(along([[0,100],[1,200]],.5),150);
+  for(const [name,c] of Object.entries(CALLS))for(const k of ['f0','f1','f2','f3','open'])assert.ok(Array.isArray(c[k]),`${name} has ${k}`);
+  assert.ok(along(CALLS.meow.open,0)<1000&&along(CALLS.meow.open,.3)>3000&&along(CALLS.meow.open,1)<1000,'a meow opens from the m and closes on the w');
   const kept={},store={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}},doc={addEventListener(){}};
   const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['kokoro.cat.voice'],'off');
   assert.equal(catVoice({win:{},doc,store}).on,false);v.call('meow');v.purrOn();v.speak('hi');
@@ -186,7 +188,12 @@ test('up on the journey it stays a while bouncing the stations on their rope, go
   assert.match(js,/const TOP=\{stay:\[25000,45000\],away:\[14000,28000\],first:\[5000,10000\]\}/);
   assert.match(js,/if\(upTop\(\)\)\{if\(!s\.topUntil\)s\.topUntil=t\+rand\(\.\.\.TOP\.stay\);if\(t<s\.topUntil\)return topPlay\(\);[^\n]*return goDown\(\);\}/,'it plays up top, then goes down');
   assert.match(js,/if\(t>=s\.nextTop\)\{s\.nextTop=t\+2500;if\(climbUp\(\)\)/,'and climbs back up');
-  assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
+  assert.match(js,/if\(hit\.li\)\{kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
+  assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
+  assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.el&&t>=\(s\.stepAt\|\|0\)\)/,'each step jiggles the bar');
+  assert.match(js,/el\.style\.clipPath=`polygon\(\$\{top\.concat\(bot\)\.join\(','\)\}\)`/,'a wave runs along the bar');
+  assert.match(js,/else if\(s\.surf\?\.el\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)b\.y\+=p\.y-s\.surf\.y;\}/,'and the cat rides the bounce');
+  assert.match(js,/clearTimers\(\);ropeReset\(\);unwobAll\(\);/);
   assert.match(js,/if\(s\.surf\?\.li\)kick\(s\.surf\.li,-L\.vy\*\.35,-L\.vx\);/,'and pushing off one kicks it back');
   assert.match(js,/if\(gem&&gem\.top<80&&Date\.now\(\)-userScrollAt>4000\)\{win\.scrollBy/,'the page scrolls the journey into view to climb up');
   assert.match(js,/function keepInView\(\)\{[^\n]*t-userScrollAt<4000\)return;/,'and follows the cat, but never fights the user scrolling');

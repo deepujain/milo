@@ -134,7 +134,9 @@ journey, report and **Stop**, or download its report and full log.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record:** saves a Live journey replay as a 1440p, 60 fps video.
 - **The cat** comes out in the Game style and goofs around on the Agent
-  Timeline whatever the PR is doing. It hops between bars, hangs off an
+  Timeline whatever the PR is doing. The bars are springy: each one bounces
+  when it lands, jiggles with every step, and a wave runs along it from under
+  its feet. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
   falls out and comes back on one of its nine lives. Every so often it hops
   onto the boxes of the timeline's key and leaps up to the PR journey, where
@@ -148,7 +150,9 @@ journey, report and **Stop**, or download its report and full log.
   Double-click anywhere else and it plots a course there: a paw marker shows
   the spot, and it gets there the long way round, with a wrong turn, a hop
   or a trick on the way, and a little celebration when it makes it.
-  Nothing pops up around it: **Nap** and **Sound** are in the menu beside the
+  It meows, mews, trills and purrs in a voice synthesized the way a cat makes
+  one: a soft buzzing throat through a mouth that opens and closes on the
+  "m-ee-ow", with no sound files. Nothing pops up around it: **Nap** and **Sound** are in the menu beside the
   timeline's **Play game** button, which turns the Rounds view into a course:
   jump the bars with Space, eat the food, and each PR is a stage.
 
