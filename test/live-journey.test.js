@@ -136,7 +136,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/class="jl-wave jl-wave-run"/,'that stretch of line shows it running instead');
   assert.match(app,/const busy=i=>i===JS\.change\?Boolean\(f\.localWork\)/,'unpushed local repair glows at Repair while remote checks run');
   assert.doesNotMatch(app,/<span>Replay<\/span>/,'the Live card has no Replay button');
-  assert.match(app,/if\(liveFailing\(entry\)&&!f\.round\)return \{kind:'explain'/,'during a local repair round the bar offers no Explain');
+  assert.match(app,/if\(liveFailing\(entry\)&&!f\.round&&!state\.runs\.some\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\)\)return \{kind:'explain'/,'during a local repair round the bar offers no Explain');
   assert.doesNotMatch(app,/class="button small ghost jl-explain"/,'nor does the status line under the journey, which holds no buttons');
   assert.doesNotMatch(app,/`Why \$\{[af]\.round\.slice\(0,7\)\} failed`/,'no "Why <commit> failed" button');
   assert.match(app,/const EXPLAIN_STATIONS=\[JS\.ci,JS\.images,JS\.rabbit,JS\.review,JS\.e2e\]/,'Explain walks the journey stations from CI to E2E');
@@ -280,4 +280,11 @@ test('commit and push hooks end the repair bar and run on to the push, or stop w
   assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
   assert.match(app,/run\.status==='failed'\?r\.hookFail\?\{kind:'fail',text:'Push failed',why:r\.hookFail\.why\}/,'a round whose hooks failed fails at the push');
   assert.match(app,/\(k!=='agent'\|\|p\.label===s\.label\)/,'the hooks stay a bar of their own beside the repair');
+});
+
+test('the failing PR action bar stays put instead of popping up on every refresh', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const same=liveDockKey===key;cur\?\.remove\(\);liveDockKey=key;[\s\S]{0,140}if\(same\)document\.querySelector\('\.live-dock'\)\?\.classList\.add\('settled'\);/,'a re-render of the same bar skips the slide-in');
+  assert.doesNotMatch(app,/if\(flight\)document\.querySelector\('\.live-dock'\)\?\.remove\(\)/,'a station animation does not pull the bar down');
+  assert.match(app,/liveFailing\(entry\)&&!f\.round&&!state\.runs\.some\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\)/,'no bar while an agent is still on the PR');
 });

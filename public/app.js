@@ -1590,7 +1590,8 @@ function liveAct(entry){
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
- if(liveFailing(entry)&&!f.round)return {kind:'explain',why:f.caption,head:'is failing'};
+ // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
+ if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -1614,8 +1615,10 @@ function liveDockAt(entry){
  if(ui.page!=='workspace'||ui.tab!=='live'||jl.livePr!==entry.pr.id){cur?.remove();return;}
  const a=liveAct(entry),key=a&&`${entry.pr.id}:${a.kind}:${entry.pr.headRefOid}`;
  if(!a||liveDockDismissed.has(key)){cur?.remove();liveDockKey=null;return;}
- cur?.remove();liveDockKey=key;
+ // The same bar for the same head stays put: re-renders replace it without the slide-in, so it never pops up again.
+ const same=liveDockKey===key;cur?.remove();liveDockKey=key;
  document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',liveDock(entry,a));
+ if(same)document.querySelector('.live-dock')?.classList.add('settled');
 }
 function ijDockAt(key,e,step){
  if(step!==e.frames.length-1||!e.act||issueDockId===e.id||issueDockDismissed.has(e.id))return;
@@ -5070,7 +5073,7 @@ function journeyApply(animate,{from,history=false}={}){
  // A replay travels the whole way again, so reaching main is a fresh landing even when the PR was already there.
  const node=f.station,back=animate&&samePr&&prevStation>node,landingNew=isLive?prevStation!==JL_LAST||replay:f.layers>((frames[jl.prev]||[])[0]===JL_LAST?frames[jl.prev][6]:0);
  const flight=jlShow(root,f,{prevStation,animate,back,isLive,frames,landingNew,from:from??0,origin,commits,replay,clicked});
- if(shown){if(flight)document.querySelector('.live-dock')?.remove();setTimeout(()=>{const e=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}).find(x=>x.pr.id===shown.pr.id);if(e)liveDockAt(e);},flight||0);}
+ if(shown){setTimeout(()=>{const e=liveEntries(state.projects.find(p=>p.id===root.dataset.project)||null,{all:root.classList.contains('compact')}).find(x=>x.pr.id===shown.pr.id);if(e)liveDockAt(e);},flight||0);}
  root.querySelector('.jl-station.crown small').textContent=isLive?(node===JL_LAST?'landed':''):`${jl.landed} landed`;
  const bar=root.querySelector('.jl-tab.active .jl-tab-bar b');if(bar)bar.style.width=isLive?`${(node+1)/(JL_LAST+1)*100}%`:`${(jl.step+1)/frames.length*100}%`;
  if(!isLive){
