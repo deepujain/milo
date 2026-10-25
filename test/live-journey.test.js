@@ -288,3 +288,14 @@ test('the failing PR action bar stays put instead of popping up on every refresh
   assert.doesNotMatch(app,/if\(flight\)document\.querySelector\('\.live-dock'\)\?\.remove\(\)/,'a station animation does not pull the bar down');
   assert.match(app,/liveFailing\(entry\)&&!f\.round&&!state\.runs\.some\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\)/,'no bar while an agent is still on the PR');
 });
+
+test('Approval opens with a check that every station is green before a person is asked to review', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const HANDOFF_STATIONS=\[JS\.ci,JS\.images,JS\.review,JS\.rabbit,JS\.e2e\];/,'it reads CI, Images, PR Advisor, CodeRabbit and E2E');
+  assert.match(app,/const handoff=handoffLane\(pr,base\.islands,own\);if\(handoff\)base\.islands\[JS\.queue\]=\[handoff,\.\.\.base\.islands\[JS\.queue\]\];/,'first in the Approval station');
+  assert.match(app,/else if\(!lanes\.length&&all\.length\)add\('fail',`\$\{name\}: its last result is from an earlier head; nothing ran on this one\.`\)/,'a result from an earlier head is not green');
+  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR kokoro is still working on');
+  assert.match(app,/if\(end\?\.kind==='fail'\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
+  assert.match(app,/threads=\(ready\?\.rows\|\|\[\]\)\.find\(x=>x\.id==='findings'\)/,'open threads are read from the readiness pass, CodeRabbit\'s and people\'s alike');
+  assert.match(app,/pass:'safe to ask'\}\[st\]/);
+});

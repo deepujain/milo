@@ -3950,6 +3950,45 @@ function queueLanes(pr){
  if(gate)out.push(plainLane('q-merge','Branch protection','layers',...gate));
  return out;
 }
+/* The check before a person is asked to review: every station is green on this head, nothing is still running or
+   stale, kokoro is not still working on the PR, its latest round did not end failed, and the commits, threads and
+   base are clean. A PR this lane does not pass is not handed to a human. */
+const HANDOFF_STATIONS=[JS.ci,JS.images,JS.review,JS.rabbit,JS.e2e];
+function handoffLane(pr,islands,own){
+ if(pr.state!=='OPEN'||landed(pr))return null;
+ const rows=readyRows(pr),row=id=>rows.find(x=>x.id===id),ready=pr.readiness?.head===pr.headRefOid?pr.readiness:null,out=[];
+ const add=(state,text)=>out.push({state,text}),names=l=>nameList(l.map(c=>c.label||c.name));
+ if(!ready)add('warn','Readiness has not been read on this head yet.');
+ if(pr.isDraft)add('warn','Still a draft.');
+ for(const i of HANDOFF_STATIONS){
+  const name=JOURNEY_STATIONS[i][1],all=islands[i]||[],lanes=all.filter(l=>!l.stale);
+  // Minor CodeRabbit findings are advice the author may leave open; the threads check below still counts them.
+  const minor=lanes.filter(l=>l.finding&&l.state==='warn'),judged=lanes.filter(l=>!minor.includes(l));
+  const bad=judged.filter(l=>l.state==='fail'),busy=judged.filter(l=>l.state==='run'),odd=judged.filter(l=>l.state==='warn');
+  if(bad.length)add('fail',`${name}: ${bad.length} not green (${names(bad)}).`);
+  else if(busy.length)add('run',`${name}: ${busy.length} still running (${names(busy)}).`);
+  else if(odd.length)add('warn',`${name}: not verified (${names(odd)}).`);
+  else if(!lanes.length&&all.length)add('fail',`${name}: its last result is from an earlier head; nothing ran on this one.`);
+  else if(!lanes.length)add(i===JS.e2e?'pass':'warn',i===JS.e2e?'E2E: none selected for this change.':`${name}: no result on this head.`);
+  else add('pass',`${name}: ${judged.filter(l=>l.state==='pass').length} passed${judged.some(l=>l.state==='skip')?`, ${judged.filter(l=>l.state==='skip').length} skipped`:''}${minor.length?`, ${plural(minor.length,'minor finding')} left as advice`:''}.`);
+ }
+ if(own.pending>0)add('run',`CI: ${plural(own.pending,'check')} still pending on this head.`);
+ const sig=row('signatures'),threads=(ready?.rows||[]).find(x=>x.id==='findings');
+ if(sig)add(sig.state==='passed'?'pass':READY_BAD.includes(sig.state)?'fail':'warn',sig.state==='passed'?'Every commit is signed and verified.':`Signatures: ${sig.reason||sig.state}`);
+ if(threads)add(threads.state==='passed'||threads.state==='advisory'?'pass':READY_BAD.includes(threads.state)?'fail':'warn',threads.state==='passed'?'No review threads are open.':`Threads: ${threads.reason||threads.state}`);
+ if(pr.mergeable==='CONFLICTING'||pr.mergeStateStatus==='DIRTY')add('fail','Conflicts with the base branch.');
+ else if(pr.mergeable==='MERGEABLE')add('pass',`No conflicts with ${pr.baseRefName||'the base branch'}.`);
+ const busy=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(pr.id));
+ if(busy)add('run',`kokoro is still working on it: ${busy.phase||'a run is in progress'}.`);
+ const end=tlHeads.get(pr.id);
+ if(end?.kind==='fail')add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
+ if(ready?.summary?.state==='blocked')add('fail',`Readiness: ${ready.summary.detail}`);
+ const n=s=>out.filter(x=>x.state===s).length,st=n('fail')?'fail':n('run')?'run':n('warn')?'warn':'pass';
+ const word={fail:`${n('fail')} not green`,run:'checking',warn:'not verified',pass:'safe to ask'}[st];
+ const lead={fail:'Not safe to ask for a review yet.',run:'Not safe to ask yet: something is still running.',warn:'Not verified: kokoro could not confirm every station.',pass:'Every station is green on this head. It is safe to ask a person to review.'}[st];
+ const mark={pass:'\u2713',fail:'\u2717',run:'\u2026',warn:'?'};
+ return {...plainLane('q-handoff','Safe to ask for review','shield',st,word,`${lead}\n${out.map(x=>`${mark[x.state]} ${x.text}`).join('\n')}`),checks:out};
+}
 // What the PR station adds for a contribution: a changelog entry where the project asks for one.
 function prLanes(pr){
  const policy=new Set((state.projects.find(p=>p.repo.toLowerCase()===String(pr.repo||'').toLowerCase())?.policy||[]).map(x=>x.id)),out=[];
@@ -4050,6 +4089,7 @@ function liveFrame(pr,run,local,worktree=local){
  const locals=localLanes(last,pr).filter(l=>l.word!=='no record');
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'before repair'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
+ const handoff=handoffLane(pr,base.islands,own);if(handoff)base.islands[JS.queue]=[handoff,...base.islands[JS.queue]];
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
