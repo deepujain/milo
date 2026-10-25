@@ -25,8 +25,13 @@ export function surfaces(plats,floor,left,right){return [{l:left,r:right,y:floor
 export const gapBetween=(a,b)=>Math.max(0,b.l-a.r,a.l-b.r);
 // One hop from a to b: close enough sideways, not too high, and not a step along the same level.
 // Up to the stations above the timeline it takes a bigger leap, four body heights, as a cat does for a high shelf.
-export const BIG_UP=CAT_H*4;
-export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=(b.perch?BIG_UP:MAX_UP)-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8);}
+export const BIG_UP=CAT_H*4,PICK_UP=CAT_H*5.4;
+export const upFrom=(a,b)=>a?.perch==='pick'?PICK_UP:b?.perch?BIG_UP:MAX_UP;
+// Not down onto a bar that lies under its own with no end to step off past: it would only land back where it stood.
+// The PR chips below the timeline are the exception; it drops through the timeline to them (see the hop's through), and
+// leaps back up from them into the timeline, a little higher than it does to the stations.
+export const covered=(a,b)=>!a.floor&&b.y>a.y+6&&b.r-a.r<24&&a.l-b.l<24&&b.l<a.r&&b.r>a.l;
+export function canHop(a,b){if(a===b)return false;const rise=a.y-b.y,gap=gapBetween(a,b);return rise<=upFrom(a,b)-6&&gap<=MAX_GAP&&!(Math.abs(rise)<6&&gap<8)&&((b.perch==='pick'&&a.perch!=='pick')||!covered(a,b));}
 // The fewest hops from one surface to another, as the list of surfaces after the start; null when it cannot get there.
 export function route(all,from,to){
  if(from===to)return [];

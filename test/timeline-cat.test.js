@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
+import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,covered,PICK_UP,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
 import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
 import {CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
@@ -190,11 +190,18 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
 });
 
-test('up on the journey it stays a while bouncing the stations on their rope, goes down, comes back, and the page follows', () => {
+test('it shares its time evenly between the stations, the timeline and the PR chips, and the page follows', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.match(js,/const TOP=\{stay:\[25000,45000\],away:\[14000,28000\],first:\[5000,10000\]\}/);
-  assert.match(js,/if\(upTop\(\)\)\{if\(!s\.topUntil\)s\.topUntil=t\+rand\(\.\.\.TOP\.stay\);if\(t<s\.topUntil\)return topPlay\(\);[^\n]*return goDown\(\);\}/,'it plays up top, then goes down');
-  assert.match(js,/if\(t>=s\.nextTop\)\{s\.nextTop=t\+2500;if\(climbUp\(\)\)/,'and climbs back up');
+  assert.match(js,/const ZONE=\{stay:\[25000,40000\],first:\[6000,12000\],order:\['timeline','top','chips'\],/,'the same stay in each of the three');
+  assert.match(js,/const zoneOf=p=>p\?\.li\?'top':p\?\.perch==='pick'\?'chips':'timeline';/);
+  assert.match(js,/if\(t>=s\.zoneUntil\)\{s\.zone=ZONE\.order\[\(ZONE\.order\.indexOf\(s\.zone\)\+1\)%ZONE\.order\.length\];s\.zoneUntil=t\+rand\(\.\.\.ZONE\.stay\);/,'then on to the next');
+  assert.match(js,/if\(here!==s\.zone\)\{if\(goZone\(s\.zone\)\)return true;if\(\+\+s\.zoneMiss>ZONE\.miss\)s\.zoneUntil=t;\}/,'a place it cannot get to is skipped, not waited on');
+  assert.match(js,/else if\(here==='top'\)return topPlay\(\);\s*else if\(here==='chips'\)return chipPlay\(\);\s*else if\(Math\.random\(\)<\.3&&scout\(\)\)return true;/,'on the timeline it often scrolls the rounds left or right');
+  assert.match(js,/return Boolean\(edge&&goTo\(edge,\{scout:side\}\)\);/,'heading for a bar that reaches the edge');
+  assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]';/,'the PR chips are a play area');
+  assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{i\}`/,'loose chips like the others');
+  assert.match(js,/through:next\.perch==='pick'&&s\.surf\?\.perch!=='pick'\?next\.y-2:null/,'it drops through the bottom of the timeline to them');
+  assert.match(js,/if\(!hit&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
   assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
   assert.match(js,/if\(hit\.el\)jiggle\(hit\.el,vy,b\.x\);/,'and so does every bar');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.el&&t>=\(s\.stepAt\|\|0\)\)/,'each step jiggles the bar');
@@ -249,7 +256,7 @@ test('it hangs off the end of a bar and drops onto one below, and a slip off an 
   assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:317,right:1109}).slip.map(x=>x.side),[-1,1],'the ends of the lowest bar have nothing below');
   assert.deepEqual(edgeSpots({l:392,r:421},275,all,{left:390,right:1109}).slip.map(x=>x.side),[1],'an end at the edge of the view runs on out of sight, so it is not an edge');
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.match(js,/flyStep\(b,dt,s\.falling\?\[\]:all,/,'a slip is a real fall: no bar catches it');
+  assert.match(js,/flyStep\(b,dt,s\.falling\?\[\]:/,'a slip is a real fall: no bar catches it');
   assert.match(js,/if\(back\)\{lives=true;awayUntil=now\(\)\+rand\(1400,2400\);\}/,'it is gone a moment before it comes back');
   assert.ok(NINE_LIVES.every(l=>/nine lives/i.test(l)));assert.match(js,/speakLine\(NINE_LIVES\[/);
   assert.ok(IDLE.some(([a])=>a==='hang')&&IDLE.some(([a])=>a==='slip')&&IDLE.some(([a])=>a==='scout'));
@@ -276,7 +283,7 @@ test('it climbs from the bars onto the key boxes, then up to the stations, and d
   assert.match(js,/const d=ropePath\(rope\);for\(const p of rope\.paths\)p\.setAttribute\('d',d\);/,'the journey line is redrawn through the moved stations');
   assert.match(js,/<2\)\)\{ropeReset\(\);return;\}/,'once home, the stations and line are put back exactly');
   assert.match(js,/clearTimers\(\);ropeReset\(\);/,'and at once when the cat goes');
-  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{b\.x\+=p\.l-s\.surf\.l;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station as it is dragged');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{const dx=p\.l-s\.surf\.l;b\.x\+=dx;if\(s\.walk\)s\.walk\.x\+=dx;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station or chip as it is dragged, its walk moving with it');
   assert.doesNotMatch(css,/\.jl-station\{transition:translate/,'the rope moves the stations, not a CSS transition');
   assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
 });
@@ -304,4 +311,13 @@ test('the pills are loose chips: knocked along they slide back home, bounce, and
   assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find/,'the cat rides the chip it stands on');
   assert.match(js,/if\(s\.surf\?\.perch==='box'&&Math\.random\(\)<\.55&&shove\(\)\)return true;/,'up on a chip it shoves the next one');
   assert.match(js,/unwobAll\(\);unchipAll\(\);/,'and every chip goes home when it leaves');
+});
+
+test('it does not hop down onto a bar its own bar covers, but drops through to the PR chips',()=>{
+  const a={l:100,r:400,y:100},under={l:150,r:300,y:180},beyond={l:300,r:500,y:180},pick={l:150,r:300,y:260,perch:'pick'};
+  assert.equal(covered(a,under),true);assert.equal(canHop(a,under),false,'it would only land back where it stood');
+  assert.equal(canHop(a,beyond),true,'a bar running on past its end is fine');assert.equal(canHop(a,pick),true);
+  assert.equal(canHop(under,a),true,'and up is always fine');
+  assert.equal(canHop(pick,{...pick,y:300}),false,'from one row of PR chips to the row below it steps off an end');
+  assert.equal(canHop(pick,{l:150,r:300,y:260-PICK_UP+10}),true,'and it leaps back up from them into the timeline');assert.equal(canHop(pick,{l:150,r:300,y:260-PICK_UP-10}),false);
 });
