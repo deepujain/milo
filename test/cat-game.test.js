@@ -77,6 +77,10 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   assert.match(app,/localStorage\.setItem\('kokoro\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
   assert.match(server,/'\/cat-game\.js':'cat-game\.js'/);
   assert.match(cat,/fellOut:outOfCourse/,'the cat\'s own fall-out does not shadow the game\'s');
+  assert.match(app,/\$\{gameOn\(\)\?`\$\{icon\('stop'\)\}Stop game`:`\$\{icon\('play'\)\}Play game`\}/,'the button says what it will do');
+  assert.match(app,/tlGame:\(\)=>\{if\(!gameOn\(\)&&!window\.kokoroCat\?\.playable\)\{toast\(/,'a server without the game says so instead of doing nothing');
+  assert.match(cat,/win\.kokoroCat=\{playable:Boolean\(GAME\),/);
+  assert.match(cat,/function newGame\(tl\)\{g=\{lives:LIVES,score:0\};doc\.activeElement\?\.blur\?\.\(\);\n  if\(tl&&startStage\(tl\)\)showCard\('ready'/,'the game starts on the PR in view, behind a ready card');
   assert.match(cat,/const GAME=await import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\);/,'a server that cannot serve the game still shows the cat');
   assert.match(cat,/if\(!k\)return;e\.preventDefault\(\);/,'Space and the arrows never scroll the page while playing');
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);

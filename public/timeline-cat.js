@@ -339,8 +339,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:placeFood(rc.course),got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
- function newGame(tl){g={lives:LIVES,score:0};const first=pills()[0]?.dataset.id;doc.activeElement?.blur?.();
-  if(first&&tl?.dataset.tlId!==first){g.pending=first;g.waitUntil=now()+4000;pills()[0].click();return;}if(tl)startStage(tl);}
+ function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();
+  if(tl&&startStage(tl))showCard('ready',`<strong>Stage ${g.n} of ${g.of} · ${esc(prNum(g.id))}</strong><span>Run to the bowl at the end and eat the food on the way.</span><small>Space jumps · ← → run · ↓ drops · Esc stops</small><small>Press Space to start</small>`);}
  function advance(){const next=nextStage(pills().map(e=>e.dataset.id),g.id);
   if(!next){finish();return;}g.pending=next;g.waitUntil=now()+4000;card.hidden=true;g.card=null;pills().find(e=>e.dataset.id===next)?.click();}
  function finish(){const best=recordBest(loadBest(),{total:g.score});saveBest(best);
@@ -360,7 +360,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const gv=gameView(tl);if(!gv)return true;const {view,lw}=gv;
   if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=placeFood(r.course);paintFood();}}
   const c=g.course,t=now();
-  if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='clear')advance();else newGame(tl);}}
+  if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else newGame(tl);}}
   else if(g.respawn){if(t>=g.respawn){g.respawn=0;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:null});el.hidden=false;
    say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
   else{const surf=surfacesOf(c);acc+=dt;
@@ -450,7 +450,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();openMenu();});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menu:()=>openMenu(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,pits:g.course?.pits||[],food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }
