@@ -9,7 +9,7 @@
 // With the timeline's Game switch on, the player runs it instead (cat-game.js).
 // It lives on <body>, so re-renders never reset it; its position is kept against the timeline box, so page scrolls
 // carry it along.
-import {CAT_W,CAT_H,G,STEP,MAX_UP,BIG_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter,edgeSpots,HANG} from './cat-physics.js'
+import {CAT_W,CAT_H,G,STEP,MAX_UP,BIG_UP,WALK,TROT,RUN,launch,crouchFor,surfaces,route,canHop,hopPoints,standingOn,platformsIn,walkStep,frictionStep,flyStep,carryStep,capSpeed,shakeMeter,edgeSpots,HANG,CHIP,chipSpring,chipAtRest,bump} from './cat-physics.js'
 import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
@@ -134,12 +134,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function perches(box,v,left,right){
   if(box.top<CAT_H)return [];
   const out=[];
-  doc.querySelectorAll('.jl-tl[data-tl-id] .jl-tl-key > span').forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left;
-   if(r.width>=28&&r.height>=8&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,perch:'box',key:`perch:box:${i}`});});
+  doc.querySelectorAll(CHIP_ROW).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left;
+   if(r.width>=28&&r.height>=8&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,perch:'box',chip:e,key:`perch:box:${i}`});});
   for(const li of doc.querySelectorAll('.jl-station:not([hidden])')){const g=li.querySelector('.jl-gem')?.getBoundingClientRect(),sub=li.querySelector('.jl-label small')?.getBoundingClientRect(),at=li.dataset.station;
    if(!g||g.width<12||g.top<4)continue;const cx=g.left+g.width/2-box.left;if(cx<left||cx>right)continue;
    out.push({l:cx-20,r:cx+20,y:g.top+g.height*.32-box.top,perch:'gem',li,station:at,key:`perch:gem:${at}`});
-   if(sub?.width>=28)out.push({l:sub.left-box.left,r:sub.right-box.left,y:sub.top-box.top,perch:'chip',li,station:at,key:`perch:chip:${at}`});}
+   if(sub?.width>=28)out.push({l:sub.left-box.left,r:sub.right-box.left,y:sub.top-box.top,perch:'chip',li,chip:li.querySelector('.jl-label small'),station:at,key:`perch:chip:${at}`});}
   return out;
  }
  // Effects, placed against the cat's head or paw on the page.
@@ -316,6 +316,28 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    const x0=w.x0-(w.cx-W/2),ph=(t-w.t0)/1000*WOB.hz*Math.PI*2,top=[],bot=[];
    for(let x=0;x<=W+.1;x+=Math.max(8,W/48)){const d=Math.abs(x-x0),y=A*Math.exp(-d/WOB.len)*Math.sin(d/WOB.wave*Math.PI*2-ph);top.push(`${x.toFixed(1)}px ${(A+y).toFixed(2)}px`);bot.unshift(`${x.toFixed(1)}px ${(H-A+y).toFixed(2)}px`);}
    el.style.clipPath=`polygon(${top.concat(bot).join(',')})`;}}
+ /* The pills are loose chips: the key's boxes and the header's controls in a row, and each station's subtitle pill. Landing
+    knocks one down and along, each step nudges it, and the cat shoves one along its row into the next. */
+ const CHIP_ROW='.jl-tl[data-tl-id] .jl-tl-key > span, .jl-tl[data-tl-id] .jl-tl-mode .segmented, .jl-tl[data-tl-id] .jl-cat-pick, .jl-tl[data-tl-id] .jl-tl-span .segmented';
+ const chips=new Map();
+ function nudge(e,vx,vy){if(!e?.isConnected||reducedMotion())return;const c=chips.get(e)||{x:0,y:0,vx:0,vy:0},m=CHIP.most;
+  c.vx+=Math.max(-m,Math.min(m,vx));c.vy+=Math.max(-m,Math.min(m,vy));chips.set(e,c);}
+ const homeOf=e=>{const r=e.getBoundingClientRect(),c=chips.get(e)||{x:0,y:0,vx:0,vy:0};return {e,c,l:r.left-c.x,r:r.right-c.x,t:r.top-c.y,b:r.bottom-c.y};};
+ function chipsStep(dt){if(!chips.size||!dt)return;
+  for(const [e,c] of chips){if(!e.isConnected){chips.delete(e);continue;}chipSpring(c,dt,s.surf?.chip===e&&!['air','carry','peek','hang'].includes(s.mode)?CHIP.sag:0);}
+  const row=[...doc.querySelectorAll(CHIP_ROW)].map(homeOf).sort((a,c)=>a.l-c.l);
+  for(let i=0;i+1<row.length;i++){const a=row[i],n=row[i+1];if(a.b<=n.t||n.b<=a.t||!(chips.has(a.e)||chips.has(n.e)))continue;
+   if(bump(a,n)){chips.set(a.e,a.c);chips.set(n.e,n.c);}}
+  for(const [e,c] of chips){const on=s.surf?.chip===e&&!['air','carry','peek','hang'].includes(s.mode);
+   if(!on&&chipAtRest(c)){e.style.translate='';chips.delete(e);continue;}e.style.translate=`${c.x.toFixed(2)}px ${c.y.toFixed(2)}px`;}}
+ function unchipAll(){for(const e of chips.keys())e.style.translate='';chips.clear();}
+ // Up on a chip it walks to the end nearer the next one along and shoves it, and the row knocks on.
+ function shove(){const here=s.surf;if(here?.perch!=='box')return false;
+  const next=all.filter(p=>p.perch==='box'&&p!==here&&Math.abs(p.y-here.y)<8).sort((a,c)=>Math.abs(a.l-here.l)-Math.abs(c.l-here.l))[0];if(!next)return false;
+  const dir=next.l>here.l?1:-1,x=dir>0?here.r-10:here.l+10;s.shoving={chip:next.chip,dir};
+  if(Math.abs(x-b.x)<4){shoveNow();return true;}s.walk={x,pace:WALK,then:'shove'};s.mode='walk';endAct();pose('walk');return true;}
+ function shoveNow(){const w=s.shoving;s.shoving=null;if(!w?.chip?.isConnected)return;s.face=w.dir;act('swat',800);
+  later(260,()=>{if(s.act?.name!=='swat')return;nudge(w.chip,w.dir*CHIP.shove*rand(.8,1.25),-rand(20,60));voice.cue('swat');if(Math.random()<.4)caption(SHOVE[Math.floor(Math.random()*SHOVE.length)],1400);});}
  function unwobAll(){for(const el of wob.keys()){el.style.translate='';el.style.rotate='';el.style.clipPath='';}wob.clear();}
  function ropeAt(li){const R=ropeOf(li);return R?.nodes.find(n=>n.li===li)||null;}
  // Its weight on a station: landing bounces it down and sideways, pushing off kicks it back, and the rope passes it on.
@@ -323,6 +345,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   rope.loose=Math.max(rope.loose,now()+1600);li.classList.remove('tl-cat-shoved');void li.offsetWidth;li.classList.add('tl-cat-shoved');}
  /* Up on the journey it stays a good while: it hops from station to station over the rope, bouncing each one it lands on,
     and stops at some to mess with them. Then it goes back down to the bars, and before long climbs back up. */
+ const SHOVE=['Move it','Scoot','Mine now','Out of the way','Boop'];
  const TOP={stay:[25000,45000],away:[14000,28000],first:[5000,10000]};
  const upTop=()=>Boolean(s.surf?.li);
  function topPlay(){
@@ -362,6 +385,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(upTop()){if(!s.topUntil)s.topUntil=t+rand(...TOP.stay);if(t<s.topUntil)return topPlay();s.topUntil=0;s.nextTop=t+rand(...TOP.away);return goDown();}
   s.topUntil=0;if(!s.nextTop)s.nextTop=t+rand(...TOP.first);
   if(t>=s.nextTop){s.nextTop=t+2500;if(climbUp()){s.nextTop=t+rand(...TOP.away);return true;}}
+  if(s.surf?.perch==='box'&&Math.random()<.55&&shove())return true;
+  if(Math.random()<.1){const boxes=all.filter(p=>p.perch==='box'&&p!==s.surf);const t=boxes[Math.floor(Math.random()*boxes.length)];if(t&&goTo(t,{shove:true}))return true;}
   const a=pickWeighted(Math.random());
   if(a==='hang')return overEdge('hang')||walkTo(rand(s.surf.l,s.surf.r));
   if(a==='slip')return overEdge('slip')||act('look',1400);
@@ -377,14 +402,14 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return act(a,{groom:rand(2600,4000),headscratch:2100,stretch:1800,scratch:2200,look:2000}[a]);
  }
  function land(hit,vy){
-  s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
+  const vx=b.vx;s.surf=hit;s.mode='land';b.vx*=.4;b.vy=0;const hard=vy>1050;s.landUntil=now()+(hard?320:150);pose(hard?'land-hard':'land');set('act',null);
   voice.cue('hop',{height:(sc.floor-hit.y)/(sc.floor+320)});if(hard)glyph('dust','\u2219\u2219\u2219',{x:sc.box.left+b.x,y:sc.box.top+b.y-6});
   if(!hinted){hinted=true;try{if(!win.sessionStorage?.getItem('kokoro.cat.hint')){win.sessionStorage?.setItem('kokoro.cat.hint','1');later(500,()=>s.mode==='idle'&&say('Psst. Tap me for tricks. Double-click and I read the line.',3600));}}catch{}}
-  if(hit.li)kick(hit.li,vy,b.vx);if(hit.el)jiggle(hit.el,vy,b.x);
+  if(hit.li)kick(hit.li,vy,b.vx);if(hit.el)jiggle(hit.el,vy,b.x);if(hit.chip)nudge(hit.chip,vx*.6+Math.sign(vx||1)*40,vy*.4);
   if(s.hop){if(s.route?.[0]&&hit.key===s.hop.key)s.route.shift();else s.route=null;s.hop=null;}
   if(lives){lives=false;later(s.landUntil-now()+350,()=>{if(s.mode!=='idle'||s.mood)return;act('say',4200);pose('sit');speakLine(NINE_LIVES[Math.floor(Math.random()*NINE_LIVES.length)]);});}
  }
- function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();else if(then==='hang')hang();else if(then==='slip')slip();}
+ function arrived(){const then=s.walk?.then;s.walk=null;s.mode='idle';pose('stand');if(then==='hop'&&s.route)nextHop();else if(then==='hang')hang();else if(then==='slip')slip();else if(then==='shove')shoveNow();}
  // Turning around takes a moment: the body narrows to a front view with its head kept round, then widens facing the other way.
  function tick(dt){
   const aim=s.front?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));
@@ -398,19 +423,20 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(!hit&&b.y>sc.floor+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
-  if(s.surf?.li){const p=all.find(q=>q.key===s.surf.key);if(p){b.x+=p.l-s.surf.l;b.y+=p.y-s.surf.y;}}
+  if(s.surf?.li||s.surf?.chip){const p=all.find(q=>q.key===s.surf.key);if(p){b.x+=p.l-s.surf.l;b.y+=p.y-s.surf.y;}}
   else if(s.surf?.el){const p=all.find(q=>q.key===s.surf.key);if(p)b.y+=p.y-s.surf.y;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
   if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){const back=s.comeback;el.hidden=true;hide();if(back&&want())enter();}return;}
   if(s.mode==='walk'&&s.surf?.el&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=RUN?190:s.walk.pace>=TROT?240:300);jiggle(s.surf.el,s.walk.pace>=RUN?150:s.walk.pace>=TROT?110:80,b.x);}
+  if(s.mode==='walk'&&s.surf?.chip&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=TROT?220:300);nudge(s.surf.chip,-Math.sign(s.walk.x-b.x)*18,30);}
   if(s.mode==='walk'){const r=walkStep(b.x,b.vx,s.walk.x,s.walk.pace,dt);b.x=r.x;b.vx=r.v;if(Math.abs(r.v)>8)s.face=r.v>0?1:-1;if(r.done)arrived();return;}
   b.vx=frictionStep(b.vx,dt);b.x+=b.vx*dt;
   if(s.mode==='prep'){if(t<s.prepUntil)return;const L=launch(b,s.hop.to,{maxUp:s.hop.big?BIG_UP:MAX_UP});set('act',null);
    if(!L){s.route=null;s.hop=null;s.mode='idle';act('look',1400);return;}
-   if(s.surf?.li)kick(s.surf.li,-L.vy*.35,-L.vx);if(s.surf?.el)jiggle(s.surf.el,-L.vy*.35,b.x);b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
-  if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(s.goal?.mischief&&s.surf?.perch==='gem'){s.goal=null;mess();return;}if(!s.after&&Math.random()<.5)act('look',1500);}return;}
+   if(s.surf?.li)kick(s.surf.li,-L.vy*.35,-L.vx);if(s.surf?.el)jiggle(s.surf.el,-L.vy*.35,b.x);if(s.surf?.chip)nudge(s.surf.chip,-L.vx*.3,-L.vy*.15);b.vx=L.vx;b.vy=L.vy;s.mode='air';s.surf=null;pose('jump');if(s.goal?.pounce&&s.route?.length===1)s.after=()=>act('swat',800);return;}
+  if(s.mode==='land'){if(t<s.landUntil)return;s.mode='idle';pose(s.mood?BASE[s.mood]:'stand');if(s.route?.length){nextHop();return;}if(s.route&&!s.route.length){s.route=null;if(s.goal?.mischief&&s.surf?.perch==='gem'){s.goal=null;mess();return;}if(s.goal?.shove){s.goal=null;if(shove())return;}if(!s.after&&Math.random()<.5)act('look',1500);}return;}
   if(s.act){if(t<s.act.until)return;endAct();}
   if(s.mood){if(s.mood==='focus'&&pointer)s.face=pointer.x>=b.x?1:-1;return;}
   if(reducedMotion()){if(el.dataset.pose!=='sleep'){set('act','nap');pose('sleep');}return;}
@@ -444,7 +470,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Below the timeline is out of sight: a cat that drops off the bottom is gone a moment, then comes back the way it first
     came in, on its next life. */
  function fellOut(){const back=!s.leaving||s.comeback;el.hidden=true;hide();if(back){lives=true;awayUntil=now()+rand(1400,2400);}}
- function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -558,7 +584,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  function frame(ts){
   const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
-  ropeStep(dt);wobStep(dt);
+  ropeStep(dt);wobStep(dt);chipsStep(dt);
   const on=Boolean(GAME)&&doc.documentElement.hasAttribute('data-cat-game'),gtl=on&&doc.querySelector('.jl-tl[data-tl-id][data-game]');
   if(on&&(gtl||g)){let ok=false;try{ok=gameFrame(dt,gtl);}catch(e){acc=0;win.console?.error?.(e);ok=true;}if(ok){win.requestAnimationFrame(frame);return;}}
   else if(g&&!on)endGame();

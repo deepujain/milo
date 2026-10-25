@@ -103,6 +103,16 @@ export function carryStep(b,dt,p,{k=170,c=13}={}){
  b.vx+=(k*(p.x-sx)-c*b.vx)*dt;b.vy+=(k*(p.y-sy)-c*b.vy+G*.35)*dt;
  b.x+=b.vx*dt;b.y+=b.vy*dt;
 }
+/* A loose chip: knocked along it slides and comes slowly back home on a soft spring, while up and down it is stiff and
+   bouncy, sagging a little under the cat. bump keeps two chips in a row from passing through each other: they trade
+   speeds, losing some of the knock, so a shoved chip pushes its neighbours on down the row. */
+export const CHIP={kx:12,cx:3.8,ky:300,cy:11,sub:1/240,most:520,reach:80,lift:8,sag:1.5,shove:500,gap:1,give:.55};
+export function chipSpring(c,dt,sag=0){
+  for(let left=dt;left>1e-6;left-=CHIP.sub){const h=Math.min(CHIP.sub,left);c.vx+=(-CHIP.kx*c.x-CHIP.cx*c.vx)*h;c.x+=c.vx*h;c.vy+=(-CHIP.ky*(c.y-sag)-CHIP.cy*c.vy)*h;c.y+=c.vy*h;}
+  c.x=Math.max(-CHIP.reach,Math.min(CHIP.reach,c.x));c.y=Math.max(-CHIP.lift,Math.min(CHIP.lift,c.y));return c;}
+export const chipAtRest=(c,sag=0)=>Math.abs(c.x)<.2&&Math.abs(c.vx)<2&&Math.abs(c.y-sag)<.2&&Math.abs(c.vy)<2;
+export function bump(a,b){const over=a.r+a.c.x+CHIP.gap-(b.l+b.c.x);if(over<=0)return false;a.c.x-=over/2;b.c.x+=over/2;
+  if(a.c.vx>b.c.vx){const m=(a.c.vx+b.c.vx)/2,d=(a.c.vx-b.c.vx)/2*CHIP.give;a.c.vx=m-d;b.c.vx=m+d;}return true;}
 export const capSpeed=(b,max=MAX_THROW)=>{const s=Math.hypot(b.vx,b.vy);if(s>max){b.vx*=max/s;b.vy*=max/s;}return b;};
 // A shake is the pointer reversing hard several times within a second.
 export function shakeMeter({speed=600,within=1000}={}){

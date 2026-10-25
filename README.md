@@ -141,8 +141,11 @@ journey, report and **Stop**, or download its report and full log.
   it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, hangs off an
   end and drops to the one below, scrolls to rounds out of view, and sometimes
   falls out and comes back on one of its nine lives. Every so often it hops
-  onto the boxes of the timeline's key and leaps up to the PR journey, where
-  it stays a good while. The stations hang on the journey's line like beads
+  onto the boxes of the timeline's key and leaps up to the PR journey. The
+  key's boxes, the header's controls and the stations' pills are loose chips:
+  landing knocks one down and along, each step nudges it, and from the end of
+  one the cat shoves the next, which knocks the rest of the row on before they
+  all slide back home. Up on the journey it stays a good while. The stations hang on the journey's line like beads
   on a rope: each one it lands on bounces and tugs its neighbours, and at
   some it stops to swat the station about and haul the line down, dragging
   the stations either side out of place. Then it heads back down to the bars,

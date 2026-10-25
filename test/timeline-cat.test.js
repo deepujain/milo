@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG} from '../public/cat-physics.js';
+import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
 import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
 import {CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
@@ -267,16 +267,16 @@ test('a trick is named over its head, and the timeline scrolls when it heads for
 test('it climbs from the bars onto the key boxes, then up to the stations, and drags them about on their rope', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.ok(IDLE.some(([a])=>a==='mischief'),'mischief is one of the things it does');
-  assert.match(js,/\.jl-tl\[data-tl-id\] \.jl-tl-key > span'\)\.forEach/,'the boxes of the timeline key are the first step up');
-  assert.match(js,/perch:'box',key:`perch:box:\$\{i\}`/);assert.doesNotMatch(js,/perch:'card'/,'not the top edge of the timeline card');
-  assert.match(js,/perch:'gem',li,station:at,key:`perch:gem:\$\{at\}`/);assert.match(js,/perch:'chip',li,station:at,key:`perch:chip:\$\{at\}`/,'then a station subtitle, then its diamond');
+  assert.match(js,/doc\.querySelectorAll\(CHIP_ROW\)\.forEach/,'the boxes of the timeline key are the first step up');
+  assert.match(js,/perch:'box',chip:e,key:`perch:box:\$\{i\}`/);assert.doesNotMatch(js,/perch:'card'/,'not the top edge of the timeline card');
+  assert.match(js,/perch:'gem',li,station:at,key:`perch:gem:\$\{at\}`/);assert.match(js,/perch:'chip',li,chip:li\.querySelector\('\.jl-label small'\),station:at,key:`perch:chip:\$\{at\}`/,'then a station subtitle, then its diamond');
   assert.match(js,/if\(s\.goal\?\.mischief&&s\.surf\?\.perch==='gem'\)\{s\.goal=null;mess\(\);return;\}/,'on the diamond it messes with the station');
   assert.match(js,/if\(len>z\.rest\)\{const f=ROPE\.rope\*\(len-z\.rest\)\/len;/,'a taut rope drags the next station along');
   assert.match(js,/sag=Math\.max\(0,z\.base-len\)\*\.7/,'a slack rope sags');
   assert.match(js,/const d=ropePath\(rope\);for\(const p of rope\.paths\)p\.setAttribute\('d',d\);/,'the journey line is redrawn through the moved stations');
   assert.match(js,/<2\)\)\{ropeReset\(\);return;\}/,'once home, the stations and line are put back exactly');
   assert.match(js,/clearTimers\(\);ropeReset\(\);/,'and at once when the cat goes');
-  assert.match(js,/if\(s\.surf\?\.li\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{b\.x\+=p\.l-s\.surf\.l;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station as it is dragged');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{b\.x\+=p\.l-s\.surf\.l;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station as it is dragged');
   assert.doesNotMatch(css,/\.jl-station\{transition:translate/,'the rope moves the stations, not a CSS transition');
   assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
 });
@@ -284,4 +284,24 @@ test('it climbs from the bars onto the key boxes, then up to the stations, and d
 test('a hop up to a perch above the timeline may rise four body heights; one between bars, three', () => {
   const bar={l:0,r:200,y:300},box={l:120,r:200,y:300-CAT_H*3.6,perch:'box'},high={l:120,r:200,y:300-CAT_H*3.6};
   assert.equal(BIG_UP,CAT_H*4);assert.ok(canHop(bar,box),'the key box to a station subtitle is in reach');assert.ok(!canHop(bar,high),'a bar that high is not');
+});
+
+test('the pills are loose chips: knocked along they slide back home, bounce, and shove their neighbours down the row',()=>{
+  const c={x:0,y:0,vx:CHIP.shove,vy:-40};let far=0,crossed=false;
+  for(let i=0;i<240;i++){chipSpring(c,1/60);far=Math.max(far,c.x);if(c.x<0)crossed=true;}
+  assert.ok(far>15&&far<=CHIP.reach,`a shove slides it a visible way, ${far.toFixed(1)}px`);assert.ok(crossed,'it swings back past home');
+  for(let i=0;i<600;i++)chipSpring(c,1/60);assert.ok(chipAtRest(c),'and settles home');
+  const on={x:0,y:0,vx:0,vy:200};for(let i=0;i<300;i++)chipSpring(on,1/60,CHIP.sag);assert.ok(chipAtRest(on,CHIP.sag),'it sags a little under the cat');
+  const a={l:0,r:50,c:{x:8,y:0,vx:300,vy:0}},n={l:56,r:100,c:{x:0,y:0,vx:0,vy:0}};
+  assert.equal(bump(a,n),true);assert.ok(a.r+a.c.x+CHIP.gap<=n.l+n.c.x+1e-9,'they do not pass through each other');
+  assert.ok(n.c.vx>a.c.vx&&n.c.vx<300&&a.c.vx>0,'the knock passes on, losing some');
+  assert.equal(bump({l:0,r:50,c:{x:0,vx:0}},{l:56,r:100,c:{x:0,vx:0}}),false,'chips at home do not touch');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/const CHIP_ROW='\.jl-tl\[data-tl-id\] \.jl-tl-key > span, \.jl-tl\[data-tl-id\] \.jl-tl-mode \.segmented, \.jl-tl\[data-tl-id\] \.jl-cat-pick, \.jl-tl\[data-tl-id\] \.jl-tl-span \.segmented'/,'the key boxes and the header controls');
+  assert.match(js,/perch:'chip',li,chip:li\.querySelector\('\.jl-label small'\)/,'and each station pill');
+  assert.match(js,/if\(hit\.chip\)nudge\(hit\.chip,/,'landing knocks it');assert.match(js,/if\(s\.surf\?\.chip\)nudge\(s\.surf\.chip,-L\.vx\*\.3,-L\.vy\*\.15\);/,'pushing off kicks it');
+  assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.chip&&t>=\(s\.stepAt\|\|0\)\)/,'each step nudges it');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find/,'the cat rides the chip it stands on');
+  assert.match(js,/if\(s\.surf\?\.perch==='box'&&Math\.random\(\)<\.55&&shove\(\)\)return true;/,'up on a chip it shoves the next one');
+  assert.match(js,/unwobAll\(\);unchipAll\(\);/,'and every chip goes home when it leaves');
 });
