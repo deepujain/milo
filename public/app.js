@@ -3101,7 +3101,7 @@ const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|D
 const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===cats.findIndex(l=>l.slots?.length)?`<span class="jl-slot-legend">${SLOT_LEGEND.map(([k,t])=>`<i class="is-${k}">${icon(SLOT_ICON[k])}${t}</i>`).join('')}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===cats.findIndex(l=>l.slots?.length)?`<span class="jl-slot-legend">${SLOT_LEGEND.map(([k,t])=>`<i class="is-${k}">${icon(SLOT_ICON[k])}${t}</i>`).join('')}</span>`:c.caption?`<span class="jl-slot-legend">${esc(c.caption)}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3854,11 +3854,13 @@ function gateLanes(pr,station,{jobs=true}={}){
 /* One lane per dispatched E2E run, counted in jobs. Runs that started from the default branch say so, because they are
    matched to the head by PR number and time rather than by commit. */
 const PHASE_WHERE={runtime:'tests failed','image build':'image build failed',cleanup:'cleanup failed'};
-// Jobs of a workflow named for E2E sit on the E2E station, one lane per workflow, as on the timeline's E2E row.
+/* Jobs of a workflow named for E2E sit on the E2E station, one lane per workflow, named without its "E2E /" family.
+   These start by themselves on every push, unlike the runs dispatched for the PR's risk plan. */
 function hostedE2ELanes(pr,now=Date.now()){
  const {at,list}=hostedJobs(pr,now),fam=new Map();
- for(const x of list.filter(x=>hostedStation(x.c)==='e2e')){const f=familyOf(x.c.workflowName);if(!fam.has(f))fam.set(f,[]);fam.get(f).push(x);}
- return [...fam].map(([f,l])=>groupLane(`e2e:${f}`,f,l,at,now));
+ for(const x of list.filter(x=>hostedStation(x.c)==='e2e')){const w=x.c.workflowName||familyOf(x.c.workflowName);if(!fam.has(w))fam.set(w,[]);fam.get(w).push(x);}
+ return [...fam].map(([w,l])=>{const lane=groupLane(`e2e:${w}`,w.replace(/^E2E\s*\/\s*/,'')||w,l,at,now);
+  return {...lane,where:lane.where||'on every push',whereNote:lane.whereNote||`${w} starts by itself on every push to this PR.`};});
 }
 function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
@@ -3899,7 +3901,9 @@ function e2eLanes(pr,now=Date.now()){
  const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
  return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
 }
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr))),[JS.queue]:gateLanes(pr,JS.queue)});
+// The tests of a dispatched run are the ones the PR's risk plan picked from its changed files, not the Advisor's.
+const planCaption=cats=>cats.some(c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale)?cats.map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"}):cats;
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
