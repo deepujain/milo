@@ -144,10 +144,6 @@ journey, report and **Stop**, or download its report and full log.
   - With music on it meows with real recordings; with music off it is silent.
   - **Play game** beside the timeline turns the Rounds view into a course, one PR per stage.
 
-  | Cat menu | Trick caption |
-  | --- | --- |
-  | ![Cat menu under Play game](docs/screenshots/cat-menu.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) |
-
 ## Get started
 
 Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
