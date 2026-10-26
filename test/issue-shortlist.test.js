@@ -30,6 +30,8 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.equal(discover.readOnly,true);assert.equal(discover.publish,false);assert.match(commandPrompt(discover,'/root'),/Do not implement anything/);
  const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
  assert.match(commandPrompt(implement,'/root'),/Only these selected issues/);assert.match(commandPrompt(implement,'/root'),/Local implementation only/);
+ assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Kokoro runs\. Never install globally\./);
+ assert.doesNotMatch(commandPrompt(discover,'/root'),/A missing development environment/,'triage stays read-only');
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
 });

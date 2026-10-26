@@ -72,9 +72,22 @@ packet first; an earlier generic push request is not evidence that the user has
 read a new PyTorch patch. Preserve any human-policy stop on an existing thread.
 
 Check the project or parent `.venv` before treating a missing tool as unavailable.
-Current agent instructions require asking before installing an absent environment
-or choosing an unrecorded build configuration. Do not claim a source build from
-an unrelated installed wheel. Use `agent_space/` for repository scratch files.
+Upstream agent instructions say to ask the user before installing an absent
+environment or choosing an unrecorded build configuration. The user's standing
+answer for Kokoro implementation and research is yes; set the environment up and
+carry on:
+
+- **Python-only change:** `./tools/nightly.py checkout -b <branch> -p .venv`, then
+  `source .venv/bin/activate`. This is the documented pure-Python workflow and
+  installs nightly binaries in minutes, with no compile.
+- **C++, CUDA or codegen change:** create `.venv`, install `requirements.txt`, then
+  build only with `python -m pip install -e . -v --no-build-isolation`, using this
+  recorded configuration: `USE_CUDA=0 USE_DISTRIBUTED=0 USE_MKLDNN=0 BUILD_TEST=0`
+  unless the change needs one of them. Code needing a GPU this machine lacks is
+  tested in code and reported as unverified on that platform.
+- Install `spin` and `lintrunner` into the same `.venv`.
+
+Do not claim a source build from an unrelated installed wheel. Use `agent_space/` for repository scratch files.
 Use the live Spin lint entrypoints; run `lintrunner -a` before an authorized
 commit. Never suppress S101 merely to silence a stripping-sensitive assertion.
 Generated `.pyi` files must be edited through their `.pyi.in` source templates.
