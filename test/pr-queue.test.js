@@ -12,7 +12,7 @@ test('a PR queue plans one Repair or Goal per open tracked PR and skips watched 
  const items=queuePlan({items:[{prId:'p1',command:'goal'},{prId:'p2',command:'repair'},{prId:'p3',command:'goal'},{prId:'p4',command:'goal'}],publish:true},{prs,projects,runs});
  assert.deepEqual(items.map(i=>[i.prId,i.projectId,i.command,i.status]),[['p1','a','goal','queued'],['p2','b','repair','queued'],['p3','a','goal','skipped'],['p4','a','goal','skipped']]);
  assert.equal(items[0].publish,true);assert.equal(items[0].fullAccess,false);
- assert.throws(()=>queuePlan({items:[{prId:'p1',command:'launch'}]},{prs,projects}),/Repair, Goal/);
+ assert.throws(()=>queuePlan({items:[{prId:'p1',command:'launch'}]},{prs,projects}),/needs Repair, a close/);
  assert.equal(queuePlan({items:[{prId:'p1',command:'close'}],publish:true},{prs,projects})[0].publish,undefined,'a comment has no push setting');
  assert.throws(()=>queuePlan({items:[{prId:'p5',command:'goal'}]},{prs,projects}),/tracked project/);
  assert.throws(()=>queuePlan({items:[{prId:'p6',command:'goal'}]},{prs,projects}),/open PRs/);

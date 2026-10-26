@@ -740,7 +740,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
- addProgress(run,waited?'checks':'prepare',waited?'Kokoro restarted. The Goal carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
+ addProgress(run,waited?'checks':'prepare',waited?'Kokoro restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
@@ -997,7 +997,7 @@ function goalDirect(pr){
  const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
  if(!goalOnly({pr,gates,expected:expectedGates(store.state.prs,pr),e2e}))return null;
  const head=String(pr.headRefOid||'').slice(0,7),reason=`Every check is green on ${head}; ${pr.isDraft?'the PR leaves draft and ':''}E2E is next`;
- return {number:pr.number,note:`${reason}, so the Goal takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
+ return {number:pr.number,note:`${reason}, so Repair takes it from here without an agent round.`,entry:{outcome:'nothing-to-fix',next:'wait-review',reason}};
 }
 // Every check failing on the head fails on other open PRs too, and another Goal already found the open fix for it.
 async function goalShared(pr){
@@ -1006,7 +1006,7 @@ async function goalShared(pr){
  const s=await sharedFailures(pr).catch(()=>null);
  if(!s?.dep||!names.every(n=>(s.checks[n]||[]).length>=SHARED_MIN))return null;
  const head=String(pr.headRefOid||'').slice(0,7),reason=`${names.join(', ')} on ${head} also ${names.length>1?'fail':'fails'} on other open PRs; ${s.dep.numbers.map(n=>`#${n}`).join(', ')} fixes it${s.dep.from!==pr.number?` (found for #${s.dep.from})`:''}`;
- return {number:pr.number,note:`${reason}, so the Goal waits on it without an agent round.`,entry:{outcome:'upstream',next:'wait-upstream',reason}};
+ return {number:pr.number,note:`${reason}, so Repair waits on it without an agent round.`,entry:{outcome:'upstream',next:'wait-upstream',reason}};
 }
 async function goalWaitFirst(run,spec){
  const from=Date.now();let said=false;
@@ -1023,7 +1023,7 @@ async function goalWaitFirst(run,spec){
  }
 }
 /* An agent that reports its fix as kept locally while every worktree on the PR branch sits on the pushed head with no
-   edits has nothing unpushed: what it did (a rerun, a finding cleared) is on GitHub, so the Goal goes on with the
+   edits has nothing unpushed: what it did (a rerun, a finding cleared) is on GitHub, so Repair goes on with the
    stations instead of ending, and Live does not say a fix waits locally. */
 async function settleLocalClaim(run,pr){
   const entry=run.prNext?.[pr.number];
@@ -1921,7 +1921,7 @@ async function resumeGoals() {
     // A Launch takes its PR out of draft only where the project opts in, as its own rounds did.
     const markReady = run.action === 'launch' ? Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn) : run.permissions?.markReady;
     try { await startCommand({ command: 'goal', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueGoal: run.id }); }
-    catch (e) { if (shuttingDown) return; if(e.busy)continue; run.resumeGoal = undefined; run.error = `The Goal could not carry on after Kokoro restarted: ${e.message}`; store.save(); broadcast(); }
+    catch (e) { if (shuttingDown) return; if(e.busy)continue; run.resumeGoal = undefined; run.error = `Repair could not carry on after Kokoro restarted: ${e.message}`; store.save(); broadcast(); }
   }
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();
@@ -1982,12 +1982,12 @@ async function noteDependency(run, pr, d) {
   // One comment per head and fix, including one already on GitHub from an earlier server or by hand.
   const said = dependencyFrom(pr.comments || [], pr.headRefOid), already = said && open.every(x => said.numbers.includes(x.number));
   if (!open.length || already || !run.permissions?.publish || policy.some(l => l.id === 'ai-no-replies') || record.dependencyNote === key) {
-    if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Kokoro starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
+    if (open.length) addProgress(run, 'result', `Waiting on ${waits}; Kokoro starts Repair again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
     store.save(); broadcast(); return;
   }
   await gh(['pr', 'comment', String(pr.number), '-R', pr.repo, '--body', dependencyComment({ jobs: d.jobs, head: pr.headRefOid, open, ci: d.ci })]);
   record.dependencyNote = key;
-  addProgress(run, 'result', `Commented on #${pr.number} that it waits on ${waits}; Kokoro starts the Goal again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
+  addProgress(run, 'result', `Commented on #${pr.number} that it waits on ${waits}; Kokoro starts Repair again when ${open.length > 1 ? 'they close' : 'it closes'}.`);
   event('goal', `Commented on #${pr.number}: it waits on ${waits}.`, pr.id);
   store.save(); broadcast();
 }
@@ -2021,9 +2021,9 @@ async function carryOnGoals() {
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: last.direction, continuationMessage: atDependency ? `The previous Goal stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Goal stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Goal on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Goal could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Goal on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: last.direction, continuationMessage: atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id;last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Goal'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started the Goal again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }
@@ -2035,9 +2035,9 @@ function shutdown() {
   shuttingDown = true;
   for (const [id, child] of processes) {
     const run = store.state.runs.find(r => r.id === id);
-    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Kokoro restarted while the Goal waited on GitHub; it carries on when Kokoro starts.'; }
+    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Kokoro restarted while Repair waited on GitHub; it carries on when Kokoro starts.'; }
       // A Goal stopped mid-turn keeps its worktree and history, so it carries on rather than waiting for someone to restart it.
-      else if (goalTurn(run)) { run.resumeGoal = true; run.direction = String(run.direction || '').includes('Kokoro restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Kokoro restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Kokoro restarted during an agent turn; the Goal carries on when Kokoro starts.'; } }
+      else if (goalTurn(run)) { run.resumeGoal = true; run.direction = String(run.direction || '').includes('Kokoro restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Kokoro restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Kokoro restarted during an agent turn; Repair carries on when Kokoro starts.'; } }
     child?.kill('SIGTERM');
   }
   store.save();store.flush();

@@ -225,7 +225,7 @@ test('the caption and the timeline count rounds the same way, over every run on 
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const starts=prStarts\(pr,run\);/);
   assert.match(app,/rounds=starts\.map\(\(s,i\)=>\(\{\.\.\.s,no:i\+1,/);assert.match(app,/`Round \$\{r\.round\.no\}`/,'a row keeps its number when earlier rounds scroll out of view');
-  assert.match(app,/detail:`Round \$\{prStarts\(pr\)\.length\} · this Goal's round \$\{run\.goal\.round\} of \$\{run\.goal\.max\}\.`/);
+  assert.match(app,/detail:`Round \$\{prStarts\(pr\)\.length\} · this Repair's round \$\{run\.goal\.round\} of \$\{run\.goal\.max\}\.`/);
 });
 
 test('the round count the caption uses is a top-level function, not one inside the timeline', () => {

@@ -158,7 +158,10 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/caption:failLine\(JOURNEY_STATIONS\[JS\.review\]\[1\],subs\[JS\.review\]\|\|'blocking findings'\),detail:since,/,'a failed Advisor reads in one short line');
   assert.match(app,/note\.textContent='';note\.title=halt\.why\|\|'';/,'the hand-back keeps its reason on hover, not as a paragraph');
   assert.match(app,/flatMap\(\(\[k,c\]\)=>merge\(k,c\.filter\(s=>s\.tone!=='wait'\)\)\)/,'the timeline draws no paused stretches');
-  assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-command="goal"[^`]*<span>Goal<\/span><\/button><button class="dock-action" data-do="retryRepair" data-id/,'Goal is the primary action, Repair second');
+  assert.match(app,/a\.kind==='repair'\?`<button class="dock-action primary" data-do="retryRepair" data-id="\$\{id\}" \$\{dis\}>\$\{icon\('wrench'\)\}<span>Repair<\/span><\/button>`\n/,'one Repair button, which repairs until ready for review');
+  assert.doesNotMatch(app,/<span>Goal<\/span>|\$\{icon\('cycle'\)\}Goal</,'there is no separate Goal button');
+  assert.match(app,/loop=form\.dataset\.action==='repair'&&ui\.selectedPRs\.length>0,action=loop\?'goal':form\.dataset\.action/,'Repair on PRs runs the per-PR loop');
+  assert.match(app,/actionDialog\('repair',/,'every repair button opens Repair');
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
   assert.match(app,/if\(c\.state==="run"\)return `\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');

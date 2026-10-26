@@ -114,7 +114,7 @@ test('standing instructions default per project, can be turned off, and stay wit
   const other=commandSpec({command:'repair',target:'a',prIds:['p1'],publish:true},ps,'',known);
   assert.equal(other.standing.id,'pr-lifecycle');
   const p=commandPrompt(other,'/lib');
-  assert.match(p,/STANDING INSTRUCTIONS \(Goal to merge\)[\s\S]*Autonomously take PR #7 from issue assessment[\s\S]*until GitHub confirms the merge/);assert.doesNotMatch(p,/\{target\}|ISSUE_URL/);assert.match(p,/Authorization means this run's permissions/);
+  assert.match(p,/STANDING INSTRUCTIONS \(Repair to merge\)[\s\S]*Autonomously take PR #7 from issue assessment[\s\S]*until GitHub confirms the merge/);assert.doesNotMatch(p,/\{target\}|ISSUE_URL/);assert.match(p,/Authorization means this run's permissions/);
   const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
   assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/STANDING INSTRUCTIONS \(NemoClaw classic\)[\s\S]*the NemoClaw skill the adapter routes each stage to/);assert.doesNotMatch(commandPrompt(nemo,'/lib'),/blocked-audit/);
   for(const s of [other,nemo])assert.match(commandPrompt(s,'/lib'),/Lock each PR to its accepted outcome[\s\S]*Only a maintainer can change the lock/,'every lifecycle set carries the scope lock');

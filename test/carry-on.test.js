@@ -21,9 +21,9 @@ test('a Goal or Launch that ended on an error is carried on by Kokoro, a few tim
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
   assert.match(server,/if \(!atDependency && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
-  assert.match(server,/atCap \? `The previous Goal on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
+  assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
   assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by kokoro\'s sandbox carries on');
-  assert.match(server,/atSandbox \? `The previous Goal could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
+  assert.match(server,/atSandbox \? `The previous Repair could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
   assert.match(server,/!dirs\.some\(x=>w===x\|\|w\.startsWith\(x\+'\/'\)\)/,'a worktree inside a writable checkout is not listed as its own root');
   assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Kokoro take the PR out');
   assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
