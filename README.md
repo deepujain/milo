@@ -136,48 +136,17 @@ journey, report and **Stop**, or download its report and full log.
 - **Music:** a short loop for the style, off by default.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record:** saves a Live journey replay as a 1440p, 60 fps video.
-- **The cat** comes out in the Game style and goofs around on the Agent
-  Timeline whatever the PR is doing. The bars are planks on springs: a landing
-  shoves a bar down and tips it toward the end the cat landed nearer, it
-  rocks back past level, wobbles a few times smaller each time and settles,
-  sagging a little under the cat while it stands there. Every step jiggles
-  it and a wave runs along it from under its feet; the cat leans with it. It hops between bars, climbs the
-  timeline's upright lines like ropes (down to let go onto the bar below, or
-  up onto the bar above), and scrolls to rounds out of view. It never falls
-  out for good: a drop past the bottom lands it back on the nearest bar, and
-  it loses no life. It shares its time
-  evenly between three places, staying a good while in each before moving on:
-  the PR journey's stations, the timeline's bars (where it often heads for an
-  edge and scrolls the rounds left or right), and the row of PR chips below
-  the timeline, which it drops down to and leaps back up from. The PR chips
-  and the stations' pills are loose chips (the key's boxes and the header's
-  controls are perches that stay put): landing knocks one down and along, each step nudges it, and from the
-  end of one the cat shoves the next, which knocks the rest of the row on
-  before they all slide back home. Moving a chip changes nothing it stands
-  for. The stations hang on the journey's line like beads on a rope: each one
-  it lands on bounces and tugs its neighbours, and at some it stops to swat
-  the station about and haul the line down, dragging the stations either side
-  out of place. The page scrolls up and down to follow it, unless you have
-  just scrolled yourself; then it makes for whichever place is in view and
-  plays there. Left alone, the stations spring back home. Tap it for its next
-  trick (a caption names it) and double-click it to hear the PR's status line.
-  Double-click anywhere else to drop a fish there: it falls onto the surface
-  below, and the cat smells it, meows that it is hungry and heads there,
-  dropping down between the key's boxes when it has to. It eats the fish in a
-  few bites, says it was yummy with a happy meow and hearts, does a trick, and
-  says the PR's line.
-  With the music on, the cat meows, mews and chirps with real recorded cat
-  meows (public domain), played a little higher or lower each time, and makes
-  a soft breath as it jumps, a pat as it lands and a crunch for each bite. Tricks and its line get
-  short phrases in the style's own instrument, on the beat, and the loop plays
-  quietly underneath so all of these stay clear. With the music off it is
-  silent. Nothing pops up around it: **Nap** is in the menu beside the
-  timeline's **Play game** button, which turns the Rounds view into a course:
-  jump the bars with Space, eat the food, and each PR is a stage.
+- **The cat:** in the Game style, a cat plays on the Agent Timeline while the PR runs.
+  - It hops between bars, climbs the upright lines like ropes, and visits the stations and PR chips.
+  - Bars and chips bounce and wobble under it, then settle back. It never falls out or loses a life.
+  - Tap it for a trick, double-click it to hear the PR's status line.
+  - Double-click anywhere else to drop a fish; it heads there and eats it.
+  - With music on it meows with real recordings; with music off it is silent.
+  - **Play game** beside the timeline turns the Rounds view into a course, one PR per stage.
 
-  | Cat menu | Trick caption | Hanging on | Nine lives |
-  | --- | --- | --- | --- |
-  | ![Cat menu under Play game](docs/screenshots/cat-menu.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) | ![Cat hanging off a bar](docs/screenshots/cat-hang.png) | ![Cat back on its nine lives](docs/screenshots/cat-nine-lives.png) |
+  | Cat menu | Trick caption |
+  | --- | --- |
+  | ![Cat menu under Play game](docs/screenshots/cat-menu.png) | ![Cat trick caption](docs/screenshots/cat-caption.png) |
 
 ## Get started
 
