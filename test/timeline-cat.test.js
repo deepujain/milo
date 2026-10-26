@@ -298,7 +298,7 @@ test('it climbs from the bars onto the key boxes, then up to the stations, and d
   assert.match(js,/const d=ropePath\(rope\);for\(const p of rope\.paths\)p\.setAttribute\('d',d\);/,'the journey line is redrawn through the moved stations');
   assert.match(js,/<2\)\)\{ropeReset\(\);return;\}/,'once home, the stations and line are put back exactly');
   assert.match(js,/clearTimers\(\);ropeReset\(\);/,'and at once when the cat goes');
-  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{const dx=p\.l-s\.surf\.l;b\.x\+=dx;if\(s\.walk\)s\.walk\.x\+=dx;b\.y\+=p\.y-s\.surf\.y;\}\}/,'it rides a station or chip as it is dragged, its walk moving with it');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{const dx=\(p\.l\+p\.r-s\.surf\.l-s\.surf\.r\)\/2,dy=p\.y-s\.surf\.y;b\.x\+=dx;if\(s\.walk\)s\.walk\.x\+=dx;b\.y\+=dy;/,'it rides a station or chip as it is dragged, its walk moving with it');
   assert.doesNotMatch(css,/\.jl-station\{transition:translate/,'the rope moves the stations, not a CSS transition');
   assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
 });
@@ -323,7 +323,7 @@ test('the pills are loose chips: knocked along they slide back home without swin
   assert.match(js,/perch:'chip',li,chip:li\.querySelector\('\.jl-label small'\)/,'and each station pill');
   assert.match(js,/if\(hit\.chip\)nudge\(hit\.chip,/,'landing knocks it');assert.match(js,/if\(s\.surf\?\.chip\)nudge\(s\.surf\.chip,-L\.vx\*\.3,-L\.vy\*\.15\);/,'pushing off kicks it');
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.chip&&t>=\(s\.stepAt\|\|0\)\)/,'each step nudges it');
-  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\)\{const p=all\.find/,'the cat rides the chip it stands on');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)\{const p=all\.find/,'the cat rides the chip it stands on');
   assert.match(js,/function shove\(\)\{const here=s\.surf;if\(here\?\.perch!=='pick'\)return false;/,'it shoves PR chips, and leaves the timeline header still');
   assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(PICKS\)\]\.map\(homeOf\)/);
   assert.match(js,/if\(Date\.now\(\)-userScrollAt<FOLLOW_USER\)\{const v=inView\(\);if\(!v\[s\.zone\]\)\{const z=v\[here\]\?here:/,'scrolled away, it makes for what is in view');
@@ -378,4 +378,22 @@ test('a push line drawn row by row in Rounds is one rope the cat can climb, styl
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(js,/const ROPES='[^']*\.jl-rg-thru'/);
   assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);
+});
+
+test('its caption and bubble grow in over its head, never flying in from the corner of the page',()=>{
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(css,/@keyframes ct-pop\{from\{opacity:0;transform:var\(--t,none\) scale\(\.7\)\}\}/);
+  assert.match(css,/\.tl-cat-say,\.tl-cat-cap\{transform:var\(--t,none\)\}/,'the pop starts from where it is placed');
+  assert.doesNotMatch(js,/(cap|bubble)\.style\.transform/);
+  assert.match(js,/function caption\([^)]*\)\{[^\n]*placeTalk\(\);\}/,'placed the moment it shows');
+  assert.match(js,/function say\([^)]*\)\{[^\n]*placeTalk\(\);\}/);
+});
+
+test('a double-clicked station sends the ticket off and the cat rides it',()=>{
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(js,/perch:'ticket',ride:tk/,'the ticket over the orb is a perch');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)/,'the ticket carries it as it moves');
+  assert.match(js,/flyStep\(b,dt,s\.ride\?all\.filter\(p=>p\.perch==='ticket'\)/,'mid-leap it lands only on the ticket');
+  assert.match(js,/t-s\.ride\.moved>RIDE_REST/,'it gets off once the ticket has stopped');
+  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.kokoroCat\?\.ride\?\.\(\),250\)/);
 });

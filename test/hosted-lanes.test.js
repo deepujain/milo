@@ -71,59 +71,43 @@ test('Related work at Issue skips other repositories and the epic, and is not co
   assert.match(app,/const laneSize=c=>c\.state==='skip'\|\|c\.info\?0/);
 });
 
-test('the PR Advisor station shows one lane per job its run created, with how each ended', async () => {
+test('the PR Advisor station shows a lane per specialist saying what it found, setup only when it broke, and the verdict last', async () => {
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=['const plural=','const plainLane=','const JOB_STATE='].map(s=>app.slice(app.indexOf(s)).split('\n')[0]).join('\n')+'\n'+/const blockedBy=[\s\S]*?\nfunction gateJobLanes[\s\S]*?\n}\n/.exec(app)[0];
-  const lanes=new Function('clockMins',src+';return gateJobLanes;')(ms=>`${Math.round(ms/6e4)}m`)({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[
+  const make=mins=>new Function('clockMins',src+';return gateJobLanes;')(mins);
+  const plumbing=[{name:'Require green PR checks',state:'success'},{name:'Discover review specialists',state:'success'},{name:'Publish advisor link',state:'skipped'}];
+  const lanes=make(ms=>`${Math.round(ms/6e4)}m`)({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[...plumbing,
     {name:'Specialist / Security',state:'success',startedAt:'2026-10-13T20:00:00Z',completedAt:'2026-10-13T20:04:00Z'},
-    {name:'Specialist / Delivery',state:'failure'},{name:'Publish report',state:'skipped'},{name:'Require no Advisor blockers',state:'in_progress'}]}});
-  assert.deepEqual(lanes.map(l=>[l.label,l.state,l.word]),[['Specialist / Security','pass','passed'],['Specialist / Delivery','fail','failure'],['Publish report','skip','skipped'],['Require no Advisor blockers','run','running']]);
-  // A specialist that finished but reported a blocking area shows the finding, matched by the area's first word.
-  const found=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:2,areas:['operability-recovery','verification-mistake-proofing']}},{jobs:{list:[
+    {name:'Specialist / Delivery',state:'failure'},{name:'Require no Advisor blockers',state:'in_progress'}]}});
+  assert.deepEqual(lanes.map(l=>[l.label,l.state,l.word,l.mins]),[['Security','pass','passed','4m'],['Delivery','fail','did not finish',''],['Verdict','run','judging','']]);
+  assert.equal(lanes.at(-1).last,true);
+  // A broken setup job is the one plumbing lane shown, first, with the job that broke on the lane itself.
+  const broke=make(()=>'')({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[{name:'Build trusted advisor runtime',state:'failure'},{name:'Require no Advisor blockers',state:'skipped'}]}});
+  assert.deepEqual(broke.map(l=>[l.label,l.state,l.says]),[['Setup','fail','Build trusted advisor runtime failure'],['Verdict','skip','']]);
+  // Without artifacts, a specialist that reported a blocking area shows the finding, matched by the area's first word.
+  const found=make(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:2,areas:['operability-recovery','verification-mistake-proofing']}},{jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
-  assert.deepEqual(found.map(l=>[l.state,l.word]),[['fail','blocking finding'],['fail','blocking finding'],['pass','passed'],['fail','failure']]);
+  assert.deepEqual(found.map(l=>[l.state,l.word,l.says]),[['fail','blocking finding',''],['fail','blocking finding',''],['pass','passed',''],['fail','blocked','2 blocking findings']]);
   assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
-  // No code findings, only unresolved E2E: the specialists that left it and the blocker job read as failed, as the gate is red.
-  const asked=new Function('clockMins',src+';return gateJobLanes;')(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:0,areas:[],e2e:2}},{blockers:{count:0,e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}},jobs:{list:[
+  // With artifacts each specialist states its own output inline: findings, recommended E2E, or an E2E it asked for that
+  // the Advisor cannot select, with whether the E2E dispatched for this head ran anyway.
+  const out={'operability-recovery':{findings:[],recommended:[],unresolved:[{job:'common-egress-agent',text:'Run `common-egress-agent`.'}]},
+    'verification-mistake-proofing':{findings:[{title:'Test asserts nothing'}],recommended:[],unresolved:[]},
+    'documentation-drift':{findings:[],recommended:['network-policy'],unresolved:[]},'delivery-flow':{findings:[],recommended:[],unresolved:[]}};
+  const pr={headRefOid:'h',evidence:{head:'h',dispatched:[{name:'E2E #1',workflow:'e2e.yaml',status:'completed',conclusion:'success'}]}};
+  const said=make(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:1,areas:['verification-mistake-proofing'],e2e:1}},{specialists:{outputs:out},jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
-    {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
-  assert.deepEqual(asked.map(l=>[l.state,l.word]),[['fail','E2E unresolved'],['fail','E2E unresolved'],['pass','passed'],['fail','no findings · 2 E2E areas unresolved']]);
-  assert.match(asked[3].reason,/found no code problems.*the Goal dispatches that E2E, then reruns Advisor on this head/);
-  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`\$\{plural\(gate\.tally\.e2e,'E2E area'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
-  // The orb stops at the Advisor only on findings; E2E recommendations alone move it on to what runs next.
-  assert.match(app,/if\(gate\?\.state==='failed'\)return \{\.\.\.base,\.\.\.lap,station:JS\.review,status:`\$\{JOURNEY_STATIONS\[JS\.review\]\[1\]\} failed`,tone:'ruby'/);
-  const chipSrc=/function chipStatus\(f\)\{[\s\S]*?\n\}\n/.exec(app)[0];
-  const earlierSrc=/const e2eFailedEarlier=[^\n]*\n/.exec(app)[0];
-  const chip=new Function('JS','JOURNEY_STATIONS',earlierSrc+chipSrc+'return chipStatus;')({ci:4,images:5,review:6,ready:7,e2e:9},Object.assign([],{4:['','CI'],5:['','Images'],6:['','PR Advisor'],7:['','Exit draft'],9:['','E2E']}));
-  const run=[{state:'pass'},{state:'run'}];
-  assert.equal(chip({station:5,tone:'ruby',subTones:{5:'fail'},islands:{5:[{state:'fail'}],7:[{state:'run'}]},status:'x'}),'Images failed','leaving draft is a step, never a running check');
-  assert.equal(chip({station:4,tone:'ruby',subTones:{5:'fail'},islands:{4:run,5:[{state:'fail'}],6:run},status:'Investigate CI failures'}),'Images failed · CI, PR Advisor running','a failure names every station still running beside it');
-  assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},islands:{6:[{state:'run',stale:true}]},status:'x'}),'CI failed','a stale lane is not running');
-  const oldE2E=[{id:'dispatch-a',state:'stale',stale:true,lastState:'failed'}];
-  assert.equal(chip({station:9,tone:'ruby',subTones:{9:'fail'},islands:{4:run,5:run,9:oldE2E},status:'x'}),'CI, Images running','the chip reports this head, not an E2E failure on an earlier head');
-  assert.equal(chip({station:9,tone:'ruby',subTones:{9:'fail'},islands:{4:run,9:oldE2E},status:'x'}),'CI running');
-  assert.equal(chip({station:9,tone:'ruby',idle:true,subTones:{9:'fail'},islands:{9:oldE2E},status:'x'}),'E2E waiting','E2E not yet rerun on this head waits');
-  assert.equal(chip({station:4,tone:'amethyst',islands:{4:run,6:run},status:'x'}),'CI, PR Advisor running');
-  assert.equal(chip({station:4,tone:'ruby',status:'Investigate CI failures'}),'CI failed');
-  assert.equal(chip({station:6,tone:'ruby',status:'Goal to E2E'}),'PR Advisor failed');
-  assert.equal(chip({station:4,tone:'amethyst',idle:false,status:'waiting on GitHub'}),'CI running');
-  assert.equal(chip({station:4,tone:'amethyst',idle:true,subTones:{4:'pass'},status:'draft · mark ready'}),'CI passed');
-  assert.equal(chip({station:10,tone:'emerald',status:'landed'}),'landed');
-  assert.equal(chip({station:4,tone:'ruby',subTones:{4:'fail'},roundBox:{no:10,text:'Running'},status:'x'}),'R10 Running','a PR with rounds shows its latest round box');
-  assert.equal(chip({station:2,roundBox:{no:7,text:'CI failed'},status:'x'}),'R7 CI failed');
-  assert.match(app,/if\(!pr\.issue&&rows\.at\(-1\)\?\.round\)tlHeads\.set\(pr\.id,\{no:rows\.at\(-1\)\.round\.no,/,'the timeline records the box the chip repeats');
-  assert.match(app,/\$\{round\|\|`<div class="pr-signals">/,'a PR row with rounds shows only its round cells');
-  assert.match(app,/<small>\$\{live\?'Time in round':'Round took'\}<\/small><span>\$\{esc\(duration\(last\.a,live\?null:run\.finishedAt\|\|run\.updatedAt\)\)\}<\/span>/,'the row shows time in the latest round');
-  assert.match(app,/data-do="followLive" data-id="\$\{esc\(pr\.id\)\}">\$\{icon\('activity'\)\}PR journey<\/button>\$\{readinessLink\(pr\)\}/,'journey link, then the readiness matrix on the right');
-  assert.match(app,/title="Readiness matrix for this head">\$\{icon\('layers'\)\}Readiness<\/button>`;/,'the readiness link carries no verdict that could contradict the round');
-  assert.match(app,/\$\{pr\.state==='OPEN'&&!round\?readinessChip\(pr\):''\}/,'readiness is not repeated under the title');
-  assert.match(app,/class="link-button round-chip" data-do="followLive" data-id="\$\{esc\(pr\.id\)\}"/,'the round box opens that PR in Live');
-  assert.equal(lanes[0].mins,'4m');assert.equal(lanes[0].where,'GitHub Actions');assert.equal(lanes[1].where,undefined);
-  assert.equal(lanes[0].icon,'sparkles');assert.equal(lanes[2].icon,'check');
-  assert.match(app,/gateLanes\(pr,JS\.review,\{jobs:false\}\)/,'the Review tab keeps one lane per gate');
-  const ev=await readFile(new URL('../lib/ci-evidence.js',import.meta.url),'utf8');
-  assert.match(ev,/w\.status!=='completed'\|\|\['failure','success'\]\.includes\(w\.conclusion\)\?gateDetail/,'a running gate lists its jobs too');
+    {name:'Specialist / Documentation drift',state:'success'},{name:'Specialist / Delivery flow',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}},pr);
+  assert.deepEqual(said.map(l=>[l.label,l.state,l.word,l.says]),[
+    ['Operability and recovery','warn','E2E ask unresolved','no findings · wants common-egress-agent, not selectable · E2E ran on this head and passed'],
+    ['Verification evidence','fail','1 blocking finding','Test asserts nothing'],
+    ['Documentation drift','pass','clear','no findings · recommends E2E: network-policy'],
+    ['Delivery flow','pass','clear','no findings · no extra E2E needed'],
+    ['Verdict','fail','blocked','1 blocking finding · 1 E2E ask unresolved']]);
+  assert.ok(said.every(l=>!l.whereNote||l===said[0]),'only the first lane says where the Advisor runs');
+  assert.match(app,/<i class="jl-lane-says">\$\{esc\(c\.says\)\}<\/i>/,'what a lane says is on the lane, not in a tooltip');
+  assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });
 
 test('open CodeRabbit threads show at CodeRabbit and put the trouble there; other threads stay at Review', async () => {

@@ -184,7 +184,9 @@ test('the Rounds view puts Repair in the middle row and branches each check from
   assert.match(links(r,0,'ci'),/jl-rg-thru k-ci" style="left:10%;top:13px;bottom:0"/,'the stem reaches a check above without a line across to its bar');
   assert.doesNotMatch(links(r,0,'ci')+links(r,3,'advisor'),/jl-tl-link|width:/,'no horizontal connector');
   assert.match(links(r,1,'images'),/jl-rg-thru" style="left:10%;top:0;bottom:0"/,'a row in between carries the stem through');
-  assert.match(links(r,2,'agent'),/top:0;height:50%[\s\S]*top:50%;bottom:0/,'the stem leaves the diamond both ways');
+  assert.match(links(r,2,'agent'),/top:0;height:13\.5px[\s\S]*top:13\.5px;bottom:0/,'the stem leaves the diamond both ways, on the repair lane');
+  const late={...r,from:1,cells:{...r.cells,agent:[{a:2,b:10,lane:1}]}};
+  assert.match(links(late,2,'agent'),/top:0;height:30\.5px/,'a repair run in a lower lane takes its diamond with it');
   assert.match(links(r,3,'advisor'),/jl-rg-thru k-advisor" style="left:10%;top:0;height:13px"/);
   assert.equal(links(r,4,'rabbit'),'','no stem runs past the last check that branched');
   assert.equal(links(r,5,'e2e'),'','a run on another commit does not branch from this push');

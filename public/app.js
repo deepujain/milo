@@ -3103,7 +3103,7 @@ const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|D
 const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.says?`<i class="jl-lane-says">${esc(c.says)}</i>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3187,7 +3187,7 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  jlIslandClose(root);
  // Lanes of one E2E area stay together; within a group, and everywhere else, they sort by state.
  const groups=[...new Set((cats||[]).map(c=>c.area).filter(Boolean))],group=c=>c.area?1+groups.indexOf(c.area):0;
- cats=cats&&[...cats].sort((a,b)=>group(a)-group(b)||laneRank(a)-laneRank(b));
+ cats=cats&&[...cats].sort((a,b)=>Boolean(a.last)-Boolean(b.last)||group(a)-group(b)||laneRank(a)-laneRank(b));
  // One lane only repeats its station, so lanes open when there are several or when each is a finding worth reading.
  if(!root.querySelector(".jl-island")||!(cats?.length>1||cats?.some(c=>c.finding))||reducedMotion())return 0;
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
@@ -3787,14 +3787,44 @@ const JOB_STATE={success:'pass',failure:'fail',timed_out:'fail',cancelled:'fail'
    job's exit: operability-recovery is "Operability and recovery", verification-mistake-proofing "Verification evidence". */
 const blockedBy=(name,areas)=>{const words=String(name).toLowerCase().replace(/^specialist\s*\/\s*/,'').split(/[^a-z0-9]+/).filter(Boolean);
  return (areas||[]).some(a=>{const parts=String(a).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);return parts.length>0&&(parts[0]===words[0]||parts.every(w=>words.includes(w)));});};
-function gateJobLanes(x,run){
- const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[],asks=run.blockers?.e2e?.areas||[];
- // A specialist that left E2E coverage unresolved is why the gate is red, so it reads as failed like one with a finding.
- return run.jobs.list.map((j,k)=>{const done=/^Specialist\b/i.test(j.name)&&j.state==='success',found=done&&blockedBy(j.name,areas),asked=done&&!found&&blockedBy(j.name,asks);
-  const waits=!done&&j.state==='failure'&&/blocker/i.test(j.name)&&x.tally?.e2e>0&&!x.tally.blocking;
-  const state=found||asked?'fail':JOB_STATE[j.state]||'warn',a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);
-  const word=found?'blocking finding':asked?'E2E unresolved':waits?`no findings · ${plural(x.tally.e2e,'E2E area')} unresolved`:{pass:'passed',fail:String(j.state).replaceAll('_',' '),skip:'skipped',run:j.state==='in_progress'?'running':'queued'}[state]||j.state;
-  return {...plainLane(`${x.id}:${k}`,j.name,/^Specialist\b/i.test(j.name)?'sparkles':'check',state,word,asked?`${who} job ${j.name} left E2E coverage unresolved on this head. The gate stays red until it judges this head again after the E2E that covers it passes.`:waits?`${who} found no code problems. ${j.name} failed because specialists left E2E coverage unresolved; the Goal dispatches that E2E, then reruns ${who} on this head.`:`${who} job ${j.name}: ${word}.`),mins:state!=='run'&&Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'',...(k?{}:{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`})};});
+const SPECIALIST=/^Specialist\b/i,VERDICT=/blocker/i;
+const specialistOf=(run,name)=>{const o=run.specialists?.outputs||{},k=Object.keys(o).find(i=>blockedBy(name,[i]));return k?o[k]:null;};
+// The newest E2E dispatched for this head, so an E2E a specialist asked for but could not select shows whether it ran anyway.
+function headE2e(pr){
+ const r=(pr?.evidence&&pr.evidence.head===pr.headRefOid?pr.evidence.dispatched||[]:[]).find(d=>!d.earlier&&/e2e/i.test(`${d.workflow} ${d.name}`));
+ return !r?'not run on this head yet':r.status!=='completed'?'running on this head':r.conclusion==='success'?'ran on this head and passed':`ran on this head: ${String(r.conclusion||'failed').replaceAll('_',' ')}`;
+}
+const clip=(s,n)=>s.length>n?`${s.slice(0,n-1)}…`:s;
+/* A specialist has three outputs: blocking findings in the code, E2E it recommends the Advisor select, and E2E it asked for
+   that no selector covers. Findings make the lane red; an unresolved E2E ask is not a code problem, so it is amber. */
+function specialistSays(o,e2e){
+ const n=o.findings.length;
+ if(n)return {state:'fail',word:plural(n,'blocking finding'),says:clip(o.findings[0].title||'see the Advisor summary',72)};
+ const jobs=[...new Set(o.unresolved.map(u=>u.job).filter(Boolean))];
+ if(o.unresolved.length)return {state:'warn',word:'E2E ask unresolved',says:`no findings · wants ${jobs.join(', ')||'an E2E'}, not selectable · E2E ${e2e}`};
+ if(o.recommended.length)return {state:'pass',word:'clear',says:`no findings · recommends E2E: ${clip(o.recommended.join(', '),48)}`};
+ return {state:'pass',word:'clear',says:'no findings · no extra E2E needed'};
+}
+/* At Review the Advisor is the station and each specialist that judged the head is a lane, saying what it found. Setup and
+   bookkeeping jobs fold into one lane, shown only when one broke or nothing else has started; the verdict comes last. */
+function gateJobLanes(x,run,pr){
+ const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[],asks=run.blockers?.e2e?.areas||[],e2e=headE2e(pr),list=run.jobs.list;
+ const mins=j=>{const a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);return Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'';};
+ const end={pass:'passed',fail:'failed',skip:'skipped'};
+ const lanes=list.filter(j=>SPECIALIST.test(j.name)).map((j,k)=>{const name=j.name.replace(/^Specialist\s*\/\s*/i,''),o=j.state==='success'&&specialistOf(run,j.name);
+  let state=JOB_STATE[j.state]||'warn',word=state==='run'?(j.state==='in_progress'?'reviewing':'queued'):state==='fail'?'did not finish':end[state]||j.state,says='';
+  if(o)({state,word,says}=specialistSays(o,e2e));
+  else if(j.state==='success'&&blockedBy(j.name,areas)){state='fail';word='blocking finding';}
+  else if(j.state==='success'&&blockedBy(j.name,asks)){state='warn';word='E2E ask unresolved';says=`no findings · E2E ${e2e}`;}
+  return {...plainLane(`${x.id}:s${k}`,name,'sparkles',state,word,`${who} specialist ${name}: ${[word,says].filter(Boolean).join(', ')}.`),says,mins:state!=='run'?mins(j):''};});
+ const setup=list.filter(j=>!SPECIALIST.test(j.name)&&!VERDICT.test(j.name)),broke=setup.find(j=>JOB_STATE[j.state]==='fail'),busy=setup.find(j=>JOB_STATE[j.state]==='run');
+ if(broke||!lanes.length&&setup.length)lanes.unshift({...plainLane(`${x.id}:setup`,'Setup',broke?'alert':'check',broke?'fail':busy?'run':'pass',broke?'failed':busy?'running':'done',`${who} setup`),says:broke?`${broke.name} ${String(broke.state).replaceAll('_',' ')}`:busy?busy.name:''});
+ const v=list.find(j=>VERDICT.test(j.name));
+ if(v){const state=JOB_STATE[v.state]||'warn',t=x.tally||{},n=t.blocking||0,asked=t.e2e||0;
+  const says=state==='pass'?'no findings, no unresolved E2E':state!=='fail'?'':n?`${plural(n,'blocking finding')}${asked?` · ${plural(asked,'E2E ask')} unresolved`:''}`:asked?`no findings · ${plural(asked,'E2E ask')} unresolved · E2E ${e2e}`:String(v.state).replaceAll('_',' ');
+  lanes.push({...plainLane(`${x.id}:verdict`,'Verdict',state==='fail'?'alert':'check',state,state==='pass'?'clear':state==='fail'?'blocked':state==='run'?'judging':end[state]||v.state,`${who} verdict${says?`: ${says}`:''}.`),says,last:true});}
+ if(lanes[0])Object.assign(lanes[0],{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`});
+ return lanes;
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.
 function gateRun(pr,x){
@@ -3805,7 +3835,7 @@ function gateLanes(pr,station,{jobs=true}={}){
  return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
   if(x.id==='coderabbit'&&(bad||['advisory','stale'].includes(x.state))&&x.items?.length)return [...x.items.map(findingLane),
    ...(x.coverage?[{...plainLane('coderabbit:coverage','Review of this head','scan','warn','incomplete',x.coverage.reason||'CodeRabbit has not fully reviewed this head.'),coverage:true,...at}]:[])];
-  if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run);
+  if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run,pr);
   if(run){const spec=run.specialists?.total?run.specialists:null,j=spec||run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
    const why=[j.failedNames?.length?`Failed: ${j.failedNames.join(', ')}.`:'',run.blockers?.message||x.reason||''].filter(Boolean).join(' ');
    return {...at,id:x.id,name:x.name,label:x.name.replace(/ after CI$/,''),icon:GATE_ICON[x.id]||'sparkles',state,unit:spec?'specialists':'jobs',reason:spec?`${spec.passed} of ${spec.total} specialists passed (${run.jobs.passed} of ${run.jobs.total} jobs). ${why}`.trim():why,waiting:x.state==='pending',
@@ -4103,7 +4133,7 @@ function liveFrame(pr,run,local,worktree=local){
  // Its blocker check fails because specialists found blockers, so the caption counts findings, as Readiness does, not failed jobs.
  if(blocking>0&&subs[JS.review]){subs[JS.review]=`${blocking} blocking ${blocking===1?'finding':'findings'}`;subTones[JS.review]='fail';}
  // No code findings, but E2E coverage it leaves unresolved keeps it red; the count is areas, not tests.
- else if(gate?.tally?.e2e>0&&!blocking&&gate.state==='failed'){subs[JS.review]=`${plural(gate.tally.e2e,'E2E area')} unresolved`;subTones[JS.review]='fail';}
+ else if(gate?.tally?.e2e>0&&!blocking&&gate.state==='failed'){subs[JS.review]=`no findings · ${plural(gate.tally.e2e,'E2E ask')} unresolved`;subTones[JS.review]='fail';}
  /* While CI, Images or the Advisor still run on this head, E2E and Approval have not been reached on it: their results
     describe earlier heads, so the stations keep their plain subtitles, a failure on an earlier head included. E2E that
     ran on this head and an approval stay. */
@@ -4634,14 +4664,17 @@ function jlTimeline(pr,run=null){
   const keys=['ci','images','agent','advisor','rabbit','e2e'].map(k=>TL_ROWS.find(r=>r[1]===k)),mid=keys.findIndex(([,k])=>k==='agent');
   const packs=new Map(),packed=(r,k)=>{const key=`${r.from}:${k}`;if(!packs.has(key))packs.set(key,pack(r,(r.cells[k]||[]).filter(s=>s.tone!=='wait'&&!s.point)));return packs.get(key);};
   const branches=r=>r.pushes.filter(p=>p.l.oid).map(p=>{const x=at(r,p.at),rows=keys.map(([,k],j)=>j===mid?[]:packed(r,k).filter(g=>g.s.oid===p.l.oid&&g.l>=x));
-   const on=rows.map((g,j)=>g.length?j:null).filter(j=>j!=null);return {x,rows,above:Math.min(mid,...on),below:Math.max(mid,...on)};});
+   const on=rows.map((g,j)=>g.length?j:null).filter(j=>j!=null);return {x,rows,above:Math.min(mid,...on),below:Math.max(mid,...on),y:pushY(r,x)};});
+  /* A grid row is as tall as its tallest cell in any round, so the push diamond sits on the lane of the repair run it
+     ends rather than halfway down the row: repair, push hooks and diamond read as one line. */
+  const pushY=(r,x)=>{const g=packed(r,'agent').filter(g=>g.l<=x+.5).sort((p,q)=>Math.abs(p.l+p.w-x)-Math.abs(q.l+q.w-x))[0];return 6+(g?.lane||0)*17+7.5;};
   const links=(r,j,k)=>branches(r).map(b=>{const y=g=>6+g.lane*17+7;
-   if(j===mid)return `${b.above<mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:0;height:50%"></i>`:''}${b.below>mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:50%;bottom:0"></i>`:''}`;
+   if(j===mid)return `${b.above<mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:0;height:${b.y}px"></i>`:''}${b.below>mid?`<i class="jl-rg-thru" style="left:${b.x}%;top:${b.y}px;bottom:0"></i>`:''}`;
    const thru=j<mid?b.above<j:b.below>j,g=b.rows[j];if(thru)return `<i class="jl-rg-thru" style="left:${b.x}%;top:0;bottom:0"></i>`;if(!g.length)return '';
    const reach=j<mid?Math.min(...g.map(y)):Math.max(...g.map(y));
    return `<i class="jl-rg-thru k-${k}" style="left:${b.x}%;${j<mid?`top:${reach}px;bottom:0`:`top:0;height:${reach}px`}"></i>`;}).join('');
   const cell=(r,k,j)=>{const segs=packed(r,k),n=Math.max(1,...segs.map(s=>s.lane+1));
-   const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
+   const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%;top:${pushY(r,at(r,p.at))}px" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
    const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop${st.past?' past':''}" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
    return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
     // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
@@ -4649,7 +4682,7 @@ function jlTimeline(pr,run=null){
   const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
-   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r).replace(/^Round /,'R'))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
+   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
    ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
    ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}
@@ -5733,7 +5766,7 @@ const actions={
  },
  jlStationGo:t=>{
   const root=t.closest('.jl'),s=Number(t.dataset.station);if(!root)return;
-  if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});return;}
+  if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});setTimeout(()=>window.kokoroCat?.ride?.(),250);return;}
   const i=journeyScenes[jl.mode].findIndex(q=>q[0]===s);if(i<0)return;
   jl.playing=true;journeyGo(i);
  },

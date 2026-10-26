@@ -161,15 +161,24 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(!g||g.width<12||g.top<4)continue;const cx=g.left+g.width/2-box.left;if(cx<left||cx>right)continue;
    out.push({l:cx-20,r:cx+20,y:g.top+g.height*.32-box.top,perch:'gem',li,station:at,key:`perch:gem:${at}`});
    if(sub?.width>=28)out.push({l:sub.left-box.left,r:sub.right-box.left,y:sub.top-box.top,perch:'chip',li,chip:li.querySelector('.jl-label small'),station:at,key:`perch:chip:${at}`});}
+  // The ticket over the orb is a perch too, one that rides from station to station.
+  const tk=doc.querySelector('.jl-rider .jl-ticket'),t=tk?.getBoundingClientRect();
+  if(t&&t.width>=40&&t.top>4){const l=Math.max(t.left-box.left+8,left),r=Math.min(t.right-box.left-8,right);if(r-l>=30)out.push({l,r,y:t.top-box.top,perch:'ticket',ride:tk,key:'perch:ticket'});}
   return out;
  }
  // Effects, placed against the cat's head or paw on the page.
  const headAt=()=>({x:sc.box.left+b.x+s.face*14,y:sc.box.top+b.y-CAT_H+(['upright','back'].includes(el.dataset.pose)?-10:4)});
  const pawAt=()=>({x:sc.box.left+b.x+s.face*(CAT_W/2-2),y:sc.box.top+b.y-CAT_H*.75});
  function glyph(kind,text,at){if(!sc)return;const g=doc.createElement('i');g.className=`tl-cat-fx fx-${kind}`;g.textContent=text;const p=at||headAt();g.style.left=`${p.x+rand(-6,6)}px`;g.style.top=`${p.y}px`;doc.body.append(g);win.setTimeout(()=>g.remove(),2200);}
- function say(text,ms=2200,think=false){bubble.textContent=text;bubble.classList.toggle('think',think);bubble.hidden=false;bubbleUntil=think?Infinity:now()+ms;}
+ function say(text,ms=2200,think=false){bubble.textContent=text;bubble.classList.toggle('think',think);bubble.hidden=false;bubbleUntil=think?Infinity:now()+ms;placeTalk();}
  const hush=()=>{bubble.hidden=true;bubbleUntil=0;};
- function caption(text,ms=2000){cap.textContent=text;cap.hidden=false;capUntil=now()+ms;}
+ function caption(text,ms=2000){cap.textContent=text;cap.hidden=false;capUntil=now()+ms;placeTalk();}
+ /* The caption sits just over its head; a speech bubble goes above the caption while both show. Each is placed the moment
+    it shows, through --t, which its pop animation starts from, so it grows in over the cat rather than flying in from
+    the corner of the page. */
+ function placeTalk(){if(!sc)return;let over=0;const p=headAt();
+  if(!cap.hidden){if(now()>capUntil)cap.hidden=true;else{over=cap.offsetHeight+4;cap.style.setProperty('--t',`translate(${(p.x-cap.offsetWidth/2).toFixed(1)}px,${(p.y-cap.offsetHeight-8).toFixed(1)}px)`);}}
+  if(!bubble.hidden){if(now()>bubbleUntil)hush();else bubble.style.setProperty('--t',`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12-over).toFixed(1)}px)`);}}
  // A line said out loud and shown in its bubble, the bubble kept up while the voice reads it.
  async function speakLine(text){const ms=Math.max(2600,text.length*70);say(text,ms);await voice.speak?.(text);}
  // Each pull drags one paw down the glass; its four claws leave fine scratches that catch the light, then fade.
@@ -516,15 +525,18 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='climb'){climbStep(t,dt);return;}
   if(s.mode==='hang'){const h=s.hang,k=(t-h.t0)/1000;b.y=h.top+h.depth;s.tilt=Math.sin(k*5.2)*9*Math.exp(-k*.7);if(t>=h.until)letGo();return;}
   edgeScroll(t);
-  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.falling?all.filter(p=>p.y>s.fallFrom+8):s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
+  if(s.mode==='air'&&s.ride){const tk=all.find(p=>p.perch==='ticket');if(tk){const x=Math.max(tk.l+18,Math.min(tk.r-18,b.x));b.x+=(x-b.x)*Math.min(1,dt*6);}}
+  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.ride?all.filter(p=>p.perch==='ticket'):s.falling?all.filter(p=>p.y>s.fallFrom+8):s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
    if(!hit&&b.vy>0&&b.y>sc.bottom+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
-  if(s.surf?.li||s.surf?.chip){const p=all.find(q=>q.key===s.surf.key);if(p){const dx=p.l-s.surf.l;b.x+=dx;if(s.walk)s.walk.x+=dx;b.y+=p.y-s.surf.y;}}
+  if(s.surf?.li||s.surf?.chip||s.surf?.ride){const p=all.find(q=>q.key===s.surf.key);if(p){const dx=(p.l+p.r-s.surf.l-s.surf.r)/2,dy=p.y-s.surf.y;b.x+=dx;if(s.walk)s.walk.x+=dx;b.y+=dy;if(s.ride&&Math.abs(dx)+Math.abs(dy)>.3)s.ride.moved=t;}}
   else if(s.surf?.el){const p=all.find(q=>q.key===s.surf.key);if(p)b.y+=p.y-s.surf.y;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}
   s.surf=on;b.y=on.y;
+  // On the ticket it sits for the ride, and hops off on its own once the ticket has stopped for a while.
+  if(s.ride){if(!s.ride.on&&on.perch==='ticket'){s.ride.on=true;s.ride.moved=t;}if(on.perch!=='ticket'||t-s.ride.moved>RIDE_REST){s.ride=null;if(on.perch==='ticket')caption('Thanks for the ride!',1400);}else{if(s.mode!=='land'){s.mode='idle';pose('sit');}if(s.mode==='idle')return;}}
   if(s.leaving&&s.mode!=='prep'){s.face=1;const r=walkStep(b.x,b.vx,b.x+400,RUN,dt);b.x=r.x;b.vx=r.v;pose('run');if(b.x>sc.right+CAT_W*1.5){const back=s.comeback;el.hidden=true;hide();if(back&&want())enter();}return;}
   if(s.mode==='walk'&&s.surf?.el&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=RUN?190:s.walk.pace>=TROT?240:300);jiggle(s.surf.el,s.walk.pace>=RUN?80:s.walk.pace>=TROT?60:45,b.x,true);}
   if(s.mode==='walk'&&s.surf?.chip&&t>=(s.stepAt||0)){s.stepAt=t+(s.walk.pace>=TROT?220:300);nudge(s.surf.chip,0,12);}
@@ -560,18 +572,24 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang','climb'].includes(s.mode)&&el.dataset.pose!=='jump';
   if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
-  // The caption sits just over its head; a speech bubble goes above the caption while both show.
-  let over=0;if(!cap.hidden){if(now()>capUntil)cap.hidden=true;else{const p=headAt();over=cap.offsetHeight+4;cap.style.transform=`translate(${(p.x-cap.offsetWidth/2).toFixed(1)}px,${(p.y-cap.offsetHeight-8).toFixed(1)}px)`;}}
-  if(!bubble.hidden){if(now()>bubbleUntil)hush();else{const p=headAt();bubble.style.transform=`translate(${(p.x-bubble.offsetWidth/2).toFixed(1)}px,${(p.y-bubble.offsetHeight-12-over).toFixed(1)}px)`;}}
+  placeTalk();
  }
  /* It never falls for good and never vanishes: dropping past the lowest bar, it springs straight back up from where it is
     onto the bar nearest it, the same cat in plain sight. */
- function fellOut(){if(s.leaving&&!s.comeback){el.hidden=true;hide();return;}
+ function fellOut(){s.ride=null;if(s.leaving&&!s.comeback){el.hidden=true;hide();return;}
   const gap=p=>Math.max(0,p.l-b.x,b.x-p.r),t=all.filter(p=>!p.floor&&p.r-p.l>=24).sort((a,c)=>gap(a)-gap(c)||c.y-a.y)[0];
   if(!t){b.y=sc.bottom;b.vx=0;b.vy=0;return;}
   const inset=Math.min(30,(t.r-t.l)/2),to={x:Math.max(t.l+inset,Math.min(t.r-inset,b.x)),y:t.y},L=launch(b,to,{maxUp:Infinity,maxVx:Infinity});
   s.falling=false;s.hop=null;s.route=null;s.walk=null;s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('Phew!',1200);voice.call('mew');}
- function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())for(const p of pieces(e))p.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())for(const p of pieces(e))p.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.ride=null;s.route=null;s.walk=null;s.mode='idle';}
+ /* A station double-clicked sends the orb and its ticket off from there; the cat leaps onto the ticket and rides along,
+    steering in the air toward it as it moves. */
+ const RIDE_REST=3000;
+ function ride(){if(!sc||el.hidden||['carry','peek'].includes(s.mode)||s.leaving)return false;const tk=all.find(p=>p.perch==='ticket');if(!tk)return false;
+  if(s.climb)dropRope();if(s.act)endAct();
+  const to={x:Math.max(tk.l+18,Math.min(tk.r-18,(tk.l+tk.r)/2)),y:tk.y},L=launch(b,to,{maxUp:Infinity,maxVx:Infinity});
+  s.ride={moved:now()};s.hang=null;s.edge=null;s.hop=null;s.route=null;s.walk=null;s.quest=null;s.goal=null;s.falling=false;s.mood=null;set('mood',null);
+  s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('All aboard!',1400);voice.call('chirp');return true;}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
@@ -753,7 +771,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true,{x:e.clientX,y:e.clientY});});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={playable:Boolean(GAME),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),ropes:()=>ropeLines().length,where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),ropes:()=>ropeLines().length,ride:()=>ride(),riding:()=>Boolean(s.ride?.on&&s.surf?.perch==='ticket'),where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),menuDo,readLine,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

@@ -910,6 +910,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.has-area:not(.on) .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
 .jl-area{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--area);vertical-align:1px}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
+.jl-lane-label:has(.jl-lane-says){top:-25px}
+.jl-lane-says{max-width:380px;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-size:10.5px;font-weight:500;line-height:13px;color:var(--muted)}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
 .jl-lane-label small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
@@ -2461,6 +2463,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat[data-pose=sleep] .tl-cat-z b{animation-delay:.8s}.tl-cat[data-pose=sleep] .tl-cat-z i{animation-delay:1.6s}
 
 /* What floats off it: words, notes, hearts, sparkles, dust, claw marks on the glass, and stars when it is dizzy. */
+.tl-cat-say,.tl-cat-cap{transform:var(--t,none)}
 .tl-cat-say{position:fixed;left:0;top:0;z-index:42;pointer-events:none;max-width:220px;padding:5px 10px;border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1f1d2b);font:600 12px/1.35 var(--font,system-ui);box-shadow:0 4px 14px rgb(40 20 60/.16),0 0 0 1px rgb(124 107 214/.22);animation:ct-pop .18s ease-out}
 .tl-cat-say::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:inherit;transform:rotate(45deg);box-shadow:2px 2px 0 0 rgb(124 107 214/.12)}
 .tl-cat-cap{position:fixed;left:0;top:0;z-index:42;pointer-events:none;white-space:nowrap;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--amethyst,#7c6bd6) 88%,#000);color:#fff;font:700 10.5px/1.4 var(--font,system-ui);letter-spacing:.02em;box-shadow:0 2px 8px rgb(40 20 60/.2);animation:ct-pop .18s ease-out}

@@ -1,6 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince,backfillGateJobs} from '../lib/ci-evidence.js';
+import {mkdtemp,mkdir,writeFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince,backfillGateJobs,specialistOutput,specialistOutputs} from '../lib/ci-evidence.js';
+
+test('each Advisor specialist output is read from its artifact once: findings, recommended E2E and unresolved E2E asks', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'kokoro-spec-'));
+  const calls=[];
+  const gh=async args=>{calls.push(args);const into=args[args.indexOf('--dir')+1];
+    for(const [name,interest,ledger,receipt] of [
+      ['pr-review-specialist-delivery-flow-1','delivery-flow',{findings:[{title:'Old',severity:'P1'}]},{advisor:{recommendations:[],unresolvedRecommendations:[]}}],
+      ['pr-review-specialist-delivery-flow-2','delivery-flow',{findings:[]},{advisor:{recommendations:[],unresolvedRecommendations:['Run the existing manual-only `common-egress-agent` E2E job.']}}],
+      ['pr-review-specialist-security-built-in-quality-2','security-built-in-quality',{findings:[{title:'Token logged',severity:'P1',path:'src/a.ts',line:4}]},{advisor:{recommendations:[{selectorType:'job',id:'network-policy',reason:'r'}],unresolvedRecommendations:[]}}]]){
+      await mkdir(join(into,name),{recursive:true});
+      await writeFile(join(into,name,`pr-review-${interest}-findings.json`),JSON.stringify(ledger));
+      await writeFile(join(into,name,`pr-review-${interest}-e2e.json`),JSON.stringify(receipt));
+    }return '';};
+  try{
+    const out=await specialistOutputs('repos/o/r',{id:7,attempt:2},gh,{dir});
+    assert.deepEqual(calls[0].slice(0,6),['run','download','7','--repo','o/r','--pattern']);
+    assert.deepEqual(out['delivery-flow'],{findings:[],recommended:[],unresolved:[{job:'common-egress-agent',text:'Run the existing manual-only `common-egress-agent` E2E job.'}]},'the newest attempt wins');
+    assert.deepEqual(out['security-built-in-quality'],{findings:[{title:'Token logged',severity:'P1',path:'src/a.ts',line:4}],recommended:['network-policy'],unresolved:[]});
+    assert.deepEqual((await readdir(dir)).filter(f=>!f.startsWith('run-')),['7-2.json'],'downloads are removed and the parsed outputs kept');
+    assert.deepEqual(await specialistOutputs('repos/o/r',{id:7,attempt:2},gh,{dir}),out);
+    assert.equal(calls.length,1,'a finished run attempt is downloaded once');
+    assert.deepEqual(specialistOutput(null,null),{findings:[],recommended:[],unresolved:[],missing:true});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
 test('latest workflow attempts replace historic failure and preserve other workflows',()=>{
  const base={workflow_id:1,event:'pull_request',head_sha:'head',html_url:'https://github.com/a/b/actions/runs/1'};
  const rows=latestWorkflows([{...base,id:1,run_started_at:'2026-09-20',conclusion:'failure'},{...base,id:2,run_attempt:3,run_started_at:'2026-09-22',conclusion:'success'},{...base,id:3,workflow_id:2,run_started_at:'2026-09-21',conclusion:'failure'},{...base,id:4,head_sha:'old',run_started_at:'2026-09-23'}],'head');
