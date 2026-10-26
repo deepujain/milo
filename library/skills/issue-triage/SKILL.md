@@ -14,10 +14,14 @@ comments, even when a project's maintainer triage skill would.
 Start from the live open-issue list Kokoro supplies. Issues assigned to other
 contributors or closed by another contributor's open PR are skipped without
 screening, and issues checked in earlier rounds stay out. Screen in the order
-supplied, newest first: unassigned issues are usually taken within days of
-filing, so an older one is more likely already covered. When no list is
-supplied, list open issues with `gh issue list`, skip assigned ones yourself and
-screen newest first.
+supplied. First come the issues a maintainer opened to contributors, by a label
+such as good first issue, help wanted or actionable, or by a milestone. Then
+come the rest, and last the ones a label holds for a decision, more information
+or design. Each group runs newest first, because unassigned issues are usually
+taken within days of filing. Newest issues alone are mostly not triaged yet, so
+screening them first finds almost nothing accepted. When no list is supplied,
+list open issues with `gh issue list`, skip assigned ones yourself and screen in
+the same order.
 
 ## Gates
 

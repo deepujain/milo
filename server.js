@@ -30,7 +30,7 @@ import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
-import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX} from './lib/issue-pool.js';
+import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
@@ -285,7 +285,11 @@ async function liveIssue(repo,n){
 // Triage reads the open issues itself so assigned or PR-covered ones never take a screening slot. Failure leaves the
 // listing to the agent; a failed PR listing only loses the PR pre-check.
 async function triagePool(repo,checked=[],only=''){
- try{const list=JSON.parse(await gh(['issue','list','-R',repo,'--state','open','--limit','1000',...(only?['--search',only]:[]),'--json','number,title,body,createdAt,updatedAt,assignees,closedByPullRequestsReferences']));if(!Array.isArray(list))return null;
+ const fields='number,title,body,createdAt,updatedAt,assignees,labels,milestone,closedByPullRequestsReferences';
+ try{let list=JSON.parse(await gh(['issue','list','-R',repo,'--state','open','--limit','1000',...(only?['--search',only]:[]),'--json',fields]));if(!Array.isArray(list))return null;
+  // A large backlog hides its invited issues past the newest thousand, so they are listed by their labels as well.
+  if(!only&&list.length>=1000){const names=await gh(['label','list','-R',repo,'--limit','2000','--json','name']).then(t=>JSON.parse(t).map(l=>l.name),()=>[]),inv=invitedLabels(names);
+   for(const q of labelQueries(inv))list=mergeIssues(list,await gh(['issue','list','-R',repo,'--state','open','--limit','1000','--search',q,'--json',fields]).then(JSON.parse,()=>[]));}
   const prs=await gh(['pr','list','-R',repo,'--state','open','--limit','1000','--json','number,author,closingIssuesReferences']).then(JSON.parse,()=>[]);
   const me=await githubIdentity().catch(()=>''),open=Array.isArray(prs)?prs:[];
   // The list has no comments, so a blank-looking issue is read once more: a detailed comment keeps it in the pool.

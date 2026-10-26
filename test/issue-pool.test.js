@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {issuePool,poolPrompt,withBlank,BLANK_REASON} from '../lib/issue-pool.js';
+import {issuePool,poolPrompt,withBlank,BLANK_REASON,invitedLabels,labelQueries,mergeIssues} from '../lib/issue-pool.js';
 import {commandPrompt} from '../lib/commands.js';
 
 test('triage skips issues assigned to others and screens the rest, keeping linked PRs as overlap hints',()=>{
@@ -17,8 +17,28 @@ test('triage skips issues assigned to others and screens the rest, keeping linke
   assert.match(text,/listed 4 open issues/);assert.match(text,/1 are assigned to other contributors: skip them/);
   assert.match(text,/#4, #3 \(linked PR #9\), #2/);assert.doesNotMatch(text,/#1\b/);
   const spec={issueTask:'discover',scope:[{repo:'kubernetes-sigs/gateway-api'}],prs:[],issueUrls:[]};
-  assert.match(commandPrompt(spec,'/r',{pool}),/Screen only these 3 candidates, in the order listed, newest first/);
+  assert.match(commandPrompt(spec,'/r',{pool}),/Screen only these 3 candidates, in the order listed: newest first/);
   assert.match(commandPrompt(spec,'/r'),/Skip issues assigned to other contributors without screening them/);
+});
+
+test('triage screens invited issues first, held ones last, and finds invited ones past the newest thousand',()=>{
+  const at=d=>`2026-10-${d}T00:00:00Z`,L=(...n)=>n.map(name=>({name}));
+  const list=[
+    {number:10,createdAt:at(20),assignees:[],labels:L('triaged')},
+    {number:11,createdAt:at(21),assignees:[],labels:L('needs-triage','good first issue')},
+    {number:3,createdAt:at(2),assignees:[],labels:L('actionable')},
+    {number:4,createdAt:at(3),assignees:[],labels:[],milestone:{title:'2.10'}},
+    {number:12,createdAt:at(22),assignees:[],labels:L('missing actionable issue')}];
+  const pool=issuePool(list,'me','o/r');
+  assert.deepEqual(pool.candidates.map(c=>c.number),[4,3,10,12,11],'invited newest first, then the rest, then held');
+  assert.deepEqual(pool.candidates[0].invited,['milestone 2.10']);assert.deepEqual(pool.candidates[1].invited,['actionable']);
+  const text=poolPrompt(pool);
+  assert.match(text,/the 2 a maintainer opened to contributors by a label or milestone first, then the rest, and last the 2 a label holds/);
+  assert.match(text,/#3 \(invited: actionable\)/);assert.match(text,/An invitation label or milestone is the maintainer acceptance the accepted gate looks for/);
+  assert.deepEqual(invitedLabels(['good first issue','actionable','missing actionable issue','help wanted','triaged','not ready']),['good first issue','actionable','help wanted']);
+  const qs=labelQueries(Array.from({length:30},(_,i)=>`good first issue ${i}`));
+  assert.ok(qs.length>1&&qs.every(q=>q.length<=240&&q.startsWith('no:assignee label:')));
+  assert.deepEqual(mergeIssues([{number:1,title:'a'}],[{number:1,title:'b'},{number:2}]),[{number:1,title:'a'},{number:2}]);
 });
 
 test('every project triage applies the same gates; a maintainer may accept needs-triage fixes but not design work',()=>{
@@ -59,7 +79,7 @@ test('triage screens newest first and skips issues another contributor\'s open P
   assert.equal(pool.hasPR,1);
   const text=poolPrompt(pool);
   assert.match(text,/1 more already have another contributor's open PR that closes them/);
-  assert.match(text,/do not reorder screening by priority lanes/);
+  assert.match(text,/Do not reorder screening otherwise/);
   const skill=readFileSync('library/skills/issue-triage/SKILL.md','utf8').replace(/\s+/g,' ');
   assert.match(skill,/Reproduce first:/);assert.match(skill,/Ranking orders the issues marked ready; it never changes the screening order/);
 });
