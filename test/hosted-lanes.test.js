@@ -83,12 +83,13 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
   assert.equal(lanes.at(-1).last,true);
   // A broken setup job is the one plumbing lane shown, first, with the job that broke on the lane itself.
   const broke=make(()=>'')({id:'gate:advisor',name:'Advisor after CI'},{jobs:{list:[{name:'Build trusted advisor runtime',state:'failure'},{name:'Require no Advisor blockers',state:'skipped'}]}});
-  assert.deepEqual(broke.map(l=>[l.label,l.state,l.says]),[['Setup','fail','Build trusted advisor runtime failure'],['Verdict','skip','']]);
+  assert.deepEqual(broke.map(l=>[l.label,l.state,l.note]),[['Setup','fail','Build trusted advisor runtime failure'],['Verdict','skip',undefined]]);
   // Without artifacts, a specialist that reported a blocking area shows the finding, matched by the area's first word.
   const found=make(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:2,areas:['operability-recovery','verification-mistake-proofing']}},{jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
-  assert.deepEqual(found.map(l=>[l.state,l.word,l.says]),[['fail','blocking finding',''],['fail','blocking finding',''],['pass','passed',''],['fail','blocked','2 blocking findings']]);
+  const texts=l=>l.slots?.map(x=>x.run?`${x.text} [${x.run.text}]`:x.text)||[];
+  assert.deepEqual(found.map(l=>[l.state,l.word,texts(l)]),[['fail','blocking finding',['yes']],['fail','blocking finding',['yes']],['pass','passed',[]],['fail','blocked',['2','—','—']]]);
   assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
   // With artifacts each specialist states its own output inline: findings, recommended E2E, or an E2E it asked for that
   // the Advisor cannot select, with whether the E2E dispatched for this head ran anyway.
@@ -99,14 +100,24 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
   const said=make(()=>'')({id:'gate:advisor',name:'Advisor after CI',tally:{blocking:1,areas:['verification-mistake-proofing'],e2e:1}},{specialists:{outputs:out},jobs:{list:[
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Specialist / Delivery flow',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}},pr);
-  assert.deepEqual(said.map(l=>[l.label,l.state,l.word,l.says]),[
-    ['Operability and recovery','warn','E2E ask unresolved','no findings · wants common-egress-agent, not selectable · E2E ran on this head and passed'],
-    ['Verification evidence','fail','1 blocking finding','Test asserts nothing'],
-    ['Documentation drift','pass','clear','no findings · recommends E2E: network-policy'],
-    ['Delivery flow','pass','clear','no findings · no extra E2E needed'],
-    ['Verdict','fail','blocked','1 blocking finding · 1 E2E ask unresolved']]);
+  // Three slots in the same order on every lane: findings, recommended E2E, E2E it could not select (with the head's E2E).
+  assert.deepEqual(said.map(l=>[l.label,l.state,l.word,texts(l)]),[
+    ['Operability and recovery','warn','E2E ask unresolved',['0','—','common-egress-agent [passed]']],
+    ['Verification evidence','fail','1 blocking finding',['1','—','—']],
+    ['Documentation drift','pass','clear',['0','network-policy','—']],
+    ['Delivery flow','pass','clear',['0','—','—']],
+    ['Verdict','fail','blocked',['1','network-policy','1 [passed]']]]);
+  assert.equal(said[0].reason,'Advisor specialist Operability and recovery: 0 findings; recommends no E2E; asked for common-egress-agent, which it cannot select, E2E on this head passed.');
+  assert.deepEqual(said.map(l=>l.slots.map(x=>x.tone)),[['pass','dim','warn'],['fail','dim','dim'],['pass','info','dim'],['pass','dim','dim'],['fail','info','warn']]);
   assert.ok(said.every(l=>!l.whereNote||l===said[0]),'only the first lane says where the Advisor runs');
-  assert.match(app,/<i class="jl-lane-says">\$\{esc\(c\.says\)\}<\/i>/,'what a lane says is on the lane, not in a tooltip');
+  assert.match(app,/SLOT_LEGEND=\[\['find','findings'\],\['rec','E2E recommended'\],\['ask','E2E it cannot select'\]\]/,'one legend names the three columns');
+  assert.match(app,/<span class="jl-slot is-\$\{x\.k\} is-\$\{x\.tone\}">\$\{icon\(SLOT_ICON\[x\.k\]\)\}\$\{esc\(x\.text\)\}/,'what a lane found is on the lane, not in a tooltip');
+  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.jl-lane\.has-slots\.on small,\.jl-lane\.has-slots:not\(\.on\) \.jl-slots\{display:none\}/,'the slots take the chip\'s row, so nothing is added below a lane to run into the next');
+  assert.doesNotMatch(css,/jl-lane-says/);
+  // Slot rows need more room after the gem, and the room is measured from where the island really sits.
+  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?370:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/);
+  assert.match(css,/\.jl-island-pill\{[^}]*width:calc\(var\(--room,210px\) \+ 66px \+ var\(--tw,300px\)\)/,'the island pill grows with the room its labels take');
   assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });
 

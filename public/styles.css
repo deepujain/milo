@@ -892,7 +892,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-island-stem{position:absolute;left:0;top:6px;width:2px;height:0;border-radius:2px;transform:translateX(-50%);background:linear-gradient(var(--tone),color-mix(in srgb,var(--tone) 20%,transparent));transition:height .25s ease}
 .jl-island.open .jl-island-stem{height:8px}
 /* Lanes stack off one fork under CI and run right to each category's gem, its finish line. Geometry matches ISLAND in app.js. */
-.jl-island-pill{position:absolute;left:-34px;top:14px;width:calc(276px + var(--tw,300px));height:calc(44px + var(--n,5) * 44px);border-radius:26px;
+.jl-island-pill{position:absolute;left:-34px;top:14px;width:calc(var(--room,210px) + 66px + var(--tw,300px));height:calc(44px + var(--n,5) * 44px);border-radius:26px;
  background:transparent;border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);transform-origin:34px 0;transform:scale(.08,.04);opacity:0;
  transition:transform .6s cubic-bezier(.34,1.3,.5,1),opacity .2s}
 .jl-island.open .jl-island-pill{transform:none;opacity:1}
@@ -910,8 +910,24 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.has-area:not(.on) .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
 .jl-area{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--area);vertical-align:1px}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
-.jl-lane-label:has(.jl-lane-says){top:-25px}
-.jl-lane-says{max-width:380px;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-size:10.5px;font-weight:500;line-height:13px;color:var(--muted)}
+.jl-lane.has-slots.on small,.jl-lane.has-slots:not(.on) .jl-slots{display:none}
+.jl-slots{display:flex;gap:4px;animation:jl-slots-in .35s ease-out both}
+.jl-slot{display:inline-flex;align-items:center;gap:3px;height:19px;padding:0 8px 0 6px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.jl-slot .icon{width:11px;height:11px;flex:none}
+.jl-slot.is-find,.jl-slot.is-rec.is-dim,.jl-slot.is-ask.is-dim{min-width:42px;justify-content:center}
+.jl-slot-legend{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;gap:10px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.jl-island.flip .jl-slot-legend{left:auto;right:0}
+.jl-slot-legend i{display:inline-flex;align-items:center;gap:3px;font-style:normal}
+.jl-slot-legend .icon{width:10px;height:10px}
+.jl-slot.is-pass{color:var(--emerald-ink);background:var(--emerald-soft)}
+.jl-slot.is-fail{color:var(--ruby-ink);background:var(--ruby-soft)}
+.jl-slot.is-warn{color:var(--topaz-ink);background:var(--topaz-soft)}
+.jl-slot.is-info{color:var(--sapphire-ink);background:var(--sapphire-soft)}
+.jl-slot.is-dim{color:var(--muted);background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:.75}
+.jl-slot-run{margin-left:3px;padding:0 6px;border-radius:999px;font-style:normal;font-size:10.5px;color:#fff;background:var(--muted)}
+.jl-slot-run.is-pass{background:var(--emerald)}.jl-slot-run.is-fail{background:var(--ruby)}.jl-slot-run.is-run{background:var(--amethyst)}
+.jl-slots>.jl-slot:nth-child(2){animation:jl-slots-in .35s .08s ease-out both}.jl-slots>.jl-slot:nth-child(3){animation:jl-slots-in .35s .16s ease-out both}
+@keyframes jl-slots-in{from{opacity:0;transform:translateY(3px)}}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}
 .jl-lane-label small.jl-fail{color:var(--ruby);background:var(--ruby-soft)}
@@ -938,7 +954,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane-dot[style*="--area-tone"]:not(.rest){--tone:var(--area-tone)}
 .jl-lane-dot.is-pass{--tone:var(--emerald)}.jl-lane-dot.is-fail{--tone:var(--ruby)}.jl-lane-dot.is-warn{--tone:var(--topaz)}
 /* Near the right edge the lanes run left from the fork, with labels on the far side of their gems. */
-.jl-island.flip .jl-island-pill{left:calc(-242px - var(--tw,300px));transform-origin:calc(242px + var(--tw,300px)) 0}
+.jl-island.flip .jl-island-pill{left:calc(-32px - var(--room,210px) - var(--tw,300px));transform-origin:calc(32px + var(--room,210px) + var(--tw,300px)) 0}
 .jl-island.flip .jl-lane .jl-gem{left:calc(-1 * var(--tw,300px))}
 .jl-island.flip .jl-lane-label{left:auto;right:calc(var(--tw,300px) + 22px);justify-items:end}
 .jl-island.flip .jl-lane-track{left:calc(16px - var(--tw,300px))}

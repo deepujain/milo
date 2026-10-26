@@ -3101,7 +3101,7 @@ const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|D
 const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.says?`<i class="jl-lane-says">${esc(c.says)}</i>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`${k===cats.findIndex(l=>l.slots?.length)?`<span class="jl-slot-legend">${SLOT_LEGEND.map(([k,t])=>`<i class="is-${k}">${icon(SLOT_ICON[k])}${t}</i>`).join('')}</span>`:''}<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}${esc(x.text)}${x.run?`<i class="jl-slot-run is-${x.run.tone}">head E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3153,7 +3153,7 @@ function jlIslandPaint(root){
  }
  const sx=islandX(st);
  isl.style.left=sx;isl.classList.toggle("flip",st.flip);isl.classList.toggle("tone-amethyst",lanesRunning(st.cats));
- for(const el of [isl,track]){el.style.setProperty("--n",st.cats.length);el.style.setProperty("--tw",`${st.tw}px`);}
+ for(const el of [isl,track]){el.style.setProperty("--n",st.cats.length);el.style.setProperty("--tw",`${st.tw}px`);}isl.style.setProperty("--room",`${st.room||210}px`);
  if(track.classList.contains("island-restore"))requestAnimationFrame(()=>requestAnimationFrame(()=>cur.querySelector(".jl-track")?.classList.remove("island-restore")));
  track.classList.toggle("island-open",st.phase!=="closed");
  isl.classList.toggle("open",islandOpen(st));isl.classList.toggle("ready",LANES_SHOWN.includes(st.phase));
@@ -3191,10 +3191,11 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
  const lane=jlRoot(root),timers=lane.islandTimers,gates=cats.every(c=>c.gate),T=islandTimes(speed,gates);
  // The lanes run from the station to each gem, leaving room for its label after it; near the right edge they run left.
- const W=root.querySelector(".jl-inner")?.clientWidth||900,frac=station*step/100,right=W*(1-frac)-210,left=W*frac-210,flip=right<200&&left>right;
+ // A lane with output slots needs more room after its gem than a name and a chip.
+ const room=cats.some(c=>c.slots?.length)?370:210,W=root.querySelector(".jl-inner")?.clientWidth||900,frac=step===JL_STEP?jlFrac(station):station*step/100,right=W*(1-frac)-room,left=W*frac-room,flip=right<200&&left>right;
  const tw=Math.round(Math.max(120,Math.min(320,flip?left:right)));
  const running=cats.some(c=>c.state==="run"),{total}=laneTally(cats),t=laneTone(cats);
- const st=lane.island={running,cats,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,total,key:`${root.dataset.key||"guide"}:${num}:${station}`,
+ const st=lane.island={running,cats,room,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,total,key:`${root.dataset.key||"guide"}:${num}:${station}`,
   prev:islandPrev(root,station,cats,t)};
  const later=(ms,fn)=>timers.push(setTimeout(()=>{if(lane.island===st)fn();},ms));
  const phase=p=>()=>{st.phase=p;jlIslandPaint(root);};
@@ -3790,37 +3791,46 @@ const specialistOf=(run,name)=>{const o=run.specialists?.outputs||{},k=Object.ke
 // The newest E2E dispatched for this head, so an E2E a specialist asked for but could not select shows whether it ran anyway.
 function headE2e(pr){
  const r=(pr?.evidence&&pr.evidence.head===pr.headRefOid?pr.evidence.dispatched||[]:[]).find(d=>!d.earlier&&/e2e/i.test(`${d.workflow} ${d.name}`));
- return !r?'not run on this head yet':r.status!=='completed'?'running on this head':r.conclusion==='success'?'ran on this head and passed':`ran on this head: ${String(r.conclusion||'failed').replaceAll('_',' ')}`;
+ const word=!r?'not run':r.status!=='completed'?'running':r.conclusion==='success'?'passed':r.conclusion==='failure'||!r.conclusion?'failed':String(r.conclusion).replaceAll('_',' ');
+ return {tone:!r?'dim':r.status!=='completed'?'run':r.conclusion==='success'?'pass':'fail',word,text:`E2E on this head ${word}`};
 }
 const clip=(s,n)=>s.length>n?`${s.slice(0,n-1)}…`:s;
 /* A specialist has three outputs: blocking findings in the code, E2E it recommends the Advisor select, and E2E it asked for
-   that no selector covers. Findings make the lane red; an unresolved E2E ask is not a code problem, so it is amber. */
+   that no selector covers. Each sits in its own slot, in the same order on every lane, so they read down like columns.
+   Findings make the lane red; an unresolved E2E ask is not a code problem, so it is amber. */
+const SLOT_ICON={find:'scan',rec:'rocket',ask:'alert'};
+// A legend above the first lane names the three columns once; each slot then needs only a count or a name.
+const SLOT_LEGEND=[['find','findings'],['rec','E2E recommended'],['ask','E2E it cannot select']];
+const slot=(k,tone,text,full,run=null)=>({k,tone,text,full,run});
+const findSlot=n=>slot('find',n?'fail':'pass',n==null?'yes':String(n),n==null?'has findings':plural(n,'finding'));
+const recSlot=ids=>ids.length?slot('rec','info',clip(ids.join(', '),22),`recommends ${ids.join(', ')}`):slot('rec','dim','—','recommends no E2E');
+const askSlot=(jobs,e2e,n=jobs.length)=>n?slot('ask','warn',jobs.length?clip(jobs.join(', '),20):String(n),`${jobs.length?`asked for ${jobs.join(', ')}`:plural(n,'E2E ask')}, which it cannot select`,{tone:e2e.tone,text:e2e.word,full:e2e.text}):slot('ask','dim','—','nothing unresolved');
+const slotsSaid=l=>l.map(x=>[x.full,x.run?.full].filter(Boolean).join(', ')).join('; ');
 function specialistSays(o,e2e){
- const n=o.findings.length;
- if(n)return {state:'fail',word:plural(n,'blocking finding'),says:clip(o.findings[0].title||'see the Advisor summary',72)};
- const jobs=[...new Set(o.unresolved.map(u=>u.job).filter(Boolean))];
- if(o.unresolved.length)return {state:'warn',word:'E2E ask unresolved',says:`no findings · wants ${jobs.join(', ')||'an E2E'}, not selectable · E2E ${e2e}`};
- if(o.recommended.length)return {state:'pass',word:'clear',says:`no findings · recommends E2E: ${clip(o.recommended.join(', '),48)}`};
- return {state:'pass',word:'clear',says:'no findings · no extra E2E needed'};
+ const n=o.findings.length,jobs=[...new Set(o.unresolved.map(u=>u.job||/`([^`]+)`/.exec(u.text)?.[1]||/\b([a-z0-9]+(?:-[a-z0-9]+){2,})\b/.exec(u.text||'')?.[1]).filter(Boolean))];
+ const slots=[findSlot(n),recSlot(o.recommended),askSlot(jobs,e2e,o.unresolved.length)];
+ return {state:n?'fail':o.unresolved.length?'warn':'pass',word:n?plural(n,'blocking finding'):o.unresolved.length?'E2E ask unresolved':'clear',slots};
 }
 /* At Review the Advisor is the station and each specialist that judged the head is a lane, saying what it found. Setup and
-   bookkeeping jobs fold into one lane, shown only when one broke or nothing else has started; the verdict comes last. */
+   bookkeeping jobs fold into one lane, shown only when one broke or nothing else has started; the verdict comes last and
+   totals the three slots. */
 function gateJobLanes(x,run,pr){
  const who=x.name.replace(/ after CI$/,''),areas=x.tally?.areas||[],asks=run.blockers?.e2e?.areas||[],e2e=headE2e(pr),list=run.jobs.list;
  const mins=j=>{const a=Date.parse(j.startedAt),b=Date.parse(j.completedAt);return Number.isFinite(a)&&Number.isFinite(b)&&b>=a?clockMins(b-a):'';};
- const end={pass:'passed',fail:'failed',skip:'skipped'};
+ const end={pass:'passed',fail:'failed',skip:'skipped'},outs=[];
  const lanes=list.filter(j=>SPECIALIST.test(j.name)).map((j,k)=>{const name=j.name.replace(/^Specialist\s*\/\s*/i,''),o=j.state==='success'&&specialistOf(run,j.name);
-  let state=JOB_STATE[j.state]||'warn',word=state==='run'?(j.state==='in_progress'?'reviewing':'queued'):state==='fail'?'did not finish':end[state]||j.state,says='';
-  if(o)({state,word,says}=specialistSays(o,e2e));
-  else if(j.state==='success'&&blockedBy(j.name,areas)){state='fail';word='blocking finding';}
-  else if(j.state==='success'&&blockedBy(j.name,asks)){state='warn';word='E2E ask unresolved';says=`no findings · E2E ${e2e}`;}
-  return {...plainLane(`${x.id}:s${k}`,name,'sparkles',state,word,`${who} specialist ${name}: ${[word,says].filter(Boolean).join(', ')}.`),says,mins:state!=='run'?mins(j):''};});
+  let state=JOB_STATE[j.state]||'warn',word=state==='run'?(j.state==='in_progress'?'reviewing':'queued'):state==='fail'?'did not finish':end[state]||j.state,slots=null;
+  if(o){outs.push(o);({state,word,slots}=specialistSays(o,e2e));}
+  else if(j.state==='success'&&blockedBy(j.name,areas)){state='fail';word='blocking finding';slots=[findSlot(null)];}
+  else if(j.state==='success'&&blockedBy(j.name,asks)){state='warn';word='E2E ask unresolved';slots=[findSlot(0),askSlot([],e2e,1)];}
+  return {...plainLane(`${x.id}:s${k}`,name,'sparkles',state,word,`${who} specialist ${name}: ${slots?slotsSaid(slots):word}.`),slots,mins:state!=='run'?mins(j):''};});
  const setup=list.filter(j=>!SPECIALIST.test(j.name)&&!VERDICT.test(j.name)),broke=setup.find(j=>JOB_STATE[j.state]==='fail'),busy=setup.find(j=>JOB_STATE[j.state]==='run');
- if(broke||!lanes.length&&setup.length)lanes.unshift({...plainLane(`${x.id}:setup`,'Setup',broke?'alert':'check',broke?'fail':busy?'run':'pass',broke?'failed':busy?'running':'done',`${who} setup`),says:broke?`${broke.name} ${String(broke.state).replaceAll('_',' ')}`:busy?busy.name:''});
+ if(broke||!lanes.length&&setup.length)lanes.unshift({...plainLane(`${x.id}:setup`,'Setup',broke?'alert':'check',broke?'fail':busy?'run':'pass',broke?'failed':busy?'running':'done',`${who} setup`),note:broke?`${broke.name} ${String(broke.state).replaceAll('_',' ')}`:busy?busy.name:''});
  const v=list.find(j=>VERDICT.test(j.name));
- if(v){const state=JOB_STATE[v.state]||'warn',t=x.tally||{},n=t.blocking||0,asked=t.e2e||0;
-  const says=state==='pass'?'no findings, no unresolved E2E':state!=='fail'?'':n?`${plural(n,'blocking finding')}${asked?` · ${plural(asked,'E2E ask')} unresolved`:''}`:asked?`no findings · ${plural(asked,'E2E ask')} unresolved · E2E ${e2e}`:String(v.state).replaceAll('_',' ');
-  lanes.push({...plainLane(`${x.id}:verdict`,'Verdict',state==='fail'?'alert':'check',state,state==='pass'?'clear':state==='fail'?'blocked':state==='run'?'judging':end[state]||v.state,`${who} verdict${says?`: ${says}`:''}.`),says,last:true});}
+ if(v){const state=JOB_STATE[v.state]||'warn',t=x.tally||{},sum=f=>outs.reduce((n,o)=>n+f(o),0),known=outs.length>0;
+  const n=known?sum(o=>o.findings.length):t.blocking||0,asked=known?sum(o=>o.unresolved.length):t.e2e||0,recs=[...new Set(outs.flatMap(o=>o.recommended))];
+  const slots=['pass','fail'].includes(state)?[findSlot(n),recSlot(recs),askSlot([],e2e,asked)]:null;
+  lanes.push({...plainLane(`${x.id}:verdict`,'Verdict',state==='fail'?'alert':'check',state,state==='pass'?'clear':state==='fail'?'blocked':state==='run'?'judging':end[state]||v.state,`${who} verdict: ${slots?slotsSaid(slots):state}.`),slots,last:true});}
  if(lanes[0])Object.assign(lanes[0],{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`});
  return lanes;
 }
@@ -4808,7 +4818,7 @@ function jlTrack({key,arcs,at,chain=false}){
    <svg class="jl-sky jl-forks" viewBox="0 0 1000 ${H}" aria-hidden="true"><path class="jl-fork" d=""/></svg>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>
-   <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
+   <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px;--room:${ist.room||210}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
    <i class="jl-pin" style="left:${stationX(at)}" aria-hidden="true"></i>
