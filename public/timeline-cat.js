@@ -69,6 +69,16 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 // Nothing pops up beside the cat: a tap plays its next trick and a double-click reads the line. Nap and sound live in
 // the menu under the timeline's Play game button.
 export const MENU=[['nap','Nap','\u{1F634}']];
+/* A line the Rounds view draws row by row, such as the one from a push up to its checks, is one rope made of pieces
+   stacked end to end at the same x. Each rope keeps its top piece as el, with every piece on el.__rope. */
+export function joinRopes(lines,{dx=1.5,gap=4}={}){
+ const out=[];
+ for(const l of [...lines].sort((a,c)=>a.top-c.top||a.x-c.x)){
+  const r=out.find(o=>o.join&&Math.abs(o.x-l.x)<=dx&&l.top<=o.bot+gap&&l.bot>=o.top-gap);
+  if(r&&l.el.classList?.contains('jl-rg-thru')){r.top=Math.min(r.top,l.top);r.bot=Math.max(r.bot,l.bot);r.parts.push(l);if(l.top<r.el.__top){r.el=l.el;r.el.__top=l.top;}continue;}
+  const o={...l,join:Boolean(l.el.classList?.contains('jl-rg-thru')),parts:[l]};l.el.__top=l.top;out.push(o);}
+ return out.map(({join,parts,...o})=>{if(join)o.el.__rope=parts.sort((a,c)=>a.top-c.top).map(p=>p.el);return o;});
+}
 export function menuMarkup({nap=false}={}){
  const item=(id,icon,label,on)=>`<button type="button" class="jl-cat-mi" role="menuitemcheckbox" aria-checked="${on}" data-do="catMenuDo" data-cat-do="${id}"><span aria-hidden="true">${icon}</span>${esc(label)}</button>`;
  return item('nap','\u{1F634}',nap?'Wake up':'Nap',nap);
@@ -262,14 +272,16 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* The timeline's upright lines, where each round starts, now and the stops, are ropes. It walks to one that runs past
     its bar, grabs it and climbs hand over hand: down, now and then up a little first, letting go to drop onto the bar
     below, or up and onto the bar above. */
- const ROPES='.jl-tl-link,.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
+ const ROPES='.jl-tl-link,.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick,.jl-rg-thru',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
  // A link between a push and its checks is drawn by its left border; the other lines by their middle.
  const lineX=(e,r)=>(e.classList.contains('jl-tl-link')?r.left:r.left+r.width/2);
- function ropeLines(){if(!sc)return [];return [...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:lineX(e,r)-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};})
+ function ropeLines(){if(!sc)return [];return joinRopes([...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:lineX(e,r)-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};}))
   .filter(r=>r.bot-r.top>60&&r.x>sc.left+CAT_W&&r.x<sc.right-CAT_W);}
+ // The pieces of one rope: its first element stands for it, the rest swing with it from its top.
+ const pieces=e=>e.__rope||[e];
  const bars=x=>all.filter(p=>!p.perch&&p.l-4<x&&p.r+4>x);
  function climb(){if(!s.surf||s.surf.perch)return false;const w=span(s.surf),y=s.surf.y;
-  const found=ropeLines().filter(r=>r.x>w.l-14&&r.x<w.r+14&&r.top<y+4).map(r=>({r,down:r.bot-y>CAT_H*.6,below:bars(r.x).filter(p=>p.y>y+20).sort((a,c)=>a.y-c.y)[0],above:bars(r.x).filter(p=>p.y<y-CAT_H&&p.y-CAT_H>r.top-4).sort((a,c)=>c.y-a.y)[0]}))
+  const found=ropeLines().filter(r=>r.x>w.l-24&&r.x<w.r+24&&r.top<y+14).map(r=>({r,down:r.bot-y>CAT_H*.6,below:bars(r.x).filter(p=>p.y>y+CAT_H).sort((a,c)=>a.y-c.y)[0],above:bars(r.x).filter(p=>p.y<y-CAT_H&&p.y-CAT_H>r.top-4).sort((a,c)=>c.y-a.y)[0]}))
    .filter(o=>o.down||o.above);
   if(!found.length)return false;const o=found[Math.floor(Math.random()*found.length)],down=o.down&&(!o.above||Math.random()<.65);
   // Down, it lets go just over the bar below, or at the rope's end and drops the rest of the way.
@@ -282,12 +294,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function swayStep(dt){if(!sway.size||!dt)return;
   for(const [e,w] of sway){if(!e.isConnected){sway.delete(e);continue;}const held=s.climb?.el===e&&s.mode==='climb',to=held?w.pull:0;
    for(let left=dt;left>1e-6;left-=SWAY.sub){const h=Math.min(SWAY.sub,left);w.om+=(-SWAY.k*(w.th-to)-SWAY.c*w.om)*h;w.th+=w.om*h;}
-   if(!held&&Math.abs(w.th)<.01&&Math.abs(w.om)<.05){e.style.rotate='';sway.delete(e);continue;}e.style.rotate=`${w.th.toFixed(3)}deg`;}}
+   if(!held&&Math.abs(w.th)<.01&&Math.abs(w.om)<.05){for(const p of pieces(e))p.style.rotate='';sway.delete(e);continue;}for(const p of pieces(e))p.style.rotate=`${w.th.toFixed(3)}deg`;}}
  const swing=(e,kick)=>{const w=sway.get(e)||{th:0,om:0,pull:0};w.om+=kick;sway.set(e,w);return w;};
  function grabRope(){const c=s.climb;if(!c||!s.surf||!c.el.isConnected){dropRope();return;}const y=s.surf.y,{bar,down,foot}=c.to,top=c.el.getBoundingClientRect().top-sc.box.top;
   // Legs: where its feet go, one after another. Going down it sometimes climbs a little way up first.
   c.legs=down?[...(Math.random()<.35&&y-top>CAT_H*1.6?[y-rand(14,Math.min(40,y-top-CAT_H))]:[]),Math.max(y+CLIMB.grip,foot)]:[bar.y];
-  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();c.el.classList.add('tl-cat-rope');swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);set('act','climb');pose('stand');
+  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();for(const p of pieces(c.el)){p.classList.add('tl-cat-rope');if(p!==c.el)p.style.transformOrigin=`50% ${(top-(p.getBoundingClientRect().top-sc.box.top)).toFixed(1)}px`;}swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);set('act','climb');pose('stand');
   voice.call('mrrp');caption(down?'Down the rope':'Up the rope',1600);}
  function climbStep(t,dt){const c=s.climb;if(!c?.legs||!c.el.isConnected){dropRope();s.mode='air';pose('jump');return;}
   const k=(t-c.t0)/1000,beat=Math.sin(k*CLIMB.pull*Math.PI),goal=c.legs[0],d=goal-b.y;
@@ -298,7 +310,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const {bar,down}=c.to,p=bar&&(all.find(q=>q.key===bar.key)||bar);dropRope();s.tilt=0;
   if(down){s.mode='air';s.surf=null;s.hop=null;b.vx=0;b.vy=0;pose('jump');caption('Wheee!',1100);voice.call('chirp');}
   else{b.y=p.y;land(p,200);caption('Made it!',1200);}}
- function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){c.el.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
+ function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){for(const p of pieces(c.el))p.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
  function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;s.fallFrom=b.y;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
@@ -559,7 +571,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!t){b.y=sc.bottom;b.vx=0;b.vy=0;return;}
   const inset=Math.min(30,(t.r-t.l)/2),to={x:Math.max(t.l+inset,Math.min(t.r-inset,b.x)),y:t.y},L=launch(b,to,{maxUp:Infinity,maxVx:Infinity});
   s.falling=false;s.hop=null;s.route=null;s.walk=null;s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('Phew!',1200);voice.call('mew');}
- function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())e.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())for(const p of pieces(e))p.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.route=null;s.walk=null;s.mode='idle';}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
  const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};

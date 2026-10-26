@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,covered,PICK_UP,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
-import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES} from '../public/timeline-cat.js';
+import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES,joinRopes} from '../public/timeline-cat.js';
 import {CUTE,CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
@@ -342,7 +342,7 @@ test('it does not hop down onto a bar its own bar covers, but drops through to t
 test('the timeline\'s upright lines are ropes: it climbs down one and drops onto the bar below, or up onto the bar above', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.ok(IDLE.some(([a,w])=>a==='rope'&&w>=20),'often');
-  assert.match(js,/const ROPES='\.jl-tl-link,\.jl-tl-push,\.jl-tl-stop,\.jl-tl-now,\.jl-tl-future-tick'/);
+  assert.match(js,/const ROPES='\.jl-tl-link,\.jl-tl-push,\.jl-tl-stop,\.jl-tl-now,\.jl-tl-future-tick,\.jl-rg-thru'/);
   assert.match(js,/\.filter\(r=>r\.bot-r\.top>60&&/,'only lines long enough to climb');
   assert.match(js,/if\(a==='rope'\)return climb\(\)\|\|walkTo\(/,'no more hanging in the air off the end of a bar');
   assert.match(js,/if\(walkTo\(Math\.max\(w\.l\+6,Math\.min\(w\.r-6,o\.r\.x\)\),TROT\)\)s\.walk\.then='climb';else grabRope\(\);/,'it walks to the rope first, even one at the very end of its bar');
@@ -365,4 +365,17 @@ test('its meows are real recordings, played a little higher or lower each time; 
   assert.match(js,/call\(n,o\)\{return Boolean\(music\?\.on&&speech\.meow\(CUTE_OF\[n\]\|\|'mew',o\)\);\}/,'every meow, mew and chirp is a recorded one');
   assert.match(v,/hup:\{[^}]*toneless:true\}/);assert.match(v,/nom:\{[^}]*toneless:true\}/);
   assert.match(v,/const voices=c\.toneless\?\[\]:/,'a hop is a breath of air and a bite a crunch');
+});
+
+test('a push line drawn row by row in Rounds is one rope the cat can climb, styled like the stations line',()=>{
+  const el=c=>({classList:{contains:k=>k===c}});
+  const a=el('jl-rg-thru'),b=el('jl-rg-thru'),c=el('jl-rg-thru'),other=el('jl-tl-push'),far=el('jl-rg-thru');
+  const ropes=joinRopes([{el:b,x:100.5,top:40,bot:80},{el:a,x:100,top:0,bot:40},{el:c,x:100,top:82,bot:120},{el:other,x:100,top:130,bot:140},{el:far,x:300,top:0,bot:30}]);
+  const thru=ropes.find(r=>r.el===a);
+  assert.deepEqual([thru.top,thru.bot],[0,120],'stacked pieces join into one rope from its top');
+  assert.deepEqual(a.__rope,[a,b,c],'every piece swings with it');
+  assert.ok(ropes.some(r=>r.el===other)&&ropes.some(r=>r.el===far),'other lines stay their own');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(js,/const ROPES='[^']*\.jl-rg-thru'/);
+  assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);
 });

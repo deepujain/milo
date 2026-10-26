@@ -2216,8 +2216,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-rg .jl-tl-seg{top:calc(6px + var(--lane,0) * 17px);height:15px;padding:0;border-radius:5px;container-type:inline-size}
 .jl-rg-push{position:absolute;top:50%;width:9px;height:9px;margin:-5px 0 0 -5px;transform:rotate(45deg);background:var(--surface);border:2px solid var(--topaz);box-sizing:border-box;z-index:3}
 .jl-rg-push.tone-pass{border-color:var(--emerald)}.jl-rg-push.tone-fail{border-color:var(--ruby)}.jl-rg-push.tone-run{border-color:var(--amethyst)}
-.jl-rg-thru{position:absolute;width:0;margin-left:-.75px;border-left:1.5px solid var(--muted);opacity:.55;z-index:2}
-.jl-rg-thru[class*=' k-']{border-left-color:var(--tl-c,var(--muted));opacity:.75}
+.jl-rg-thru{position:absolute;width:2.5px;margin-left:-1.25px;background:var(--amethyst);box-shadow:0 0 6px var(--amethyst);z-index:2;transform-origin:50% 0}
 .jl-rg-stop{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ruby);z-index:3}
 .jl-rg-stop.past{background:none;border-left:2px dashed var(--muted,#8a8a99);opacity:.7}
 .jl-rg-idle{position:absolute;top:8px;bottom:8px;border-radius:4px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--topaz) 30%,transparent) 0 4px,transparent 4px 8px)}
