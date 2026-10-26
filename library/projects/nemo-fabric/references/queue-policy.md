@@ -1,6 +1,6 @@
 # NeMo Fabric contribution queue policy
 
-kokoro provisional target and authored-open cap: 5 (shared default, not a user-selected target).
+Kokoro provisional target and authored-open cap: 5 (shared default, not a user-selected target).
 Live upstream per-author cap: unknown; no numeric limit found in inspected policy.
 Policy snapshot: 2026-10-02, main 3c437fd20a063aa73723f24842142b27e1effa8d.
 

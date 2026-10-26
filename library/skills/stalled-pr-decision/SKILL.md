@@ -13,7 +13,7 @@ approve or merge. Propose those actions for the user to confirm.
 
 ## 1. Read the whole history
 
-- Every kokoro run on the PR that kokoro supplies: what each tried, whether the
+- Every Kokoro run on the PR that Kokoro supplies: what each tried, whether the
   head changed, and the next step it left.
 - Commits and force-pushes, draft and ready transitions, and how long each state
   lasted.
@@ -58,7 +58,7 @@ Choose one decision and say why the others do not apply:
 - `wait-dependency`: name the dependency, its owner and what unblocks it.
 - `escalate-decision`: name the question, the options and a recommendation.
 - `close`: name the commit or PR that makes this one obsolete, or show that
-  maintainers could not review or help unblock it: kokoro's history shows several
+  maintainers could not review or help unblock it: Kokoro's history shows several
   Reload, Goal or Repair runs on the same head with nothing pushed, or nothing has
   happened on GitHub for weeks; the PR visibly needed a maintainer (a review
   request, a question, or a maintainer-only step such as approving its workflow
@@ -78,7 +78,7 @@ author, the decision still needs another reviewer.
 
 A review request reads like one a colleague would send: what is ready, what the
 change does, and where to look. The PR description says what changed and why,
-and the PR page shows every check, so the request repeats neither. kokoro
+and the PR page shows every check, so the request repeats neither. Kokoro
 writes the request from the PR and its checks; the decision adds one sentence
 of focus:
 

@@ -1,13 +1,13 @@
 # Project Contribution Limits
 
 This registry is the default authored-open-PR target and cap for supported
-kokoro projects. It was refreshed from public repository policy on 2026-09-16.
+Kokoro projects. It was refreshed from public repository policy on 2026-09-16.
 Always recheck the selected repository's live policy before publication; a
 repository-specific live cap overrides this registry when lower.
 
-| Project | Repository | kokoro target/cap | Live upstream per-author cap | Evidence |
+| Project | Repository | Kokoro target/cap | Live upstream per-author cap | Evidence |
 | --- | --- | ---: | --- | --- |
-| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from kokoro by user decision 2026-09-30 |
+| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Kokoro by user decision 2026-09-30 |
 | AIQ | NVIDIA-AI-Blueprints/aiq | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
 | Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
 | Gateway API | kubernetes-sigs/gateway-api | 1 | Unknown; recommends one change at a time | AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
@@ -18,19 +18,19 @@ repository-specific live cap overrides this registry when lower.
 | Hermes Agent | NousResearch/hermes-agent | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no per-author cap |
 | Inspect AI | UKGovernmentBEIS/inspect_ai | 4 | None stated | Upstream removed its former cap; accepted-issue policy still applies |
 | Inspect Petri | meridianlabs-ai/inspect_petri | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
-| Inspect Evals | UKGovernmentBEIS/inspect_evals | 5 | Unknown | kokoro default; dashboard restored by user decision 2026-10-16. Upstream accepts PRs only from contributors listed in `APPROVED_CONTRIBUTORS.md`; check eligibility before any launch. |
-| Kubernetes | kubernetes/kubernetes | 5 | Unknown | kokoro default; AGENTS.md and CONTRIBUTING.md inspected 2026-10-21; delegated community policy and full Prow requirements unverified. Bootstrap only, local preparation; no publication or schedule authorized. |
+| Inspect Evals | UKGovernmentBEIS/inspect_evals | 5 | Unknown | Kokoro default; dashboard restored by user decision 2026-10-16. Upstream accepts PRs only from contributors listed in `APPROVED_CONTRIBUTORS.md`; check eligibility before any launch. |
+| Kubernetes | kubernetes/kubernetes | 5 | Unknown | Kokoro default; AGENTS.md and CONTRIBUTING.md inspected 2026-10-21; delegated community policy and full Prow requirements unverified. Bootstrap only, local preparation; no publication or schedule authorized. |
 | Leaflet | Leaflet/Leaflet | 5 | Unknown | No lower public cap found |
 | Megatron-LM | NVIDIA/Megatron-LM | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | NAT | NVIDIA/NeMo-Agent-Toolkit | 5 | Unknown | `docs/source/resources/contributing/index.md` and `AGENTS.md` have no numeric cap; checked 2026-09-17 |
-| NeMo Fabric | NVIDIA/NeMo-Fabric | untracked | Unknown | No contributions; hidden from kokoro by user decision 2026-10-02. CONTRIBUTING.md restricts PR creation to approved developers; external work needs maintainer adoption. |
+| NeMo Fabric | NVIDIA/NeMo-Fabric | untracked | Unknown | No contributions; hidden from Kokoro by user decision 2026-10-02. CONTRIBUTING.md restricts PR creation to approved developers; external work needs maintainer adoption. |
 | NemoClaw | NVIDIA/NemoClaw | 10 | 10 for {{you.github}} in `.github/pr-limits.json`, checked 2026-10-04; recheck before publication | User-configured target/cap 2026-10-04. Contributions resumed by user request 2026-09-29. Launch selected eligible issues and repair existing PRs; honor live author limits and repository gates. |
 | OpenClaw | openclaw/openclaw | 0 new; repair only | 20 | Cold vault, user decision 2026-09-25: excluded from Train/Launch; repair existing active PRs only. |
-| PyTorch | pytorch/pytorch | 20 | Unknown | kokoro PyTorch adapter sets 20; live contribution guide has no numeric author cap |
-| REA | morluto/rea | 5 | Unknown | kokoro default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |
+| PyTorch | pytorch/pytorch | 20 | Unknown | Kokoro PyTorch adapter sets 20; live contribution guide has no numeric author cap |
+| REA | morluto/rea | 5 | Unknown | Kokoro default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |
 | SkillSpector | NVIDIA/SkillSpector | 10 | Unknown | User-configured target/cap; no lower public cap found |
 | SkillEvaluator | NVIDIA/SkillEvaluator | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
-| Slurm | SchedMD/slurm | untracked | Unknown | Contributions are SchedMD Bugzilla patches that need a login to list; hidden from kokoro by user decision 2026-09-30 |
+| Slurm | SchedMD/slurm | untracked | Unknown | Contributions are SchedMD Bugzilla patches that need a login to list; hidden from Kokoro by user decision 2026-09-30 |
 | ts-mono | meridianlabs-ai/ts-mono | 0 new; repair only | Unknown | Cold vault, user decision 2026-09-25: former target 10 inactive; excluded from Train/Launch; repair existing active PRs only. |
 
 `oss-contribution-readme` is a documentation/template adapter, not a repository

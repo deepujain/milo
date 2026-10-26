@@ -60,12 +60,12 @@ fi
 
 if ! python3 -B "$root/scripts/kokoro-graph.py" validate \
   "$root/workflows/kokoro-delivery.json" >/dev/null; then
-  echo "invalid canonical kokoro workflow" >&2
+  echo "invalid canonical Kokoro workflow" >&2
   errors=1
 fi
 
 if ! python3 -B -m unittest discover -s "$root/tests" >/dev/null 2>&1; then
-  echo "kokoro graph runtime tests failed" >&2
+  echo "Kokoro graph runtime tests failed" >&2
   errors=1
 fi
 
@@ -113,4 +113,4 @@ if ((errors)); then
   exit 1
 fi
 
-echo "kokoro skill layout verified."
+echo "Kokoro skill layout verified."

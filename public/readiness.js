@@ -134,7 +134,7 @@ function rabbitRow(pr,facts){
  const current=reviews.find(r=>r.commit?.oid===pr.headRefOid&&written(r)),earlier=reviews.find(written)||reviews[0];
  const status=facts.rabbit,seen=Boolean(status||reviews.length||(pr.statusCheckRollup||[]).some(c=>rabbitName(c.name||c.context)));
  if(!seen&&facts.coderabbitConfig===false)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:pr.baseRefName?`Not used on ${pr.baseRefName}: no CodeRabbit config on that branch and no activity on this PR.`:'No CodeRabbit config or activity in this repository.'};
- if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so kokoro cannot tell whether CodeRabbit applies.'};
+ if(!seen&&facts.coderabbitConfig==null)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'unknown',draft:'unknown',after:'unknown',state:'needs-assessment',reason:'The repository config could not be read, so Kokoro cannot tell whether CodeRabbit applies.'};
  const skipped=/skip/i.test(status?.description||'');
  // CodeRabbit auto-reviews only PRs into the default branch unless configured otherwise; a stacked PR's skip is final.
  const offBase=facts.defaultBranch&&pr.baseRefName&&pr.baseRefName!==facts.defaultBranch;
@@ -189,7 +189,7 @@ function findingsRow(pr,facts){
 
 function promotionRow(pr,facts){
  let wf=facts.readyWorkflows;
- if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so kokoro cannot tell what starts on promotion.'};
+ if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so Kokoro cannot tell what starts on promotion.'};
  if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:'No workflow listens for the ready_for_review event.'};
  const names=wf.map(w=>w.name);
  if(pr.isDraft)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',applicabilityReason:'These workflows list ready_for_review in their triggers.',draft:'none',after:'required',state:'pending',tally:{passed:0,failed:0,total:names.length,waiting:names.length},reason:`Starts when marked ready: ${names.join(', ')}. Other workflows do not rerun on promotion.`};
@@ -287,7 +287,7 @@ export function readiness(pr,facts={}){
  // An advisory row is advice the author may leave open, so nothing waits on it.
  const done=r=>r.state==='passed'||r.state==='advisory'||r.kind==='checks'&&r.state==='skipped';
  const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
- // Promotion is kokoro's own step, so a promotable draft is described by what decides it afterwards.
+ // Promotion is Kokoro's own step, so a promotable draft is described by what decides it afterwards.
  const later=pr.isDraft?afterGate.find(r=>BAD.includes(r.state)):null;
  const waiting=draftGate.filter(r=>WAIT.includes(r.state));
  const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'||r.draft==='advisory'&&r.after==='qualification'):[];
@@ -299,16 +299,16 @@ export function readiness(pr,facts={}){
  else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Needs assessment':'Checks running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
  else if(pr.isDraft){const next=deferred.filter(r=>!BAD.includes(r.state));
   summary=later?{state:'eligible',tone:'ruby',label:'Blocked',detail:`${later.name}: ${later.reason}${unread}`,owner:later.owner||null,gate:later.id,gateName:later.name}
-   :{state:'eligible',tone:'amethyst',label:'Not ready yet',detail:`${next.length?`Still to run: ${next.map(r=>r.name).join(', ')}.`:'Every gate kokoro read passed on this head.'}${unread}`};}
+   :{state:'eligible',tone:'amethyst',label:'Not ready yet',detail:`${next.length?`Still to run: ${next.map(r=>r.name).join(', ')}.`:'Every gate Kokoro read passed on this head.'}${unread}`};}
  else{
   const open=afterGate.filter(r=>!done(r));
   const asked=askedOf(pr),human=rows.find(r=>r.id==='human');
   // Changes asked for on an earlier commit that this head answers: the gates are clear, but the reviewer has to look again.
   const again=human?.state==='failed'?(human.changers?.length?human.changers:['a reviewer']):null,askedAgain=again&&again.some(l=>asked.includes(l));
   summary=open.length?{state:'review-running',label:'Not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
-   :again?{state:'handoff',label:askedAgain?'Re-review requested':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),detail:`Every other gate kokoro read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':'. Reply to each point, then request a re-review.'}${unread}`}
-   :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every gate kokoro read passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
-   :{state:'handoff',label:'Human-review handoff ready',detail:`Every gate kokoro read passed on this head. Human review is next.${unread}`};
+   :again?{state:'handoff',label:askedAgain?'Re-review requested':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),detail:`Every other gate Kokoro read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':'. Reply to each point, then request a re-review.'}${unread}`}
+   :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every gate Kokoro read passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
+   :{state:'handoff',label:'Human-review handoff ready',detail:`Every gate Kokoro read passed on this head. Human review is next.${unread}`};
  }
  if(pr.state==='OPEN'||!pr.state)summary.facets=facets(pr,rows);
  return {head:pr.headRefOid||'',base:{ref:pr.baseRefName||'',sha:pr.baseRefOid||''},fetchedAt:facts.fetchedAt||'',summary,rows,

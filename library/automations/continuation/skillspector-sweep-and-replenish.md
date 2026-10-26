@@ -1,8 +1,8 @@
 # SkillSpector sweep and replenish (scheduled)
 
-This is a `kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete kokoro sweep and replenish for **skillspector**.
+Run a complete Kokoro sweep and replenish for **skillspector**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:

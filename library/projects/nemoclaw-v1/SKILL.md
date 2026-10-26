@@ -7,7 +7,7 @@ description: Orchestrate contributions to NVIDIA/NemoClaw's v1 Rust and OpenTofu
 
 Canonical repository: https://github.com/NVIDIA/NemoClaw
 Target branch: `v1`
-kokoro discovery: branch project
+Kokoro discovery: branch project
 
 This is a distinct branch project. The dashboard shows it as its own NemoClaw
 v1 card, scoped to PRs whose base is `v1`; the NemoClaw card keeps PRs into the
@@ -15,9 +15,9 @@ default branch. A run started from this card is scoped to v1. Its Issues tab
 lists issues labeled `v1`, its Review tab review requests on PRs into `v1`, and
 its Receipts PRs merged into `v1`; the NemoClaw card leaves all three out.
 
-kokoro issue label: v1
-kokoro E2E checks: Lifecycle, Live / Docker, Live / Kind
-kokoro E2E selection: Rust desired-state / plan / Select checks
+Kokoro issue label: v1
+Kokoro E2E checks: Lifecycle, Live / Docker, Live / Kind
+Kokoro E2E selection: Rust desired-state / plan / Select checks
 
 v1 has no Advisor gate and no dispatched E2E. Its E2E runs inside CI: on PR
 open, reopen and push, `plan / Select checks` picks the suites from the changed
@@ -80,7 +80,7 @@ For deeper judgment, read the available personal skills directly:
 
 These local references are optional on another host; if absent, report the
 missing reference and use live repository contracts. Do not reconstruct or
-vendor kokoro inside the target checkout.
+vendor Kokoro inside the target checkout.
 
 ## Select work
 
@@ -141,7 +141,7 @@ one stream is blocked. Status/diagnosis alone stays read-only.
 
 ## Readiness categories
 
-Build the current kokoro matrix with these branch-owned categories, refining
+Build the current Kokoro matrix with these branch-owned categories, refining
 them from live policy: scope/overlap, native checks by platform, image checks by
 architecture, dependency policy and applicable helper checks, documentation
 validation, changed-boundary live qualification, exact-head review/findings,
@@ -150,14 +150,14 @@ unconfigured job is not automatically a required gate. The bootstrap snapshot
 is not the effective ruleset; discover actual requirements for each PR.
 
 Append the shared universal tail, including RFR, RFM, Overall Status and Next
-Action Item, and validate using kokoro's current output contract. RFR is not
+Action Item, and validate using Kokoro's current output contract. RFR is not
 approval or merge. A passing job does not erase findings; a worker exit does
 not prove contribution delivery.
 
 ## Invocation
 
-Use `kokoro status nemoclaw-v1`, `kokoro repair nemoclaw-v1`,
-`kokoro launch nemoclaw-v1 next`, `kokoro learn nemoclaw-v1`, or
-`kokoro train nemoclaw-v1` in chat. Goal and Autopilot with a v1 PR URL route
+Use `Kokoro status nemoclaw-v1`, `Kokoro repair nemoclaw-v1`,
+`Kokoro launch nemoclaw-v1 next`, `Kokoro learn nemoclaw-v1`, or
+`Kokoro train nemoclaw-v1` in chat. Goal and Autopilot with a v1 PR URL route
 here after base verification. Preserve each command's canonical scope and the
 user's existing authorization; do not execute examples while reading this file.

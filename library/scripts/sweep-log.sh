@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Append a line to the kokoro sweep output log (human-readable verification).
+# Append a line to the Kokoro sweep output log (human-readable verification).
 # Usage: sweep-log.sh <project> <message>
 #        sweep-log.sh --push <project> <message>   # marks a git push (high visibility)
 set -euo pipefail

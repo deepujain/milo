@@ -1,10 +1,13 @@
-# kokoro
+# Kokoro
 
-![kokoro](docs/screenshots/kokoro.png)
+**Kokoro** (心, Japanese): heart, mind and spirit; the core of a thing.<br>
+Pronounced *KOH-koh-roh* (/ko̞ko̞ɾo̞/), three even syllables with a light tapped *r*.
+
+![Kokoro](docs/screenshots/kokoro.png)
 
 **AI Agentic Engineering.**
 
-kokoro brings your projects, pull requests and engineering skills into one
+Kokoro brings your projects, pull requests and engineering skills into one
 place. It helps you pick the next contribution, review and repair changes, and
 follow each PR to main with evidence from GitHub.
 
@@ -17,7 +20,7 @@ commands** to do the work with your coding agent. Both share one skill library.
 | Best for | Browsing projects, watching PRs, reading skills | Onboarding, reviewing, repairing and creating contributions |
 | Account | Your GitHub CLI and Codex or Cursor sign-ins | Your agent's own account and model |
 
-kokoro has no model subscription of its own. Work runs on the agent and
+Kokoro has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
 
 ## Web interface
@@ -81,7 +84,7 @@ column with the stations as rows.
 
 ### PR reviews
 
-The Review tab lists PRs that request your review. kokoro reviews them and
+The Review tab lists PRs that request your review. Kokoro reviews them and
 drafts the comment; you decide what gets posted.
 
 ![Workspace Review tab](docs/screenshots/workspace-review.png)
@@ -89,7 +92,7 @@ drafts the comment; you decide what gets posted.
 - **Mode:** **Autopilot** posts its decision, **Copilot** drafts it for you, **Off** only notifies.
 - **Review as:** Sr. Software Engineer or Principal Engineer, or **Auto** to pick by risk.
 - **Journey:** Requested, Checkout, PR gates, Code review, Reproduce & verify, Agent Decision, Human in Loop and Outcome.
-- **Posting:** Comment, Request changes or Approve. kokoro rereads the PR first and refuses if the head changed.
+- **Posting:** Comment, Request changes or Approve. Kokoro rereads the PR first and refuses if the head changed.
 
 It never approves or merges your own PRs.
 
@@ -119,7 +122,7 @@ journey, report and **Stop**, or download its report and full log.
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse kokoro's guidance and each project's adapter and skills.
+- **Skills:** browse Kokoro's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
@@ -183,19 +186,19 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 
 ```sh
 git clone https://github.com/deepujain/kokoro.git
-cd kokoro
+cd Kokoro
 npm start
 ```
 
 Open [localhost:4317](http://localhost:4317). There are no npm dependencies or
 build steps.
 
-A fresh install opens **Set up kokoro**: tools, agent, git identity, checkout
+A fresh install opens **Set up Kokoro**: tools, agent, git identity, checkout
 folder and projects. Your answers stay in local state. Set `KOKORO_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
-kokoro writes the project's adapter; it does not start a contribution.
+Kokoro writes the project's adapter; it does not start a contribution.
 
 ## How runs work
 
@@ -203,29 +206,29 @@ kokoro writes the project's adapter; it does not start a contribution.
 - Reload and Explain are read-only. Other actions prepare work locally and push only when you allow it for that run.
 - Repairs run in isolated worktrees, so your local changes are safe.
 - Up to three agents run at once. Stop interrupts a run.
-- kokoro never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
+- Kokoro never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
 ## Chat commands
 
-Load [the kokoro skill](SKILL.md) into your coding agent. The agent needs the
-kokoro library, the target checkout and GitHub tools.
+Load [the Kokoro skill](SKILL.md) into your coding agent. The agent needs the
+Kokoro library, the target checkout and GitHub tools.
 
 | Command | What it does |
 | --- | --- |
-| `kokoro autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
-| `kokoro loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
-| `kokoro chain <parent PR> <child PR>` | Works dependent PRs in order. |
-| `kokoro bootstrap <project> <repo URL>` | Writes the project adapter. |
-| `kokoro repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
-| `kokoro launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
-| `kokoro learn <project>` | Studies PR outcomes and improves project guidance. |
-| `kokoro status <project>` | Reads live PR, CI and review state. Changes nothing. |
-| `kokoro train <project>` | One Repair, Learn and Launch cycle. |
+| `Kokoro autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
+| `Kokoro loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
+| `Kokoro chain <parent PR> <child PR>` | Works dependent PRs in order. |
+| `Kokoro bootstrap <project> <repo URL>` | Writes the project adapter. |
+| `Kokoro repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
+| `Kokoro launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
+| `Kokoro learn <project>` | Studies PR outcomes and improves project guidance. |
+| `Kokoro status <project>` | Reads live PR, CI and review state. Changes nothing. |
+| `Kokoro train <project>` | One Repair, Learn and Launch cycle. |
 
 ```text
-kokoro bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
-kokoro launch airflow next
-kokoro loop https://github.com/owner/repo/pull/123
+Kokoro bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+Kokoro launch airflow next
+Kokoro loop https://github.com/owner/repo/pull/123
 ```
 
 For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SKILL.md).

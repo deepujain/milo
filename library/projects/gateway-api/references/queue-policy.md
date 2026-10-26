@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 1
 Repository or contributor maximum: unknown (no numeric hard cap found)
-Configured by: conservative initial kokoro cap derived from upstream AI-POLICY.md
+Configured by: conservative initial Kokoro cap derived from upstream AI-POLICY.md
 recommendation to start with small changes and one requested change at a time;
 this is a local operating choice, not an upstream numeric prohibition.
 Refresh trigger: before every Launch or Train and whenever contribution policy changes.

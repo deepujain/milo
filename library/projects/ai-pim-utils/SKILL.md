@@ -15,7 +15,7 @@ Snapshot: 2026-09-23, main at 88d0231fac4dcd167f3b85923dfad45b386382cb.
 Canonical repository: https://gitlab-master.nvidia.com/ai-cli/ai-pim-utils
 Local checkout: {{you.checkouts}}/ai-pim-utils
 
-Read the [shared contribution protocol](../../references/contribution-quality.md). Read the [bootstrap report](references/bootstrap-report.md) only when refreshing this adapter or when a decision needs its source evidence. This internal profile is locally excluded from Git; do not publish it to the public kokoro repository.
+Read the [shared contribution protocol](../../references/contribution-quality.md). Read the [bootstrap report](references/bootstrap-report.md) only when refreshing this adapter or when a decision needs its source evidence. This internal profile is locally excluded from Git; do not publish it to the public Kokoro repository.
 
 ## Status and scope
 

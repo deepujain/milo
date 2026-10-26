@@ -152,7 +152,7 @@ were not performed because bootstrap does not select or start contributions.
 No candidate is declared available. Sampled PRs show active watch storage and
 workload-aware scheduler redesign; refresh affected paths before work.
 
-Configured kokoro target/cap: default 5 under shared queue policy; no user-selected
+Configured Kokoro target/cap: default 5 under shared queue policy; no user-selected
 custom target. Upstream per-author numeric cap unknown; no numeric cap found in
 inspected root guidance. This is not a claim that delegated rules have no cap.
 No contribution launch or recurring schedule was authorized.

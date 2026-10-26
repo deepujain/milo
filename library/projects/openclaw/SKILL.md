@@ -12,11 +12,11 @@ description: >-
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then kokoro common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only kokoro deltas.
+skill, then this adapter, then Kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Kokoro deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current kokoro command does not allow.
+write the current Kokoro command does not allow.
 
 - **Triage:** `.agents/skills/tag-duplicate-prs-issues` (overlap check), `.agents/skills/clawsweeper`, `.agents/skills/security-triage`; `skills/gh-issues` for candidate selection only
 - **Research:** `.agents/skills/openclaw-debugging`
@@ -28,8 +28,8 @@ write the current kokoro command does not allow.
 ## Cold vault: repair only
 
 User decision, 2026-09-25: put OpenClaw in the cold vault, stop new PRs, and remove it from
-Train and Launch. Keep existing authored open PRs in `kokoro repair all` and
-`kokoro repair openclaw`. This overrides the contribution recipes below.
+Train and Launch. Keep existing authored open PRs in `Kokoro repair all` and
+`Kokoro repair openclaw`. This overrides the contribution recipes below.
 
 - Exclude OpenClaw from `train all`, `launch all`, and their aliases. A generic
   Train or Launch request does not re-enable it.
@@ -173,7 +173,7 @@ Keep it concise, factual, and command/evidence driven, following recent merged P
 - `## Risk` / `## Risks`
 - optional `## Current review state` when the branch has a known proof gap, unrelated CI failure, or maintainer-only decision still pending
 
-See [PR body detail](references/lessons.md#pr-body-detail) for section content. Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use the kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
+See [PR body detail](references/lessons.md#pr-body-detail) for section content. Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use the Kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 
 ## Existing PR: user gives URL -> take actions
 

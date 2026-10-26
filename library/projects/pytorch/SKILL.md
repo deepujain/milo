@@ -36,11 +36,11 @@ PyTorch uses GitHub pull requests. If the user says "MR", treat it as a GitHub P
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then kokoro common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only kokoro deltas.
+skill, then this adapter, then Kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Kokoro deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current kokoro command does not allow.
+write the current Kokoro command does not allow.
 
 - **Triage:** `.claude/skills/triaging-issues`, `.claude/skills/distributed-triage` (label meaning only)
 - **Research:** `.claude/skills/scrub-issue`, `.claude/skills/aoti-debug`

@@ -97,7 +97,7 @@ Use an allowed completion comment to tell reviewers only the material final resu
 **Style rules for PR comments:**
 - 2-4 sentences max. No walls of text.
 - Sound like a human, not a changelog.
-- Before posting a PR comment or review reply, run the final text through the kokoro `humanizer` skill and preserve the same issue number, commands, and test evidence.
+- Before posting a PR comment or review reply, run the final text through the Kokoro `humanizer` skill and preserve the same issue number, commands, and test evidence.
 - A little humor is fine ("should be good to go", "back in business", etc.)
 - Keep the comment reviewer-facing: summarize only the material final change, the relevant passing validation, and the precise human action now possible. Save intermediate progress and unrelated local failures for the private task receipt or chat handoff, not the GitHub comment.
 - Do not narrate reviewer ownership in the comment. Avoid phrases like "maintainer-requested", "reviewer-requested", "per review", or "addressed X's feedback" unless the reviewer explicitly asked for public attribution. Just state the change directly.

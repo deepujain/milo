@@ -29,7 +29,7 @@ test('a saved checkout deleted by cleanup is found again or cloned fresh',async(
   assert.match(notes[0],/no longer exists/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test('a fresh clone goes under the worktree folder next to the project worktrees, and an older kokoro clone is reused',async()=>{
+test('a fresh clone goes under the worktree folder next to the project worktrees, and an older Kokoro clone is reused',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'kokoro-checkout-'));
  try{
   const wt=join(dir,'worktrees'),calls=[],has=new Set();

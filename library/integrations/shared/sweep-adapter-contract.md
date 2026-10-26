@@ -1,6 +1,6 @@
 # Sweep runtime adapter contract
 
-A coding-agent integration must preserve kokoro's shared lifecycle while
+A coding-agent integration must preserve Kokoro's shared lifecycle while
 adapting execution, permissions, isolation, and monitoring to its host.
 
 ## Required operations

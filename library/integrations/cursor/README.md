@@ -1,6 +1,6 @@
 # Cursor integration
 
-This integration maps kokoro project sweeps onto Cursor local subagents,
+This integration maps Kokoro project sweeps onto Cursor local subagents,
 workspace permissions, and sandboxed tool execution.
 
 ## Installation
@@ -11,7 +11,7 @@ Run the idempotent workspace installer:
 ./integrations/cursor/scripts/install-workspace-policy.sh /path/to/workspace
 ```
 
-It installs the always-applied sweep rule and merges the kokoro allow/block
+It installs the always-applied sweep rule and merges the Kokoro allow/block
 instructions into `.cursor/permissions.json` without discarding existing
 workspace permissions. `scripts/bootstrap-project.sh` runs this installer
 automatically for the parent workspace; pass an explicit third argument or set

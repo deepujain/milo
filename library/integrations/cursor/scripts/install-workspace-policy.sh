@@ -69,4 +69,4 @@ finally:
         os.unlink(temporary_path)
 PY
 
-echo "installed Cursor kokoro policy in $cursor_dir"
+echo "installed Cursor Kokoro policy in $cursor_dir"

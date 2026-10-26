@@ -11,8 +11,8 @@ const prs=[{id:'p1',repo:'NVIDIA/NemoClaw',number:12490,url:'https://github.com/
 
 test('a run is filed under each PR it names, or under the project when it names none',()=>{
  assert.deepEqual(runTargets({prIds:['p1','p2']},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'12490'},{project:'nvidia--nemoclaw',pr:'12491'}]);
- assert.deepEqual(runTargets({reviewUrls:['https://github.com/NVIDIA/NemoClaw/pull/12763'],command:'kokoro review https://github.com/NVIDIA/NemoClaw/pull/12763'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'12763'}]);
- assert.deepEqual(runTargets({scope:['NVIDIA/NemoClaw'],command:'kokoro status NemoClaw'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'project'}]);
+ assert.deepEqual(runTargets({reviewUrls:['https://github.com/NVIDIA/NemoClaw/pull/12763'],command:'Kokoro review https://github.com/NVIDIA/NemoClaw/pull/12763'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'12763'}]);
+ assert.deepEqual(runTargets({scope:['NVIDIA/NemoClaw'],command:'Kokoro status NemoClaw'},{prs,projects}),[{project:'nvidia--nemoclaw',pr:'project'}]);
  assert.equal(runWord({kind:'command',action:'goal'}),'goal');
  assert.equal(runWord({kind:'review',action:'status'}),'review');
  assert.equal(runWord({kind:'command',action:'learn',intent:'self-improve'}),'self-improve');
@@ -39,7 +39,7 @@ test('runs are archived as project/pr/date/action-n with the log, report and run
 test('self-improve takes one landed PR and points the agent at its archive',async()=>{
  const spec=commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p1'],intent:'self-improve'},projects,'',prs);
  assert.equal(spec.selfImprove,true);
- assert.equal(spec.display,'kokoro self-improve https://github.com/NVIDIA/NemoClaw/pull/12490');
+ assert.equal(spec.display,'Kokoro self-improve https://github.com/NVIDIA/NemoClaw/pull/12490');
  assert.equal(spec.standing,null);
  assert.throws(()=>commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p2'],intent:'self-improve'},projects,'',prs),/one landed PR/);
  assert.throws(()=>commandSpec({command:'repair',target:'nvidia--nemoclaw',prIds:['p2'],intent:'self-improve'},projects,'',prs),/one landed PR/);
@@ -50,7 +50,7 @@ test('self-improve takes one landed PR and points the agent at its archive',asyn
  const text=selfImprovePrompt(dir,prs[0],'/kokoro',{timeline:join(dir,'timeline.json'),rollup:'/data/learning/nvidia--nemoclaw.jsonl'});
  assert.match(text,/has merged/);assert.match(text,/continuous-learning\.md/);assert.match(text,/kokoro-learn/);
  assert.match(text,/timeline\.json first/);assert.match(text,/nvidia--nemoclaw\.jsonl/);
- for(const lens of [/Stalemates/,/Early hand-backs/,/Unbatched repairs/,/Speed is the lesson/,/engine \(kokoro's own Goal behavior/,/Findings \(one line each: problem, recommended fix/,/what its fix saves/,/savesTokens/,/under a tenth of its finding's cost/,/Never change kokoro's code/])assert.match(text,lens);
+ for(const lens of [/Stalemates/,/Early hand-backs/,/Unbatched repairs/,/Speed is the lesson/,/engine \(Kokoro's own Goal behavior/,/Findings \(one line each: problem, recommended fix/,/what its fix saves/,/savesTokens/,/under a tenth of its finding's cost/,/Never change Kokoro's code/])assert.match(text,lens);
  assert.match(selfImprovePrompt(dir,prs[0],'/kokoro'),/could not build a timeline/);
  assert.doesNotMatch(text,/\u2014/);
 });
@@ -61,7 +61,7 @@ test('Self-improve only analyzes, and the user applies the fixes they pick in a 
  const fix={fix:'engine',problem:'Goal sat idle after a push',proposal:'Resume the Goal when checks finish',file:'server.js',evidence:'run 3'};
  const spec=commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p1'],intent:'self-apply',fixes:[fix,{...fix,fix:'library',file:'',evidence:''}]},projects,'',prs);
  assert.equal(spec.selfApply,true);assert.equal(spec.selfImprove,false);assert.equal(spec.fixes.length,2);
- assert.equal(spec.display,'kokoro self-improve apply https://github.com/NVIDIA/NemoClaw/pull/12490');
+ assert.equal(spec.display,'Kokoro self-improve apply https://github.com/NVIDIA/NemoClaw/pull/12490');
  for(const bad of [[],[{...fix,fix:'none'}],[{...fix,proposal:''}],Array(11).fill(fix)])assert.throws(()=>commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p1'],intent:'self-apply',fixes:bad},projects,'',prs),/1 to 10 fixes/);
  assert.throws(()=>commandSpec({command:'learn',target:'nvidia--nemoclaw',prIds:['p2'],intent:'self-apply',fixes:[fix]},projects,'',prs),/one landed PR/);
  const apply=selfApplyPrompt(prs[0],'/kokoro',spec.fixes);

@@ -50,8 +50,8 @@ if(name==='gh') {
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
  try {
- for(let i=0;i<100&&!output.includes('kokoro is ready');i++)await sleep(20);
- assert.match(output,/kokoro is ready/);
+ for(let i=0;i<100&&!output.includes('Kokoro is ready');i++)await sleep(20);
+ assert.match(output,/Kokoro is ready/);
  assert.equal((await request('/api/settings',{}, {Origin:'https://untrusted.test'})).status,403);
  assert.equal((await request('/.kokoro/state.json')).status,404);
  assert.equal((await request('/api/prs',{url:'https://untrusted.test/repo/pull/7'})).status,400);
@@ -133,7 +133,7 @@ if(name==='gh') {
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
  assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
- assert.match(cursors[0].args.at(-1),/kokoro review worker/);
+ assert.match(cursors[0].args.at(-1),/Kokoro review worker/);
  assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
  assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}

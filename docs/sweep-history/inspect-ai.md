@@ -110,7 +110,7 @@ Dated sweep-state records moved from `library/projects/inspect-ai/references/que
 - **Learn:** upstream commit `cf70b2404` explicitly removed the former
   per-author open-PR cap when the qualified-or-accepted gate replaced the
   established-contributor path. Updated the project skill and this policy to
-  distinguish the configured kokoro target of 4 from upstream contributor
+  distinguish the configured Kokoro target of 4 from upstream contributor
   policy. Recent #5240 repeats the accepted-issue gate; #5206 and this run's
   CI repair reinforce the existing `## Unreleased` rule.
 - **Replenish:** no qualified contribution was opened after rechecking all 22

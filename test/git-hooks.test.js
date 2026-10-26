@@ -60,7 +60,7 @@ test('Commit and Push stations carry the hooks git runs at each, with no PR stat
   assert.doesNotMatch(app,/\['pr','PR','pushed'\]/,'there is no PR station');
   assert.doesNotMatch(app,/'Pre-commit','checks/,'local checks are lanes at Repair, not a station of their own');
   assert.match(app,/const JS=\{issue:0,change:1,local:1,commit:2,/);
-  assert.match(app,/const locals=localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks kokoro has no record of are left out of Live');
+  assert.match(app,/const locals=localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks Kokoro has no record of are left out of Live');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/hooks:facts\.hooks\?\?null/,'the stored readiness carries the hook config to the browser');
 });
@@ -165,7 +165,7 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   const src=/const TURN_PAUSE=[^\n]*\nfunction noCodeTurn[\s\S]*?\n return [^\n]*\}\n/.exec(app)[0];
   const noCode=new Function(src+'return noCodeTurn;')();
   const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
-  const dispatch={status:'running',progress:[p(10,'review','Round 2 of 12: resumed'),p(20,'checks','Dispatched [E2E run 1]'),p(30,'checks','Waiting for the dispatched E2E. The agent is paused; kokoro checks GitHub')]};
+  const dispatch={status:'running',progress:[p(10,'review','Round 2 of 12: resumed'),p(20,'checks','Dispatched [E2E run 1]'),p(30,'checks','Waiting for the dispatched E2E. The agent is paused; Kokoro checks GitHub')]};
   assert.equal(noCode(dispatch,10,Infinity),true);
   const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
   assert.equal(noCode(repair,10,Infinity),false);
@@ -194,7 +194,7 @@ test('a Launch stage bar ends when the agent pauses after its push and the next 
   const pause=/const TURN_PAUSE=[^\n]*\n/.exec(app)[0],fn=/function tlStages\(run,now\)\{[\s\S]*?\n return out;\n\}\n/.exec(app)[0];
   const tlStages=new Function('ISSUE_STAGE',pause+fn+'return tlStages;')({review:['i','reading the issue'],repair:['c','implementing'],checks:['l','testing locally']});
   const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
-  const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; kokoro checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
+  const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; Kokoro checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
   const segs=tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]);
   assert.deepEqual(segs.slice(-2),[['checks',30,40],['wait',40,100]],'testing locally stops at the pause');
   run.progress.push(p(60,'review','Round 6 of 12: resumed'),p(70,'repair','Fixing again'));

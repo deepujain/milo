@@ -71,7 +71,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
- assert.match(server,/Parallel agents: other kokoro agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
+ assert.match(server,/Parallel agents: other Kokoro agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
 test('full access drops the sandbox only for write runs the user opted into',async()=>{

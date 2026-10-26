@@ -112,7 +112,7 @@ Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-sta
   - **Tests**  - What tests were added or how the change was tested (or **Why no new tests** with brief justification).
   - **Fixes SPARK-xxxxx**  - So the JIRA is linked.
   - **JIRA assignee for credit:** {{you.github}}  - Required for Apache projects tracked in JIRA so committers can assign the JIRA to the contributor when the PR is merged.
-- **Writing pass:** Review PR descriptions and replies for concise, natural prose while preserving JIRA ids, commands, test outcomes, and reviewer-facing facts. Use the kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
+- **Writing pass:** Review PR descriptions and replies for concise, natural prose while preserving JIRA ids, commands, test outcomes, and reviewer-facing facts. Use the Kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 - Optionally create a local `PR_SPARK-xxxxx_body.md` for copy-paste only; do not commit it.
 
 ## 7. After push: CI and rebase

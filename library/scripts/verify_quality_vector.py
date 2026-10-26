@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a kokoro quality-vector receipt and its derived decision."""
+"""Validate a Kokoro quality-vector receipt and its derived decision."""
 
 from __future__ import annotations
 

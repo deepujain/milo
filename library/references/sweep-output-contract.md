@@ -1,6 +1,6 @@
 # PR Repair and Replenishment Output Contract
 
-Use this contract for every manual or scheduled kokoro PR Repair or
+Use this contract for every manual or scheduled Kokoro PR Repair or
 Replenishment run. It owns the final user-facing report; [commands.md](commands.md) owns
 command meanings and scope.
 
@@ -13,10 +13,10 @@ are distinct. Project policy supplies the prerequisites and permitted retries.
 The [shared command contract](commands.md) owns Setup, Repair, Launch, Learn,
 Status and Train, including compatibility aliases and runtime mapping.
 
-- `kokoro repair` repairs existing contributions only.
-- `kokoro launch` repairs first, then fills eligible slots up to the live cap.
-- `kokoro train` runs the complete Repair → Learn → Launch cycle.
-- `kokoro status` reads live evidence and reports next actions without executing
+- `Kokoro repair` repairs existing contributions only.
+- `Kokoro launch` repairs first, then fills eligible slots up to the live cap.
+- `Kokoro train` runs the complete Repair → Learn → Launch cycle.
+- `Kokoro status` reads live evidence and reports next actions without executing
   them. No repository or external-service mutations are permitted.
 
 Plain `sweep` is a repair-only alias; combined `sweep and replenish` means Train.
@@ -144,7 +144,7 @@ gate.
   one remaining action after PR Repair, including its prerequisite and
   owner. Use `✅ All Done` only when no action or wait remains.
 - After a repair-only run, when every PR has no contributor-owned repair left,
-  set its `Next Action Item` to `kokoro launch <project>` when the authored queue is below its
+  set its `Next Action Item` to `Kokoro launch <project>` when the authored queue is below its
   live target/cap; otherwise use `✅ All Done` or the exact external wait.
 - For permitted base integration, distinguish the temporary worktree from the
   delivery target. Record the merge/rebase method and actual fork/branch push,

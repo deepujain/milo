@@ -38,7 +38,7 @@ ${playbook}
 
 ## Task list
 
-- [ ] Read the relevant kokoro principles and project skill.
+- [ ] Read the relevant Kokoro principles and project skill.
 - [ ] Copy the matched playbook steps here and retain skipped steps with reasons.
 - [ ] Gather evidence before changing the owning boundary.
 - [ ] Implement and validate the real changed boundary.

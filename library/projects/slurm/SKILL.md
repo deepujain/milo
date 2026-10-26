@@ -134,7 +134,7 @@ This produces `0001-Short-subject.patch`, etc. **Attach these files** to the Sch
 3. Set **Severity** to **C - Contributions** (for new tickets).
 4. **Attach** the `.patch` file(s) from step 6. Check the **patch** content-type box, fill **Description**, and use **Obsoletes** for a replaced attachment. Read [references/submission.md](references/submission.md) for attachment form examples.
 5. In the ticket description: short summary of the change, which branch the patch is based on (e.g. `master` or `slurm-24.11`), and reference any related ticket.
-6. Before handing off a ticket description, patch summary, or follow-up tracker comment, run the final prose through the kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep ticket numbers, commands, evidence, and exact claims unchanged.
+6. Before handing off a ticket description, patch summary, or follow-up tracker comment, run the final prose through the Kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep ticket numbers, commands, evidence, and exact claims unchanged.
 
 Spelling/docs-only suggestions can be described in the ticket without attaching a patch.
 

@@ -14,7 +14,7 @@ export function journeySteps(run){
  return out;
 }
 export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',stuck:'Stuck'};
-// What the Goal band says: the round, and what kokoro is waiting for while the agent is paused.
+// What the Goal band says: the round, and what Kokoro is waiting for while the agent is paused.
 export function goalBand(run){
  if(run?.action!=='goal')return null;
  const l=run.goal,round=l?.round||1,max=l?.max||5;
@@ -106,7 +106,7 @@ function prTableColumn(paragraph,number){
 // Each page render asks about every PR against every run; state objects are replaced on reload, so answers are kept per object.
 const urlMemo=new WeakMap(),activityMemo=new WeakMap();
 const commandUrls=run=>{let u=urlMemo.get(run);if(!u||u.c!==run.command)urlMemo.set(run,u={c:run.command,v:[...String(run.command||'').matchAll(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/g)].map(m=>m[0])});return u.v;};
-// A project run (kokoro repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
+// A project run (Kokoro repair <project>) names no PRs: it covers every open PR of its repositories while it runs,
 // and afterwards the PRs it refreshed, which its prResults record.
 const projectRun=run=>!(run.prIds||[]).length&&!run.prId&&!commandUrls(run).length&&!run.issueTask&&!run.reviewTask;
 /* Whether a running write agent blocks new work in the same repository. Each PR repairs in its own worktree and each

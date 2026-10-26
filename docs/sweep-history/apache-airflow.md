@@ -563,7 +563,7 @@ Dated sweep-state records moved from `library/projects/apache/airflow/references
 - **Departed:** none. Authored open set unchanged: #73396, #72658,
   #72652, #72402, #71430. Queue at strict target 5/5; 5/5 healthy.
   **Change run vs 10:53:** check transition on #72402, pending-to-pass
-  (its rerun CI on retrigger head `1017f91b`, launched by kokoro's 10:53
+  (its rerun CI on retrigger head `1017f91b`, launched by Kokoro's 10:53
   empty retrigger commit, completed fully green: 43 passed / 34 skipped /
   1 neutral, 0 failures). The transient static-checks network flake is
   resolved. No kokoro-executed repairs needed this run.

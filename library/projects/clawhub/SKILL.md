@@ -31,11 +31,11 @@ When the user asks to contribute to ClawHub, pick an issue, or "follow the recip
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then kokoro common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only kokoro deltas.
+skill, then this adapter, then Kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Kokoro deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current kokoro command does not allow.
+write the current Kokoro command does not allow.
 
 - **Triage:** `.agents/skills/sentry-fix-issues`
 - **Implement and test:** `.agents/skills/convex-test`, plus the `convex-*` skill for the touched area

@@ -1,4 +1,4 @@
-# kokoro page responsibilities
+# Kokoro page responsibilities
 
 Use this document when deciding where UI belongs. New functionality must fit a
 page's purpose; adding a capability does not justify changing the dashboard into
@@ -57,7 +57,7 @@ again on the server.
   strip appears only while a run is live or when no listed row owns the run.
 - Live (`tab=live`): read-only. One journey for every open PR in the project's
   Open filter (All projects: every tracked project's open PRs). A PR is in
-  motion when it has a running or recent kokoro run, or a local worktree with
+  motion when it has a running or recent Kokoro run, or a local worktree with
   activity within 2 hours. Older unpushed work reads `saved locally`, not in
   motion. A finished run that pushed nothing and reported every PR blocked or
   tooling shows `Blocked` (`Blocked · access` for GitHub SSO, credential or
@@ -68,7 +68,7 @@ again on the server.
   pushed head.`, and the orb never travels to an idle PR. The header reads
   `2 open PRs in NemoClaw, 1 in motion.`; the tab badge reads `2 in motion`
   (title `2 open PRs in motion`), so it is not read as agents; the dashboard's
-  `agents running` counts kokoro runs only. Captions name what a PR waits on,
+  `agents running` counts Kokoro runs only. Captions name what a PR waits on,
   from GitHub data only: `Label Checker failed on the pushed head.` (two
   names, then `A and 2 more`; each name links to the check's details URL or
   the PR's checks tab) and `Checks are green. Waiting for review from
@@ -87,15 +87,15 @@ again on the server.
   judged on (`agentStateKey`) and shown only while both are unchanged:
   `Retry Repair` (opens the Repair dialog), `Blocked upstream` or `Waiting on a
   maintainer` (a note with the report's reason), or a suggested comment. The
-  detail line reads `blocked by kokoro, nothing pushed` or `blocked upstream,
+  detail line reads `blocked by Kokoro, nothing pushed` or `blocked upstream,
   nothing pushed` for those outcomes.
-  The detail line gives the last run's outcome for this PR when kokoro's run
+  The detail line gives the last run's outcome for this PR when Kokoro's run
   record shows it (`runOutcome` in `public/live-journey.js`): `Last Repair 4m
   ago: nothing to fix.`, `pushed 2 commits`, `fixed locally, not pushed`,
   `blocked, nothing pushed`, `nothing pushed`, `failed` or `stopped`. Pushes
   come from the head before and after the run plus one compare of commits made
   during it; the agent's fenced `kokoro-prs` result is used only when the head
-  did not move. Otherwise, and for read-only runs, it keeps `Last kokoro
+  did not move. Otherwise, and for read-only runs, it keeps `Last Kokoro
   Repair run finished 4m ago.` Idle PRs show their last run the same way.
   Chips rotate every 8 s for
   in-motion PRs and 5 s for idle ones until the user picks one. Status comes

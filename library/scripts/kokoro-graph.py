@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-neutral control plane for executable kokoro workflow graphs.
+"""Host-neutral control plane for executable Kokoro workflow graphs.
 
 Task nodes are executed by a coding-agent host or a human. This program owns
 the deterministic parts around that work: graph validation, typed handoffs,

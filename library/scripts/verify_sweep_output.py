@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the mandatory user-facing kokoro sweep report structure."""
+"""Validate the mandatory user-facing Kokoro sweep report structure."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def main() -> int:
         for error in errors:
             print(f"sweep output contract: {error}", file=sys.stderr)
         return 1
-    print("kokoro sweep output verified.")
+    print("Kokoro sweep output verified.")
     return 0
 
 

@@ -2,7 +2,7 @@
 name: kokoro-pr-review
 description: Default exact-revision review and repair protocol for projects without their own review skill.
 ---
-# kokoro PR review
+# Kokoro PR review
 
 Use alongside the project's contribution and review guidance. Project-specific review criteria take precedence over generic criteria, within the run's permitted scope.
 

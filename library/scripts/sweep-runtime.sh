@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Platform-neutral runtime state for delegated kokoro project sweeps.
+# Platform-neutral runtime state for delegated Kokoro project sweeps.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

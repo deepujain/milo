@@ -94,7 +94,7 @@ async function startServer(env){
  const base={...process.env};delete base.KOKORO_DEV;
  const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),KOKORO_SETUP:'off',KOKORO_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
- await until(()=>output.includes('kokoro is ready'),3000);
+ await until(()=>output.includes('Kokoro is ready'),3000);
  const firstEvents=async()=>{const ac=new AbortController();const r=await fetch(`http://127.0.0.1:${port}/api/events`,{signal:ac.signal});const reader=r.body.getReader();let text='';const end=Date.now()+300;while(Date.now()<end){const t=setTimeout(()=>ac.abort(),300);try{const {value,done}=await reader.read();clearTimeout(t);if(done)break;text+=new TextDecoder().decode(value);}catch{break;}}ac.abort();return text;};
  return {port,firstEvents,output:()=>output,stop:async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');await new Promise(r=>child.once('close',r));}await rm(temp,{recursive:true,force:true});},child};
 }

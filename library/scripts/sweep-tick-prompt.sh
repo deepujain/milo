@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Full single-pass kokoro sweep prompt for a scheduled tick.
+# Full single-pass Kokoro sweep prompt for a scheduled tick.
 # Used by sweep-continuation-loop.sh — one e2e pass per tick, no bash pre-step.
 set -euo pipefail
 
@@ -57,7 +57,7 @@ case "$PROJECT" in
 esac
 
 cat <<EOF
-kokoro train — COMPLETE Repair → Learn → Launch for project "${PROJECT}" (${REASON} tick).
+Kokoro train — COMPLETE Repair → Learn → Launch for project "${PROJECT}" (${REASON} tick).
 This is ONE end-to-end PR Train pass. It does not create a schedule or merge PRs.
 This full-cycle prompt is not used for Repair or read-only Status.
 

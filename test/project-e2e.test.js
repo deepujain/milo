@@ -4,7 +4,7 @@ import {e2eChecks} from '../lib/projects.js';
 import {tagE2E,category,readiness} from '../public/readiness.js';
 
 const run=(workflowName,name,conclusion='SUCCESS')=>({__typename:'CheckRun',workflowName,name,status:'COMPLETED',conclusion,startedAt:'2026-10-01T10:00:00Z',completedAt:'2026-10-01T10:05:00Z'});
-const project={e2e:e2eChecks('kokoro E2E checks: Lifecycle, `Live / Kind`\nkokoro E2E selection: Rust / plan / Select checks\n')};
+const project={e2e:e2eChecks('Kokoro E2E checks: Lifecycle, `Live / Kind`\nkokoro E2E selection: Rust / plan / Select checks\n')};
 
 test('an adapter names its E2E checks and the job that selects them; without the lines there is none',()=>{
  assert.deepEqual(project.e2e,{suites:['Lifecycle','Live / Kind'],select:['Rust / plan / Select checks']});
@@ -35,7 +35,7 @@ test('a station a project does not use leaves the journey and the others keep th
  assert.ok(less(6.5)>less(6)&&less(6.5)<less(8),'travel between shown stations stays in order');
  assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(/,'leaving draft is an event on the line, never a station');
  assert.match(app,/if\(!projectPRs\(p\)\.some\(rabbitSeen\)\)out\.add\(JS\.rabbit\)/,'CodeRabbit leaves a project whose PRs show no CodeRabbit');
- assert.match(app,/r\.id==='coderabbit'\|\|r\.id==='findings'&&r\.tally\?\.rabbit>0/,'a gate kokoro could not assess still counts');
+ assert.match(app,/r\.id==='coderabbit'\|\|r\.id==='findings'&&r\.tally\?\.rabbit>0/,'a gate Kokoro could not assess still counts');
  assert.match(app,/const parShown=\(\)=>PARALLEL\.filter\(i=>!jlHidden\.has\(i\)\)/);
  assert.match(app,/\[JS\.e2e\]:byArea\(e2eLanes\(pr\)\?\?\(h=>h\.length&&!dispatchMembers\(pr\)\.length\?h:\[\.\.\.h,\.\.\.dispatchLanes\(pr\)\]\)\(hostedE2ELanes\(pr\)\)/);
  assert.match(app,/own:all,at\}=checkTimes\(pr,now\),own=all\.filter\(x=>!x\.c\.e2e\)/);

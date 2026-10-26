@@ -14,7 +14,7 @@ test('checks still running or queued are pending; a pending status context is to
  assert.deepEqual(failedChecks(pr([run('unit','FAILURE'),ctx('DCO','ERROR'),run('lint','SUCCESS')])).map(f=>f.name),['unit','DCO']);
 });
 
-test('only CI left: kokoro waits instead of resuming the agent',()=>{
+test('only CI left: Kokoro waits instead of resuming the agent',()=>{
  const d=goalDecision({entry:ready,pr:pr([run('e2e',null,'QUEUED')]),round:1});
  assert.equal(d.wait,true);assert.match(d.reason,/e2e on abc1234/);
 });
@@ -310,7 +310,7 @@ test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor
  const again=asks.map(f=>({...f,updatedAt:'2026-10-18T10:58:00Z'}));
  const repair=goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(repair.resume,true,'still red after its rerun: a repair round');
- assert.match(repair.message,/still fails on abc1234 after kokoro reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
+ assert.match(repair.message,/still fails on abc1234 after Kokoro reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
  const done=goalDecision({entry:nothing,pr:green,round:3,rounds:[...rounds,{signature:repair.signature,at}],now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(done.stop,'blocked','still red after the repair round: blocked on the gate, not ready');
  assert.match(done.reason,/stays red on abc1234.*not ready for review until that gate clears/);
@@ -336,7 +336,7 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  assert.doesNotMatch(GOAL_FIRST,/Do not dispatch E2E in this round:/);assert.match(GOAL_FIRST,/E2E recommendations are not a blocker to hand back/);
 });
 
-test('after an E2E repair push the agent leaves the next dispatch to kokoro',()=>{
+test('after an E2E repair push the agent leaves the next dispatch to Kokoro',()=>{
  const src=(m=>m)(goalDecision.toString());
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
  assert.match(src,/After a push, do not dispatch E2E yourself/);
@@ -387,7 +387,7 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const cannot=goalDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
  assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
- assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: kokoro asks you to/);
+ assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: Kokoro asks you to/);
 });
 
 test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{
@@ -434,11 +434,11 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
- assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a kokoro rerun');
+ assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Kokoro rerun');
  assert.doesNotMatch(server,/nap\(GOAL_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
-test('a Goal waiting on GitHub when kokoro restarts carries on in the same run',()=>{
+test('a Goal waiting on GitHub when Kokoro restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
@@ -468,7 +468,7 @@ test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
  assert.match(server,/prompt\+=caseFile\(store\.state\.runs\.filter\(r=>r\.id!==run\.id\),p\)/);
 });
 
-test('failures the agent judged outside the PR get one kokoro rerun before anyone is asked',()=>{
+test('failures the agent judged outside the PR get one Kokoro rerun before anyone is asked',()=>{
  const now=Date.parse('2026-10-18T11:00:00Z');
  const bad=pr([{...run('unit','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/42/job/1'}]);
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'Runner lost network.'};
@@ -488,7 +488,7 @@ test('failures the agent judged outside the PR get one kokoro rerun before anyon
  assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
  const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
  assert.deepEqual(goalDecision({entry:handed,pr:fresh,round:1,now,rounds:both}).rerun,[{id:'44',name:'lint'}],'only jobs not yet rerun get their one rerun');
- assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so kokoro took the PR out of draft/,'the Repair bar ends when kokoro takes over after the turn');
+ assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Kokoro took the PR out of draft/,'the Repair bar ends when Kokoro takes over after the turn');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{

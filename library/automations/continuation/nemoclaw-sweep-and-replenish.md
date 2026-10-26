@@ -3,9 +3,9 @@
 
 # NemoClaw sweep and replenish (scheduled)
 
-This is a `kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete kokoro sweep and replenish for **nemoclaw**.
+Run a complete Kokoro sweep and replenish for **nemoclaw**.
 Each scheduled tick performs PR Repair, Learn, and Replenish using current
 upstream policy. Base integration is conditional, not an automatic first step.
 

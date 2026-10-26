@@ -33,11 +33,11 @@ Detailed lessons (closed-loop quality loop, closure patterns, CI triage, testing
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then kokoro common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only kokoro deltas.
+skill, then this adapter, then Kokoro common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Kokoro deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current kokoro command does not allow.
+write the current Kokoro command does not allow.
 
 - **PR and publish:** `.agents/skills/airflow-pr-draft-summary`, `.agents/skills/airflow-publish-changes`
 
@@ -222,7 +222,7 @@ Run the specific test(s) you added or modified: `uv run --project <PROJECT> pyte
   - **Why no new tests** -- Only if you truly did not add a test; briefly justify. Prefer adding a test so this section is unnecessary.
   - **Evidence it works** -- For environment-sensitive fixes, include the concrete environment or reproducer you used (for example docker-compose Celery worker + Redis broker, Breeze integration test, Helm test, or the exact smoke test).
   - **AI disclosure** -- If Gen-AI assisted the PR, include the checked checkbox and `Generated-by:` line from `.github/PULL_REQUEST_TEMPLATE.md`. Never omit this from Airflow PRs opened or updated by an agent.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR reply/comment text, run the final prose through the kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR reply/comment text, run the final prose through the Kokoro `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
 
 ## 9. During review (after the PR is created)
 

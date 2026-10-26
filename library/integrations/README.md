@@ -1,6 +1,6 @@
-# kokoro runtime integrations
+# Kokoro runtime integrations
 
-kokoro keeps contribution policy, project skills, queue rules, receipts, and
+Kokoro keeps contribution policy, project skills, queue rules, receipts, and
 the Maintain, Learn, Replenish lifecycle platform-neutral.
 
 Runtime integrations adapt that framework to a coding-agent host:

@@ -781,7 +781,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .flow-step h3{font-size:16px;margin-bottom:6px}
 .flow-step p{color:var(--muted)}
 .flow-num{position:absolute;top:16px;right:18px;font-size:40px;font-weight:800;line-height:1;color:var(--surface-3)}
-/* Live journey: a constellation of gem stations; the PR is a kokoro orb */
+/* Live journey: a constellation of gem stations; the PR is a Kokoro orb */
 .jl{margin-bottom:22px;overflow:hidden}
 .jl-intro{padding:24px 26px 16px}
 .jl-intro small{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--amethyst-ink)}
@@ -1573,7 +1573,7 @@ body:has(.action-dock) #toast{bottom:96px}
 
 /* ── Receipt machine ─────────────────────────────────────
    The machine and its paper live in receipt.css, next to receipt-ui.js.
-   These rules only fit it into kokoro: the tab badge, the tab row on phones, and printing without the app. */
+   These rules only fit it into Kokoro: the tab badge, the tab row on phones, and printing without the app. */
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:620px){.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 10px;gap:6px}}
 @media print{

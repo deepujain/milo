@@ -21,7 +21,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
     const proc=spawnServer();child=proc;
-    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; kokoro restarts on the next change.`);});
+    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; Kokoro restarts on the next change.`);});
     return proc;
   }
   function waitExit(proc,ms){

@@ -54,7 +54,7 @@ test('a Repair or Goal that pushed the current head answers an earlier change re
  assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
  assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');
- assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside kokoro is not covered');
+ assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Kokoro is not covered');
  assert.equal(reviewDisposition({...pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'rng'},commit:{oid:'h2'},submittedAt:'2026-10-04T00:00:00Z'}]}),'actionable','a new request on the pushed head still needs work');
 });
 test('a waiting or ready checklist never outranks failed checks, a CI approval or a recorded approval',()=>{

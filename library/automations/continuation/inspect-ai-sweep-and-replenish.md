@@ -1,10 +1,10 @@
 # Inspect AI sweep and replenish (scheduled)
 
-This is a `kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete kokoro sweep and replenish for **inspect-ai**.
+Run a complete Kokoro sweep and replenish for **inspect-ai**.
 
-When this prompt runs, execute **full kokoro** — not a status-only report.
+When this prompt runs, execute **full Kokoro** — not a status-only report.
 
 Read:
 - `kokoro/kokoro/SKILL.md`

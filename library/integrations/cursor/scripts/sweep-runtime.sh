@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cursor adapter for the shared kokoro sweep runtime.
+# Cursor adapter for the shared Kokoro sweep runtime.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

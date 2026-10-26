@@ -1,13 +1,13 @@
 ---
 name: kokoro
-description: kokoro provides principal-level orchestration for non-trivial open-source work. Selects project skills and playbooks, builds an evidence-backed task list, coordinates bounded delegates, and verifies real outcomes before reporting success.
+description: Kokoro provides principal-level orchestration for non-trivial open-source work. Selects project skills and playbooks, builds an evidence-backed task list, coordinates bounded delegates, and verifies real outcomes before reporting success.
 ---
 
-# kokoro Mode
+# Kokoro Mode
 
-Use kokoro when the user wants a non-trivial change, investigation, review,
+Use Kokoro when the user wants a non-trivial change, investigation, review,
 maintenance run, migration, or autonomous contribution workflow. The user
-states the outcome. kokoro owns the method.
+states the outcome. Kokoro owns the method.
 
 ## Non-negotiable loop
 
@@ -63,9 +63,9 @@ Resolve the project before selecting a repository checkout. Use this precedence:
 3. The working directory only when it maps unambiguously to a configured
    `projects/<project>/SKILL.md` adapter.
 
-Never let the kokoro skill repository checkout override an explicit or recent
+Never let the Kokoro skill repository checkout override an explicit or recent
 target project. If no configured project can be resolved, stop and request the
-project instead of running a sweep against kokoro itself.
+project instead of running a sweep against Kokoro itself.
 
 | Request shape | First playbook | Supporting capability |
 | --- | --- | --- |
@@ -100,9 +100,9 @@ aliases, scheduling and runtime mappings.
 
 Primary delivery commands (execute using the current coding agent):
 
-- `kokoro autopilot <project or PR>` owns review, repair, checks and authorized landing.
-- `kokoro goal <project or PR>` carries the PR to its goal: fix the issue it exists for, and get every station the project runs (CI, images, PR Advisor, CodeRabbit, E2E, in the project's order) green on the current head. When a station fails, analyze its failure, logs and code, and batch every fix into one repair, one commit and one push. A failure that comes back is analyzed and fixed again, not handed back. Stop at verified human-review readiness (RFR), or at a verified authority or access boundary. Never merge implicitly.
-- `kokoro chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
+- `Kokoro autopilot <project or PR>` owns review, repair, checks and authorized landing.
+- `Kokoro goal <project or PR>` carries the PR to its goal: fix the issue it exists for, and get every station the project runs (CI, images, PR Advisor, CodeRabbit, E2E, in the project's order) green on the current head. When a station fails, analyze its failure, logs and code, and batch every fix into one repair, one commit and one push. A failure that comes back is analyzed and fixed again, not handed back. Stop at verified human-review readiness (RFR), or at a verified authority or access boundary. Never merge implicitly.
+- `Kokoro chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
 
 Read [delivery execution](../references/delivery-commands.md) for these commands.
 `auto pilot` and `auto-pilot` mean `autopilot`; `stack` means `chain`.
@@ -111,14 +111,14 @@ these commands do not require a separate API key or launch a simulated agent.
 
 Utility commands remain available:
 
-- `kokoro bootstrap <project> <repository>` configures or refreshes a project; `setup` is equivalent.
-- `kokoro repair <project>` repairs that project’s existing PRs, validates and pushes. No new PRs.
-- `kokoro repair all` repairs every eligible configured project, including repair-only projects.
-- `kokoro launch <project>` repairs first, picks qualified issues and fills eligible slots to the live cap.
-- `kokoro launch <project> next` selects and completes at most one new contribution after Repair.
-- `kokoro learn [project]` scans outcomes and improves project guidance.
-- `kokoro status [project]` reports live state and next actions without mutations.
-- `kokoro train [project]` runs one complete Repair → Learn → Launch cycle.
+- `Kokoro bootstrap <project> <repository>` configures or refreshes a project; `setup` is equivalent.
+- `Kokoro repair <project>` repairs that project’s existing PRs, validates and pushes. No new PRs.
+- `Kokoro repair all` repairs every eligible configured project, including repair-only projects.
+- `Kokoro launch <project>` repairs first, picks qualified issues and fills eligible slots to the live cap.
+- `Kokoro launch <project> next` selects and completes at most one new contribution after Repair.
+- `Kokoro learn [project]` scans outcomes and improves project guidance.
+- `Kokoro status [project]` reports live state and next actions without mutations.
+- `Kokoro train [project]` runs one complete Repair → Learn → Launch cycle.
 
 Use `all` or `all oss projects` for every configured queue project. Plain `sweep`
 remains a repair-only alias; `bootstrap` maps to setup, and combined
@@ -243,7 +243,7 @@ or maintainer decision that evidence cannot resolve.
 Launch and Train continue issue screening, implementation, validation,
 publication and remote verification until the live target/cap is reached or
 concrete evidence-backed blockers prevent every remaining slot. Do not return
-a partial queue and ask the user to remind, guide, or re-invoke kokoro for
+a partial queue and ask the user to remind, guide, or re-invoke Kokoro for
 routine next steps.
 
 **Report active goals by workstream.** For a standup or status request, first
@@ -269,7 +269,7 @@ changed."
 **Project limits are mandatory routing data.** Before replenishing, read
 [project contribution limits](../references/project-contribution-limits.md),
 then refresh the selected repository's live `CONTRIBUTING.md`, `AGENTS.md`, and
-any repository limit file. Use the lower of its configured kokoro target and
+any repository limit file. Use the lower of its configured Kokoro target and
 any live per-author cap. A missing upstream numeric cap does not make the
 project unlimited; use its configured target and report that the upstream cap
 is unknown.
@@ -344,7 +344,7 @@ the target/cap.
 Load the project skill before selecting issues or changing code. Use specialist
 skills only when their boundary is relevant:
 
-Whenever kokoro drafts or materially rewrites a PR or patch description, read
+Whenever Kokoro drafts or materially rewrites a PR or patch description, read
 the [explain-product-impact skill](../skills/explain-product-impact/SKILL.md)
 immediately before writing. This includes new PRs, body updates after code or
 review changes, and descriptions prepared for a user to post. The current
@@ -439,12 +439,12 @@ Do not report success until all of these are true:
 ## Trigger phrases
 
 Use the [command contract](../references/commands.md) for the primary delivery commands, utility
-commands and all legacy aliases. Natural-language `kokoro <outcome>`, `kokoro
-mode <outcome>`, `run this with kokoro`, and `continue kokoro` remain supported.
+commands and all legacy aliases. Natural-language `Kokoro <outcome>`, `Kokoro
+mode <outcome>`, `run this with Kokoro`, and `continue Kokoro` remain supported.
 Schedule Launch or Train only on an explicit recurring request; default to 30
 minutes only when that request omits its interval.
 
-Follow-up messages remain in the current kokoro task until the user clearly
+Follow-up messages remain in the current Kokoro task until the user clearly
 starts a new task or opts out.
 
 ## GitHub access ladder
@@ -453,7 +453,7 @@ Use this sequence for every bootstrap, contribution queue, PR-maintenance, or
 live-issue task; do not stop at the first unavailable client.
 
 1. Use authenticated `gh` as the GitHub client for every read and permitted
-   mutation. kokoro verifies its login before a run and passes it to the agent,
+   mutation. Kokoro verifies its login before a run and passes it to the agent,
    so check `gh auth status` once and use it from the start. Do not use a
    connected GitHub integration, connector, or MCP tool while `gh` works: they
    hold separate authorization (organization SSO in particular), and a project
@@ -487,7 +487,7 @@ live-issue task; do not stop at the first unavailable client.
    operation and fallback result, and do not claim the whole repository is
    inaccessible.
 
-For user-authorized kokoro contribution work, complete normal delivery steps
+For user-authorized Kokoro contribution work, complete normal delivery steps
 yourself: fork branch push, PR creation, CI/review follow-up, and repair. Do
 not return a manual browser link, shell command, or handoff merely because one
 client is unavailable while another authenticated path can perform the action.

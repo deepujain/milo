@@ -268,7 +268,7 @@ Operational lesson (same night): a `repair.lock` with completed sweep
 evidence but no receipt and no live worker process is a crashed run, not an
 active one. The 19:45 PT run's lock (created 2026-09-22T02:45Z, evidence
 written 02:47Z, worker activity ending ~03:05Z) was still fresh at the
-20:45 PT run; it was removed only after verifying no kokoro processes
+20:45 PT run; it was removed only after verifying no Kokoro processes
 existed, before heavy work began. Record the removal in the daily log.
 
 ## 2026-09-22 17:15 PT run: receipt-evidence lesson from the buried #541/#545 review cycle

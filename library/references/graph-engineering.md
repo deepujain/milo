@@ -1,6 +1,6 @@
 # Executable Graph Control
 
-kokoro separates the coding-agent harness, the agent's reasoning loop, and the
+Kokoro separates the coding-agent harness, the agent's reasoning loop, and the
 workflow graph. The host supplies models, tools, memory, permissions, and task
 execution. The graph runtime owns the parts that should not depend on a model
 remembering prose: readiness, fan-out, joins, routing, retries, terminal state,
@@ -112,7 +112,7 @@ Workflow inputs and task outputs use a deliberately small JSON Schema subset:
 The runtime validates a task output before changing state. An invalid payload
 leaves the node and event trail untouched. It also validates assembled input
 before making a downstream node ready. This makes the edge contract replayable
-without coupling kokoro to a framework-specific Python object.
+without coupling Kokoro to a framework-specific Python object.
 
 ## State and observability
 
@@ -149,7 +149,7 @@ joins ambiguous.
 
 ## Portable fallback
 
-Hosts that cannot run the Python control plane still use kokoro's Markdown
+Hosts that cannot run the Python control plane still use Kokoro's Markdown
 task plan, playbook, receipt, and completion gate. Record that limitation in
 the task plan. The fallback preserves portability, but it must not be described
 as runtime-enforced graph execution.

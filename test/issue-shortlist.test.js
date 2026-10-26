@@ -45,7 +45,7 @@ test('a publishing Launch carries the Goal from its first prompt: the goal rule 
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
 });
-test('the Launch goal names every station and the one batched push, and leaves E2E to kokoro',async()=>{
+test('the Launch goal names every station and the one batched push, and leaves E2E to Kokoro',async()=>{
  const {LAUNCH_GOAL}=await import('../lib/goal.js');
  assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
  assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
@@ -121,7 +121,7 @@ test('access failures are errors rather than successful empty shortlists',()=>{
 test('triage screens a priority source the adapter names first, keeps it private, and shows each issue lane',async()=>{
  const spec=commandSpec({command:'status',target:'p',issueTask:'discover'},projects);
  const prompt=commandPrompt(spec,'/root',{});
- assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not kokoro listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
+ assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not Kokoro listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
  assert.match(prompt,/"lane":"priority lane it came from, or omit"/);
  const {poolPrompt}=await import('../lib/issue-pool.js');
  assert.match(poolPrompt({listed:3,assigned:0,candidates:[]}),/except that the issues a priority source named by the project adapter lists are screened first/);

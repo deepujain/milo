@@ -1,15 +1,15 @@
 ---
 name: kokoro
-description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use kokoro's project guidance and shared playbooks; use web features only where implemented.
+description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Kokoro's project guidance and shared playbooks; use web features only where implemented.
 ---
 
-# kokoro
+# Kokoro
 
-Primary chat commands: `kokoro autopilot <project or PR>`,
-`kokoro loop <project or PR>`, and `kokoro chain <ordered PRs>`.
-Also support `kokoro bootstrap <project> <repository URL>`,
-`kokoro repair <project>`, `kokoro repair all`, and
-`kokoro launch <project>` (or `kokoro launch <project> next` for one new issue).
+Primary chat commands: `Kokoro autopilot <project or PR>`,
+`Kokoro loop <project or PR>`, and `Kokoro chain <ordered PRs>`.
+Also support `Kokoro bootstrap <project> <repository URL>`,
+`Kokoro repair <project>`, `Kokoro repair all`, and
+`Kokoro launch <project>` (or `Kokoro launch <project> next` for one new issue).
 Accept `auto pilot` as `autopilot`. Read the
 [command contract](library/references/commands.md) and
 [delivery execution](library/references/delivery-commands.md), then execute with

@@ -108,7 +108,7 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   const solo='The E2E fixture cannot create its directory in this read-only saved worktree.\n\n| Category | Checks | Result |\n| --- | --- | --- |\n| **Next Action Item** | one action | ⏳ Repository maintainer: rerun failed job 1; then complete human review |';
   assert.equal(runNext({action:'repair',output:solo,prIds:['a']},{number:857}).next,'wait-maintainer','the report row wins over incidental sandbox wording');
   assert.equal(runNext({...run,action:'status'},{number:12491}),null,'read-only runs are never retried as repairs');
-  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by kokoro, nothing pushed');
+  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Kokoro, nothing pushed');
   assert.deepEqual(savedWorktrees('worktree /r\nHEAD 1\nbranch refs/heads/main\n\nworktree /r-1\nHEAD 2\nbranch refs/heads/fix/1\n\nworktree /r-2\nHEAD 3\ndetached\n',new Set(['fix/1'])),['/r-1']);
 });
 
@@ -274,7 +274,7 @@ test('commit and push hooks end the repair bar and run on to the push, or stop w
   const f=tlHooks(failed,t('14:25:16'),t('15:39:12'),[]);
   assert.deepEqual([hhmm(f.a),hhmm(f.b)],['15:21:56','15:37:25'],'hooks run from the first running-hooks message to the failure');
   assert.equal(f.why,'Publication validation failed before transport. The source-shape scanner reached a cached Python symlink.');
-  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so kokoro is pushing it with the repository's hooks."}]};
+  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Kokoro is pushing it with the repository's hooks."}]};
   const p=tlHooks(host,t('15:41:05'),t('15:46:36'),[t('15:46:27')]);
   assert.deepEqual([hhmm(p.a),hhmm(p.b),p.why],['15:44:10','15:46:27',undefined],'a recalled hook failure is not a hook run; the run ends at the push');
   assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
@@ -294,7 +294,7 @@ test('Approval opens with a check that every station is green before a person is
   assert.match(app,/const HANDOFF_STATIONS=\[JS\.ci,JS\.images,JS\.review,JS\.rabbit,JS\.e2e\];/,'it reads CI, Images, PR Advisor, CodeRabbit and E2E');
   assert.match(app,/const handoff=handoffLane\(pr,base\.islands,own\);if\(handoff\)base\.islands\[JS\.queue\]=\[handoff,\.\.\.base\.islands\[JS\.queue\]\];/,'first in the Approval station');
   assert.match(app,/else if\(!lanes\.length&&all\.length\)add\('fail',`\$\{name\}: its last result is from an earlier head; nothing ran on this one\.`\)/,'a result from an earlier head is not green');
-  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR kokoro is still working on');
+  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Kokoro is still working on');
   assert.match(app,/if\(end\?\.kind==='fail'\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
   assert.match(app,/threads=\(ready\?\.rows\|\|\[\]\)\.find\(x=>x\.id==='findings'\)/,'open threads are read from the readiness pass, CodeRabbit\'s and people\'s alike');
   assert.match(app,/pass:'safe to ask'\}\[st\]/);

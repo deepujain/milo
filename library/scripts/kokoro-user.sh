@@ -1,4 +1,4 @@
-# Sourced by the sweep scripts: the person running kokoro. kokoro sets these for its agent runs from the setup
+# Sourced by the sweep scripts: the person running Kokoro. Kokoro sets these for its agent runs from the setup
 # profile; run by hand, they fall back to the GitHub CLI login, the global git identity and the home folder.
 : "${KOKORO_GITHUB:=$(gh api user -q .login 2>/dev/null)}"
 : "${KOKORO_NAME:=$(git config --global user.name)}"

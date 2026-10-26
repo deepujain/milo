@@ -40,5 +40,5 @@ except json.JSONDecodeError:
 project = data.get("project", "?")
 reason = data.get("reason", "scheduled")
 prompt = data.get("prompt", "")
-print(f"kokoro scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
+print(f"Kokoro scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
 PY

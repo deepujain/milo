@@ -121,7 +121,7 @@ NVSkills checks and actual hosted validation. Use upstream skills for detailed w
 
 ## Environment proof and delivery limits
 
-This bootstrap changes only kokoro Markdown guidance and registry data. Upstream
+This bootstrap changes only Kokoro Markdown guidance and registry data. Upstream
 build/test commands were source-verified, not executed: a full source checkout,
 native builds and harness dependencies were not prepared, and Hermes setup would
 retrieve an excluded repository. Contribution readiness is therefore provisional.

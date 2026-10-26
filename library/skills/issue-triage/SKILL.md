@@ -11,7 +11,7 @@ comments, even when a project's maintainer triage skill would.
 
 ## Pool
 
-Start from the live open-issue list kokoro supplies. Issues assigned to other
+Start from the live open-issue list Kokoro supplies. Issues assigned to other
 contributors or closed by another contributor's open PR are skipped without
 screening, and issues checked in earlier rounds stay out. Screen in the order
 supplied, newest first: unassigned issues are usually taken within days of
@@ -24,7 +24,7 @@ screen newest first.
 An issue with no description and no comment saying what is wrong, how to
 reproduce it or what done looks like is blocked, never needs-assessment: begin
 the reason with "No details:". Research cannot recover what the reporter never
-wrote. kokoro rules out blank issues before screening; apply the same rule to any
+wrote. Kokoro rules out blank issues before screening; apply the same rule to any
 that reach you.
 
 An issue is ready only when every gate passes:

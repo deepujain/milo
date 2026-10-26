@@ -2,10 +2,10 @@
   "approvalMode": "unrestricted",
   "autoRun": {
     "allow_instructions": [
-      "Pre-authorized: scheduled and manual kokoro Maintain, Learn, and Replenish sweeps for configured OSS projects.",
+      "Pre-authorized: scheduled and manual Kokoro Maintain, Learn, and Replenish sweeps for configured OSS projects.",
       "Pre-authorized without confirmation: GitHub reads, fork PR comments and creation, check inspection, fork branch rebases, signed commits, and pushes with force-with-lease to contributor fork remotes only.",
       "Pre-authorized without confirmation: create, update, clean, or remove sweep-owned files under kokoro/.kokoro/runs, kokoro/.kokoro/tmp, and the configured worktrees/checkouts directory.",
-      "Pre-authorized without confirmation: remove verified stale kokoro locks, trackers, generated validation output, and sweep-owned worktrees.",
+      "Pre-authorized without confirmation: remove verified stale Kokoro locks, trackers, generated validation output, and sweep-owned worktrees.",
       "Do not ask the user to approve routine sweep-owned cleanup. If optional cleanup fails, retain the ignored artifact, checkpoint cleanup_deferred, and complete the sweep."
     ],
     "block_instructions": [

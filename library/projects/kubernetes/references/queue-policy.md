@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 5
 Repository or contributor maximum: unknown
-Configured by: shared kokoro default, not a user-selected custom target; 2026-10-21
+Configured by: shared Kokoro default, not a user-selected custom target; 2026-10-21
 Refresh trigger: before every Launch/Train or publication and on upstream policy changes
 
 Read [shared queue policy](../../../references/contribution-queues.md).
