@@ -124,3 +124,9 @@ test('the paper plane leaves the brand hidden, loops once upside down and glides
   assert.ok(rot.some(r=>Math.abs(r+180)<20),'it is upside down at the top of the loop');
   assert.ok(Number(/translate\(([-\d.]+)px/.exec(f.at(-1).transform)[1])>1280,'it leaves past the right edge');
 });
+
+test('the brand mark keeps the class its beams and rings spin around',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/<svg class="brand-mark kokoro /);
+  assert.match(css,/\.kokoro \*\{transform-box:view-box;transform-origin:16px 16px\}/);
+});
