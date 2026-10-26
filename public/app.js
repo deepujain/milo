@@ -3101,7 +3101,7 @@ const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|D
 const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`${k===cats.findIndex(l=>l.slots?.length)?`<span class="jl-slot-legend">${SLOT_LEGEND.map(([k,t])=>`<i class="is-${k}">${icon(SLOT_ICON[k])}${t}</i>`).join('')}</span>`:''}<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}${esc(x.text)}${x.run?`<i class="jl-slot-run is-${x.run.tone}">head E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label"><b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small></span>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${k===cats.findIndex(l=>l.slots?.length)?`<span class="jl-slot-legend">${SLOT_LEGEND.map(([k,t])=>`<i class="is-${k}">${icon(SLOT_ICON[k])}${t}</i>`).join('')}</span>`:''}${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}<i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3191,8 +3191,7 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
  const lane=jlRoot(root),timers=lane.islandTimers,gates=cats.every(c=>c.gate),T=islandTimes(speed,gates);
  // The lanes run from the station to each gem, leaving room for its label after it; near the right edge they run left.
- // A lane with output slots needs more room after its gem than a name and a chip.
- const room=cats.some(c=>c.slots?.length)?370:210,W=root.querySelector(".jl-inner")?.clientWidth||900,frac=step===JL_STEP?jlFrac(station):station*step/100,right=W*(1-frac)-room,left=W*frac-room,flip=right<200&&left>right;
+ const room=210,W=root.querySelector(".jl-inner")?.clientWidth||900,frac=step===JL_STEP?jlFrac(station):station*step/100,right=W*(1-frac)-room,left=W*frac-room,flip=right<200&&left>right;
  const tw=Math.round(Math.max(120,Math.min(320,flip?left:right)));
  const running=cats.some(c=>c.state==="run"),{total}=laneTally(cats),t=laneTone(cats);
  const st=lane.island={running,cats,room,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,total,key:`${root.dataset.key||"guide"}:${num}:${station}`,
@@ -3799,7 +3798,8 @@ const clip=(s,n)=>s.length>n?`${s.slice(0,n-1)}…`:s;
    that no selector covers. Each sits in its own slot, in the same order on every lane, so they read down like columns.
    Findings make the lane red; an unresolved E2E ask is not a code problem, so it is amber. */
 const SLOT_ICON={find:'scan',rec:'rocket',ask:'alert'};
-// A legend above the first lane names the three columns once; each slot then needs only a count or a name.
+// The slots sit on each lane's track before its gem, from the moment the lanes open. A legend above the first lane's
+// slots names the three columns once, so each slot needs only a count or a name.
 const SLOT_LEGEND=[['find','findings'],['rec','E2E recommended'],['ask','E2E it cannot select']];
 const slot=(k,tone,text,full,run=null)=>({k,tone,text,full,run});
 const findSlot=n=>slot('find',n?'fail':'pass',n==null?'yes':String(n),n==null?'has findings':plural(n,'finding'));
@@ -3831,7 +3831,6 @@ function gateJobLanes(x,run,pr){
   const n=known?sum(o=>o.findings.length):t.blocking||0,asked=known?sum(o=>o.unresolved.length):t.e2e||0,recs=[...new Set(outs.flatMap(o=>o.recommended))];
   const slots=['pass','fail'].includes(state)?[findSlot(n),recSlot(recs),askSlot([],e2e,asked)]:null;
   lanes.push({...plainLane(`${x.id}:verdict`,'Verdict',state==='fail'?'alert':'check',state,state==='pass'?'clear':state==='fail'?'blocked':state==='run'?'judging':end[state]||v.state,`${who} verdict: ${slots?slotsSaid(slots):state}.`),slots,last:true});}
- if(lanes[0])Object.assign(lanes[0],{where:'GitHub Actions',whereNote:`${who} runs in GitHub Actions after CI finishes; it is not in the PR checks list.`});
  return lanes;
 }
 // A gate that runs as its own workflow after CI (Advisor after CI) carries its jobs, so its lane counts them like a check category.

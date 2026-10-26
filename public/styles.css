@@ -910,23 +910,26 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .jl-lane.has-area:not(.on) .jl-gem{box-shadow:0 0 0 2px var(--area),0 0 12px -2px var(--area)}
 .jl-area{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--area);vertical-align:1px}
 .jl-lane-label em{margin-left:6px;font-style:normal;font-weight:500;font-size:11px;color:var(--muted);opacity:.8}
-.jl-lane.has-slots.on small,.jl-lane.has-slots:not(.on) .jl-slots{display:none}
-.jl-slots{display:flex;gap:4px;animation:jl-slots-in .35s ease-out both}
-.jl-slot{display:inline-flex;align-items:center;gap:3px;height:19px;padding:0 8px 0 6px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.jl-lane.has-slots small{display:none}
+.jl-lane.has-slots .jl-lane-label{top:-9px}
+.jl-slots{position:absolute;right:calc(-1 * var(--tw,300px) + 30px);top:-10px;z-index:1;display:flex;justify-content:flex-end;gap:4px;max-width:calc(var(--tw,300px) - 48px);animation:jl-slots-in .35s ease-out both}
+.jl-island.flip .jl-slots{right:auto;left:calc(-1 * var(--tw,300px) + 30px)}
+.jl-slot{display:inline-flex;align-items:center;gap:3px;height:19px;padding:0 8px 0 6px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
 .jl-slot .icon{width:11px;height:11px;flex:none}
+.jl-slot{min-width:0;flex:0 1 auto}.jl-slot.is-find,.jl-slot.is-dim,.jl-slot-run{flex:none}
+.jl-slot b{min-width:1.2ch;overflow:hidden;text-overflow:ellipsis;font-weight:inherit}
 .jl-slot.is-find,.jl-slot.is-rec.is-dim,.jl-slot.is-ask.is-dim{min-width:42px;justify-content:center}
-.jl-slot-legend{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;gap:10px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
-.jl-island.flip .jl-slot-legend{left:auto;right:0}
-.jl-slot-legend i{display:inline-flex;align-items:center;gap:3px;font-style:normal}
-.jl-slot-legend .icon{width:10px;height:10px}
-.jl-slot.is-pass{color:var(--emerald-ink);background:var(--emerald-soft)}
-.jl-slot.is-fail{color:var(--ruby-ink);background:var(--ruby-soft)}
-.jl-slot.is-warn{color:var(--topaz-ink);background:var(--topaz-soft)}
-.jl-slot.is-info{color:var(--sapphire-ink);background:var(--sapphire-soft)}
-.jl-slot.is-dim{color:var(--muted);background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:.75}
+.jl-slot.is-pass{color:var(--emerald-ink);background:color-mix(in srgb,var(--emerald) 14%,var(--surface));box-shadow:none}
+.jl-slot.is-fail{color:var(--ruby-ink);background:color-mix(in srgb,var(--ruby) 14%,var(--surface));box-shadow:none}
+.jl-slot.is-warn{color:var(--topaz-ink);background:color-mix(in srgb,var(--topaz) 16%,var(--surface));box-shadow:none}
+.jl-slot.is-info{color:var(--sapphire-ink);background:color-mix(in srgb,var(--sapphire) 12%,var(--surface));box-shadow:none}
+.jl-slot.is-dim{color:var(--muted)}
 .jl-slot-run{margin-left:3px;padding:0 6px;border-radius:999px;font-style:normal;font-size:10.5px;color:#fff;background:var(--muted)}
 .jl-slot-run.is-pass{background:var(--emerald)}.jl-slot-run.is-fail{background:var(--ruby)}.jl-slot-run.is-run{background:var(--amethyst)}
-.jl-slots>.jl-slot:nth-child(2){animation:jl-slots-in .35s .08s ease-out both}.jl-slots>.jl-slot:nth-child(3){animation:jl-slots-in .35s .16s ease-out both}
+.jl-slot-legend{position:absolute;bottom:calc(100% + 6px);right:0;display:flex;gap:10px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.jl-island.flip .jl-slot-legend{right:auto;left:0}
+.jl-slot-legend i{display:inline-flex;align-items:center;gap:3px;font-style:normal}
+.jl-slot-legend .icon{width:10px;height:10px}
 @keyframes jl-slots-in{from{opacity:0;transform:translateY(3px)}}
 .jl-lane-label small{min-height:17px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;color:var(--muted)}
 .jl-lane-label small.jl-pass{color:var(--emerald);background:var(--emerald-soft)}

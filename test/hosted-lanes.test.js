@@ -109,14 +109,16 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
     ['Verdict','fail','blocked',['1','network-policy','1 [passed]']]]);
   assert.equal(said[0].reason,'Advisor specialist Operability and recovery: 0 findings; recommends no E2E; asked for common-egress-agent, which it cannot select, E2E on this head passed.');
   assert.deepEqual(said.map(l=>l.slots.map(x=>x.tone)),[['pass','dim','warn'],['fail','dim','dim'],['pass','info','dim'],['pass','dim','dim'],['fail','info','warn']]);
-  assert.ok(said.every(l=>!l.whereNote||l===said[0]),'only the first lane says where the Advisor runs');
+  assert.ok(said.every(l=>!l.where&&!l.whereNote),'no lane carries a where note beside its name');
   assert.match(app,/SLOT_LEGEND=\[\['find','findings'\],\['rec','E2E recommended'\],\['ask','E2E it cannot select'\]\]/,'one legend names the three columns');
-  assert.match(app,/<span class="jl-slot is-\$\{x\.k\} is-\$\{x\.tone\}">\$\{icon\(SLOT_ICON\[x\.k\]\)\}\$\{esc\(x\.text\)\}/,'what a lane found is on the lane, not in a tooltip');
+  assert.match(app,/<span class="jl-slot is-\$\{x\.k\} is-\$\{x\.tone\}">\$\{icon\(SLOT_ICON\[x\.k\]\)\}<b>\$\{esc\(x\.text\)\}<\/b>/,'what a lane found is on the lane, not in a tooltip');
   const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(css,/\.jl-lane\.has-slots\.on small,\.jl-lane\.has-slots:not\(\.on\) \.jl-slots\{display:none\}/,'the slots take the chip\'s row, so nothing is added below a lane to run into the next');
+  assert.match(app,/<small><\/small><\/span>\$\{c\.slots\?\.length\?`<span class="jl-slots"/,'the slots sit on the lane itself, not in its label');
+  assert.match(css,/\.jl-lane\.has-slots small\{display:none\}/,'the slots replace the chip, so nothing is added below a lane to run into the next');
+  assert.match(css,/\.jl-slots\{position:absolute;right:calc\(-1 \* var\(--tw,300px\) \+ 30px\)/,'they end just before the gem');
+  assert.doesNotMatch(css,/has-slots:not\(\.on\) \.jl-slots/,'they show from the moment the lanes open');
   assert.doesNotMatch(css,/jl-lane-says/);
-  // Slot rows need more room after the gem, and the room is measured from where the island really sits.
-  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?370:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/);
+  assert.match(app,/const room=210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
   assert.match(css,/\.jl-island-pill\{[^}]*width:calc\(var\(--room,210px\) \+ 66px \+ var\(--tw,300px\)\)/,'the island pill grows with the room its labels take');
   assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });
