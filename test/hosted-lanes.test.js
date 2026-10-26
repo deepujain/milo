@@ -113,12 +113,11 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
   assert.match(app,/SLOT_LEGEND=\[\['find','findings'\],\['rec','E2E recommended'\],\['ask','E2E it cannot select'\]\]/,'one legend names the three columns');
   assert.match(app,/<span class="jl-slot is-\$\{x\.k\} is-\$\{x\.tone\}">\$\{icon\(SLOT_ICON\[x\.k\]\)\}<b>\$\{esc\(x\.text\)\}<\/b>/,'what a lane found is on the lane, not in a tooltip');
   const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/<small><\/small><\/span>\$\{c\.slots\?\.length\?`<span class="jl-slots"/,'the slots sit on the lane itself, not in its label');
+  assert.match(app,/<small><\/small>\$\{c\.slots\?\.length\?`<span class="jl-slots"/,'the slots sit under the specialist name');
   assert.match(css,/\.jl-lane\.has-slots small\{display:none\}/,'the slots replace the chip, so nothing is added below a lane to run into the next');
-  assert.match(css,/\.jl-slots\{position:absolute;right:calc\(-1 \* var\(--tw,300px\) \+ 30px\)/,'they end just before the gem');
   assert.doesNotMatch(css,/has-slots:not\(\.on\) \.jl-slots/,'they show from the moment the lanes open');
   assert.doesNotMatch(css,/jl-lane-says/);
-  assert.match(app,/const room=210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
+  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?340:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
   assert.match(css,/\.jl-island-pill\{[^}]*width:calc\(var\(--room,210px\) \+ 66px \+ var\(--tw,300px\)\)/,'the island pill grows with the room its labels take');
   assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });
