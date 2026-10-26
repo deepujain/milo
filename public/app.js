@@ -479,7 +479,7 @@ function shell(){
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  return `<header class="topbar"><div class="topbar-inner">
-  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Kokoro home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'kokoro'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===3?JACK_SVG:''}</b>`).join('')}</span></a>
+  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Kokoro home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Kokoro'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===3?JACK_SVG:''}</b>`).join('')}</span></a>
   <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
@@ -2264,7 +2264,7 @@ const SKILL_ORIGIN_ORDER={project:0,kokoro:1,personal:2};
 function skillOrigin(d,name){
  if(!d)return null;
  const a=d.added?.find(s=>s.name===name),i=d.inherited?.skills.find(s=>s.name===name),me=d.personal?.find(s=>s.name===name);
- if(a)return {kind:'kokoro',label:a.copyOfProject?'Kokoro copy':'kokoro',tip:a.copyOfProject?`Kokoro's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by kokoro\'s project adapter'};
+ if(a)return {kind:'kokoro',label:a.copyOfProject?'Kokoro copy':'Kokoro',tip:a.copyOfProject?`Kokoro's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by kokoro\'s project adapter'};
  if(i)return {kind:'project',label:'Project',tip:`Inherited from ${d.inherited.repo}`};
  if(me)return {kind:'personal',label:'Yours',tip:`Your own skill, ${me.path}`};
  return null;
@@ -2282,10 +2282,10 @@ function runHarness(run,repo,reported=[]){
  const reads=runReads(run)||'',opened=id=>reads.includes(`library/${id}`);
  const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
  const own=[standing&&`<button type="button" class="tag tone-muted skill-tag" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'kokoro',label:'Standing'})}<b>${esc(standing.label)}</b></button>`,
-  ...[d?.kokoro&&[d.kokoro.id,'kokoro','Kokoro skill','kokoro\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Kokoro's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Kokoro's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
+  ...[d?.kokoro&&[d.kokoro.id,'Kokoro','Kokoro skill','Kokoro\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Kokoro's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Kokoro's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
   .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'kokoro',label})}<b>${esc(name)}</b></button>`)].filter(Boolean).join('');
  const ownN=own.split('class="tag tone-muted skill-tag"').length-1;
- const counts=!d?[['Docs and skills',ownN+skills.length]]:[['kokoro',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
+ const counts=!d?[['Docs and skills',ownN+skills.length]]:[['Kokoro',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
  const more=counts.length?`<button type="button" class="tag tone-muted harness-more" data-do="harnessMore" aria-expanded="false" title="Show every Kokoro doc and skill this run read">${counts.map(([l,n])=>`${esc(l)} ${n}`).join(' · ')}<i>Show all</i><i>Hide</i></button>`:'';
  return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${more}<span class="harness-all">${own}${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}</span>`;
 }
@@ -3477,7 +3477,7 @@ function idleFrame(pr,local){
  // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
- if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'kokoro'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
+ if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Kokoro'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
  // Waiting on another PR is not idling: its frame keeps its own headline and detail.
  if(f.waiting)return {...f,at:since,idle:false,idleFor:'',fresh:false};
  return {...f,at:since,idle:!hostedRunning(pr),idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
@@ -4132,7 +4132,7 @@ function liveFrame(pr,run,local,worktree=local){
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
-  return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:ahead?'':base.draftEvent,diff,station,loop:ahead?null:loop,...(ahead&&{round:pr.headRefOid}),status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'kokoro'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:ahead?'':base.draftEvent,diff,station,loop:ahead?null:loop,...(ahead&&{round:pr.headRefOid}),status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Kokoro'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
@@ -4142,7 +4142,7 @@ function liveFrame(pr,run,local,worktree=local){
   const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
   // The chip names what holds the saved fix back, the same words as the PR row's next step.
   const held=currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?nextAction(pr):null;
-  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'kokoro'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
+  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Kokoro'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
  }
  // Uncommitted edits left after a run are not a step of the PR: with nothing running and nothing unpushed, the orb
  // follows GitHub. A local commit not yet pushed, or a run still changing files, keeps it at Repair.
@@ -4150,7 +4150,7 @@ function liveFrame(pr,run,local,worktree=local){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
   const block=runBlock(run),judged=!fresh&&currentAgentNext(pr)&&nextAction(pr);
   if(judged)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:judged.label.toLowerCase(),tone:judged.owner==='You'?'ruby':'amethyst',caption:`${judged.label} · ${parts} saved locally, not pushed.`,detail:judged.detail,marks:['bad'],note:parts,fresh};
-  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'kokoro'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
+  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Kokoro'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
  // A blocking readiness step that names its own fix (for example GitHub's stale pull ref) explains the failures below it.
@@ -4577,7 +4577,7 @@ function jlTimeline(pr,run=null){
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before Kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before Kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
  // open PR; a landed one opens on its last two rounds.
  const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
@@ -4664,7 +4664,7 @@ function jlTimeline(pr,run=null){
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
-    const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'kokoro'}`:'';
+    const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Kokoro'}`:'';
     return `<div class="jl-tl-commit ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,n)}" title="${esc(`${roundName(r,i)}${agent?` · ${agent}${r.round.n>1?`, its round ${r.round.n}`:''}`:''}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}\n${what}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}${r.round?`\n${r.round.run.command||''}`:''}`)}"><i class="jl-tl-gem"></i><span><strong>${esc(roundName(r,i))}</strong>${agent?` <b>${esc(agent)}</b>`:''}<small>${tlClock(r.from)} · ${tlDur(r.to-r.from)}${end?` · <em class="end-${end.kind}">${esc(end.text)}</em>`:''}</small></span></div>`;}).join('')}${more}<span class="jl-tl-axis-pad"></span></div>
    <div class="jl-tl-view ${z>1?'zoomed':''}" data-tl="${esc(pr.id)}" tabindex="0" aria-label="Timeline. Scroll to zoom, drag or use the arrow keys to move, double-click to fit the day."><div class="jl-tl-plot" style="width:${z*100}%">
     ${shown.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
@@ -4722,7 +4722,7 @@ function pushedTag(pr){
  return n?`pushed ${plural(n,'commit')}`:'';
 }
 function lastRunLine(run,pr){
- const label=ACTIONS[runAction(run)]?.label||'kokoro',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
+ const label=ACTIONS[runAction(run)]?.label||'Kokoro',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
  return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Kokoro ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
 }
 // The agent's own reason for where it stopped, while it still describes the PR's current head.
