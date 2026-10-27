@@ -130,13 +130,12 @@ test('triage screens a priority source the adapter names first, keeps it private
  const parsed=parseShortlist(block([{...issue,status:'ready',lane:' Test blocker '},{...issue,url:'https://github.com/owner/repo/issues/2'}]),'owner/repo');
  assert.equal(parsed.issues[0].lane,'Test blocker');assert.equal('lane' in parsed.issues[1],false);
  const {triageFrames}=await import('../public/review-journey.js');
- const run={status:'completed',issueShortlist:{summary:'40 open issues listed',issues:[{...parsed.issues[0]},{...parsed.issues[0],number:3,lane:'Release blocker'},{...parsed.issues[0],number:4}]}};
- assert.match(triageFrames(run)[0][2],/^Screened first: 2 test blockers, 1 release blocker\./);
+ const run={status:'completed',issueShortlist:{summary:'40 open issues listed',issues:[{...parsed.issues[0]},{...parsed.issues[0],number:3,lane:'Release blocker'},{...parsed.issues[0],number:4},{...parsed.issues[0],number:5,lane:'QA bug'},{...parsed.issues[0],number:6,lane:'QA bug'}]}};
+ assert.match(triageFrames(run)[0][2],/^Screened first: 2 test blockers, 1 release blocker, 2 QA bugs\./);
  const adapter=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8').replace(/\s+/g,' ');
- assert.match(adapter,/QA blockers are the highest priority \(maintainer-only source\)/);
- assert.match(adapter,/Slack `#nemoclaw-situation-room` \(channel `C0ALN454EH4`\)/);
- assert.match(adapter,/test blockers, then release blockers, then VDR scope/);
- assert.match(adapter,/never quote, link or cite it, its channel, its bug-tracker IDs or its go\/no-go call in any issue, PR, commit or comment/);
+ assert.match(adapter,/QA blockers are the highest priority\.\*\* QA marks them on GitHub with labels: `QA Test Blocker`[\s\S]*?then `Recommended Blocker`[\s\S]*?then `NV QA`/);
+ assert.match(adapter,/The labels are the only QA source: do not read Slack or the bug tracker for it\./);
+ assert.doesNotMatch(adapter,/situation-room|C0ALN454EH4|go\/no-go/);
 });
 
 test('a branch project triage, such as v1, never reads or misses the default branch QA post',async()=>{

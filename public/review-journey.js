@@ -412,8 +412,8 @@ export function triageFrames(run,{brief=t=>t}={}){
  const scan=pool?[0,`${pool.listed} issues scanned`,`${dropped} discarded${why0?`: ${why0}`:''}. ${pool.candidates.length} left to screen.`,`${dropped} discarded`]:null;
  if(run.status==='running')return [scan||[0,'Scanning issues',`Reading open issues${run.scope?.[0]?` in ${run.scope[0]}`:''}`,'scanning'],[1,'Screening…',doing||'Checking each candidate against the eight gates','now','amethyst']];
  if(sl.error||run.status==='failed')return [[0,'Triage stopped',sl.error||run.error||'The triage run did not finish.','stopped','ruby']];
- // Issues a priority source named (a daily QA post, for one) are screened first; the Scan station says how many of each lane.
- const lanes=[...issues.reduce((m,i)=>i.lane?m.set(i.lane,(m.get(i.lane)||0)+1):m,new Map())].map(([l,n])=>`${n} ${n===1?l:`${l}s`}`.toLowerCase());
+ // Issues a priority source named (QA labels, for one) are screened first; the Scan station says how many of each lane.
+ const lanes=[...issues.reduce((m,i)=>i.lane?m.set(i.lane,(m.get(i.lane)||0)+1):m,new Map())].map(([l,n])=>`${n} ${n===1?l:`${l}s`}`.toLowerCase().replace(/\bqa\b/g,'QA'));
  const blankOut=i=>i.reason===BLANK_REASON,screened=issues.filter(i=>!i.skipped&&!blankOut(i)),total=pool?.listed??listed;
  const f=[scan?[0,scan[1],[lanes.length&&`Screened first: ${lanes.join(', ')}.`,scan[2]].filter(Boolean).join(' '),scan[3]]
   :[0,total!=null?`${total} issues scanned`:'Open issues scanned',[lanes.length&&`Screened first: ${lanes.join(', ')}.`,skipped?`${skipped} discarded as claimed by others.`:'None discarded as claimed by others.'].filter(Boolean).join(' '),total!=null?`${total} scanned`:'scanned']];

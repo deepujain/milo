@@ -113,20 +113,14 @@ NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Us
 
 ## 2. Pick an issue
 
-- **QA blockers are the highest priority (maintainer-only source).** Every day
-  QA posts a "NemoClaw SWQA Status" message in Slack `#nemoclaw-situation-room`
-  (channel `C0ALN454EH4`), with test blockers, release blockers and VDR-scope
-  issues in its thread replies. Each entry links its GitHub issue. Before
-  screening anything else, read today's post, or the latest one, and its
-  replies with the Slack tools (read only, never post). Screen its linked
-  NemoClaw issues first, in this lane order: test blockers, then release
-  blockers, then VDR scope. The post's assignment and PR notes are hints:
-  recheck ownership, linked PRs and every other gate live on GitHub. Name each
-  ready issue's lane (`Test blocker`, `Release blocker`, `VDR scope`). The post
-  is visible only to maintainers: never quote, link or cite it, its channel,
-  its bug-tracker IDs or its go/no-go call in any issue, PR, commit or comment.
-  If Slack cannot be read, record an access gap with the fix (sign in to the
-  Slack MCP server for this agent) and continue with the lanes below.
+- **QA blockers are the highest priority.** QA marks them on GitHub with
+  labels: `QA Test Blocker` (blocks nightly QA testing), then
+  `Recommended Blocker` (proposed release blocker), then `NV QA` (filed by the
+  NVIDIA QA team). Kokoro lists these issues and puts them first in the
+  candidate order; screen them in that order and name each ready issue's lane
+  (`Test blocker`, `Release blocker`, `QA bug`). The labels are the only QA
+  source: do not read Slack or the bug tracker for it. A missing label is QA's
+  to fix, so never infer a QA lane without one.
 - **Apply the public priority lanes in order.** Explicit user or maintainer
   assignments come first. Then follow NemoClaw's current published daily flow:
   QA test blockers and release blockers (above), QA bugs, accepted current-sprint
@@ -135,8 +129,7 @@ NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Us
   replenishment candidate.
 - **Use GitHub Project fields for ranking.** Treat the Project `Priority` field
   as the priority source of truth and the Project `Status` field as the workflow
-  source of truth. Labels help route issues but do not reproduce the exact
-  daily QA set. Never infer that set from broad labels alone.
+  source of truth, within each lane above.
 - **Read the maintainer triage policy for context.** In the current checkout or
   on GitHub, read `.agents/skills/nemoclaw-maintainer-policies/references/`
   `daily-flow.md`, `workflow-policy.md`, `triage-instructions.md` and

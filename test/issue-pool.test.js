@@ -41,6 +41,22 @@ test('triage screens invited issues first, held ones last, and finds invited one
   assert.deepEqual(mergeIssues([{number:1,title:'a'}],[{number:1,title:'b'},{number:2}]),[{number:1,title:'a'},{number:2}]);
 });
 
+test('triage screens QA labelled issues before everything else: test blockers, then release blockers, then QA filed',()=>{
+  const at=d=>`2026-10-${d}T00:00:00Z`,L=(...n)=>n.map(name=>({name}));
+  const list=[
+    {number:1,createdAt:at(25),assignees:[],labels:L('good first issue')},
+    {number:2,createdAt:at(1),assignees:[],labels:L('NV QA')},
+    {number:3,createdAt:at(2),assignees:[],labels:L('NV QA','Recommended Blocker')},
+    {number:4,createdAt:at(3),assignees:[],labels:L('NV QA','QA Test Blocker','needs info')},
+    {number:5,createdAt:at(4),assignees:[{login:'other'}],labels:L('QA Test Blocker')}];
+  const pool=issuePool(list,'me','o/r');
+  assert.deepEqual(pool.candidates.map(c=>c.number),[4,3,2,1],'QA order beats age, invitation and a hold label; assigned ones still skip');
+  assert.equal(pool.candidates[0].qa,'QA test blocker');assert.equal(pool.candidates[0].held,undefined);
+  const text=poolPrompt(pool);
+  assert.match(text,/the 3 QA labelled first \(QA test blockers, then release blockers, then other QA filed bugs\), the 1 a maintainer opened/);
+  assert.match(text,/#4 \(QA test blocker\)/);
+});
+
 test('every project triage applies the same gates; a maintainer may accept needs-triage fixes but not design work',()=>{
   const spec={issueTask:'discover',readOnly:true,scope:[{repo:'o/r'}],prs:[],issueUrls:[]};
   for(const pool of [null,{listed:1,assigned:0,candidates:[{number:1,linked:[]}]}]){
