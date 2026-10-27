@@ -1581,11 +1581,18 @@ function issueDock(p){
   <button class="link-button dock-close" data-do="dismissIssueDock" data-id="${esc(e.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
+/* A stopped launch offers Resume, which continues the same agent conversation from the work it left, and Restart, which
+   starts a fresh launch on the same issues. Resume needs the conversation the stopped run recorded. */
+// Live shows launches from every project, so the project comes from the run, not the page.
+const launchProject=r=>project()||state.projects.find(q=>r.projectIds?.includes(q.id))||projectByRepo(r.scope?.[0]||'');
+const canResumeLaunch=r=>Boolean(r?.threadId&&r.agent)&&r.status!=='running';
+const launchRecovery=(id,resume,cls)=>`${resume?`<button type="button" class="${cls} primary" data-do="resumeLaunch" data-id="${esc(id)}" title="Continue the same agent conversation from where it stopped">${icon('play')}<span>Resume</span></button>`:''}<button type="button" class="${cls}${resume?'':' primary'}" data-do="retryLaunch" data-id="${esc(id)}" title="Start a fresh launch on the same issues">${icon('refresh')}<span>Restart</span></button>`;
 // Live: once the orb lands, the PR's next step that is yours rises as an action bar, as Review does at Decision.
 let liveDockKey=null;const liveDockDismissed=new Set();
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
  if(entry.saved){const own=ownWordsRepo(pr.repo);return {kind:'publish',run:entry.run.id,own,why:f.caption,head:own?'needs your PR description':'is saved locally, not published'};}
+ if(entry.halted)return {kind:'resumeLaunch',run:entry.run.id,resume:canResumeLaunch(entry.run),why:f.caption,head:'stopped before opening a PR'};
  if(entry.issue)return null;
  // Another agent owns a watched PR, so Kokoro offers only the read-only explanation.
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
@@ -1598,7 +1605,8 @@ function liveAct(entry){
 }
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
- const main=a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
+ const main=a.kind==='resumeLaunch'?launchRecovery(a.run,a.resume,'dock-action')
+  :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
@@ -1739,14 +1747,15 @@ function issueRunTable(runs,p,{key,title,first}){
  const result=r=>launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:launch?(t=>badge(t,/blocked|could not|stopped/i.test(t)?'amber':/ready/i.test(t)?'green':'muted'))(issueRunResult(r)):esc(issueRunResult(r));
  const menu=(r,i,expanded)=>{const items=launch?[]:[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide details':'Details'}</button>`];
   if(canRetry(r))items.push(`<button type="button" role="menuitem" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry research</button>`);
-  if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="retryLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('rocket')}Retry launch</button>`);
+  if(canRelaunch(r)&&canResumeLaunch(r))items.push(`<button type="button" role="menuitem" data-do="resumeLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('play')}Resume launch</button>`);
+  if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="retryLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('rocket')}Restart launch</button>`);
   if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
   if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
   if(!items.length)return '';
   return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
  return `<section class="panel issue-run-history ${launch?'issue-launches':''}"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${bulk?`<span class="toolbar-spacer"></span>${bulk}`:''}${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table${launch?' run-table':''}"><thead><tr>${head}</tr></thead><tbody>${shown.map((r,i)=>{const expanded=!launch&&(r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id))),on=tickable(r)&&retryPicks.has(r.id);
   const lead=launch?`<td class="issue-tick">${tickable(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this run" ${on?'checked':''}>`:''}</td><td class="run-issue"><div class="issue-ref">${issueRef(r,p)}</div><small><span class="run-step step-${esc(r.issueTask)}">${step(r)}</span>${esc(exactTime(r.startedAt))}</small></td><td class="run-checks">${checks(r)}</td>`:`<td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td>`;
-  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}${launch&&canRelaunch(r)&&!hold?`<div class="run-recover">${launchRecovery(r.id,canResumeLaunch(r),'button small')}</div>`:''}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -3429,7 +3438,7 @@ function liveList(p,all){
  for(const run of state.runs){
   if(run.issueTask!=='implement')continue;
   const repo=run.scope?.[0]||'',urls=(run.issueUrls||[]).filter(u=>!seen.has(u));urls.forEach(u=>seen.add(u));
-  if(run.abandonedAt||run.status!=='running'&&!run.savedWork)continue;
+  if(run.abandonedAt||run.status!=='running'&&!run.savedWork&&!launchHalted(run))continue;
   if(p?!runInProject(run,p):!projectByRepo(repo))continue;
   for(const url of urls)if(!issuePR(url,repo))out.push(issueLiveEntry(run,url,repo));
  }
@@ -3440,19 +3449,23 @@ const ownWordsRepo=repo=>(projectByRepo(repo)?.policy||[]).some(x=>x.id==='ai-ow
 // repository wording (such as GitHub's triage labels) that reads as Kokoro's state.
 const ISSUE_SAY={prepare:n=>`Preparing the checkout for #${n}`,review:n=>`Rechecking #${n} before coding`,repair:n=>`Implementing #${n}`,checks:n=>`Testing #${n} locally`,delivery:n=>`Opening the PR for #${n}`,result:n=>`Wrapping up #${n}`};
 const ISSUE_STAGE={prepare:[JS.issue,'preparing'],review:[JS.issue,'reading the issue'],repair:[JS.change,'implementing'],checks:[JS.local,'testing locally'],delivery:[JS.push,'opening the PR'],result:[JS.push,'wrapping up']};
+// A launch that stopped before it saved or published anything, such as one cut off by the 60-minute limit.
+const launchHalted=r=>r.issueTask==='implement'&&['failed','stopped','interrupted'].includes(r.status)&&!r.savedWork&&!r.abandonedAt;
 function issueLiveEntry(run,url,repo){
- const number=Number(url.split('/').pop())||0,saved=run.status!=='running'&&run.savedWork;
+ const number=Number(url.split('/').pop())||0,saved=run.status!=='running'&&run.savedWork,halted=!saved&&launchHalted(run);
  const known=[run,...state.runs].flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===url);
  const title=known?.title||`Issue #${number}`;
- const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare');
+ // A stopped launch stays where it was working, not at the result line its stop added.
+ const stage=(halted?[...(run.progress||[])].reverse().find(x=>x.stage&&x.stage!=='result')?.stage:run.progress?.at(-1)?.stage)||(run.agentStartedAt?'review':'prepare');
  const [station,verb]=saved?[JS.local,'saved locally']:ISSUE_STAGE[stage]||ISSUE_STAGE.review;
- const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
+ const why=/timed out/i.test(run.error||'')?'Timed out after 60 minutes':run.status==='stopped'?'Stopped':'Stopped on an error';
+ const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
  const before=`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Research tab.`;
  const frame={num:`#${number}`,epic:null,title,marks:[],note:saved?'saved locally':'',layers:0,at:run.finishedAt||run.lastActivityAt||run.startedAt,diff:null,sizes:null,
-  subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:verb,tone:saved?'topaz':'amethyst',
-  caption,detail:saved?'':`Started ${relative(run.startedAt)}`,fresh:!saved};
+  subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:halted?`stopped · ${verb}`:verb,tone:saved?'topaz':halted?'ruby':'amethyst',
+  caption,detail:saved?'':halted?`Stopped ${relative(run.finishedAt||run.lastActivityAt)}`:`Started ${relative(run.startedAt)}`,fresh:!saved&&!halted,...(halted&&{marks:['bad'],note:'stopped'})};
  const pr={id:`issue:${url}`,number,title,repo,url,state:'OPEN',issue:true,statusCheckRollup:[],headRefOid:''};
- return {pr,run,local:null,frame,motion:!saved,running:!saved,issue:true,saved:Boolean(saved),at:frame.at};
+ return {pr,run,local:null,frame,motion:!saved&&!halted,running:!saved&&!halted,issue:true,saved:Boolean(saved),halted,at:frame.at};
 }
 /* The one next step the Live caption offers: a comment for a maintainer, a Repair retry the last run asked for, or a note
    that the PR waits on a fix elsewhere. */
@@ -5760,8 +5773,13 @@ const actions={
   try{await api('/api/commands',{command:'learn',target:project.id,prIds:[pr.id],intent:'self-apply',fixes});selfPicks.delete(run.id);toast(`Applying ${plural(fixes.length,'fix','fixes')} from #${pr.number}.`);await load();refreshModal();}catch(e){toast(e.message,'error');}
  },
  clearRetryPicks:()=>{retryPicks.clear();render();},
+ resumeLaunch:async t=>{
+  const run=state.runs.find(r=>r.id===t.dataset.id),p=run&&launchProject(run);if(!p||!run.issueUrls?.length)return;
+  t.disabled=true;
+  try{const next=await startCommand({command:'launch',target:p.id,resumeRunId:run.id,resumeConversation:true},`Resuming the launch for ${run.issueUrls.map(u=>'#'+u.split('/').pop()).join(', ')} where it stopped.`);launchNews.delete(run.id);expandedIssueRuns.add(next.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
+ },
  retryLaunch:async t=>{
-  const p=project(),run=state.runs.find(r=>r.id===t.dataset.id);if(!p||!run?.issueUrls?.length)return;
+  const run=state.runs.find(r=>r.id===t.dataset.id),p=run&&launchProject(run);if(!p||!run?.issueUrls?.length)return;
   t.disabled=true;
   try{const next=await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:run.issueUrls,publish:Boolean(run.permissions?.publish),...(run.planRunId?{planRunId:run.planRunId}:{})},`Launching ${run.issueUrls.map(u=>'#'+u.split('/').pop()).join(', ')} again.`);launchNews.delete(run.id);expandedIssueRuns.add(next.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
  },

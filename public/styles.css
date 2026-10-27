@@ -112,6 +112,8 @@ p{margin:0}
 .icon-button:disabled{opacity:.35}
 .icon-button.stop{color:var(--ruby)}.icon-button.stop:hover:not(:disabled){background:color-mix(in srgb,var(--ruby) 12%,transparent);color:var(--ruby)}
 .issue-run-actions{white-space:nowrap;text-align:right}
+.run-recover{display:flex;gap:6px;margin-top:6px}
+.run-recover .button{display:inline-flex;align-items:center;gap:4px}
 .issue-run-history>.table-scroll>.data-table>thead th:last-child{text-align:right}
 .issue-run-actions .details-button{margin-left:6px}
 .delete-runs{color:var(--ruby)}.delete-runs:hover:not(:disabled){background:color-mix(in srgb,var(--ruby) 10%,transparent)}
