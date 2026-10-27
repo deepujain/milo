@@ -1958,12 +1958,28 @@ function prRounds(url,upto){
    CodeRabbit and E2E, each rolled up from the lanes its PR journey island draws, then whether GitHub's head is still the
    commit the review read. A station the project does not use has no lane. */
 const rjStationLanes=()=>[[JS.ci,l=>!/advisor/i.test(l.name||''),/^ci$|\bci\b/i],[JS.images,null,/^build|image/i],[JS.review,l=>/advisor/i.test(l.name||''),/advisor/i],[JS.rabbit,null,/coderabbit/i],[JS.e2e,null,/e2e/i]];
-function stationLane(at,lanes){
- const [ic,label]=JOURNEY_STATIONS[at],shown=lanes.filter(l=>l.state!=='skip'),n=k=>shown.filter(l=>l.state===k).length;
+// Many lanes as one: red if any failed, then running, then to look at, else green; a lane with nothing to show is skipped.
+function rollLane(id,label,ic,lanes,none){
+ const shown=lanes.filter(l=>l.state!=='skip'),n=k=>shown.filter(l=>l.state===k).length;
  const state=!shown.length?'skip':n('fail')?'fail':n('run')?'run':n('warn')?'warn':'pass';
- const word=!shown.length?'nothing on this head':state==='fail'?`${n('fail')} of ${shown.length} failed`:state==='run'?`${n('run')} of ${shown.length} running`:state==='warn'?`${n('warn')} of ${shown.length} to look at`:`${shown.length} of ${shown.length} green`;
- const reason=shown.map(l=>`${l.label||l.name}: ${l.word||{pass:'passed',fail:'failed',run:'running',warn:'to look at'}[l.state]||l.state}`).join('\n')||`GitHub reports nothing for ${label} on this head.`;
- return {...plainLane(`rj-station:${at}`,label,ic,state,word,reason),gate:true};
+ const word=!shown.length?none.word:state==='fail'?`${n('fail')} of ${shown.length} failed`:state==='run'?`${n('run')} of ${shown.length} running`:state==='warn'?`${n('warn')} of ${shown.length} to look at`:`${shown.length} of ${shown.length} green`;
+ const reason=shown.map(l=>`${l.label||l.name}: ${l.word||{pass:'passed',fail:'failed',run:'running',warn:'to look at'}[l.state]||l.state}`).join('\n')||none.reason;
+ return plainLane(id,label,ic,state,word,reason);
+}
+function stationLane(at,lanes){
+ const [ic,label]=JOURNEY_STATIONS[at];
+ return rollLane(`rj-station:${at}`,label,ic,lanes,{word:'nothing on this head',reason:`GitHub reports nothing for ${label} on this head.`});
+}
+/* What the decision rests on: the gates, the proof and the review areas, each rolled up from its station, then the
+   maintainer's question, "would you merge it?", whose no holds an approval and whose yes lifts nothing. */
+function rjDecisionLanes(r,github,said){
+ const x=r.result;if(!x)return [];
+ const m=x.maintainer;
+ return [rollLane('decision:gates','Gates','shield',github?github.lanes:said,{word:'not read',reason:'Neither GitHub nor the review reported the gates.'}),
+  rollLane('decision:proof','Proof','terminal',rjProofSteps(x),{word:'not reported',reason:'The review reported no proof.'}),
+  rollLane('decision:areas','Areas','file',rjAreas(x),{word:'not judged',reason:'The review gave no verdict per area.'}),
+  m?plainLane('decision:maintainer','Would a maintainer merge it','user',m.merge==='yes'?'pass':'fail',m.merge==='yes'?'yes':'no',m.reason||(m.merge==='yes'?'The review would merge it.':'The review would not merge it.'))
+   :plainLane('decision:maintainer','Would a maintainer merge it','user','skip','not asked','This review ran before reviews answered the maintainer question.')];
 }
 function rjGithubGates(r,agent){
  const pr=peerGates.get(r.url)?.pr;if(!pr)return null;
@@ -2027,7 +2043,7 @@ function rjFrames(r,requester,github=null,loading=false){
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
   // The decision's colour carries on to your turn: green for an approval, amber for a comment, red for changes.
   const dTone=approved?'emerald':x.recommendation==='request-changes'?'ruby':'topaz';
-  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.held&&`The agent recommended approval, but Kokoro held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
+  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.maintainer&&`Would a maintainer merge it: ${x.maintainer.merge}${x.maintainer.reason?`. ${x.maintainer.reason}`:''}`,x.held&&`The agent recommended approval, but Kokoro held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
@@ -2242,7 +2258,7 @@ function reviewJourneyEntries(rows,titleOf,requesterOf){
   const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
   const code=rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}),checks=rjChecks(r.run,r.result);
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks]},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks],[RJ_DECISION]:rjDecisionLanes(r,github,said)},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Kokoro review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){

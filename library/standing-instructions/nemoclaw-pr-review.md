@@ -42,7 +42,8 @@ Follow each skill's linked validation contract. Where a NemoClaw skill and this 
 6. **Code trace.** Apply `code-change-considerations.md`, `root-cause-and-state-checks.md`, and, for sensitive changes, the security review skill and rubric. Trace changed code through all callers and consumers. Look for regressions on normal paths, not only the targeted path. Check PR-body claims against code. Read what each new test asserts, not only that it passes. Judge the fix by reading the code against the reported problem; do not build reproduction harnesses or rerun the PR's tests locally when CI already ran them on the head. Say which findings are traced and not run.
 7. **Policy.** Check `AGENTS.md`, `CONTRIBUTING.md`, and `MERGE-GATE.md` from `origin/main` for rules that justify or reject deferrals, waivers, scope, and approval.
 8. **Inline anchors.** Each inline comment must target a line in the PR diff on the head, verified against the head file. Findings in files outside the diff go in the body without suggestion blocks.
-9. **Verdict and draft.** Present the verdict, evidence, and draft. Wait for "post it".
+9. **Would you merge it?** Ask yourself, as the maintainer of this repository: would you merge this PR as it stands? Judge what tests cannot: scope against the issue, whether the fix sits in the right place, unrelated churn, fit with the code around it, the upkeep it adds, missing tests or docs, and overlap with other open work. Answer yes or no with the one main reason.
+10. **Verdict and draft.** Present the verdict, evidence, and draft. Wait for "post it".
 
 ## Validations
 
@@ -156,8 +157,11 @@ APPROVE when all hold on the exact head:
 - Every recommended E2E job was dispatched on this head and passed with the commit-to-image chain. A red job is acceptable only when triage shows it is non-blocking or also fails on main, with the reason recorded.
 - Every failed Advisor job or finding is triaged as non-blocking, or as also present on main, with the reason recorded.
 - The code trace finds no regression.
+- As the maintainer, you would merge it as it stands.
 
 REQUEST_CHANGES when a valid Advisor P0/P1 blocker exists, a CI or E2E failure is introduced by the PR, a reassessed CodeRabbit Major or Critical finding is still valid, behavior regresses (including fail-safe regressions on normal paths), or behavior contradicts the PR's stated outcome.
+
+A no to "would you merge it?" is never an approval, and a yes never overrides a rule above: REQUEST_CHANGES when the reason is a defect or the wrong approach, COMMENT when it is scope, fit, upkeep or a missing test or doc the author can add.
 
 COMMENT when the code is fine but approval waits on a gate (draft state, E2E, Advisor, another reviewer); when any of CI, CodeRabbit, Advisor, or important E2E evidence is on an older commit; or when any required E2E job was never dispatched, was blocked before runtime, or lacks the commit-to-image chain.
 
@@ -169,6 +173,8 @@ COMMENT when the code is fine but approval waits on a gate (draft state, E2E, Ad
 <One paragraph: what the PR does and the decisive reason.>
 
 <Findings, each with file:line, user-visible effect, evidence, and whether traced or run.>
+
+**Would I merge this as maintainer:** <yes or no>: <the one main reason>.
 
 **Latest commit:** `<head sha>`. Each of the five validations confirmed on it, or marked stale.
 

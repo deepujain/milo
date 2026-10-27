@@ -40,7 +40,8 @@ Task Progress:
 - [ ] 9. Code trace
 - [ ] 10. Policy
 - [ ] 11. Inline anchors
-- [ ] 12. Verdict and draft
+- [ ] 12. Would you merge it?
+- [ ] 13. Verdict and draft
 ```
 
 1. **State**: confirm open, not merged, not draft. Record head SHA, base, mergeable state. Stop if merged or closed; report merged_at, merged_by, approver.
@@ -76,7 +77,8 @@ A checkout SHA alone is not enough. A run that boots a prebuilt, staging, or las
 9. **Code trace**: trace changed code through all callers and consumers. Look for regressions on normal paths, not only targeted paths. Check PR-body claims against code. Check whether new tests assert the intended or the regressed behavior.
 10. **Policy**: check AGENTS.md / CONTRIBUTING.md for rules that justify or reject deferrals and waivers.
 11. **Inline anchors**: confirm each file:line is in the PR diff on the head. Files outside the diff go in the review body as plain text (no suggestion blocks).
-12. **Verdict and draft**: present verdict, evidence, and draft. Wait for "post it".
+12. **Would you merge it?**: Ask yourself, as the maintainer of this repository: would you merge this PR as it stands? Judge what tests cannot: scope against the issue, whether the fix sits in the right place, unrelated churn, fit with the code around it, the upkeep it adds, missing tests or docs, and overlap with other open work. Answer yes or no with the one main reason.
+13. **Verdict and draft**: present verdict, evidence, and draft. Wait for "post it".
 
 ### Re-review
 
@@ -184,15 +186,18 @@ APPROVE when all hold on the exact head:
 - CodeRabbit review completed on the latest commits, or the gap is noted.
 - Every Advisor-required E2E job ran and finished on this head, with the commit-to-image chain shown. A red job is acceptable only if its reason is recorded, for example the same failure on main.
 - Code trace finds no regression.
+- As the maintainer, you would merge it as it stands.
 
 REQUEST_CHANGES when any holds:
 - Advisor P0/P1 blocker that is valid.
 - Behavior regression, including fail-safe regressions on normal paths.
 - Behavior contradicts the PR's stated outcome.
+- As the maintainer, you would not merge it because of a defect or the wrong approach.
 
 COMMENT when:
 - Code is fine but approval waits on an external gate (E2E, another reviewer).
 - Any required E2E job was never dispatched, was blocked before runtime, or lacks the commit-to-image chain.
+- As the maintainer, you would not merge it yet because of scope, fit, upkeep or a missing test or doc the author can add.
 
 Never approve a stale head. Re-review after any push.
 ```
@@ -205,6 +210,8 @@ Never approve a stale head. Re-review after any push.
 <One paragraph: what the PR does and the decisive reason.>
 
 <Findings, each with file:line, user-visible effect, evidence, and whether it was traced or run.>
+
+**Would I merge this as maintainer:** <yes or no>: <the one main reason>.
 
 **Verified on `<sha>`:** <checks, Advisor, CodeRabbit, E2E with run links>
 
