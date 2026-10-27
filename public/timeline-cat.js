@@ -135,34 +135,44 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
  const pose=p=>set('pose',p);
  function scene(){
-  const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return null;
-  const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(v.width<220||v.bottom<-CAT_H*4||v.top>win.innerHeight+CAT_H*6)return null;
+  const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return journeyScene();
+  const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(!onScreen(v))return null;
   const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=barRect(e);return {el:e,key:barKey(e),left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box),left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2;
   const floor=v.bottom-box.top-4,low=picks(box,floor,left,right);
   return {id:tl.dataset.tlId,view,box,plats:[...plats,...perches(box,v,left,right),...low],floor,bottom:Math.max(floor,...low.map(p=>p.y)),left,right};
  }
+ const onScreen=v=>v.width>=220&&v.bottom>=-CAT_H*4&&v.top<=win.innerHeight+CAT_H*6;
+ /* With no Agent Timeline on the page, as on the reviews tab, it lives on the PR Review Journey instead: the bottom of
+    the journey's track is its floor, its station diamonds, their pills and the ticket are perches, and the review chips
+    below are its play area. The guide's demo journey is not a home. */
+ function journeyScene(){
+  const host=[...doc.querySelectorAll('.rj[data-rj]')].find(e=>!/^guide-/.test(e.dataset.rj)&&e.getClientRects().length),view=host?.querySelector('.jl-track');if(!view)return null;
+  const box=host.getBoundingClientRect(),v=view.getBoundingClientRect();if(!onScreen(v))return null;
+  const left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2,floor=v.bottom-box.top-4,low=picks(box,floor,left,right,host,RJ_PICKS);
+  return {id:`rj:${host.dataset.rj}`,view,box,plats:[...perches(box,v,left,right,host),...low],floor,bottom:Math.max(floor,...low.map(p=>p.y)),left,right};
+ }
  /* Above the bars it climbs to the PR journey: up onto the boxes of the timeline's key, from there to each station's
     subtitle pill, then the top of the station's diamond, one hop at a time. Only stations over the timeline's view. */
  /* Below the timeline are the PR chips, one per PR. They are a play area of their own: it drops down onto them, walks
     and hops along the rows, and shoves them about. Moving a chip changes nothing it stands for. */
- const PICKS='.jl-pick[data-do="jlLivePick"]';
- function picks(box,floor,left,right){const out=[];
-  doc.querySelectorAll(PICKS).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left,y=r.top-box.top,home=y-(chips.get(e)?.y||0);
+ const PICKS='.jl-pick[data-do="jlLivePick"]',RJ_PICKS='.jl-pick[data-do="rjPick"]';
+ function picks(box,floor,left,right,scope=doc,sel=PICKS){const out=[];
+  scope.querySelectorAll(sel).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left,y=r.top-box.top,home=y-(chips.get(e)?.y||0);
    if(r.width>=40&&r.height>=12&&home>floor+8&&home<floor+CAT_H*6&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y,home,perch:'pick',chip:e,key:`perch:pick:${i}`});});
   // Only the first row, by where each chip rests: the rows below sit too close under it to hop between.
   const top=Math.min(...out.map(p=>p.home));return out.filter(p=>p.home<top+8);}
- function perches(box,v,left,right){
+ function perches(box,v,left,right,scope=doc){
   if(box.top<CAT_H)return [];
   const out=[];
-  doc.querySelectorAll(CHIP_ROW).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left;
+  scope.querySelectorAll(CHIP_ROW).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left;
    if(r.width>=28&&r.height>=8&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,perch:'box',key:`perch:box:${i}`});});
-  for(const li of doc.querySelectorAll('.jl-station:not([hidden])')){const g=li.querySelector('.jl-gem')?.getBoundingClientRect(),sub=li.querySelector('.jl-label small')?.getBoundingClientRect(),at=li.dataset.station;
+  for(const li of scope.querySelectorAll('.jl-station:not([hidden])')){const g=li.querySelector('.jl-gem')?.getBoundingClientRect(),sub=li.querySelector('.jl-label small')?.getBoundingClientRect(),at=li.dataset.station;
    if(!g||g.width<12||g.top<4)continue;const cx=g.left+g.width/2-box.left;if(cx<left||cx>right)continue;
    out.push({l:cx-20,r:cx+20,y:g.top+g.height*.32-box.top,perch:'gem',li,station:at,key:`perch:gem:${at}`});
    if(sub?.width>=28)out.push({l:sub.left-box.left,r:sub.right-box.left,y:sub.top-box.top,perch:'chip',li,chip:li.querySelector('.jl-label small'),station:at,key:`perch:chip:${at}`});}
   // The ticket over the orb is a perch too, one that rides from station to station.
-  const tk=doc.querySelector('.jl-rider .jl-ticket'),t=tk?.getBoundingClientRect();
+  const tk=scope.querySelector('.jl-rider .jl-ticket'),t=tk?.getBoundingClientRect();
   if(t&&t.width>=40&&t.top>4){const l=Math.max(t.left-box.left+8,left),r=Math.min(t.right-box.left-8,right);if(r-l>=30)out.push({l,r,y:t.top-box.top,perch:'ticket',ride:tk,key:'perch:ticket'});}
   return out;
  }
@@ -411,7 +421,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const homeOf=e=>{const r=e.getBoundingClientRect(),c=chips.get(e)||{x:0,y:0,vx:0,vy:0};return {e,c,l:r.left-c.x,r:r.right-c.x,t:r.top-c.y,b:r.bottom-c.y};};
  function chipsStep(dt){if(!chips.size||!dt)return;
   for(const [e,c] of chips){if(!e.isConnected){chips.delete(e);continue;}chipSpring(c,dt,s.surf?.chip===e&&!['air','carry','peek','hang','climb'].includes(s.mode)?CHIP.sag:0);}
-  const row=[...doc.querySelectorAll(PICKS)].map(homeOf).sort((a,c)=>Math.round(a.t/12)-Math.round(c.t/12)||a.l-c.l);
+  const row=[...doc.querySelectorAll(`${PICKS},${RJ_PICKS}`)].map(homeOf).sort((a,c)=>Math.round(a.t/12)-Math.round(c.t/12)||a.l-c.l);
   for(let i=0;i+1<row.length;i++){const a=row[i],n=row[i+1];if(a.b<=n.t||n.b<=a.t||!(chips.has(a.e)||chips.has(n.e)))continue;
    if(bump(a,n)){chips.set(a.e,a.c);chips.set(n.e,n.c);}}
   for(const [e,c] of chips){const on=s.surf?.chip===e&&!['air','carry','peek','hang','climb'].includes(s.mode);
