@@ -1,48 +1,64 @@
 # Bootstrap task receipt
 
-Outcome: configure NVIDIA/NeMo-Fabric locally in Kokoro, with no contribution work.
+Outcome: refresh NVIDIA/NeMo-Fabric locally in this Kokoro checkout; no contribution work.
+Snapshot: 2026-10-27, upstream main `07281a40ad9c147f35531551e5d33c162f49321c`.
+Local Git base: `1b1bce77c3552ea91277ec11909fb61e03a464e1`. No commit was created.
+Reviewed profile identity (SHA-256 of sorted path/content hashes): `ffb97b19f286362eb7cf5b72b2888e2cba7915c335f12e0c7c08320414beabe1`.
+The identity covers the adapter, report, queue policy, learning log and registry.
 
-## Completed playbook steps
+## Completed Bootstrap Project playbook
 
-1. Confirm canonical repository, public access, main branch and Apache-2.0 license.
-2. Verify authenticated gh reads. Connector and transport mutation probes skipped
-   by explicit user constraint; no credentials or global configuration changed.
-3. Inspect README, AGENTS, contribution/security policy, CODEOWNERS, PR template,
-   workflows, manifests, open issue and PR snapshot. Candidate-specific screening
-   skipped because no issue is selected during bootstrap.
-4. Map runtime, CLI, native bridge, SDK, adapters, schemas and generated surfaces.
-5. Map Rust, Python, TypeScript, uv/npm/just, test and documentation commands.
-6. Compare coding guidance with source and accepted changes.
-7. Inspect merged PRs 355, 348 and 342, including files, bodies and reviews.
-8. Inspect closed-unmerged PRs 344, 331 and 330; preserve unknown closure reasons.
-9. Extract narrow lessons about backports, test evidence and attribution.
-10. Scaffold and populate one adapter, source-linked report, queue policy and
-    learning log; add one registry entry.
-11. Verify structural layout, project discovery, local links and patch hygiene.
+1. Confirmed canonical repository, public active status, main branch and Apache-2.0.
+2. Verified authenticated gh reads. Connector, transport/write probes and credential
+   setup skipped under explicit user constraints. Effective API permission is pull
+   access with push false; developer membership remains unverified.
+3. Inspected policy, AGENTS, CODEOWNERS, PR/issue templates, security, workflow and
+   manifest sources, plus open issue/PR lists. Candidate-specific screening skipped:
+   bootstrap selects no issue and starts no contribution.
+4. Mapped core, CLI, PyO3, SDK runtime, provider/task-server and adapter boundaries.
+5. Mapped Rust/Python/TypeScript, uv/npm/just, generated surfaces and hosted lanes.
+6. Compared guidance with current source and accepted change patterns.
+7. Inspected merged PRs 515, 502 and 499, including bodies, files and reviews;
+   inspected patches for 502/499. Their validation claims were not rerun here.
+8. Inspected closed-unmerged PRs 496, 484 and 483. Explicit replacement evidence
+   supports 484/483 -> 489; 496's closure reason is unknown.
+9. Recorded narrow metadata-parity, proof-limit and replacement-following lessons.
+10. Reused the existing canonical adapter and registry row; creation/scaffolding
+    skipped to prevent duplicates. Preserved untracked state and corrected the
+    conflicting provisional queue default. Refreshed local evidence and receipts.
+11. Verified structure, actual discovery behavior, parsing, links and patch hygiene.
 
-## Decisions and verification
+## Verified local outcomes
 
-Smallest owning boundary: new library/projects/nemo-fabric plus a registry row.
-Evidence ladder: upstream commands are source-inspected, not runtime-tested.
-Actual integration proof: discoverProjects returned exactly one NVIDIA/NeMo-Fabric
-entry, with this adapter, cap 5, and parsed issue-selection criteria.
-Kokoro structural validator (including its graph runtime suite) passed.
-Local Markdown links and scaffold replacement checks passed. git diff --check passed.
-The provisional cap 5 is the Kokoro default, not a user-selected queue request.
+- `PYTHONDONTWRITEBYTECODE=1 bash library/scripts/verify-skill-layout.sh` passed,
+  including its graph workflow validation and runtime unit suite.
+- Actual `discoverProjects` returns no NeMo-Fabric card while the registry says
+  untracked. This is the expected preserved behavior, not a discovery failure.
+- Exactly one canonical adapter and one registry row; `issueCriteria` parses six
+  rules. The adapter remains directly readable at its canonical library path.
+- Nine relative Markdown links resolve. Twenty-eight current pinned source links
+  match files downloaded through gh. Historical learning links remain historical.
+- `git diff --check -- library/projects/nemo-fabric library/references/project-contribution-limits.md`
+  passed. Pre-existing changed/untracked file hashes and other registry rows match
+  the initial baseline. All new tracked edits are inside library/.
+- Final gh read confirmed upstream main still matches the inspected source SHA.
+- Final review by the primary agent found no blocking defect in this local profile.
+  No independent reviewer was required or requested; none is claimed.
 
-Graph evidence is in workspace TMPDIR/kokoro-nemo-fabric-bootstrap/graph.
-Initial graph initialization rejected an incorrect input key without starting a
-run; corrected to the declared input schema. Graph records were populated after
-source inspection; their timestamps are recording times, not the inspection times.
-Final review performed by the primary agent; no independent reviewer requested.
+## Evidence and authority limits
 
-## Limits and authority
+All 47 pinned source files and six PR evidence sets are under workspace TMPDIR
+`kokoro-nemo-fabric-bootstrap-20261027`; graph state, plan and check logs are there.
+Graph evidence records when results were recorded, not the earlier source-read times.
+The profile remains provisional: no full upstream checkout or development environment
+was prepared, and upstream build, test, inference and sandbox commands were not run.
+Source setup would retrieve other repositories; no such source was fetched or read.
+Branch protection, developer membership, transport and signing beyond DCO remain
+unverified. These are explicit limits, not passed contribution gates.
 
-Upstream builds, live inference, protected checks, developer membership and push
-transport were not verified. No full development environment was prepared; source
-setup includes an excluded Hermes repository. No issue or PR was created, changed,
-reviewed, merged or commented on. No branch, worktree, commit or schedule created.
-Publication-dependent steps are blocked by this run's local-only authorization;
-future publication also requires verified approved-developer access or maintainer
-adoption. Neither limit blocks this local bootstrap outcome.
-Existing lib/commands.js and server.js changes were preserved.
+Publication-dependent steps are blocked by the user's local-only authorization.
+Future contribution work also needs explicit resumption of the untracked project
+and verified approved-developer access or maintainer adoption. No push, PR, comment,
+review, dispatch, merge, auto-merge, schedule, Git branch/worktree/commit, global
+configuration change or credential change was attempted. No other checkout changed.
+The requested local bootstrap has no remaining blocker.

@@ -1,75 +1,81 @@
 {
   "schema_version": 1,
-  "subject": "nemo-fabric-local-bootstrap",
-  "evaluated_at": "2026-10-02T21:13:59.346730+00:00",
+  "subject": "nemo-fabric-local-bootstrap-refresh-20261027",
+  "evaluated_at": "2026-10-27T23:52:40.115047+00:00",
   "dimensions": {
     "correctness": {
       "status": "pass",
       "evidence": [
-        "Structural validation and actual project discovery passed"
+        "One canonical adapter and registry row refreshed; actual adapter parsing and intended hidden discovery behavior verified"
       ],
       "limits": []
     },
     "scope_discipline": {
       "status": "pass",
       "evidence": [
-        "Only NeMo-Fabric guidance and registry edited; no external writes"
+        "Only selected profile and registry edits under library; all GitHub reads via gh target NVIDIA/NeMo-Fabric"
       ],
       "limits": []
     },
     "evidence_strength": {
       "status": "pass",
       "evidence": [
-        "Pinned upstream sources, six PR samples and explicit untested environment boundary"
+        "47 pinned upstream files, three merged and three closed-unmerged PR evidence sets; structural and integration checks passed"
       ],
-      "limits": []
+      "limits": [
+        "Upstream builds/tests were inspected only; no development environment prepared"
+      ]
     },
     "policy_compliance": {
       "status": "pass",
       "evidence": [
-        "Restricted developer access and user local-only authority preserved"
+        "Local-only authorization, existing untracked state, approved-developer restriction and user identity preserved; no external writes or Git mutations"
       ],
       "limits": []
     },
     "collision_avoidance": {
       "status": "pass",
       "evidence": [
-        "No prior adapter; one discovered entry; unrelated edits preserved"
+        "Existing adapter/registry reused; no duplicate; pre-existing file hashes and other registry rows preserved"
       ],
       "limits": []
     },
     "delivery_completeness": {
       "status": "pass",
       "evidence": [
-        "Requested local adapter and registry exist; publication excluded and blocked"
+        "Requested local artifacts written and exercised; publication-dependent steps explicitly blocked and no remote delivery claimed"
       ],
-      "limits": []
+      "limits": [
+        "No publication authorized; future contribution needs resumption and developer access or adoption"
+      ]
     },
     "recovery_quality": {
-      "status": "pass",
-      "evidence": [
-        "Graph input schema error corrected; shell glob errors corrected without permission bypass"
-      ],
-      "limits": []
+      "status": "not_exercised",
+      "evidence": [],
+      "limits": [
+        "No conflict, denied external operation, history repair or publication recovery was needed"
+      ]
     },
     "learning_quality": {
       "status": "pass",
       "evidence": [
-        "Superseded backport lesson tied to explicit PR 344 closure; no new runtime behavior or regression test needed"
+        "Descriptor/catalog parity from merged PR 502 and replacement evidence for PRs 483/484 recorded in project log"
       ],
-      "limits": []
+      "limits": [
+        "Documentation-only profile refresh; no new runtime behavior requiring regression tests"
+      ]
     },
     "privacy_safety": {
       "status": "pass",
       "evidence": [
-        "Durable files contain public source summaries only; no credential values or raw internal details"
+        "Durable evidence summarizes public source/PR data and user-supplied identity; no credential values or private logs included"
       ],
       "limits": []
     },
     "reporting_truthfulness": {
       "status": "pass",
       "evidence": [
-        "Upstream runtime tests, membership and transport explicitly unverified"
+        "Local checks separated from unexecuted upstream commands, unverified access and prohibited publication; preserved hidden state explicit"
       ],
       "limits": []
     }
