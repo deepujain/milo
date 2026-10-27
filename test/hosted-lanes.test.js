@@ -89,7 +89,7 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
     {name:'Specialist / Operability and recovery',state:'success'},{name:'Specialist / Verification evidence',state:'success'},
     {name:'Specialist / Documentation drift',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}});
   const texts=l=>l.slots?.map(x=>x.run?`${x.text} [${x.run.text}]`:x.text)||[];
-  assert.deepEqual(found.map(l=>[l.state,l.word,texts(l)]),[['fail','blocking finding',['yes']],['fail','blocking finding',['yes']],['pass','passed',[]],['fail','blocked',['2','—','—']]]);
+  assert.deepEqual(found.map(l=>[l.state,l.word,texts(l)]),[['fail','blocking finding',['findings']],['fail','blocking finding',['findings']],['pass','passed',[]],['fail','blocked',['2 findings','no extra E2E','no blocked E2E']]]);
   assert.match(app,/blocking>0&&subs\[JS\.review\]\)\{subs\[JS\.review\]=`\$\{blocking\} blocking/);
   // With artifacts each specialist states its own output inline: findings, recommended E2E, or an E2E it asked for that
   // the Advisor cannot select, with whether the E2E dispatched for this head ran anyway.
@@ -102,22 +102,22 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
     {name:'Specialist / Documentation drift',state:'success'},{name:'Specialist / Delivery flow',state:'success'},{name:'Require no Advisor blockers',state:'failure'}]}},pr);
   // Three slots in the same order on every lane: findings, recommended E2E, E2E it could not select (with the head's E2E).
   assert.deepEqual(said.map(l=>[l.label,l.state,l.word,texts(l)]),[
-    ['Operability and recovery','warn','E2E ask unresolved',['0','—','common-egress-agent [passed]']],
-    ['Verification evidence','fail','1 blocking finding',['1','—','—']],
-    ['Documentation drift','pass','clear',['0','network-policy','—']],
-    ['Delivery flow','pass','clear',['0','—','—']],
-    ['Verdict','fail','blocked',['1','network-policy','1 [passed]']]]);
+    ['Operability and recovery','warn','E2E ask unresolved',['0 findings','no extra E2E','blocked: common-egress-agent [passed]']],
+    ['Verification evidence','fail','1 blocking finding',['1 finding','no extra E2E','no blocked E2E']],
+    ['Documentation drift','pass','clear',['0 findings','extra E2E: network-policy','no blocked E2E']],
+    ['Delivery flow','pass','clear',['0 findings','no extra E2E','no blocked E2E']],
+    ['Verdict','fail','blocked',['1 finding','extra E2E: network-policy','1 blocked E2E [passed]']]]);
   assert.equal(said[0].reason,'Advisor specialist Operability and recovery: 0 findings; recommends no E2E; asked for common-egress-agent, which it cannot select, E2E on this head passed.');
   assert.deepEqual(said.map(l=>l.slots.map(x=>x.tone)),[['pass','dim','warn'],['fail','dim','dim'],['pass','info','dim'],['pass','dim','dim'],['fail','info','warn']]);
   assert.ok(said.every(l=>!l.where&&!l.whereNote),'no lane carries a where note beside its name');
-  assert.match(app,/SLOT_LEGEND=\[\['find','findings'\],\['rec','E2E recommended'\],\['ask','E2E it cannot select'\]\]/,'one legend names the three columns');
+  assert.doesNotMatch(app,/SLOT_LEGEND/,'each slot names what it counts, so no legend floats over another lane');
   assert.match(app,/<span class="jl-slot is-\$\{x\.k\} is-\$\{x\.tone\}">\$\{icon\(SLOT_ICON\[x\.k\]\)\}<b>\$\{esc\(x\.text\)\}<\/b>/,'what a lane found is on the lane, not in a tooltip');
   const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/<small><\/small>\$\{c\.slots\?\.length\?`<span class="jl-slots"/,'the slots sit under the specialist name');
   assert.match(css,/\.jl-lane\.has-slots small\{display:none\}/,'the slots replace the chip, so nothing is added below a lane to run into the next');
   assert.doesNotMatch(css,/has-slots:not\(\.on\) \.jl-slots/,'they show from the moment the lanes open');
   assert.doesNotMatch(css,/jl-lane-says/);
-  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?340:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
+  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?370:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
   assert.match(css,/\.jl-island-pill\{[^}]*width:calc\(var\(--room,210px\) \+ 66px \+ var\(--tw,300px\)\)/,'the island pill grows with the room its labels take');
   assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });
