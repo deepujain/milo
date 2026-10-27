@@ -24,13 +24,15 @@ const E2E_CATEGORY=CATEGORIES.find(([id])=>id==='e2e');
    wherever they run, other jobs of a workflow named for E2E (a self-hosted PR qualification, say) are E2E, the rest CI. */
 export const E2E_FLOW=/^E2E\b/i;
 export const hostedStation=c=>category(c)[0]==='images'?'images':E2E_FLOW.test(c.workflowName||'')?'e2e':'ci';
-export const category=c=>c.e2e?E2E_CATEGORY:CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||CATEGORIES.at(-1);
+const TESTS=CATEGORIES.at(-1);
+export const category=c=>{if(c.e2e)return E2E_CATEGORY;const m=CATEGORIES.find(([,,re])=>re.test(`${c.workflowName||''} ${c.name||c.context||''}`))||TESTS;return c.noImages&&m[0]==='images'?TESTS:m;};
 /* Marks the checks a project's adapter names as its E2E: e2e is the suite a check belongs to, or "select" for the job
-   that picks the suites. Returns new check objects; checks of a project without such lines come back unmarked. */
+   that picks the suites. A project that builds no images marks every check noImages, so its Docker jobs count as tests.
+   Returns new check objects; checks of a project without such lines come back unmarked. */
 export function tagE2E(checks,project){
- const rules=project?.e2e,has=(c,x)=>`${c.workflowName||''} / ${c.name||c.context||''}`.toLowerCase().includes(x.toLowerCase());
- return (checks||[]).map(c=>{const {e2e,...rest}=c;if(!rules)return e2e?rest:c;
-  const tag=rules.select.some(x=>has(c,x))?'select':rules.suites.find(x=>has(c,x));return tag?{...rest,e2e:tag}:e2e?rest:c;});
+ const rules=project?.e2e,none=project?.images===false,has=(c,x)=>`${c.workflowName||''} / ${c.name||c.context||''}`.toLowerCase().includes(x.toLowerCase());
+ return (checks||[]).map(c=>{const {e2e,noImages,...rest}=c;if(!rules&&!none)return e2e||noImages?rest:c;
+  const tag=rules&&(rules.select.some(x=>has(c,x))?'select':rules.suites.find(x=>has(c,x)));return {...rest,...(tag&&{e2e:tag}),...(none&&{noImages:true})};});
 }
 
 export function checkState(c){
@@ -301,7 +303,11 @@ export function readiness(pr,facts={}){
   summary=later?{state:'eligible',tone:'ruby',label:'Blocked',detail:`${later.name}: ${later.reason}${unread}`,owner:later.owner||null,gate:later.id,gateName:later.name}
    :{state:'eligible',tone:'amethyst',label:'Not ready yet',detail:`${next.length?`Still to run: ${next.map(r=>r.name).join(', ')}.`:'Every gate Kokoro read passed on this head.'}${unread}`};}
  else{
-  const open=afterGate.filter(r=>!done(r));
+  /* Where branch rules require no check at all, every check is advisory, yet a PR whose CI is still running is not
+     ready to hand to a reviewer. A failure there stays advisory: such repositories often run approval bots that fail
+     until someone approves. */
+  const noneRequired=Array.isArray(facts.required)&&!facts.required.length;
+  const open=[...afterGate.filter(r=>!done(r)),...(noneRequired?applicable.filter(r=>r.kind==='checks'&&!afterGate.includes(r)&&WAIT.includes(r.state)):[])];
   const asked=askedOf(pr),human=rows.find(r=>r.id==='human');
   // Changes asked for on an earlier commit that this head answers: the gates are clear, but the reviewer has to look again.
   const again=human?.state==='failed'?(human.changers?.length?human.changers:['a reviewer']):null,askedAgain=again&&again.some(l=>asked.includes(l));

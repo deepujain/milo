@@ -388,7 +388,7 @@ async function load(background=false){
   next.batches||=[];
   notifyErrors(next);
   state=next;loaded=true;
-  if(state.projects?.some(p=>p.e2e))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
+  if(state.projects?.some(p=>p.e2e||p.images===false))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
   else render();
   if(modal.open&&modalRender)refreshModal();
@@ -5013,7 +5013,7 @@ function stationsUnused(p){
  if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
  // Image builds and E2E are a project's own workflows: a project none of whose PRs ever reported them has no such station.
  const has=test=>read.some(x=>x.readiness.rows.some(test));
- if(!has(r=>IMAGE_ROWS.includes(r.id)))out.add(JS.images);
+ if(p.images===false||!has(r=>IMAGE_ROWS.includes(r.id)))out.add(JS.images);
  if(!has(r=>r.id==='dispatch'||r.id==='checks:e2e'))out.add(JS.e2e);
  // A project whose PRs open ready for review never leaves draft.
  if(!projectPRs(p).some(x=>x.isDraft||x.readiness?.rows?.some(r=>r.id==='promotion'&&r.applicability==='required')))out.add(JS.ready);
