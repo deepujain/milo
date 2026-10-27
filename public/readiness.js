@@ -189,6 +189,12 @@ function findingsRow(pr,facts){
   ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{}),...(t.rabbitItems?.length?{rabbitItems:t.rabbitItems}:{})};
 }
 
+const START_GRACE_MS=10*60*1000;
+// GitHub's filter patterns: * stays within a path segment, ** crosses them, and a later !pattern excludes again.
+const globRe=g=>new RegExp(`^${g.replace(/[.+^${}()|\\]/g,'\\$&').replace(/\*\*\/?|\*|\?/g,t=>t==='*'?'[^/]*':t==='?'?'[^/]':t==='**'?'.*':'(?:.*/)?')}$`);
+const filtered=(file,patterns)=>{let hit=false;for(const p of patterns)if(p.startsWith('!')){if(hit&&globRe(p.slice(1)).test(file))hit=false;}else if(globRe(p).test(file))hit=true;return hit;};
+const pathsTrigger=(w,files)=>(!w.paths||files.some(f=>filtered(f,w.paths)))&&(!w.pathsIgnore||files.some(f=>!filtered(f,w.pathsIgnore)));
+
 function promotionRow(pr,facts){
  let wf=facts.readyWorkflows;
  if(wf==null)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'unknown',draft:'none',after:'unknown',state:'needs-assessment',reason:'Workflow definitions could not be read, so Kokoro cannot tell what starts on promotion.'};
@@ -198,13 +204,20 @@ function promotionRow(pr,facts){
  const runs=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[];
  // Out of draft, a workflow that runs only on promotion ran then and never starts on a later head, so nothing waits on it.
  const once=wf.filter(w=>w.pushes===false&&!runs.some(x=>x.name===w.name));
- wf=wf.filter(w=>!once.includes(w));
- if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:`Runs only when the PR leaves draft, not on new pushes: ${once.map(w=>w.name).join(', ')}.`};
+ const files=(pr.files||[]).map(f=>f?.path||f).filter(Boolean),allFiles=files.length&&!(pr.changedFiles>files.length);
+ const offPath=allFiles?wf.filter(w=>!once.includes(w)&&!runs.some(x=>x.name===w.name)&&!pathsTrigger(w,files)):[];
+ // GitHub creates every pull_request run for a head together, so one still absent well after the others began never will be.
+ const began=runs.map(r=>Date.parse(r.startedAt||'')).filter(Number.isFinite),seen=Date.parse(pr.evidence?.observedAt||'');
+ const settled=began.length&&Number.isFinite(seen)&&seen-Math.min(...began)>=START_GRACE_MS;
+ const unstarted=settled?wf.filter(w=>w.target===false&&!once.includes(w)&&!offPath.includes(w)&&!runs.some(x=>x.name===w.name)):[];
+ wf=wf.filter(w=>!once.includes(w)&&!offPath.includes(w)&&!unstarted.includes(w));
+ const skipped=[offPath.length?`Path filters skip these files: ${offPath.map(w=>w.name).join(', ')}.`:'',unstarted.length?`GitHub did not start these on this head: ${unstarted.map(w=>w.name).join(', ')}.`:''].filter(Boolean).join(' ');
+ if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:[once.length?`Runs only when the PR leaves draft, not on new pushes: ${once.map(w=>w.name).join(', ')}.`:'',skipped].filter(Boolean).join(' ')};
  const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
  const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
  const tally={passed:members.filter(m=>m.state==='passed').length,failed:members.filter(m=>m.state==='failed').length,total:members.length,waiting:missing.length};
  return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,tally,owner:state==='failed'?'You':null,
-  reason:state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'};
+  reason:`${state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'}${skipped?` ${skipped}`:''}`};
 }
 
 /* Live qualification dispatched for this PR, such as selected E2E on a cloud machine. It runs from the default branch,

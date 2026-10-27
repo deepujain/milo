@@ -72,10 +72,33 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  assert.equal(row(readiness(basePR(),facts({readyWorkflows:[{name:'Assign',file:'a.yml',pushes:false}]})),'promotion').state,'pending','a draft still waits for it');
 });
 
+test('out of draft, promotion skips workflows whose path filters or GitHub never started them',async()=>{
+ const {prPathFilters}=await import('../lib/readiness-facts.js');
+ const yml=`name: Docs Testing\non:\n  pull_request:\n    paths:\n      - "docs/**"\n      - "superset/db_engine_specs/**" # engines\n    types: [synchronize, opened, reopened, ready_for_review]\n  push:\n    paths:\n      - "other/**"\njobs:\n`;
+ assert.deepEqual(prPathFilters(yml),{paths:['docs/**','superset/db_engine_specs/**']});
+ assert.deepEqual(prPathFilters('on:\n  pull_request_target:\n    paths-ignore: [ "*.md", docs/** ]\n'),{pathsIgnore:['*.md','docs/**']});
+ assert.deepEqual(prPathFilters('on:\n  pull_request:\n    types: [ready_for_review]\n'),{});
+ const wf=[{name:'Migrations',file:'m.yml',pushes:true,target:false,paths:['superset/migrations/**']},{name:'Docs',file:'d.yml',pushes:true,target:false,paths:['docs/**','!docs/drafts/**']},{name:'Lint',file:'l.yml',pushes:true,target:false,pathsIgnore:['**/*.md']},{name:'Admission',file:'a.yml',pushes:true,target:true}];
+ const pr=(files,o={})=>basePR({isDraft:false,files:files.map(path=>({path})),...o});
+ const front=readiness(pr(['superset-frontend/src/a.tsx']),facts({readyWorkflows:wf}));
+ assert.equal(row(front,'promotion').state,'pending');assert.match(row(front,'promotion').reason,/^Not started yet: Lint, Admission\. Path filters skip these files: Migrations, Docs\.$/);
+ const draftDocs=readiness(pr(['docs/drafts/x.md']),facts({readyWorkflows:wf}));
+ assert.deepEqual(row(draftDocs,'promotion').members.map(m=>m.name),['Admission'],'a negated path and an ignored file both skip');
+ assert.equal(row(readiness(pr(['docs/a/b.mdx']),facts({readyWorkflows:wf})),'promotion').tally.total,3,'** crosses directories');
+ const partial=readiness(pr(['superset-frontend/a.tsx'],{changedFiles:300}),facts({readyWorkflows:wf}));
+ assert.equal(row(partial,'promotion').tally.total,4,'a truncated file list cannot rule a workflow out');
+ const ran=at=>({head:H,linked:[],observedAt:at,workflows:[{name:'CI',status:'completed',conclusion:'success',startedAt:'2026-10-01T10:00:00Z'}]});
+ const late=readiness(pr(['docs/a.mdx'],{evidence:ran('2026-10-01T10:30:00Z')}),facts({readyWorkflows:wf}));
+ assert.match(row(late,'promotion').reason,/^Not started yet: Admission\. Path filters skip these files: Migrations\. GitHub did not start these on this head: Docs, Lint\.$/,'a pull_request_target run carries the base commit, so its absence on the head proves nothing');
+ const plain=readiness(pr(['docs/a.mdx'],{evidence:ran('2026-10-01T10:30:00Z')}),facts({readyWorkflows:wf.slice(0,3)}));
+ assert.equal(row(plain,'promotion').state,'n/a');assert.equal(plain.summary.state,'handoff');
+ assert.equal(row(readiness(pr(['docs/a.mdx'],{evidence:ran('2026-10-01T10:04:00Z')}),facts({readyWorkflows:wf})),'promotion').state,'pending','soon after the head, they may still start');
+});
+
 test('only workflows that list ready_for_review are expected to start on promotion',async()=>{
  const files={'.github/workflows/ci.yml':'name: CI\non:\n  pull_request:\n','.github/workflows/gate.yml':'name: "Review gate"\non:\n  pull_request:\n    types: [opened, synchronize, ready_for_review]\n'};
  const gh=async args=>{const path=args.at(-1);if(path.includes('/contents/.github/workflows?'))return JSON.stringify(Object.keys(files).map(p=>({name:p.split('/').pop(),path:p})));const f=Object.keys(files).find(p=>path.includes(p));if(f)return files[f];throw new Error('HTTP 404');};
- assert.deepEqual(await readyWorkflows(gh,'o/r','main'),[{name:'Review gate',file:'.github/workflows/gate.yml',pushes:true}]);
+ assert.deepEqual(await readyWorkflows(gh,'o/r','main'),[{name:'Review gate',file:'.github/workflows/gate.yml',pushes:true,target:false}]);
  files['.github/workflows/assign.yml']='name: Assign\non:\n  pull_request_target:\n    types: [opened, edited, reopened, ready_for_review]\n';
  assert.deepEqual((await readyWorkflows(gh,'o/r','main')).find(w=>w.name==='Assign').pushes,false,'one without synchronize runs only on promotion');
  assert.equal(await readyWorkflows(async()=>{throw new Error('HTTP 500');},'o/r','main'),null,'unreadable is unknown, not none');
