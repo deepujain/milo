@@ -2007,7 +2007,7 @@ function rjFrames(r,requester,github=null,loading=false){
   const title=code?.changed?`Read ${n} of ${plural(code.changed,'changed file')}${code.diff?' and the diff':''}`:n?`Read ${plural(n,'source file')}${code?.diff?' and the diff':''}`:code?.diff?'Read the diff':`Judged ${plural(judged.length,'area')}`;
   const named=(code?.opened||[]).slice(0,4).join(', ')+(n>4?` and ${n-4} more`:'');
   const verdicts=judged.length?`${judged.filter(a=>a.state==='pass').length} of ${plural(areas.length,'area')} pass${weak.length?`; ${weak.map(a=>`${a.name} ${a.word||a.state}`).join(', ')}`:''}`:'No verdict per area';
-  f.push([RJ_CODE,title,[level,verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length||code?.changed&&code.opened.length<code.changed&&!code.diff?'topaz':null]);
+  f.push([RJ_CODE,title,[verdicts,found&&found[0].toUpperCase()+found.slice(1),earlier,named].filter(Boolean).join(' · '),files||`${judged.filter(a=>a.state==='pass').length}/${areas.length} areas`,code?.findings||areas.some(a=>a.state==='fail')?'ruby':weak.length||code?.changed&&code.opened.length<code.changed&&!code.diff?'topaz':null]);
  }
  const steps=rjProofSteps(x),lanes=[...steps,...checks],base=checks.filter(c=>c.word==='fails on base too');
  if(lanes.length){

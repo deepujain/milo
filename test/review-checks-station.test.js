@@ -14,3 +14,8 @@ test('the review\'s PR gates station has one lane per PR journey station, then w
  assert.match(app,/const unconfirmedLane=l=>l\.state==='pass'&&l\.agent&&l\.agent!=='confirmed green'\?/,'the head lane is GitHub\'s fact, not something the review confirms');
  assert.match(app,/\['shield','PR gates','CI to E2E, same head'\]/);
 });
+
+test('the code review station no longer names a reviewer level that was removed',()=>{
+ assert.doesNotMatch(app,/\[level,verdicts,/);
+ assert.doesNotMatch(app,/reviewLevels|REVIEW_LEVEL_NAME|levelChip/);
+});
