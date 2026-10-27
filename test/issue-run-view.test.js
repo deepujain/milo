@@ -7,6 +7,9 @@ const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 test('issue runs use one result status, an agent report and a collapsed agent log',()=>{
  assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
+ assert.match(source,/<th>Checks<\/th><th>Result<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
+ assert.match(source,/<\/i>Launched<\/span>/);
+ assert.doesNotMatch(source,/<\/i>Implementing<\/span>/);
  assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
  assert.match(source,/<h4>Agent report<\/h4>/);
  assert.match(source,/<details class="report issue-agent-log"[^>]*><summary>Agent log<\/summary><pre class="issue-live-log">/);

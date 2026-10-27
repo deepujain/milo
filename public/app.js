@@ -1177,7 +1177,7 @@ function ciBadge(pr){
 const epicTag=e=>e?`<a class="epic-tag" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(`Part of epic #${e.number}: ${e.title}`)}">${icon('layers')}Epic #${esc(e.number)}</a>`:'';
 function workspaceRow(pr){
  const st=currentPRStatus(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
- const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>`).join(' ');
+ const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>${qaTag(pr.repo,i.number)}`).join(' ');
  const mine=next.owner==='You',round=roundCells(pr);
  return `<div class="pr-row ${chosen?'selected':''}" role="listitem">
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
@@ -1514,10 +1514,15 @@ function ijFrames(url,runs,p){
  const f=[];
  if(res){const x=entry(res);
   if(res.status==='running')return [[0,'Researching…',rjBrief(said(res))||'The agent is rechecking the issue on current main','now','amethyst']];
-  if(x?.status==='blocked'){const {gate,why}=blockedWhy(x,p.repo);return [[0,`Research blocked${gate?` · ${gate}`:''}`,why,'blocked','ruby']];}
-  f.push([0,x?.brief?'Brief ready':'Researched',x?.brief?.explain||x?.reason||'','brief']);
-  if(!launch||String(launch.startedAt)<String(res.startedAt))return [...f,[1,'Your turn','Read the brief, then Move forward','your turn','topaz']];
-  f.push([1,'You moved forward',exactTime(launch.startedAt),'approved']);
+  const later=launch&&String(launch.startedAt)>=String(res.startedAt);
+  if(x?.status==='blocked'){const {gate,why}=blockedWhy(x,p.repo),frame=[0,`Research blocked${gate?` · ${gate}`:''}`,why,'blocked','ruby'];
+   if(!later)return [frame];
+   f.push(frame,[1,'You launched it anyway',exactTime(launch.startedAt),'you']);
+  }else{
+   f.push([0,x?.brief?'Brief ready':'Researched',x?.brief?.explain||x?.reason||'','brief']);
+   if(!later)return [...f,[1,'Your turn','Read the brief, then Move forward','your turn','topaz']];
+   f.push([1,'You moved forward',exactTime(launch.startedAt),'approved']);
+  }
  }else if(launch)f.push([1,'You launched it',`Without research · ${exactTime(launch.startedAt)}`,'you']);
  if(!launch)return f;
  // Launch builds in a worktree, runs the checks and opens the PR; the caption says how far it got.
@@ -1701,11 +1706,11 @@ function issueRunResult(run){
 // The PRs a launch opened or continued: named by it or linked to its issues, and never one that predates it.
 const launchPRs=(run,p)=>{const told=launchPRNumbers(run);return state.prs.filter(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(told.includes(x.number)||(run.issueUrls||[]).some(u=>issueLink(x,u,p.repo)))&&launchOwnsPR(run,x));};
 const launchPRFor=(run,url,p)=>launchPRs(run,p).find(x=>issueLink(x,url,p.repo)||run.issueUrls?.length===1);
-const issueRef=(run,p)=>(run.issueUrls||[]).map(u=>{const n=u.split('/').pop(),t=state.runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===u)?.title||'';return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${t?` <span class="issue-ref-title" title="${esc(t)}">${esc(t)}</span>`:''}`;}).join('<br>');
+const issueRef=(run,p)=>(run.issueUrls||[]).map(u=>{const n=u.split('/').pop(),t=state.runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===u)?.title||'';return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${qaTag(p.repo,n)}${t?` <span class="issue-ref-title" title="${esc(t)}">${esc(t)}</span>`:''}`;}).join('<br>');
 function launchResult(run,p){
  const prs=launchPRs(run,p);
  if(prs.length)return prs.map(pr=>`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,'green')}</a>`).join(' ');
- if(run.status==='running')return '<span class="run-status-running" role="status"><i aria-hidden="true"></i>Implementing</span>';
+ if(run.status==='running')return '<span class="run-status-running" role="status"><i aria-hidden="true"></i>Launched</span>';
  if(run.savedWork&&!run.abandonedAt)return `<span title="Built and checked locally. Publishing needs your PR description.">${badge('Succeeded','green')}</span>`;
  if(run.status==='stopped'||run.status==='interrupted')return badge('Stopped','muted');
  const checked=run.issueShortlist?.issues||[],why=checked.map(i=>i.reason).filter(Boolean).join('\n')||run.error||'';
@@ -1726,6 +1731,27 @@ function loadLaunchNews(p,runs){
  api('/api/issues/since',{project:p.id,items}).then(out=>{for(const r of due){const ns=(r.issueUrls||[]).map(u=>out[Number(u.split('/').pop())]).filter(Boolean);
   launchNews.set(r.id,{at:Date.now(),data:{comments:ns.reduce((a,x)=>a+x.comments,0),by:[...new Set(ns.flatMap(x=>x.by))]}});}render();}).catch(()=>{});
 }
+/* QA standing of an issue from its labels (QA test blocker, release blocker, QA filed), read in batches and kept ten
+   minutes, so a PR or launch row says whether it is QA work without anyone asking. */
+const issueQa=new Map(),qaWanted=new Map();let qaTimer=null;
+function qaTag(repo,n){
+ const key=`${String(repo).toLowerCase()}#${n}`,hit=issueQa.get(key);
+ if(!hit||Date.now()-hit.at>6e5){const p=state.projects.find(x=>x.repo?.toLowerCase()===String(repo).toLowerCase()&&x.provider==='github');
+  if(p&&!hit?.asked){issueQa.set(key,{...hit,at:hit?.at||0,asked:true});qaWanted.set(p.id,new Set([...(qaWanted.get(p.id)||[]),Number(n)]));clearTimeout(qaTimer);qaTimer=setTimeout(loadQa,50);}}
+ const qa=hit?.qa;
+ return qa?`<span class="qa-tag" title="${esc(`#${n} is labelled ${qa.labels.join(', ')}`)}">${badge(qa.label,qa.tier==='filed'?'amber':'red')}</span>`:'';
+}
+const QA_TIERS=[['test-blocker','QA test blocker',/^qa test blocker$/i],['release-blocker','Release blocker',/^recommended blocker$/i],['filed','QA filed',/^nv qa$/i]];
+const qaOf=labels=>{const hit=QA_TIERS.find(([,,re])=>labels.some(l=>re.test(l)));return hit?{tier:hit[0],label:hit[1],labels:labels.filter(l=>QA_TIERS.some(([,,re])=>re.test(l)))}:null;};
+// A server started before the batched read existed answers it with 404; the single-issue lookup has the labels too.
+const qaOne=(project,n)=>api('/api/issues/lookup',{project,issue:String(n)}).then(x=>qaOf(x.labels||[]),()=>null);
+function loadQa(){
+ const asks=[...qaWanted];qaWanted.clear();
+ for(const [project,nums] of asks){const p=state.projects.find(x=>x.id===project);if(!p)continue;
+  const put=out=>{for(const n of nums)issueQa.set(`${p.repo.toLowerCase()}#${n}`,{at:Date.now(),qa:out[n]||null});render();};
+  api('/api/issues/qa',{project,numbers:[...nums]}).then(put)
+   .catch(async()=>{const out={};for(const n of nums)out[n]=await qaOne(project,n);put(out);});}
+}
 /* Triage runs list in the Triage tab; research and launch runs in the Research tab, one row per issue with its PR. */
 function issueRunTable(runs,p,{key,title,first}){
  if(!runs.length)return '';
@@ -1739,7 +1765,7 @@ function issueRunTable(runs,p,{key,title,first}){
  if(launch)loadLaunchNews(p,shown);
  const tickable=r=>launch&&(canRetry(r)||canDelete(r)),picked=shown.filter(r=>tickable(r)&&retryPicks.has(r.id)),retry=picked.filter(canRetry),drop=picked.filter(canDelete);
  const deletable=launch?[]:runs.filter(canDelete).map(r=>r.id),retryOff=hold?`disabled title="${esc(hold)}"`:'',allOn=shown.filter(tickable);
- const head=launch?`<th class="issue-tick">${allOn.length?`<input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" aria-label="Select every run shown" ${picked.length&&picked.length===allOn.length?'checked':''}>`:''}</th><th>Issue</th><th>Checks</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>`:'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>',cols=launch?6:5;
+ const head=launch?`<th class="issue-tick">${allOn.length?`<input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" aria-label="Select every run shown" ${picked.length&&picked.length===allOn.length?'checked':''}>`:''}</th><th>Issue</th><th>Checks</th><th>Result</th><th><span class="sr-only">Actions</span></th>`:'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>',cols=5;
  // Each issue's readiness checks from the run itself; a run still going has none yet.
  const checks=r=>{const own=(r.issueShortlist?.issues||[]).filter(i=>r.issueUrls?.includes(i.url));return own.length?own.map(i=>gateChecks(i,p.repo)).join(''):`<span class="muted gate-none">${r.status==='running'?'Checking…':'Not recorded'}</span>`;};
  const bulk=picked.length?`<div class="run-bulk" role="toolbar" aria-label="Selected runs"><span>${plural(picked.length,'run')} selected</span>${retry.length?`<button class="button small" data-do="retryResearch" data-ids="${esc(retry.map(r=>r.id).join(' '))}" ${retryOff}>${icon('refresh')}Retry research on ${plural(new Set(retry.flatMap(r=>r.issueUrls)).size,'issue')}</button>`:''}${drop.length?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(drop.map(r=>r.id).join(' '))}">${icon('trash')}Delete ${plural(drop.length,'run')}</button>`:''}<button class="link-button" data-do="clearRetryPicks">Clear</button></div>`:'';
@@ -1755,7 +1781,7 @@ function issueRunTable(runs,p,{key,title,first}){
   return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
  return `<section class="panel issue-run-history ${launch?'issue-launches':''}"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${bulk?`<span class="toolbar-spacer"></span>${bulk}`:''}${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table${launch?' run-table':''}"><thead><tr>${head}</tr></thead><tbody>${shown.map((r,i)=>{const expanded=!launch&&(r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id))),on=tickable(r)&&retryPicks.has(r.id);
   const lead=launch?`<td class="issue-tick">${tickable(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this run" ${on?'checked':''}>`:''}</td><td class="run-issue"><div class="issue-ref">${issueRef(r,p)}</div><small><span class="run-step step-${esc(r.issueTask)}">${step(r)}</span>${esc(exactTime(r.startedAt))}</small></td><td class="run-checks">${checks(r)}</td>`:`<td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td>`;
-  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}${launch&&canRelaunch(r)&&!hold?`<div class="run-recover">${launchRecovery(r.id,canResumeLaunch(r),'button small')}</div>`:''}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}${launch&&canRelaunch(r)&&!hold?`<div class="run-recover">${launchRecovery(r.id,canResumeLaunch(r),'button small')}</div>`:''}</td>${launch?'':`<td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td>`}<td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -2087,10 +2113,10 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
  // One chip per PR, showing its latest review; earlier reviews play from the Replay menu or the table.
  const chips=[...groups.values()].map(g=>{const e=g[0],on=e.num===sel.num;
   return `<button class="jl-pick tone-${e.tone} ${on?'on':''}" data-do="rjPick" data-key="${esc(key)}" data-id="${esc(e.id)}" data-num="${esc(e.num)}" aria-pressed="${on}">${gemDot(e.tone,g.some(x=>x.running)?'pulse':'')}<b>${demo?esc(e.chip):esc(e.badge||`#${e.num}`)}</b><span>${esc(demo?e.kicker:e.chip)}</span>${g.length>1?`<small class="jl-idle">${g.length} reviews</small>`:''}</button>`;}).join('');
- return `<section class="jl jl-journey panel compact rj" id="rj-${esc(key)}" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="${cfg.kind==='triage'?'Triage journey':'Review journey'}">
+ return `<section class="jl jl-journey panel compact rj" id="rj-${esc(key)}" data-key="rj-${esc(key)}" data-rj="${esc(key)}" aria-label="${{triage:'Triage journey',issue:'Issue journey'}[cfg.kind]||'Review journey'}">
  <header class="jl-compact-head"><span class="jl-live-dot ${running||demo?'':'quiet'}"></span><strong>${esc(title)}</strong>${text?`<span class="muted">${esc(text)}</span>`:''}</header>
  <div class="jl-stage mode-live" data-tone="${esc(sel.tone)}"><span class="jl-glow" aria-hidden="true"><i></i></span>
-  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?(cfg.kind==='triage'?'Triaging':'Reviewing'):'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts">${cfg.kind==='review'?`<button type="button" class="jl-replay" data-do="rjMatrix" data-key="${esc(key)}" title="Every step and check of this review">${icon('check')}<span>Readiness matrix</span></button>`:''}<div class="jl-menu rj-menu"></div></div></div></div>
+  <div class="jl-top"><div class="jl-facts"><span class="jl-fact live ${running||demo?'':'quiet'}"><i></i>${demo?'Simulation':running?({triage:'Triaging',issue:'Running'}[cfg.kind]||'Reviewing'):'Recorded run'}</span><span class="jl-fact"><i></i><span class="rj-source"></span></span></div><div class="rj-rounds" role="group" aria-label="Reviews of this PR"></div><div class="rj-corner"><span class="jl-level">${esc(level)}</span><div class="jl-acts">${cfg.kind==='review'?`<button type="button" class="jl-replay" data-do="rjMatrix" data-key="${esc(key)}" title="Every step and check of this review">${icon('check')}<span>Readiness matrix</span></button>`:''}<div class="jl-menu rj-menu"></div></div></div></div>
   <div class="jl-track"><div class="jl-inner">
    <svg class="jl-sky" viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${esc(clip)}" class="jl-lit-clip"><rect x="0" y="0" height="${H}" width="0"/></clipPath><path class="jl-wave" d="${wave}"/><path class="jl-wave lit" d="${wave}" clip-path="url(#${esc(clip)})"/></svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true"></svg>

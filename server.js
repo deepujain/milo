@@ -30,7 +30,7 @@ import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
-import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues} from './lib/issue-pool.js';
+import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
@@ -51,6 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
 import { projectSkillPath } from './lib/issue-skills.js';
+import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
 import { readFile, writeFile, mkdir, realpath, access, rm, stat } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -197,6 +198,7 @@ async function gh(args) {
 }
 function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
 function event(type, message, id, extra) { store.event(type, message, id, extra); broadcast(); }
+const issueQaCache=new Map();
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
@@ -289,6 +291,8 @@ async function triagePool(repo,checked=[],only=''){
   // A large backlog hides its invited issues past the newest thousand, so they are listed by their labels as well.
   if(!only&&list.length>=1000){const names=await gh(['label','list','-R',repo,'--limit','2000','--json','name']).then(t=>JSON.parse(t).map(l=>l.name),()=>[]),inv=invitedLabels(names);
    for(const q of labelQueries(inv))list=mergeIssues(list,await gh(['issue','list','-R',repo,'--state','open','--limit','1000','--search',q,'--json',fields]).then(JSON.parse,()=>[]));}
+  // QA labelled issues are screened first, so none may sit past the newest thousand.
+  if(!only)list=mergeIssues(list,await gh(['issue','list','-R',repo,'--state','open','--limit','500','--search',`label:${QA_LABELS.map(n=>JSON.stringify(n)).join(',')}`,'--json',fields]).then(JSON.parse,()=>[]));
   const prs=await gh(['pr','list','-R',repo,'--state','open','--limit','1000','--json','number,author,closingIssuesReferences']).then(JSON.parse,()=>[]);
   const me=await githubIdentity().catch(()=>''),open=Array.isArray(prs)?prs:[];
   // The list has no comments, so a blank-looking issue is read once more: a detailed comment keeps it in the pool.
@@ -1582,6 +1586,20 @@ const server = http.createServer(async(req,res)=>{
         if(!rows)continue;
         const fresh=rows.filter(c=>!c.bot&&c.login.toLowerCase()!==me&&Date.parse(c.at)>since);
         out[n]={comments:fresh.length,by:[...new Set(fresh.map(c=>c.login))],url:fresh.at(-1)?.url||''};
+      }
+      return json(res,200,out);
+    }
+    // QA standing of linked issues from their labels, read at most every ten minutes per issue.
+    if(url.pathname==='/api/issues/qa'&&req.method==='POST'){
+      const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');
+      if(!p)return json(res,404,{error:'Project not found.'});
+      const numbers=[...new Set((Array.isArray(data.numbers)?data.numbers:[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))].slice(0,40);
+      const out={},due=[];
+      for(const n of numbers){const hit=issueQaCache.get(`${p.repo}#${n}`);if(hit&&Date.now()-hit.at<6e5)out[n]=hit.qa;else due.push(n);}
+      for(let i=0;i<due.length;i+=20){
+        const part=due.slice(i,i+20),read=await gh(['api','graphql','-f',`query=${qaQuery(p.repo,part)}`]).then(t=>qaFromResponse(JSON.parse(t))).catch(()=>null);
+        if(!read)continue;
+        for(const n of part)if(n in read){out[n]=read[n];issueQaCache.set(`${p.repo}#${n}`,{at:Date.now(),qa:read[n]});}
       }
       return json(res,200,out);
     }

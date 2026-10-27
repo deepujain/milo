@@ -2538,3 +2538,5 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
  linear-gradient(color-mix(in srgb,var(--accent) 7%,transparent) 1px,transparent 1px) 0 0/24px 24px,
  linear-gradient(90deg,color-mix(in srgb,var(--accent) 7%,transparent) 1px,transparent 1px) 0 0/24px 24px,
  radial-gradient(1200px 500px at 10% -10%,var(--bg-glow),transparent 60%),var(--bg);background-attachment:fixed}
+
+.qa-tag{margin-left:6px;display:inline-flex;vertical-align:middle}
