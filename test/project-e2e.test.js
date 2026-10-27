@@ -39,7 +39,10 @@ test('a station a project does not use leaves the journey and the others keep th
  assert.match(app,/const parShown=\(\)=>PARALLEL\.filter\(i=>!jlHidden\.has\(i\)\)/);
  assert.match(app,/\[JS\.e2e\]:planCaption\(byArea\(e2eLanes\(pr\)\?\?\(h=>h\.length&&!dispatchMembers\(pr\)\.length\?h:\[\.\.\.h,\.\.\.dispatchLanes\(pr\)\]\)\(hostedE2ELanes\(pr\)\)\)\)/);
  assert.match(app,/caption:"Dispatched tests: chosen by the PR's risk plan"/,'the E2E station says who picked the dispatched tests');
- assert.match(app,/where:lane\.where\|\|'on every push'/,'a hosted E2E workflow says it starts on every push');
+ const plan=new Function(/const planCaption=[\s\S]*?\n \S[^\n]*\n/.exec(app)[0]+';return planCaption;')();
+ const lanes=plan([{id:'e2e:E2E / Self-Hosted PR Qualification'},{id:'dispatch-1:0'},{id:'dispatch-1:1'}]);
+ assert.deepEqual(lanes.map(c=>[c.id,c.caption||'']),[['dispatch-1:0',"Dispatched tests: chosen by the PR's risk plan"],['dispatch-1:1',''],['e2e:E2E / Self-Hosted PR Qualification','']],'the caption heads the dispatched tests, never a push-started workflow');
+ assert.match(app,/where:lane\.where\|\|'on push'/,'a hosted E2E workflow says it starts on every push');
  assert.match(app,/w\.replace\(\/\^E2E\\s\*\\\/\\s\*\/,''\)/,'a hosted E2E lane is named for its workflow, not the E2E family');
  assert.match(app,/own:all,at\}=checkTimes\(pr,now\),own=all\.filter\(x=>!x\.c\.e2e\)/);
 });

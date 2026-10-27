@@ -3859,7 +3859,7 @@ function hostedE2ELanes(pr,now=Date.now()){
  const {at,list}=hostedJobs(pr,now),fam=new Map();
  for(const x of list.filter(x=>hostedStation(x.c)==='e2e')){const w=x.c.workflowName||familyOf(x.c.workflowName);if(!fam.has(w))fam.set(w,[]);fam.get(w).push(x);}
  return [...fam].map(([w,l])=>{const lane=groupLane(`e2e:${w}`,w.replace(/^E2E\s*\/\s*/,'')||w,l,at,now);
-  return {...lane,where:lane.where||'on every push',whereNote:lane.whereNote||`${w} starts by itself on every push to this PR.`};});
+  return {...lane,where:lane.where||'on push',whereNote:lane.whereNote||`${w} starts by itself on every push to this PR.`};});
 }
 function dispatchLanes(pr){
  const members=dispatchMembers(pr),row=(pr.readiness?.rows||[]).find(r=>r.id==='dispatch');
@@ -3900,8 +3900,10 @@ function e2eLanes(pr,now=Date.now()){
  const lane={...plainLane('e2e-select','Selected','search',st,word,why),label:'Selected',ticks:st==='pass'&&done?[at(b)]:[],fticks:st==='fail'&&done?[at(b)]:[],end:st==='run'?1:done?at(b):1,members:sel.map(x=>checkKey(x.c))};
  return [lane,...picked.map(([name,l])=>groupLane(`e2e:${name}`,name,l,at,now))];
 }
-// The tests of a dispatched run are the ones the PR's risk plan picked from its changed files, not the Advisor's.
-const planCaption=cats=>cats.some(c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale)?cats.map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"}):cats;
+/* The tests of a dispatched run are the ones the PR's risk plan picked from its changed files, not the Advisor's. They
+   come first so the caption over the top lane heads them; workflows that start on push follow, each tagged so. */
+const planCaption=cats=>{const plan=c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale;if(!cats.some(plan))return cats;
+ return [...cats.filter(plan),...cats.filter(c=>!plan(c))].map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"});};
 const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
