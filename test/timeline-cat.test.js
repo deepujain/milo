@@ -295,6 +295,7 @@ test('with no Agent Timeline it lives on the PR Review Journey, never the guide 
   assert.match(js,/for\(const li of scope\.querySelectorAll\('\.jl-station:not\(\[hidden\]\)'\)\)/);
   assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(`\$\{PICKS\},\$\{RJ_PICKS\}`\)\]/,'review chips shove each other too');
   assert.match(app,/home:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)return null;/,'no PR station to peek from on a review');
+  assert.match(js,/g=at!=null\?doc\.querySelector\(`\.jl-station\[data-station="\$\{at\}"\]:not\(\[hidden\]\) \.jl-gem`\):null;/,'with no home station it peeks from nowhere instead of throwing');
   assert.match(app,/read:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)\{const e=rjEntry\(id\.slice\(3\)\);/,'its line is the selected review');
 });
 

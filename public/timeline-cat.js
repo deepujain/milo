@@ -602,7 +602,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('All aboard!',1400);voice.call('chirp');return true;}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
- const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null&&doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`);const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
+ const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null?doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`):null;const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
  const TURN=2/.32;
  const PEEK={rise:600,look:1500,turn:2300,crouch:2900,jump:3300};
  function peekAt(r,lift){b.x=r.left+r.width/2-sc.box.left-s.face*14;b.y=r.top+r.height/2-sc.box.top-CAT_H*16.6/42+CAT_H-1+lift;}
