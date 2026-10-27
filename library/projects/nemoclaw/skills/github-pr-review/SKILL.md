@@ -48,8 +48,30 @@ Task Progress:
 3. **Discussion**: all reviews, review threads (resolved, outdated), comments. Note who made each decision. Treat author self-waivers and self-dispositions as unreviewed; judge them on merit.
 4. **CI**: all check runs and commit statuses on the exact head. Count success/skipped/failed/cancelled. For cancelled, confirm a passing rerun. Confirm required status checks from branch rules.
 5. **Workflows**: workflow runs on the head (CI, images, E2E qualification, rootless/Podman, docs, security, governance). Open jobs for each. Open logs for any failure.
-6. **E2E**: find manually dispatched E2E runs for the head. Verify conclusion, jobs, and that the run targets this PR head (dispatch runs may show the trusted workflow SHA, not the PR head).
+6. **E2E**: find manually dispatched E2E runs for the head. Verify conclusion, jobs, and that the run targets this PR head (dispatch runs may show the trusted workflow SHA, not the PR head). Then run both E2E checks below.
 7. **PR Advisor**: find the Advisor run for the head (it runs on a merge SHA; match by display title). Read "Require no Advisor blockers". Download specialist artifacts; read every finding (severity, path:line, impact, smallest safe fix) and E2E recommendations.
+
+### E2E checks
+
+**Required versus run.** Build a table with one row per Advisor-required E2E job. Take the job list from the Advisor's deterministic `requiredJobs` and add any extra recommendations. For each job, record:
+- whether any dispatch selected it (the `JOBS` input in the `generate-matrix` log);
+- the run link and the job's conclusion.
+
+A job counts only if it ran its tests and finished on this head. These states do not count:
+- never dispatched;
+- selected but blocked before runtime (for example a `generate-matrix` or toolchain failure);
+- skipped, cancelled, or never reached.
+
+Green CI, a green Advisor gate, push-triggered runs, and manual testing do not stand in for a required job. A red job may be accepted only if the PR records why, for example the same failure reproducing on main, with a link.
+
+**Commit-to-image chain.** Before counting a run as evidence, link each step:
+- PR head SHA;
+- the image build run and attempt;
+- the immutable image digest;
+- the digest that actually booted in the test;
+- the assertions and cleanup.
+
+A checkout SHA alone is not enough. A run that boots a prebuilt, staging, or last-good image did not test the PR. If the chain cannot be shown, report the run as unverified evidence.
 8. **CodeRabbit**: status (completed vs paused) and last reviewed commit. A green "Review paused" status is not a review. Read findings and the author's disposition.
 9. **Code trace**: trace changed code through all callers and consumers. Look for regressions on normal paths, not only targeted paths. Check PR-body claims against code. Check whether new tests assert the intended or the regressed behavior.
 10. **Policy**: check AGENTS.md / CONTRIBUTING.md for rules that justify or reject deferrals and waivers.
@@ -91,6 +113,19 @@ gh api "repos/$R/actions/workflows/pr-review-advisor.yaml/runs?per_page=60" -q '
 gh run download <run> -R $R -p 'pr-review-specialist-*' -D adv
 for f in adv/*/*-findings.json; do jq -r '"\(.interest) head=\(.headSha[0:9]) status=\(.status)", (.findings[]?|"  [\(.severity)] \(.summary) (\(.path):\(.line))\n   impact: \(.impact)\n   fix: \(.smallestSafeFix)")' "$f"; done
 
+# Advisor-required E2E jobs (deterministic plan) and extra recommendations
+jq -r '.deterministic.requiredJobs[]|"\(.id)\ttier=\(.tier)\t\(.families|join(","))"' adv/*verification*/review-queue-context.json
+jq -r '.advisor.recommendations[]?, .advisor.noAdditionalE2eReason // empty' adv/*verification*/*-e2e.json
+
+# Every E2E dispatch for the PR, and the jobs each one selected
+gh api "repos/$R/actions/workflows/e2e.yaml/runs?event=workflow_dispatch&per_page=100&created=>=<pr-created-date>" --paginate -q '.workflow_runs[]|select(.display_title|test("#<N>\\b"))|"\(.id)\t\(.conclusion // .status)\t\(.created_at)"'
+gh run view <run> -R $R --log | grep -E '  JOBS: ' | sort -u
+gh api "repos/$R/actions/runs/<run>/jobs?per_page=100" -q '.jobs[]|select(.conclusion!="skipped")|"\(.conclusion)\t\(.name)\t" + ([.steps[]|select(.conclusion=="failure")|.name]|join("; "))'
+
+# Commit-to-image chain: image build run, digest, and booted digest in the E2E log or receipt
+gh run view <image-build-run> -R $R --log | grep -E 'sha256:[a-f0-9]{64}' | sort -u
+gh run view <e2e-run> -R $R --log | grep -E 'sha256:[a-f0-9]{64}|EXPECTED_SHA|sourceRevision' | sort -u
+
 # Post (only after "post it"): re-check head, check em dashes, post, read back
 test "$(gh api repos/$R/pulls/$N -q .head.sha)" = "$H"
 python3 -c "import json;s=json.dumps(json.load(open('review.json')),ensure_ascii=False);print('emdash' if '\u2014' in s else 'ok')"
@@ -105,7 +140,7 @@ gh api "repos/$R/pulls/$N/comments?per_page=100" -q '.[]|select(.pull_request_re
 **State and scope**
 - Check state before any review work. Two of five requested PRs were already merged. GraphQL `mergeable=UNKNOWN` with `mergeStateStatus=UNKNOWN` often means merged; confirm with REST `state` and `merged`.
 - When the user says "post it", post only the review most recently presented. List other unposted drafts and wait.
-- Do not apply orchestration frameworks (for example Kokoro) unless the user invokes them.
+- Do not apply orchestration frameworks (for example kokoro) unless the user invokes them.
 
 **Tooling**
 - `gh pr view --json` with many fields can hang; prefer `gh api repos/...` REST calls.
@@ -118,6 +153,11 @@ gh api "repos/$R/pulls/$N/comments?per_page=100" -q '.[]|select(.pull_request_re
 - Advisor runs execute on a synthetic merge SHA. Confirm the PR head through `EXPECTED_HEAD_SHA` in the job log or `headSha` in the findings JSON.
 - Manually dispatched E2E runs report the trusted workflow SHA as `head_sha`. Confirm the PR head through the run title, dispatch receipt, or PR comment receipt.
 - A cancelled check is acceptable only if a passing rerun exists on the same head.
+- Two PRs were nearly approved without most of their required E2E jobs.
+  - On one, the Advisor recommended seven jobs and only one ever ran. Manual testing on a Brev Launchable used the last good staging image, because the PR had broken the image build.
+  - On another, the plan required eight jobs. Every dispatch selected one job and failed before runtime on an expired toolchain artifact.
+  - Fix: always compare the full required list against the jobs that actually ran.
+- A push-triggered E2E that passes and records the PR head in its receipt is useful supporting evidence. It is not the trusted required job.
 - Bot specialists judge the path a PR targets. They praised a fail-closed byte cap without noticing it also failed a healthy gateway's readiness check. Trace every consumer of a changed shared function, including normal paths.
 - Applied bot suggestions can introduce regressions. A CodeRabbit suggestion produced false warnings for unprofiled providers in mixed plans. Re-verify each applied suggestion against the PR's stated outcome.
 - New tests can encode a regression. Read what each new test asserts, not only that it passes.
@@ -142,7 +182,7 @@ APPROVE when all hold on the exact head:
 - Required status checks pass.
 - PR Advisor "Require no Advisor blockers" is green, or every P0/P1 is resolved or soundly dispositioned under repository policy.
 - CodeRabbit review completed on the latest commits, or the gap is noted.
-- Applicable E2E passed on this head.
+- Every Advisor-required E2E job ran and finished on this head, with the commit-to-image chain shown. A red job is acceptable only if its reason is recorded, for example the same failure on main.
 - Code trace finds no regression.
 
 REQUEST_CHANGES when any holds:
@@ -152,6 +192,7 @@ REQUEST_CHANGES when any holds:
 
 COMMENT when:
 - Code is fine but approval waits on an external gate (E2E, another reviewer).
+- Any required E2E job was never dispatched, was blocked before runtime, or lacks the commit-to-image chain.
 
 Never approve a stale head. Re-review after any push.
 ```
@@ -193,7 +234,7 @@ Thanks for <specific thing the PR does well>. <One or two sentences on what is s
 
 - PR Review Advisor: [blocked](<run url>). <n> of 9 specialists clear; <finding summary>.
 - CodeRabbit: <paused at `<sha>` / review completed>.
-- E2E: <missing jobs>.
+- Advisor-required E2E: <list of required jobs>. <For each one not finished: never dispatched / blocked before runtime (step and error) / failed (link) / missing image chain.> Ask for all of them to be dispatched on the head, for red jobs to be explained or matched to main, and for each run to link head SHA, image build, digest, booted image, and assertions.
 
 <Items outside the diff, with file:line and replacement text.>
 
@@ -239,10 +280,13 @@ FYI: <context only, no action expected>.
 - Open the review body with "Thanks for ...".
 - Google review language: direct, courteous, explain why, propose a fix.
 - Severity labels: none (must fix), "Optional:", "Nit:", "FYI:".
+- Blocking-only when the author asks (for example rsliter, #13129 and #12977): post must-fix findings and approval gates only; drop Optional, Nit, and FYI from the body and inline comments.
 - Cite exact files, lines, SHAs, and run links.
 - Separate verified facts from inferences; say when a finding is from code tracing and was not run.
 - No em dashes.
 - Do not name, @-mention, or sign as the reviewer; do not describe the reviewer's role.
 - Describe only what is on GitHub; no local paths, worktrees, or unpushed work.
 - Short sentences, one idea each; bullets for lists of checks.
+- Plain words. No stacked nouns, chained possessives, or narrated scenarios. State the problem and the fix directly.
+- Present the Google-style review in the first draft. Use the template as a checklist of required facts, not fixed wording: write each review in a natural, human voice specific to that PR, with no repeated stock headings or phrases across reviews.
 ```

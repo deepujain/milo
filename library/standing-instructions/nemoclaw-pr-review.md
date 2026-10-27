@@ -35,17 +35,20 @@ Follow each skill's linked validation contract. Where a NemoClaw skill and this 
 ## Procedure (on the exact head SHA)
 
 1. **State.** Confirm open, not merged, not draft. Record head SHA, base, mergeable state. If merged or closed, stop and report merged_at, merged_by, approver.
-2. **Context.** PR body, linked issues and PRs, commit list, diff from merge base. Check whether the PR body's verification section names the current head; it often names an older one.
-3. **Discussion.** All reviews, threads (resolved and outdated), comments. Record who made each decision. Treat author self-waivers and self-dispositions as unreviewed and judge them on merit.
-4. **Validations.** Read every job in all five sets below, on the head: Full CI, Images, CodeRabbit, PR Advisor, E2E.
-5. **Code trace.** Apply `code-change-considerations.md`, `root-cause-and-state-checks.md`, and, for sensitive changes, the security review skill and rubric. Trace changed code through all callers and consumers. Look for regressions on normal paths, not only the targeted path. Check PR-body claims against code. Read what each new test asserts, not only that it passes.
-6. **Policy.** Check `AGENTS.md`, `CONTRIBUTING.md`, and `MERGE-GATE.md` from `origin/main` for rules that justify or reject deferrals, waivers, scope, and approval.
-7. **Inline anchors.** Each inline comment must target a line in the PR diff on the head, verified against the head file. Findings in files outside the diff go in the body without suggestion blocks.
-8. **Verdict and draft.** Present the verdict, evidence, and draft. Wait for "post it".
+2. **Problem first, before any gate.** In this order: (a) read the linked issue in full: reported inputs, observed output, stated cause, suggested fix, and any maintainer decision on it; (b) read the PR description; (c) read the PR code and check that it fixes each reported case, not only the description's summary; (d) check current `origin/main`: is the bug still there, or did main already fix it or move the code? Closed or replanned issues, a fix that contradicts the issue's evidence, or a product decision against the feature end the review early (see #12519, #12396). Older PRs need step (d) most.
+3. **Context.** Commit list, diff from merge base, linked PRs. Check whether the PR body's verification section names the current head; it often names an older one.
+4. **Discussion.** All reviews, threads (resolved and outdated), comments. Record who made each decision. Treat author self-waivers and self-dispositions as unreviewed and judge them on merit.
+5. **Validations.** Read every job in all five sets below, on the head: Full CI, Images, CodeRabbit, PR Advisor, E2E.
+6. **Code trace.** Apply `code-change-considerations.md`, `root-cause-and-state-checks.md`, and, for sensitive changes, the security review skill and rubric. Trace changed code through all callers and consumers. Look for regressions on normal paths, not only the targeted path. Check PR-body claims against code. Read what each new test asserts, not only that it passes. Judge the fix by reading the code against the reported problem; do not build reproduction harnesses or rerun the PR's tests locally when CI already ran them on the head. Say which findings are traced and not run.
+7. **Policy.** Check `AGENTS.md`, `CONTRIBUTING.md`, and `MERGE-GATE.md` from `origin/main` for rules that justify or reject deferrals, waivers, scope, and approval.
+8. **Inline anchors.** Each inline comment must target a line in the PR diff on the head, verified against the head file. Findings in files outside the diff go in the body without suggestion blocks.
+9. **Verdict and draft.** Present the verdict, evidence, and draft. Wait for "post it".
 
 ## Validations
 
 A review covers five validations: Full CI, Images, CodeRabbit, PR Advisor, and E2E. Each one is a set of jobs. The review must open and read every job in each set, not only the overall status. For each set, list every job with its result and link, and open the log of every job that did not pass.
+
+**Dashboard stations.** The PR dashboard groups the same evidence as Commit, Push, CI, Images, PR Advisor, CodeRabbit, and E2E, and each station holds many jobs. Commit and Push are the governance jobs (`commit-lint`, `dco-check`, PR title lint) plus the push-triggered runs on the head. Every station must reach its full job count before a verdict: report `<passed>/<total>` per station, and the review is not done while any station is unread.
 
 **Rules for all five**
 
@@ -114,9 +117,14 @@ A job counts only if it ran its tests and finished on this head. These do not co
 **State and evidence**
 - Check state before any work; requested PRs are often already merged.
 - Manually dispatched E2E runs report the trusted workflow SHA as `head_sha`. Confirm the PR head through `CHECKOUT_SHA` / expected SHA in the `generate-matrix` log, the run title, or the dispatch receipt.
-- Dispatched E2E runs main's workflow. A PR that changes the E2E workflow or its actions cannot exercise those changes before merge. Ask for the reason and a post-merge plan in the PR description: dispatch on main right after merge, link the run, revert on failure, and give the evidence chain.
+- E2E dispatched from main runs main's workflow. For a PR whose branch is in the upstream repository, `e2e.yaml` also accepts a manual PR dispatch from that branch (`refs/heads/*` with `checkout_sha`), which runs the branch's workflow; maintainers use this (#12889, #13293). Check the head repository before saying workflow changes cannot be exercised. Only fork PRs need a post-merge plan: dispatch on main right after merge, link the run, revert on failure, and give the evidence chain. (#13697 was wrongly told the Python step could not run before merge.)
 - Two PRs were nearly approved without most required E2E jobs. On one, only one of seven recommended jobs ran, and manual testing booted the last-good staging image because the PR had broken the image build. On another, every dispatch failed before runtime on an expired toolchain artifact. Always compare the full required list against what actually ran.
 - A passing push-triggered E2E that records the PR head is supporting evidence, not the required job.
+- A five-PR batch was drafted after reading only the failing checks: Images, CodeRabbit's last reviewed commit and threads, the per-job Advisor table, and commit statuses were never opened. Same standard on every PR in a batch; no station is skipped because the PR is already headed for request changes.
+- Re-verify another agent's review from scratch. A prior pass missed red `dco-check` on four PRs and a Major CodeRabbit finding.
+- The Advisor runs only after a CI run titled "CI PR #N head <sha> base <sha> gate true", which a push creates. Editing the PR description starts another CI run on the same head titled "gate false", and its Advisor run is skipped by design. Read the Advisor run that follows the `gate true` CI run; a skipped Advisor after a `gate false` run is not a gap.
+- Self-Hosted PR Qualification's `select-llama-cpp-generic-gpu` job waits up to 3000 seconds for managed-image publication and times out when Images finishes late. That failure is not caused by the PR; ask for a rerun after Images is green.
+- `cli-test-shards` can fail on the `setup-nim-flow-vllm-readiness.test.ts` 5000 ms timeout on unrelated PRs (#12422, #13697, #13676). Treat it as a flake once the log shows that timeout, and ask for a rerun.
 
 **Bots**
 - Specialists judge the targeted path and can miss normal-path regressions (a fail-closed byte cap that also failed a healthy readiness check). Trace every consumer of a changed shared function.
@@ -128,6 +136,7 @@ A job counts only if it ran its tests and finished on this head. These do not co
 - For shared adapters or caches, check callers that mix item types through one instance.
 - For wording changes, grep all docs for the old term; drift often sits in a second file or paragraph.
 - For generated docs, find the source file; the fix belongs there.
+- A change to any Pi image input (for example `scripts/lib/bundled-npm-package.mts`, which the Pi Dockerfiles copy) must refresh both `ci/pi-agent-qualification-v1-linux-{amd64,arm64}.json` receipts and the authority in `src/lib/agent/candidate-authority.ts`, or the `pi-qualification-receipt-refresh` check fails.
 
 **Waivers and deferrals**
 - Check who wrote a waiver; "<name> confirmed" may be the author approving their own deferral.
@@ -184,6 +193,8 @@ COMMENT when the code is fine but approval waits on a gate (draft state, E2E, Ad
 ```
 
 ## Review body (Google style)
+
+Draft every review in Google style from the first presentation; never show a non-Google draft first. Treat the template below as a checklist of required facts, not fixed wording. Write each review in a natural, human voice specific to the PR: short paragraphs, no repeated stock headings or phrases across reviews, and only the sections that carry information. Keep the verdict, the evidence that supports it, and any open gates.
 
 ```text
 Thanks for <specific thing the PR does well>. <One or two sentences on what is sound and why.>
@@ -249,6 +260,7 @@ FYI: <context only, no action expected>.
 - Do not name, @-mention, or sign as the reviewer, and do not describe the reviewer's role.
 - Describe only what is on GitHub; no local paths, worktrees, or unpushed work.
 - Short sentences, one idea each; bullets for lists of checks.
+- Plain words. No stacked nouns, chained possessives, or narrated scenarios. State the problem and the fix directly.
 
 ## Posting
 

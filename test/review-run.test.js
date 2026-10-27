@@ -18,7 +18,8 @@ test('review runs accept only pasted PRs from the selected project and stay read
   assert.match(prompt,/do not submit reviews/);
   assert.match(prompt,/never approve them/);
   assert.match(commandPrompt(spec({postReviews:true}),'/root',{}),/Posting is authorized/);
-  assert.match(commandPrompt(s,'/root',{scratch:'/data/reviews/r1',reference:'/src/nemoclaw'}),/git clone --reference \/src\/nemoclaw[\s\S]*exact reviewed head SHA/);
+  assert.match(commandPrompt(s,'/root',{scratch:'/data/reviews/r1',reference:'/src/nemoclaw'}),/git clone --reference \/src\/nemoclaw[\s\S]*exact reviewed head and at current main[\s\S]*do not build reproduction harnesses/);
+  assert.match(commandPrompt(spec({standing:'none'}),'/root',{scratch:'/data/reviews/r1',reference:'/src/nemoclaw'}),/git clone --reference \/src\/nemoclaw[\s\S]*exact reviewed head SHA/);
   assert.match(commandPrompt(s,'/root',{}),/GitHub data only/);
 });
 
@@ -30,6 +31,10 @@ test('NemoClaw reviews carry the standing review instructions, the way repairs a
   assert.match(p,/This run's permissions replace their "post it" step[\s\S]*Return the kokoro-reviews JSON block/);
   assert.doesNotMatch(p,/This run is read-only and these instructions never widen it/,'review runs get review wording, not the status report\'s');
   assert.doesNotMatch(p,/github-pr-review\/SKILL\.md/,'the older skill is not read as well');
+  assert.doesNotMatch(p,/Follow the assigned-pr-review workflow|humanizer|Conventional Comments|prove the change by its kind|principal engineer|Review level/i,'the standing instructions alone set the procedure, proof, format and depth');
+  assert.match(p,/Google-style formats[\s\S]*Decide by the standing instructions' verdict rules/);
+  const off=commandPrompt(spec({standing:'none'}),'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md'});
+  assert.match(off,/Follow the assigned-pr-review workflow[\s\S]*humanizer[\s\S]*Conventional Comments/,'with standing instructions off, the built-in procedure and format apply');
   assert.equal(spec({standing:'none'}).standing,null);
   assert.match(commandPrompt(spec({standing:'none'}),'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md'}),/github-pr-review\/SKILL\.md/,'with standing instructions off, the skill applies');
   const other=[{id:'o',name:'Other',repo:'owner/a'}];

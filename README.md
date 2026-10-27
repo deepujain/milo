@@ -90,7 +90,6 @@ drafts the comment; you decide what gets posted.
 ![Workspace Review tab](docs/screenshots/workspace-review.png)
 
 - **Mode:** **Autopilot** posts its decision, **Copilot** drafts it for you, **Off** only notifies.
-- **Review as:** Sr. Software Engineer or Principal Engineer, or **Auto** to pick by risk.
 - **Journey:** Requested, Checkout, PR gates, Code review, Reproduce & verify, Agent Decision, Human in Loop and Outcome.
 - **Posting:** Comment, Request changes or Approve. Kokoro rereads the PR first and refuses if the head changed.
 

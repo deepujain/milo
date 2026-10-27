@@ -87,7 +87,14 @@ branch's configuration, not from habit.
 
 ## Prove the change
 
-Beyond the tests the review skills call for, show what CI cannot:
+With the standing review instructions on (the default), prove the change by
+reading, as their problem-first step says: the linked issue in full, the PR
+description, the PR code against each reported case, and whether current
+`main` still has the bug. Do not build reproduction harnesses or rerun tests
+CI already ran on the head. Report traced steps as `not-run` with the trace
+and `file:line` in their detail.
+
+With standing instructions turned off, show what CI cannot:
 
 - **Bug fix:** a focused test that fails on the base commit and passes on the
   head. Name the test and both results.
@@ -135,7 +142,8 @@ requires. In NemoClaw:
 
 ## Decide
 
-Use the GitHub PR review skill's verdict rules on the exact head. NemoClaw's
+Use the standing instructions' verdict rules on the exact head (the GitHub PR
+review skill's when standing instructions are off). NemoClaw's
 `.agents/skills/nemoclaw-maintainer-day/MERGE-GATE.md` and the hard gates in
 `PR-REVIEW-PRIORITIES.md`, read from the trusted default branch, are the
 repository policy those rules check: report each hard gate and the trusted
@@ -169,8 +177,9 @@ event, and reads the posted review back.
 
 ## Write the comment about the change
 
-Use the GitHub PR review skill's review body, re-review body and inline
-comment formats and its style rules.
+Use the standing instructions' Google-style review body, re-review body and
+inline comment formats and their style rules (the GitHub PR review skill's
+when standing instructions are off).
 
 Put each item about a changed line in `inline`, on that line of the head
 version, with a GitHub suggestion when the fix is small and certain, and
