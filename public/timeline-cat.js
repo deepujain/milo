@@ -84,11 +84,28 @@ export function menuMarkup({nap=false}={}){
  return item('nap','\u{1F634}',nap?'Wake up':'Nap',nap);
 }
 
-// What it says: a joke, how the round is going, or something about the bar it is sitting on.
+/* What it says, in the role of the work it sits in: on the PR journey and its timeline it is the PR's author, writing
+   the change and running its checks; on the PR Review Journey it is the reviewer reading someone else's change. It tells
+   a joke, says how the round is going, or talks about the bar or station under it. */
 const KIND={agent:'Repair',ci:'CI',images:'Images',e2e:'E2E',rabbit:'CodeRabbit',advisor:'PR Advisor'};
-export const JOKES=['Why do I sit on keyboards? To keep an eye on the mouse.','My favorite git command is git paws.','CI is just a very slow laser pointer.',
- 'Merge conflicts are two cats who want the same box.','Nine lives, and I am still waiting on E2E.','I would approve this PR, but I only approve tuna.',
- 'I do not have bugs. I have features with whiskers.','I would push it myself, if I had thumbs.','Waiting is my cardio.','CI takes its time. I take naps.','Is it green yet? Asking for a cat.','I tried force pushing once. I knocked a glass off the table.'];
+export const JOKES=['My favorite git command is git paws.','CI is just a very slow laser pointer.','Merge conflicts are two cats who want the same box.',
+ 'Nine lives, and I am still waiting on E2E.','I do not have bugs. I have features with whiskers.','I would push it myself, if I had thumbs.','Waiting is my cardio.',
+ 'CI takes its time. I take naps.','Is it green yet? Asking for a cat.','I tried force pushing once. I knocked a glass off the table.',
+ 'I wrote this fix with my own paws. Mostly the left one.','Every commit is signed with a paw print.','Rerunning the checks. Third time is the charm.',
+ 'I will mark it ready as soon as everything is green.'];
+export const REVIEW_JOKES=['Reading the diff. Every line, twice.','I left one comment: needs more tuna.','This function is longer than my tail. Requesting changes.',
+ 'Looks good to meow.','Do these tests test anything, or are they just sitting there like me?','I review code the way I sit on keyboards: thoroughly.',
+ 'I found an edge case. I knocked it off the table.','I only approve what I can reproduce.','Is the head still the commit I read? Cats notice when things move.',
+ 'I would approve this PR, but I only approve tuna.','Why do I sit on keyboards? To keep an eye on the mouse.','Checking the callers too. Curiosity is my job.'];
+// What it says on each station's diamond, by the station's name, in each role.
+export const STATION_LINES={
+ author:{Issue:'I found an issue worth fixing.',Repair:'Writing the fix. Paws on the keyboard.',Commit:'Committed and signed with a paw print.',Push:'Pushed. The hooks are sniffing it.',
+  CI:'CI is running my checks.',Images:'Building the images. Big boxes, my favorite.','PR Advisor':'The PR Advisor is reading my work.','Exit draft':'Out of draft. Everyone can see it now.',
+  CodeRabbit:'CodeRabbit is reviewing my PR. A rabbit judging a cat.',E2E:'E2E is taking my PR for a real run.',Approval:'Waiting for a person to approve my PR.',Land:'Landed. Time for a nap.'},
+ review:{Requested:'Someone asked me to review. I will be fair. Mostly.',Checkout:'Checked out the head in my own box, not yours.',
+  'PR gates':'Before I read a line: CI, Images, the Advisor, CodeRabbit and E2E, on the head I am reviewing.','Code review':'Reading every changed file and who calls it.',
+  'Reproduce & verify':'Reproducing it on base, then checking the fix on head.','Agent Decision':'Approve or request changes. Thinking with my whiskers.',
+  'Human in Loop':'I drafted the review. You read it and post it.',Outcome:'It is on GitHub now.'}};
 // "2h 25m" read aloud as "2 hours 25 minutes".
 export const spoken=d=>String(d||'').replace(/(\d+)h\b/g,(_,n)=>`${n} hour${n==='1'?'':'s'}`).replace(/(\d+)m\b/g,(_,n)=>`${n} minute${n==='1'?'':'s'}`).replace(/(\d+)s\b/g,(_,n)=>`${n} second${n==='1'?'':'s'}`);
 export function barInfo({text='',title='',cls=''}){
@@ -96,23 +113,25 @@ export function barInfo({text='',title='',cls=''}){
  const own=text.replace(dur,'').replace(/[\u00D7\u2026]|\d+$/g,'').trim();
  return {name:KIND[kind]||own||'this',dur,tone,open:/\bopen\b/.test(cls)};
 }
-export function catLine({bar,status,r=Math.random}={}){
- const pick=list=>list[Math.min(list.length-1,Math.floor(r()*list.length))],pool=[];
+export function catLine({bar,status,station,work='author',r=Math.random}={}){
+ const pick=list=>list[Math.min(list.length-1,Math.floor(r()*list.length))],pool=[],review=work==='review';
  if(bar){const {name,tone,open}=bar,d=spoken(bar.dur);
-  if(open)pool.push(`This ${name} bar is still running${d?`, ${d} so far`:''}. I am keeping it warm.`,`${name} is still going. I will sit right here until it is done.`);
-  else if(tone==='fail')pool.push(`${name} failed right here. I would knock it off the table.`,`This ${name} bar went red. Not my fault. Probably.`);
-  else if(tone==='hooks')pool.push(`The hooks took ${d||'a while'}. Long enough for a nap.`);
-  else if(tone==='pass')pool.push(`${name} passed${d?` in ${d}`:''}. Nice and sturdy.`,`Good ${name} bar. It held my weight.`);
+  if(open)pool.push(`My ${name} bar is still running${d?`, ${d} so far`:''}. I am keeping it warm.`,`${name} is still going on my push. I will sit right here until it is done.`);
+  else if(tone==='fail')pool.push(`My ${name} failed right here. I will fix it after a nap.`,`This ${name} bar went red. Not my fault. Probably.`);
+  else if(tone==='hooks')pool.push(`My hooks took ${d||'a while'}. Long enough for a nap.`);
+  else if(tone==='pass')pool.push(`My ${name} passed${d?` in ${d}`:''}. I knew it would.`,`Good ${name} bar. It held my weight.`);
   else pool.push(`I am sitting on ${name}${d?`. It took ${d}`:''}. Comfy.`);}
+ const said=station&&STATION_LINES[review?'review':'author'][station];if(said)pool.push(said);
  const phase=String(status?.phase||'').replace(/ on [0-9a-f]{7,40}\b/g,'').replace(/ \(.*$/,'').replace(/\.$/,'');
- if(phase){const round=status.round?`Round ${status.round}${status.max?` of ${status.max}`:''}. `:'';pool.push(`${round}${phase}. I am supervising.`,`${phase}. I will tell you when it is green.`);}
- return !pool.length||r()<.3?pick(JOKES):pick(pool);
+ if(phase){const round=status.round?`Round ${status.round}${status.max?` of ${status.max}`:''}. `:'';
+  pool.push(...review?[`${phase}. I am reviewing carefully.`,`${phase}. Nothing gets past these whiskers.`]:[`${round}${phase}. I am on it.`,`${phase}. I will mark it ready when it is green.`]);}
+ return !pool.length||r()<.3?pick(review?REVIEW_JOKES:JOKES):pick(pool);
 }
 
 export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,read=()=>'',home=()=>null,music=null}={}){
  const el=doc.createElement('div');
  el.className='tl-cat';el.hidden=true;el.innerHTML=`${CAT_SVG}<span class="tl-cat-z" aria-hidden="true">z<b>z</b><i>z</i></span>`;
- el.setAttribute('role','img');el.setAttribute('aria-label','A cat playing on the timeline while the PR waits. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.');
+ el.setAttribute('role','img');el.setAttribute('aria-label','A cat at work on the PR: writing it on the PR journey, reviewing it on the PR Review Journey. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.');
  const bubble=doc.createElement('div');bubble.className='tl-cat-say';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
  const fog=doc.createElement('i');fog.className='tl-cat-fog';fog.hidden=true;
  // The caption over its head names the trick or move it is doing.
@@ -642,6 +661,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const loadBest=()=>{try{return JSON.parse(win.localStorage?.getItem('kokoro.cat.best')||'null');}catch{return null;}};
  const saveBest=v=>{try{win.localStorage?.setItem('kokoro.cat.best',JSON.stringify(v));}catch{}};
  const pills=()=>[...doc.querySelectorAll('.jl-picker [data-do="jlLivePick"][data-id]')];
+ const workOf=id=>String(id||'').startsWith('rj:')?'review':'author';
  const prNum=id=>(pills().find(e=>e.dataset.id===id)?.textContent.match(/#\d+/)||[''])[0]||String(id).match(/#?\d+$/)?.[0]||'';
  const clock=ms=>{const t=Math.round(ms/1000);return t>=60?`${Math.floor(t/60)}m ${t%60}s`:`${t}s`;};
  function gameView(tl){const view=tl?.querySelector('.jl-rg-scroll');return view?{view,lw:tl.querySelector('.jl-rg-name')?.offsetWidth||0}:null;}
@@ -741,7 +761,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function stopAll(){}
  // It thinks for a moment (the voice takes a second or two to make the line), then says it as it speaks, or after 2.5 s
  // without waiting longer for the voice.
- async function talk(given){if(!act('say',9000))return;const text=given||catLine({bar:s.surf?.info,status:line(sc?.id)});say('\u00B7 \u00B7 \u00B7',0,true);
+ async function talk(given){if(!act('say',9000))return;const text=given||catLine({bar:s.surf?.info,status:line(sc?.id),station:s.surf?.li?.querySelector('.jl-label strong')?.textContent?.trim(),work:workOf(sc?.id)});say('\u00B7 \u00B7 \u00B7',0,true);
   let shown=false;const show=()=>{if(shown||s.act?.name!=='say')return;shown=true;const ms=Math.max(2600,text.length*70);say(text,ms);s.act.until=now()+ms;};
   later(2500,show);await voice.speak(text);show();}
  // A double-click reads the PR's line out loud; without one it falls back to its usual chatter.

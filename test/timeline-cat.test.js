@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {G,CAT_H,MAX_UP,BIG_UP,STEP,launch,crouchFor,surfaces,canHop,route,hopPoints,platformsIn,shelves,standingOn,landingOn,walkStep,frictionStep,flyStep,carryStep,shakeMeter,edgeSpots,HANG,covered,PICK_UP,CHIP,chipSpring,chipAtRest,bump} from '../public/cat-physics.js';
-import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,catLine,barInfo,spoken,NINE_LIVES,joinRopes} from '../public/timeline-cat.js';
+import {pickWeighted,IDLE,REACTIONS,MOODS,TOUCH,BASE,VOICE,CAT_SVG,menuMarkup,MENU,JOKES,REVIEW_JOKES,STATION_LINES,catLine,barInfo,spoken,NINE_LIVES,joinRopes} from '../public/timeline-cat.js';
 import {CUTE,CALLS,along,catVoice} from '../public/cat-voice.js';
 import {M,FRAG,contactOffset,poseUniforms,armPoints} from '../public/cat-3d.js';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
@@ -128,6 +128,21 @@ test('it stands only on bars, explores bars, and scratches the glass facing you 
   assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });
 
+test('it talks as the PR\'s author on the PR journey and as the reviewer on the PR Review Journey',()=>{
+  assert.ok(REVIEW_JOKES.includes(catLine({work:'review',r:()=>0})),'a reviewer\'s joke');
+  assert.ok(JOKES.includes(catLine({r:()=>0})),'an author\'s joke');
+  assert.equal(catLine({work:'review',station:'Code review',r:()=>.5}),'Reading every changed file and who calls it.');
+  assert.equal(catLine({station:'CI',r:()=>.5}),'CI is running my checks.');
+  assert.match(catLine({work:'review',status:{phase:'Reading the diff'},r:()=>.5}),/^Reading the diff\. (I am reviewing carefully|Nothing gets past these whiskers)\.$/);
+  const rj=['Requested','Checkout','PR gates','Code review','Reproduce & verify','Agent Decision','Human in Loop','Outcome'];
+  assert.deepEqual(Object.keys(STATION_LINES.review),rj,'a line for every review station');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/line:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)\{const u=rjEntry\(id\.slice\(3\)\)\?\.url,r=u&&state\.runs\.find\(r=>r\.status==='running'&&r\.kind==='review'/,'the reviewer says how the running review is going');
+  for(const name of rj)assert.ok(app.includes(`'${name}'`),`${name} is a review station`);
+  for(const name of Object.keys(STATION_LINES.author))assert.ok(app.includes(`'${name}'`),`${name} is a PR journey station`);
+  for(const j of [...JOKES,...REVIEW_JOKES,...Object.values(STATION_LINES.author),...Object.values(STATION_LINES.review)])assert.doesNotMatch(j,/\u2014/,'no em dash');
+});
+
 test('nothing pops up beside the cat: a tap plays a trick, a double tap reads the line, and its menu sits under Play game', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
@@ -144,13 +159,14 @@ test('it talks about the bar it is on, how the round is going, or tells a joke',
   assert.deepEqual(barInfo({text:'CI 20m',cls:'jl-tl-seg tone-run open k-ci'}),{name:'CI',dur:'20m',tone:'run',open:true});
   assert.deepEqual(barInfo({text:'Hooks 10m',cls:'jl-tl-seg tone-hooks k-agent'}),{name:'Repair',dur:'10m',tone:'hooks',open:false});
   const hi=()=>.99;
-  assert.equal(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:()=>.5}),'CI is still going. I will sit right here until it is done.');
-  assert.match(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:(n=>()=>[.5,0][n++%2])(0)}),/This CI bar is still running, 20 minutes so far/);
+  assert.equal(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:()=>.5}),'CI is still going on my push. I will sit right here until it is done.');
+  assert.match(catLine({bar:{name:'CI',dur:'20m',tone:'run',open:true},r:(n=>()=>[.5,0][n++%2])(0)}),/My CI bar is still running, 20 minutes so far/);
   assert.match(catLine({bar:{name:'E2E',tone:'fail'},r:hi}),/E2E bar went red/);
-  assert.equal(catLine({status:{phase:'Waiting for 18 checks on 8ec6a5f',round:14,max:20},r:(n=>()=>[.5,0][n++%2])(0)}),'Round 14 of 20. Waiting for 18 checks. I am supervising.','no commit hashes read aloud');
+  assert.equal(catLine({status:{phase:'Waiting for 18 checks on 8ec6a5f',round:14,max:20},r:(n=>()=>[.5,0][n++%2])(0)}),'Round 14 of 20. Waiting for 18 checks. I am on it.','no commit hashes read aloud');
   assert.ok(JOKES.includes(catLine({r:()=>0})),'with nothing to talk about it tells a joke');
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
-  assert.match(js,/catLine\(\{bar:s\.surf\?\.info,status:line\(sc\?\.id\)\}\)/);assert.match(js,/later\(2500,show\)/);
+  assert.match(js,/catLine\(\{bar:s\.surf\?\.info,status:line\(sc\?\.id\),station:s\.surf\?\.li\?\.querySelector\('\.jl-label strong'\)\?\.textContent\?\.trim\(\),work:workOf\(sc\?\.id\)\}\)/);
+  assert.match(js,/const workOf=id=>String\(id\|\|''\)\.startsWith\('rj:'\)\?'review':'author';/,'on the PR Review Journey it is the reviewer');assert.match(js,/later\(2500,show\)/);
   assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/\{phase:r\.phase,round:r\.goal\?\.round,max:r\.goal\?\.max\}/);
 });
 

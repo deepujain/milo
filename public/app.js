@@ -98,7 +98,7 @@ startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
  home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
- line:id=>{const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
+ line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
  // The line the PR reads in Live: what its running agent is doing, else the PR row's status.
  read:id=>{if(String(id).startsWith('rj:')){const e=rjEntry(id.slice(3));return e?`${e.badge||`#${e.num}`} ${document.querySelector(`[data-rj="${CSS.escape(id.slice(3))}"] .jl-caption h3`)?.textContent||''}`.trim():'';}const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
