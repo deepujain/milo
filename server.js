@@ -2027,8 +2027,38 @@ async function carryOnGoals() {
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }
+/* In a project that lets Kokoro leave draft, a green draft of the user's is Kokoro's to promote, not a step for the user.
+   The gates are read live on GitHub right before promoting, the same check Mark ready for review makes. */
+const DRAFT_RETRY_MS = 15 * 60000;
+const autoDraftExit = (pr, me) => Boolean(pr.state === 'OPEN' && pr.isDraft && !pr.watch && prProject(pr)?.draftExitOptIn && (!me || String(pr.author?.login || '').toLowerCase() === String(me).toLowerCase()));
+async function promoteGreenDrafts() {
+  if (shuttingDown) return;
+  const me = await githubIdentity().catch(() => '');
+  let changed = false;
+  for (const pr of store.state.prs) { const on = autoDraftExit(pr, me); if (Boolean(pr.draftExitAuto) !== on) { if (on) pr.draftExitAuto = true; else delete pr.draftExitAuto; changed = true; } }
+  if (changed) { store.save(); broadcast(); }
+  const now = Date.now();
+  for (const pr of store.state.prs.filter(p => p.draftExitAuto)) {
+    if (shuttingDown) return;
+    if (pendingChecks(pr).length || failedChecks(pr).length) continue;
+    const tried = pr.draftExitTried;
+    if (tried?.head === pr.headRefOid && now - Date.parse(tried.at || 0) < DRAFT_RETRY_MS) continue;
+    try {
+      const before = await liveReadiness(pr, false), latest = store.state.prs.find(p => p.id === pr.id) || pr;
+      if (!before.pr.isDraft) continue;
+      if (!before.readiness.canMarkReady) { latest.draftExitTried = { head: before.pr.headRefOid, at: new Date().toISOString(), detail: before.readiness.summary.detail }; store.save(); continue; }
+      await gh(['pr', 'ready', String(pr.number), '-R', pr.repo]);
+      const after = await liveReadiness(pr, false);
+      if (after.pr.isDraft) { latest.draftExitTried = { head: after.pr.headRefOid, at: new Date().toISOString(), detail: 'GitHub still reports this PR as a draft.' }; store.save(); continue; }
+      delete latest.draftExitTried; delete latest.draftExitAuto; store.save();
+      event('ready', `Kokoro took #${pr.number} out of draft: every draft-exit gate passed on ${String(after.pr.headRefOid).slice(0, 7)}. Post-promotion checks are now tracked.`, pr.id);
+    } catch (e) { const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = { head: pr.headRefOid, at: new Date().toISOString(), detail: String(e.message || e).split('\n')[0].slice(0, 300) }; store.save(); }
+  }
+}
 setInterval(() => { void carryOnGoals(); }, 120000).unref();
 setTimeout(() => { void carryOnGoals(); }, 20000).unref();
+setInterval(() => { void promoteGreenDrafts(); }, 120000).unref();
+setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
 
 function shutdown() {
   if (shuttingDown) return;

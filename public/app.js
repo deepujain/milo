@@ -4221,7 +4221,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings'),detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':projectOf(pr)?.draftExitOptIn?'All green. Repair takes it out of draft next.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:pr.draftExitAuto&&!noCi?'draft · Kokoro takes it out':'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':pr.draftExitAuto?'All green. Kokoro takes it out of draft within a few minutes.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');

@@ -29,6 +29,14 @@ test('a Goal or Launch that ended on an error is carried on by Kokoro, a few tim
   assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
 });
 
+test('a green draft in a project that lets Kokoro leave draft is promoted by Kokoro after a live gate check', () => {
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const autoDraftExit = \(pr, me\) => Boolean\(pr\.state === 'OPEN' && pr\.isDraft && !pr\.watch && prProject\(pr\)\?\.draftExitOptIn/,'only open drafts of opted-in projects, never watched ones');
+  assert.match(server,/if \(!before\.readiness\.canMarkReady\) \{ latest\.draftExitTried = /,'gates read live on GitHub decide, and a blocked draft is not retried every pass');
+  assert.match(server,/await gh\(\['pr', 'ready', String\(pr\.number\), '-R', pr\.repo\]\);/);
+  assert.match(server,/setInterval\(\(\) => \{ void promoteGreenDrafts\(\); \}, 120000\)/);
+});
+
 test('an E2E setup failure says what to do in one short sentence', () => {
   const src=readFileSync(new URL('../public/pr-status.js',import.meta.url),'utf8');
   assert.match(src,/label:'E2E setup failed',detail:'Its setup failed before its tests started; rerun it or fix the setup\.'/);

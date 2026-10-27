@@ -133,6 +133,9 @@ export function currentAgentNext(pr){
 // GitHub or Git refused the agent: SSO, credentials, scopes or permissions. The user fixes these, not a rerun.
 const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]|bad credentials|authentication (?:failed|required|error)|authori[sz]ation (?:error|required|failed)|access (?:error|denied|problem)|permission denied|lacks? (?:the )?[\w:]+ scope|requires? (?:the )?[\w:]+ scope)/i;
 export const accessError=text=>ACCESS.test(String(text||''));
+// In a project that lets Kokoro leave draft, Kokoro promotes a green draft itself on its next pass.
+const KOKORO_EXIT={owner:'Kokoro',label:'Kokoro takes it out of draft',action:null};
+const draftExit=detail=>({...KOKORO_EXIT,detail:`${detail} This project lets Kokoro leave draft, so Kokoro checks the draft-exit gates on GitHub again and marks it ready for review within a few minutes, then tracks the checks that start after.`});
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  // An outside blocker (a host, a gate, another team), or a repair saved but barred from publishing, is not something a
@@ -144,12 +147,12 @@ const AGENT_STEPS={
  'wait-maintainer':(a,pr)=>pr?.maintainer?{owner:'You',label:a.outcome==='upstream'?'Decide on failures outside this PR':'Act as maintainer',detail:`${a.reason||'Only a maintainer can take the next step.'} You maintain this repository, so this step is yours.`,action:null}
   :{owner:'Maintainer',label:'Waiting on a maintainer',detail:a.reason||'Only a maintainer can take the next step.',action:null},
  'wait-review':a=>({owner:'Reviewer / maintainer',label:'Await required review',detail:a.reason||'Ready and waiting for review.',action:null}),
- 'mark-ready':a=>({owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null}),
+ 'mark-ready':(a,pr)=>pr?.draftExitAuto?draftExit(a.reason||'Only the draft state remains.'):{owner:'You',label:'Mark ready for review',detail:a.reason||'Only the draft state remains.',action:null},
 };
 
 /* A blocked checklist is not mapped here: the rules below name the specific repair (conflict, CI, review). */
 const READINESS_STEPS={
- 'eligible':r=>({owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null}),
+ 'eligible':(r,pr)=>pr?.draftExitAuto?draftExit(r.detail):{owner:'You',label:'Mark ready for review',detail:`${r.detail} Use Mark ready for review in the PR details.`,action:null},
  'draft-running':r=>({owner:'CI',label:'Wait for checks',detail:r.detail,action:null}),
  // When dispatched E2E is all that is left, the step says it is running.
  // Review and merge rules wait on people, not checks, so they do not count as checks still running.
@@ -236,6 +239,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
  if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Kokoro ${pr.repairPush.action==='goal'?'Goal':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
+ if(pr.isDraft&&pr.draftExitAuto)return draftExit('Every check is green on this draft.');
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Kokoro leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
  if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Check landing readiness',detail:'Approval is recorded; required checks and repository gates still apply.',action:'status'};

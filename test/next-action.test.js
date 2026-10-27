@@ -131,6 +131,14 @@ test('clean draft asks the user to mark it ready instead of rerunning an agent',
  const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'check-approval',conclusion:'SKIPPED'},{name:'DCO',conclusion:'SUCCESS'}]});
  assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
 });
+test('a clean draft in a project that lets Kokoro leave draft is Kokoro\'s step, never the user\'s',()=>{
+ const pr={state:'OPEN',isDraft:true,draftExitAuto:true,headRefOid:'h1',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'DCO',conclusion:'SUCCESS'}]};
+ const plain=nextAction(pr);assert.equal(plain.owner,'Kokoro');assert.equal(plain.label,'Kokoro takes it out of draft');assert.equal(plain.action,null);
+ const key=agentStateKey(pr);
+ assert.equal(nextAction({...pr,readiness:{state:'eligible',head:'h1',key,detail:'Every draft-exit gate passed.',at:'2026-10-26T00:00:00Z'}}).owner,'Kokoro');
+ assert.equal(nextAction({...pr,agentNext:{next:'mark-ready',head:'h1',key,reason:'Only the draft state remains.',at:'2026-10-26T00:00:00Z'}}).owner,'Kokoro');
+ assert.equal(nextAction({...pr,draftExitAuto:false,agentNext:{next:'mark-ready',head:'h1',key,at:'2026-10-26T00:00:00Z'}}).owner,'You');
+});
 test('a failed follow-up gate linked to this head by run name blocks draft exit',async()=>{
  const {linkedWorkflows}=await import('../lib/ci-evidence.js');
  const head='f3b1c4742db4d73dc916fde7f9a71b63dc8bed5f',run=(name,extra={})=>({id:1,workflow_id:9,event:'workflow_run',head_sha:'main1',name,status:'completed',conclusion:'failure',created_at:'2026-10-01T16:40:00Z',html_url:'u',...extra});
