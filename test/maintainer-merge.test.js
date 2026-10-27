@@ -38,7 +38,10 @@ test('every review asks the maintainer question and reports it, and NemoClaw\'s 
 test('the Agent Decision station shows what the decision rests on, the maintainer\'s answer last',()=>{
  const app=read('public/app.js');
  assert.match(app,/\[RJ_DECISION\]:rjDecisionLanes\(r,github,said\)\}/);
- assert.match(app,/return \[rollLane\('decision:gates','Gates'[^\n]*\n\s*rollLane\('decision:proof','Proof'[^\n]*\n\s*rollLane\('decision:areas','Areas'/);
+ assert.match(app,/const lanes=\[rollLane\('decision:gates','Gates'[^\n]*\n\s*rollLane\('decision:proof','Proof'[^\n]*\n\s*rollLane\('decision:areas','Areas'/);
  assert.match(app,/plainLane\('decision:maintainer','Would a maintainer merge it','user','skip','not asked'/,'older reviews were never asked');
  assert.match(app,/x\.maintainer&&`Would a maintainer merge it: \$\{x\.maintainer\.merge\}/,'and the caption says the answer');
+ assert.match(app,/return lanes\.map\(l=>Object\.assign\(l,\{detail\}\)\)/,'each lane carries what its window shows');
+ assert.match(app,/\$\{c\.detail\?laneOpen\(c\):/,'a lane with a detail opens a window instead of a tooltip');
+ assert.match(app,/laneDetail:t=>\{const c=laneDetails\.get\(t\.dataset\.key\);if\(!c\)return;openModal\(laneDetailDialog\(c\)/);
 });

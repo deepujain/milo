@@ -69,7 +69,7 @@ test('bars, and the edges between rows, are the surfaces it can stand on', () =>
 });
 
 test('the cat has every reaction, mood and touch, each from a pose, and a one-item menu: nap', () => {
-  assert.equal(REACTIONS.length,16);assert.equal(MOODS.length,6);assert.deepEqual(TOUCH.map(t=>t[1]),['Poke','Drag','Shake','Say a line']);
+  assert.deepEqual(REACTIONS.map(r=>r[0]),['run','stretch','groom','scratch','swat','highfive'],'real-cat tricks, a run first');assert.equal(MOODS.length,6);assert.deepEqual(TOUCH.map(t=>t[1]),['Poke','Drag','Shake','Say a line']);
   for(const [id] of [...REACTIONS,...MOODS])assert.ok(BASE[id],`${id} has a pose`);
   const m=menuMarkup();
   assert.deepEqual(MENU.map(x=>x[1]),['Nap'],'sound is the page music switch, not the cat\'s');for(const [id] of MENU)assert.match(m,new RegExp(`data-do="catMenuDo" data-cat-do="${id}"`));
@@ -143,15 +143,31 @@ test('it talks as the PR\'s author on the PR journey and as the reviewer on the 
   for(const j of [...JOKES,...REVIEW_JOKES,...Object.values(STATION_LINES.author),...Object.values(STATION_LINES.review)])assert.doesNotMatch(j,/\u2014/,'no em dash');
 });
 
-test('nothing pops up beside the cat: a tap plays a trick, a double tap reads the line, and its menu sits under Play game', () => {
-  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.doesNotMatch(js,/tl-cat-tricks|tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
-  assert.match(js,/if\(tapTimer\)\{win\.clearTimeout\(tapTimer\);tapTimer=0;readLine\(\);return;\}/);
+test('nothing pops up beside the cat: a tap plays a trick, a double tap opens a small trick panel beside it, and its menu sits under Play game', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.doesNotMatch(js,/tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
+  assert.match(js,/if\(tapTimer\)\{win\.clearTimeout\(tapTimer\);tapTimer=0;openPanel\(\);return;\}/);
   assert.match(js,/tapTimer=win\.setTimeout\(\(\)=>\{tapTimer=0;trick\(\);\},TAP_GAP\)/);
-  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),menuDo,readLine/);
+  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),menuDo,readLine,openPanel,closePanel/);
+  assert.match(css,/\.tl-cat-panel\{position:fixed;left:0;top:0;z-index:60;width:212px/,'a small panel');assert.match(js,/let x=r\.right\+10;if\(x\+w>W-8\)x=r\.left-10-w;/,'just right of the cat, or left where the window ends');
   assert.match(app,/data-do="catMenu" aria-haspopup="menu" aria-expanded="\$\{catMenu\}"/);
   assert.match(app,/catMenuDo:t=>\{window\.kokoroCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
-  assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'a double tap reads the line the PR shows');
+  assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'the panel can still read the line the PR shows');
+});
+
+test('the trick panel lists the real-cat tricks, three moods, and play: run, every touch and the line; it marks the mood that is on', async () => {
+  const {trickPanelMarkup,REACTIONS,MOODS,TOUCH}=await import('../public/timeline-cat.js');
+  const html=trickPanelMarkup({mood:'focus'});
+  for(const [id] of REACTIONS)assert.equal((html.match(new RegExp(`data-cat-kind="trick" data-cat-id="${id}"`,'g'))||[]).length,1,`${id} once`);
+  const play=html.slice(html.indexOf('<h3>Play</h3>'));
+  for(const id of ['run',...TOUCH.map(t=>t[0]),'line'])assert.match(play,new RegExp(`data-cat-id="${id}"`),`${id} is under Play`);
+  for(const id of ['nap','focus','sulk'])assert.match(html,new RegExp(`data-cat-kind="mood" data-cat-id="${id}"`));
+  assert.match(html,/class="tl-cat-trick on" data-cat-kind="mood" data-cat-id="focus" aria-pressed="true"/);
+  assert.match(html,/data-cat-kind="line" data-cat-id="line"/);
+  assert.equal((html.match(/data-cat-kind="mood"/g)||[]).length,3,'three moods');
+  assert.doesNotMatch(html,/data-cat-id="beg"/,'sit pretty looked just like a swat');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/closePanel\(\);if\(k==='close'\|\|el\.hidden\|\|!sc\)return;\n\s+if\(k==='trick'\)playTrick\(id\)/,'a pick closes the panel, then the cat does it');
 });
 
 test('it talks about the bar it is on, how the round is going, or tells a joke', () => {
@@ -206,6 +222,8 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   assert.match(readFileSync(new URL('../public/cat-3d.js',import.meta.url),'utf8'),/v\.uFy=v\.uFy\*\(1-held\)\+settle/);
   const v=pose({'--pitch':'-50'}),a=armPoints(v,[0,1]);
   assert.ok(Math.abs(a.uP2[0]-a.uP1[0])<20,'paws pressed close together on the glass');assert.ok(a.uP2[1]>a.uP1[1],'one paw pulls down while the other reaches');
+  assert.ok((a.uS1[0]-a.uS2[0])*(a.uP1[0]-a.uP2[0])>=0,'each paw is on its own shoulder\'s side, so the arms never cross');
+  assert.match(readFileSync(new URL('../public/cat-3d.js',import.meta.url),'utf8'),/side=Math\.sign\(s\[0\]-v\.uHC\[0\]\)\|\|z/);
   assert.equal(M.ground,47.8,"paws press a little into the bar, as fur does");
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
@@ -244,7 +262,7 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
 
 test('a double-click off the cat drops a fish there; it goes the long way round, eats it, does a trick and says its line', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu'\)\)return;/,'not on the cat or a control');
+  assert.match(js,/doc\.addEventListener\('dblclick',e=>\{if\(busy\(\)\|\|el\.contains\(e\.target\)\|\|e\.target\.closest\?\.\('button,a,input,textarea,select,label,\[contenteditable\],\[data-do\],\.jl-cat-menu,\.tl-cat-panel'\)\)return;/,'not on the cat, a control or its trick panel');
   assert.match(js,/t=nearest\(x,y\);if\(!t\)return;/);
   assert.match(js,/detours:goof\?0:/,'hungry, it heads straight for the fish');
   assert.match(js,/if\(goof\)\{mark\(s\.quest,at\);hungry\(at\);\}/,'it smells the fish and says it is hungry');
@@ -388,7 +406,11 @@ test('the timeline\'s upright lines are ropes: it climbs down one and drops onto
 
 test('its meows are real recordings, played a little higher or lower each time; no whistling tones on hops and bites', () => {
   const v=readFileSync(new URL('../public/cat-voice.js',import.meta.url),'utf8'),js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  for(let n=1;n<=4;n++){assert.ok(existsSync(new URL(`../public/sounds/meow-${n}.m4a`,import.meta.url)));assert.ok(server.includes(`'/sounds/meow-${n}.m4a':'sounds/meow-${n}.m4a'`),'served');}
+  assert.ok(existsSync(new URL('../public/sounds/meow.m4a',import.meta.url)));assert.ok(server.includes(`'/sounds/meow.m4a':'sounds/meow.m4a'`),'served');
+  for(let n=1;n<=4;n++)assert.ok(!existsSync(new URL(`../public/sounds/meow-${n}.m4a`,import.meta.url)),'only the one clear meow is kept');
+  assert.match(v,/MEOWS=\['\/sounds\/meow\.m4a'\]/);
+  assert.match(v,/mouth\.type='lowpass'/,'the mouth opens on the "m" and rounds shut on the "ow"');
+  assert.match(v,/src\.playbackRate\.linearRampToValueAtTime\(rate\*k/,'its pitch rises and falls like a meow');
   assert.match(server,/url\.pathname\.endsWith\('\.m4a'\)\?'audio\/mp4'/);
   assert.match(v,/public domain \(CC0\)/);
   assert.match(js,/call\(n,o\)\{return Boolean\(music\?\.on&&speech\.meow\(CUTE_OF\[n\]\|\|'mew',o\)\);\}/,'every meow, mew and chirp is a recorded one');
@@ -404,6 +426,10 @@ test('a push line drawn row by row in Rounds is one rope the cat can climb, styl
   assert.deepEqual([thru.top,thru.bot],[0,120],'stacked pieces join into one rope from its top');
   assert.deepEqual(a.__rope,[a,b,c],'every piece swings with it');
   assert.ok(ropes.some(r=>r.el===other)&&ropes.some(r=>r.el===far),'other lines stay their own');
+  const ci=el('jl-tl-link'),img=el('jl-tl-link'),e2e=el('jl-tl-link'),thru2=el('jl-rg-thru');
+  const fork=joinRopes([{el:img,x:200,top:159,bot:176},{el:ci,x:200,top:43,bot:176},{el:e2e,x:200,top:176,bot:320},{el:thru2,x:200,top:330,bot:400}]);
+  assert.deepEqual(fork.map(r=>[r.top,r.bot]),[[43,320],[330,400]],'a station\'s fork, up to each bar and down to each bar, is one rope; a Rounds line is not joined to it');
+  assert.deepEqual(ci.__rope,[ci,img,e2e]);
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(js,/const ROPES='[^']*\.jl-rg-thru'/);
   assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);

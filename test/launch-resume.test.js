@@ -40,3 +40,17 @@ test('Resume continues the stopped launch\'s own agent conversation with the sam
  assert.match(said,/do not open a duplicate PR/);
  assert.doesNotMatch(said,/\u2014/);
 });
+
+test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Kokoro',async()=>{
+ const {launchOwnsPR,launchPRNumbers}=await import('../public/run-progress.js');
+ const src=/function launchedFrom\(pr\)\{[\s\S]*?\n\}/.exec(app)[0];
+ const issue='https://github.com/o/r/issues/9',linkedIssues=()=>[{number:9,url:issue}];
+ const make=runs=>new Function('state','linkedIssues','launchOwnsPR','launchPRNumbers',`${src};return launchedFrom;`)({runs},linkedIssues,launchOwnsPR,launchPRNumbers);
+ const pr=(number,createdAt)=>({number,repo:'o/r',state:'OPEN',createdAt});
+ const opened={issueTask:'implement',issueUrls:[issue],scope:['o/r'],status:'failed',startedAt:'2026-10-27T20:00:00Z',finishedAt:'2026-10-27T22:50:00Z',openedPRs:[1]};
+ const empty={issueTask:'implement',issueUrls:[issue],scope:['o/r'],status:'failed',startedAt:'2026-10-27T16:00:00Z',finishedAt:'2026-10-27T17:00:00Z'};
+ assert.equal(make([opened])(pr(1,'2026-10-27T21:00:00Z'))?.number,9,'the PR the launch opened');
+ assert.equal(make([opened])(pr(2,'2026-10-27T22:55:00Z')),null,'a PR a Goal split off later');
+ assert.equal(make([empty])(pr(2,'2026-10-27T22:55:00Z')),null,'a PR opened hours after a launch that opened none');
+ assert.equal(make([{...empty,status:'running',finishedAt:undefined}])(pr(2,'2026-10-27T16:30:00Z'))?.number,9,'a PR a running launch opened before naming it');
+});

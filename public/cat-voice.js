@@ -1,4 +1,5 @@
-// The timeline cat's voice, synthesized with Web Audio: no sound files. It is made the way a cat makes it: a buzzy
+// The timeline cat's voice. Its meows are one recording (below); the rest is synthesized with Web Audio, made the way
+// a cat makes it: a buzzy
 // throat (a source rich in harmonics, with a little jitter in its pitch and some breath) through three resonances that
 // move like a mouth saying "m-ee-ow", the mouth itself opening from the closed "m" and rounding shut on the "w". Nothing
 // above 4.5 kHz, so nothing is shrill. Browsers keep audio silent until the page has had a click or key press, so sounds
@@ -31,11 +32,16 @@ export const CUTE={
  pat:{ms:90,f0:[[0,210],[1,110]],open:[[0,900],[1,500]],vol:.5,air:.35,thud:true,toneless:true},
  nom:{ms:120,f0:[[0,520],[.5,600],[1,480]],open:[[0,700],[.5,1600],[1,700]],vol:.3,air:.6,crunch:true,toneless:true}
 };
-/* Its meows are real ones: four short public domain (CC0) recordings of cats asking for food, from the
-   "Micro Pack - Cat Meows" sound pack, chosen for a clear, high meow (about 700 to 900 Hz) with no growl, and cut
-   above 350 Hz so no rumble is left. Each call picks one and plays it a little higher or lower, a mew higher and
-   shorter, a chirp just the start of one. Played slower than as recorded a meow turns to a growl, so none is. */
-export const MEOWS=[1,2,3,4].map(n=>`/sounds/meow-${n}.m4a`);
+/* Its meows are a real one: a short public domain (CC0) recording of a cat asking for food, from the "Micro Pack -
+   Cat Meows" sound pack, a clear, high meow (about 800 Hz) with no growl, its clicks removed and cut above 380 Hz so
+   no rumble is left. As recorded it holds one pitch and one open mouth, an "eee" more than a meow, so each call
+   shapes it the way a cat does: the mouth opens from the "m", stays open, and rounds shut on the "ow" while the pitch
+   rises and falls. A mew is higher and shorter, a chirp just the start. Played slower than as recorded a meow turns
+   to a growl, so none is. */
+export const MEOWS=['/sounds/meow.m4a'];
+// How open the mouth is (a cutoff, Hz) and the pitch (times the call's rate) at points through the meow.
+const MOUTH=[[0,650],[.12,5200],[.5,4400],[.78,1700],[1,750]];
+const BEND={meow:[[0,.95],[.3,1.06],[1,.93]],mew:[[0,.97],[.35,1.05],[1,.96]],sad:[[0,1.03],[.25,1.04],[1,.9]]};
 export const MEOW={meow:{rate:[.97,1.07],gain:.5},mew:{rate:[1.14,1.26],gain:.4},sad:{rate:[.96,1],gain:.38},trill:{rate:[1.22,1.32],gain:.3,cut:.34},chirp:{rate:[1.3,1.42],gain:.26,cut:.2}};
 // Where a value is at fraction u through a list of [fraction, value] points.
 export function along(points,u){
@@ -52,11 +58,14 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
  function load(){if(clips||!win.fetch)return;clips=[];for(const u of MEOWS)win.fetch(u).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>ctx.decodeAudioData(a)).then(b=>clips.push(b)).catch(()=>{});}
  function meow(name,{pitch=1,gain=1}={}){
   const m=MEOW[name];if(!m||!ready()||!clips?.length)return false;
-  const buf=clips[Math.floor(Math.random()*clips.length)],src=ctx.createBufferSource(),g=ctx.createGain(),hp=ctx.createBiquadFilter(),t=ctx.currentTime+.01;hp.type='highpass';hp.frequency.value=380;hp.Q.value=.6;
-  src.buffer=buf;src.playbackRate.value=pitch*(m.rate[0]+Math.random()*(m.rate[1]-m.rate[0]));
-  const len=Math.min(buf.duration,m.cut||buf.duration),end=t+len/src.playbackRate.value;
-  g.gain.setValueAtTime(m.gain*gain,t);if(m.cut){g.gain.setValueAtTime(m.gain*gain,Math.max(t,end-.06));g.gain.linearRampToValueAtTime(0,end);}
-  src.connect(hp).connect(g).connect(ctx.destination);src.start(t,0,len+.01);return true;}
+  const buf=clips[Math.floor(Math.random()*clips.length)],src=ctx.createBufferSource(),g=ctx.createGain(),hp=ctx.createBiquadFilter(),mouth=ctx.createBiquadFilter(),t=ctx.currentTime+.01;hp.type='highpass';hp.frequency.value=380;hp.Q.value=.6;
+  const rate=pitch*(m.rate[0]+Math.random()*(m.rate[1]-m.rate[0])),bend=!m.cut&&BEND[name];src.buffer=buf;
+  const len=Math.min(buf.duration,m.cut||buf.duration),dur=len/rate,end=t+dur,v=m.gain*gain;
+  src.playbackRate.setValueAtTime(rate*(bend?bend[0][1]:1),t);if(bend)for(const [p,k] of bend.slice(1))src.playbackRate.linearRampToValueAtTime(rate*k,t+p*dur);
+  mouth.type='lowpass';mouth.Q.value=1.1;const shape=m.cut?MOUTH.slice(0,3):MOUTH;mouth.frequency.setValueAtTime(shape[0][1],t);
+  for(const [p,f] of shape.slice(1))mouth.frequency.exponentialRampToValueAtTime(f,t+p*dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+Math.min(.035,dur/4));g.gain.setValueAtTime(v,Math.max(t+.04,end-(m.cut?.06:dur*.28)));g.gain.linearRampToValueAtTime(0,end);
+  src.connect(hp).connect(mouth).connect(g).connect(ctx.destination);src.start(t,0,len+.01);return true;}
  for(const e of ['pointerdown','keydown'])doc.addEventListener(e,wake,{capture:true,passive:true});
  const ready=()=>on&&ctx&&ctx.state==='running';
  function noise(sec){const n=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*sec),ctx.sampleRate),d=n.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){last=(last+.04*(Math.random()*2-1))/1.04;d[i]=last*3.5;}const src=ctx.createBufferSource();src.buffer=n;return src;}

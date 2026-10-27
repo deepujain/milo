@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -289,6 +289,18 @@ test('a review gate after CI is waited for, and its blocking findings resume the
  assert.match(d.message,/PR Advisor after CI: 2 blocking findings \(operability-recovery, verification-mistake-proofing\).*\(https:\/\/gh\/run\/9\)/);
  assert.match(gateState({pr:green,gates:[advisor('completed','failure',{incomplete:true,jobs:{failedNames:['Specialist / Security']}})]}).failed[0].detail,/did not finish \(Specialist \/ Security failed\).*not a code finding/);
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:[advisor('completed','success')]}).stop,'rfr');
+});
+
+test('a review gate that crashed is rerun by Repair once without an agent round, then handed back if it crashes again',()=>{
+ const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T10:30:00Z');
+ const crashed={name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://github.com/o/r/actions/runs/42',incomplete:true,jobs:{failedNames:['Specialist / Operability and recovery']}};
+ assert.equal(crashedOnly({pr:green,gates:[crashed]}),true);
+ assert.equal(crashedOnly({pr:green,gates:[{...crashed,incomplete:false,blockers:{count:1}}]}),false,'a finding is the agent\'s');
+ assert.equal(crashedOnly({pr:pr([run('unit','FAILURE')]),gates:[crashed]}),false,'a failing check is the agent\'s');
+ const d=goalDecision({entry:ready,pr:green,round:1,now,gates:[crashed]});
+ assert.deepEqual(d.rerun,[{id:'42',name:'PR Advisor after CI'}]);assert.match(d.reason,/crashed on abc1234 before judging it/);
+ const again=goalDecision({entry:ready,pr:green,round:2,now,gates:[crashed],rounds:[{signature:d.signature,head:green.headRefOid}]});
+ assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed again on abc1234 after Kokoro reran/);
 });
 
 test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor is rerun whole, then repaired, and it never ends at ready',()=>{

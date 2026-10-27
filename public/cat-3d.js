@@ -144,7 +144,8 @@ export function poseUniforms({vis=1,tilt=0,fs=1,sleep=false,root,parts}){
 // The arms reaching to the glass: from the shoulders to paws pressed flat in front of the face, pulled down in turn.
 export function armPoints(v,pulls){
  const {bodyToCat,catToUp,upToPage}=frames(v),glass=v.uHC[2]+13.5,out={};
- for(const [i,side] of [[1,-1],[2,1]]){out[`uS${i}`]=upToPage(catToUp(bodyToCat([M.front[0],M.front[1]-2.4,side*M.legZ])));
+ // Each paw goes on its own shoulder's side of the face, which side that is depending on how the body is turned.
+ for(const [i,z] of [[1,-1],[2,1]]){const s=catToUp(bodyToCat([M.front[0],M.front[1]-2.4,z*M.legZ])),side=Math.sign(s[0]-v.uHC[0])||z;out[`uS${i}`]=upToPage(s);
   out[`uP${i}`]=upToPage([v.uHC[0]+side*7.8,v.uHC[1]-16+pulls[i-1]*4.6,glass]);}
  out.uGlass=glass;out.nose=upToPage([v.uHC[0],v.uHC[1]+3.5,glass]);return out;
 }

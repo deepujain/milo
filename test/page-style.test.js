@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {STYLES,STYLE_NAMES,menuMarkup,nextFocus,openFocus,toggleLabel,normalizeStyle} from '../public/style-menu.js';
+
+test('the cat style is called Kitty Cat', () => {assert.equal(STYLE_NAMES.game,'Kitty Cat');});
 import {batFrames} from '../public/halloween.js';
 import {planeFrames} from '../public/crayon.js';
 

@@ -145,6 +145,11 @@ test('a Launch and a PR repair in one repository run side by side: each has its 
  assert.equal(runHolds(project,[],[],'discover'),true,'a repository-wide run still holds issue work');
 });
 
+test('adding a project does not read dropped issues, which need a scoped project',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const dropped=spec\.issueTask==='discover'&&Object\.values\(store\.state\.droppedIssues/);
+});
+
 test('a Launch that published one PR carries it on as a Goal that may leave draft',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.savedWork\)return null;/);

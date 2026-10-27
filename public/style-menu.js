@@ -2,7 +2,7 @@
 // app re-renders never close it or steal its focus; only the T button is re-rendered, and it reads isOpen().
 import {CRAYON_ICON} from './crayon.js';
 export const STYLES=['normal','halloween','crayon','game'];
-export const STYLE_NAMES={normal:'Normal',halloween:'Halloween',crayon:'Crayon',game:'Game'};
+export const STYLE_NAMES={normal:'Normal',halloween:'Halloween',crayon:'Crayon',game:'Kitty Cat'};
 
 const CHECK='<svg class="sm-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const ICONS={

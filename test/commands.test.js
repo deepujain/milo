@@ -52,6 +52,10 @@ test('chain and bootstrap validate explicit repository inputs; all modes route',
 });
 
 test('bootstrap scope comes only from the repository URL, not a stale selection',()=>{const spec=commandSpec({command:'bootstrap',target:'a',repository:'https://github.com/new/project'},projects);assert.deepEqual(spec.scope,[]);assert.match(commandPrompt(spec,'/root'),/EXACTLY these repositories: https:\/\/github.com\/new\/project/);});
+test('adding a project the user hid before makes it dashboard visible again, with contributions still paused',()=>{
+ const prompt=commandPrompt(commandSpec({command:'bootstrap',target:'',repository:'https://github.com/new/project'},projects),'/root');
+ assert.match(prompt,/replaces any earlier decision to hide it: if its registry row is untracked or hidden, keep it untracked when contributions are not authorized but put "Dashboard visible" in that row's notes/);
+});
 test('selected PRs constrain Repair and Learn and reject cross-project or closed repairs',()=>{
  const prs=[{id:'one',repo:'owner/a',number:1,url:'https://github.com/owner/a/pull/1',state:'OPEN'},{id:'two',repo:'owner/a',number:2,url:'https://github.com/owner/a/pull/2',state:'CLOSED'},{id:'other',repo:'owner/b',url:'https://github.com/owner/b/pull/3',state:'OPEN'}];
  const repair=commandSpec({command:'repair',target:'a',prIds:['one']},projects,'',prs);

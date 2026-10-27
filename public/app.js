@@ -231,7 +231,8 @@ let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('kokoro-project-sort')||'merged',
- onboardingOpen:false,onboardingRepository:'',onboardingError:'',onboardingRunId:'',
+ hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('kokoro-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
+ onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
@@ -304,6 +305,12 @@ function busyShort(repos,prIds){
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
 const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
+// Adding a project touches no tracked repository, so only the agent cap and another add hold it.
+function onboardingBlocker(){
+ const runs=activeRuns();
+ if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Kokoro runs at once. Adding unlocks when one finishes.`;
+ return runs.some(r=>r.action==='bootstrap')?'A project is being added. Add the next one when it finishes.':'';
+}
 // Issue Launches each work in their own worktree, so as on the server they clash only on the same issue.
 function issueBlocker(repo,url,task='implement'){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
@@ -583,7 +590,8 @@ function projectsPage(){
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  const running=state.runs.filter(r=>r.status==='running').length+(activeBatch()?1:0);
  const initials=userInitials();
- const list=[...state.projects];
+ const hidden=state.projects.filter(p=>ui.hiddenProjects.has(p.id)).length;
+ const list=state.projects.filter(p=>ui.showHidden||!ui.hiddenProjects.has(p.id));
  const needsCount=p=>openPRs(p).filter(needsYou).length;
  list.sort(ui.projectSort==='name'?(a,b)=>a.name.localeCompare(b.name):ui.projectSort==='attention'?(a,b)=>needsCount(b)-needsCount(a)||(b.openCount||0)-(a.openCount||0)||a.name.localeCompare(b.name):(a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
@@ -597,20 +605,22 @@ function projectsPage(){
  </section>
  <div class="toolbar">
   ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
+  ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
- ${onboardingPanel()}
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
  <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>
- ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
+ ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Take the selected projects off the dashboard. Nothing about them changes.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['status','repair','learn','topup'];
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
 }
+function saveHidden(){try{localStorage.setItem('kokoro-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
+const pickable=p=>p.queueTracked!==false&&(ui.showHidden||!ui.hiddenProjects.has(p.id));
 function projectCard(p){
  const open=openPRs(p),needs=open.filter(needsYou).length,limit=p.contributionLimit;
  const count=p.observedAt?(p.openCount??open.length):null;
@@ -619,7 +629,8 @@ function projectCard(p){
  const tags=[health&&[health.label,health.kind==='fire'?'topaz':'muted',health.detail,health.kind==='fire'&&'flame'],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
- return `<div class="project-card-wrap${picked?' selected':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ if(ui.hiddenProjects.has(p.id))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
+ return `<div class="project-card-wrap${picked?' selected':''}${ui.hiddenProjects.has(p.id)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:''}</span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
@@ -724,16 +735,16 @@ function profileCard(){
   ${skip?`<div class="setting-row"><span><strong>Hidden projects</strong><small>${plural(skip,'project')} left out at setup</small></span></div>`:''}
   <div class="row-actions pad"><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></div></section>`;
 }
-function onboardingPanel(){
- if(!ui.onboardingOpen)return '';
- const runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
+function onboardingDialog(){
+ const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
  const repo=run?runScopeName(run):'',home=String(run?.repository||'').replace('https://github.com/','').replace(/\/$/,''),added=run&&state.projects.find(p=>sameRepo({repo:home},p)&&(run.branch?p.branch===run.branch:!p.branchOf));
- return `<section class="panel onboarding">
+ return `<section class="onboarding">
   <div class="onboarding-form">
-   <header><span class="step-icon">${icon('plus')}</span><div><h2>Add a project</h2><p>Kokoro reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div><button class="icon-button" data-do="onboardingClose" aria-label="Close">${icon('x')}</button></header>
+   <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>Kokoro reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div></header>
    <form id="onboarding-form">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
-    <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository, or …/tree/branch" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${isBusy()?'disabled':''}>${isBusy()?'Agent is busy':'Add project'}</button></div>
+    <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository, or …/tree/branch" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${blocked?`disabled title="${esc(blocked)}"`:''}>${blocked?'Agent is busy':'Add project'}</button></div>
+    ${blocked?`<p class="hint">${icon('clock')}${esc(blocked)}</p>`:''}
     <p class="hint">${icon('shield')}Uses your local ${AGENT_NAMES[selectedAgent()]} sign-in. Existing project skills are refreshed, not replaced blindly.</p>
     ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
    </form>
@@ -741,8 +752,9 @@ function onboardingPanel(){
   ${run?`<div class="onboarding-progress">
    <div class="row-between"><strong>${esc(repo||'Onboarding')}</strong>${badge(runState(run)[0],runState(run)[1])}</div>
    ${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}
+   <span class="field-label">Agent log</span>
    <pre class="log">${esc(run.output||'Reading repository guidance…')}</pre>
-   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="openProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
+   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
    ${runs.length>1?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:`${runScopeName(r)} · ${runStatus(r.status)[0]}`}))}):''}</div>
   </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
  </section>`;
@@ -1615,7 +1627,7 @@ function liveDock(entry,a){
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
-  :a.kind==='rerun'?`<button class="dock-action primary" data-do="rerunGate" data-id="${id}">${icon('refresh')}<span>${esc(a.label)}</span></button>`
+  :a.kind==='rerun'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Repair reruns the crashed gate's failed jobs without an agent round, then carries the PR on from its result">${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
@@ -1905,7 +1917,9 @@ function reviewWorkspace(p){
  ${reviewRunHistory(runs,p)}`;
 }
 const reviewEdits=new Map();
-const REVIEW_REC={approve:['Approved','green'],comment:['Not approved','red'],'request-changes':['Not approved','red']};
+const REVIEW_REC={approve:['Approve','green'],comment:['Don’t approve yet','amber'],'request-changes':['Request changes','red']};
+// The verdict in words a reviewer acts on: approve, hold off and comment, or ask for changes.
+const verdictWord=x=>reviewRec(x)==='approve'?'Approve':x?.held?'Approval held':reviewRec(x)==='request-changes'?'Request changes':'Don’t approve yet';
 const reviewRec=x=>x.recommendation||(['approved','ready-not-posted'].includes(x.verdict)?'approve':x.verdict==='changes-requested'?'request-changes':'comment');
 const REVIEW_ROWS_SHOWN=8;
 // One row per reviewed PR, newest first; a run that covered several PRs contributes one row each and shares its log.
@@ -1988,7 +2002,9 @@ const rjStationLanes=()=>[[JS.ci,l=>!/advisor/i.test(l.name||''),/^ci$|\bci\b/i]
 function rollLane(id,label,ic,lanes,none){
  const shown=lanes.filter(l=>l.state!=='skip'),n=k=>shown.filter(l=>l.state===k).length;
  const state=!shown.length?'skip':n('fail')?'fail':n('run')?'run':n('warn')?'warn':'pass';
- const word=!shown.length?none.word:state==='fail'?`${n('fail')} of ${shown.length} failed`:state==='run'?`${n('run')} of ${shown.length} running`:state==='warn'?`${n('warn')} of ${shown.length} to look at`:`${shown.length} of ${shown.length} green`;
+ // The count matches the station's own "n/m passed", with what is not green named after it.
+ const rest=[n('fail')&&`${n('fail')} failed`,n('run')&&`${n('run')} running`,n('warn')&&`${n('warn')} to look at`].filter(Boolean).join(', ');
+ const word=!shown.length?none.word:`${n('pass')} of ${shown.length} passed${rest?`, ${rest}`:''}`;
  const reason=shown.map(l=>`${l.label||l.name}: ${l.word||{pass:'passed',fail:'failed',run:'running',warn:'to look at'}[l.state]||l.state}`).join('\n')||none.reason;
  return plainLane(id,label,ic,state,word,reason);
 }
@@ -2001,11 +2017,14 @@ function stationLane(at,lanes){
 function rjDecisionLanes(r,github,said){
  const x=r.result;if(!x)return [];
  const m=x.maintainer;
- return [rollLane('decision:gates','Gates','shield',github?github.lanes:said,{word:'not read',reason:'Neither GitHub nor the review reported the gates.'}),
+ // Each lane opens a window with its answer and why; the window lists the other lanes the decision rests on.
+ const lanes=[rollLane('decision:gates','Gates','shield',github?github.lanes:said,{word:'not read',reason:'Neither GitHub nor the review reported the gates.'}),
   rollLane('decision:proof','Proof','terminal',rjProofSteps(x),{word:'not reported',reason:'The review reported no proof.'}),
   rollLane('decision:areas','Areas','file',rjAreas(x),{word:'not judged',reason:'The review gave no verdict per area.'}),
   m?plainLane('decision:maintainer','Would a maintainer merge it','user',m.merge==='yes'?'pass':'fail',m.merge==='yes'?'yes':'no',m.reason||(m.merge==='yes'?'The review would merge it.':'The review would not merge it.'))
    :plainLane('decision:maintainer','Would a maintainer merge it','user','skip','not asked','This review ran before reviews answered the maintainer question.')];
+ const detail={num:r.number,head:x.head||'',at:r.run.startedAt,verdict:verdictWord(x),lanes};
+ return lanes.map(l=>Object.assign(l,{detail}));
 }
 function rjGithubGates(r,agent){
  const pr=peerGates.get(r.url)?.pr;if(!pr)return null;
@@ -2069,7 +2088,7 @@ function rjFrames(r,requester,github=null,loading=false){
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
   // The decision's colour carries on to your turn: green for an approval, amber for a comment, red for changes.
   const dTone=approved?'emerald':x.recommendation==='request-changes'?'ruby':'topaz';
-  f.push([RJ_DECISION,x.outsideArea?`${approved?'Approved':'Not approved'}, outside your area`:approved?'Approved':x.held?'Not approved: approval held':x.recommendation==='request-changes'?'Changes needed':'Not approved',[area,x.maintainer&&`Would a maintainer merge it: ${x.maintainer.merge}${x.maintainer.reason?`. ${x.maintainer.reason}`:''}`,x.held&&`The agent recommended approval, but Kokoro held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
+  f.push([RJ_DECISION,x.outsideArea?`${verdictWord(x)}, outside your area`:verdictWord(x),[area,x.maintainer&&`Would a maintainer merge it: ${x.maintainer.merge}${x.maintainer.reason?`. ${x.maintainer.reason}`:''}`,x.held&&`The agent recommended approval, but Kokoro held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
@@ -2180,7 +2199,7 @@ function rjApply(root,from=null){
   // Launch: the rocket lights once the pointer lands on it, and stays on the pad; a blocked launch stays dark.
   if(ig!=null){if(i!==node||tone==='ruby')el.classList.remove('ignite');else if(i===ig&&(from==null||from===node)&&!rj.lanes.get(key)?.flying)el.classList.add('ignite');}
   el.classList.toggle('done',Boolean(hit)&&i!==node);el.classList.toggle('active',i===node);el.classList.toggle('off',!hit&&i<node&&!e.running);
-  const lanes=hit&&rjLanesAt(key,e,i),full=lanes?(hold&&i===node?`0/${laneTally(lanes).total} checking`:laneSummary(lanes)):hit?.[3]||sub.dataset.sub;
+  const lanes=hit&&i!==RJ_DECISION&&rjLanesAt(key,e,i),full=hit&&i===RJ_DECISION?hit[1]:lanes?(hold&&i===node?`0/${laneTally(lanes).total} checking`:laneSummary(lanes)):hit?.[3]||sub.dataset.sub;
   el.classList.toggle('where',Boolean(hit));sub.textContent=stationShort(full);sub.title=full!==sub.textContent?full:'';
   const broken=i===node&&tone==='ruby'&&!['not approved','autopilot'].includes(fr[3])&&!/comment posted$/.test(fr[3]||'')&&fr[0]!==RJ_LAST;
   if(el.classList.contains('failed')!==broken){el.classList.toggle('failed',broken);el.querySelector('.jl-gem').innerHTML=icon(broken?'alert':rjCfg(key).stations[i][0]);}
@@ -2281,10 +2300,10 @@ function filesLane(code){
 function reviewJourneyEntries(rows,titleOf,requesterOf){
  return rows.map(r=>{const requester=requesterOf(r),said=rjGates(r.run,r.result),github=rjGithubGates(r,said),g=peerGates.get(r.url),loading=!github&&(!g||g.loading),frames=rjFrames(r,requester,github,loading),agent=AGENT_NAMES[r.run.agent]||r.run.agent||'';
   const decided=r.run.status==='completed'&&r.result,approved=decided&&reviewRec(r.result)==='approve';
-  const chip=decided?`${approved?'approved':'not approved'}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
+  const chip=decided?`${verdictWord(r.result).toLowerCase()}${r.result.posted?' · posted':''}`:frames.at(-1)[3];
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
   const code=rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}),checks=rjChecks(r.run,r.result);
-  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':'ruby'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks],[RJ_DECISION]:rjDecisionLanes(r,github,said)},
+  return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':reviewRec(r.result)==='request-changes'?'ruby':'topaz'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks],[RJ_DECISION]:rjDecisionLanes(r,github,said)},
    foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Kokoro review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
@@ -2389,10 +2408,10 @@ function reviewDock(id=reviewDockId){
  /* The agent's recommendation is offered first; leaving a PR unapproved is a comment, not a request for changes. When the
     code passed and only an approval-rule gate held it back, the maintainer may approve anyway. The post window edits the text. */
  const want=rec==='approve'?'APPROVE':rec==='request-changes'?'REQUEST_CHANGES':'COMMENT',tone=want==='COMMENT'?'amber':REVIEW_EVENT[want].tone;
- const anyway=want==='COMMENT'&&!x.outsideArea&&!contradictions(x,{event:'APPROVE'}).some(c=>['approve-open','approve-defect'].includes(c.id));
+ const anyway=want==='COMMENT'&&x.held&&!x.outsideArea&&!contradictions(x,{event:'APPROVE'}).some(c=>['approve-open','approve-defect'].includes(c.id));
  const actions=post(want,tone,REVIEW_EVENT[want].button)+(anyway?post('APPROVE','success','Approve anyway',' data-anyway="1" title="The code passed review. Approve past the approval-rule gate the review held on, naming what must still be green before merge."'):'');
  return `<div class="action-dock review-dock" role="toolbar" aria-label="Post the review of #${esc(x.number)}">
-  <div class="dock-count is-${ok?'emerald':rec==='request-changes'?'ruby':'topaz'}" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${ok?'Approved':rec==='request-changes'?'Changes needed':'Not approved'}${x.outsideArea?' · optional':''}</span></div>
+  <div class="dock-count is-${ok?'emerald':rec==='request-changes'?'ruby':'topaz'}" ${x.outsideArea?'title="Outside your area: no action needed. Post only if you want to."':''}><strong>#${esc(x.number)}</strong><span>${esc(verdictWord(x))}${x.outsideArea?' · optional':''}</span></div>
   <div class="dock-actions">${actions}${reviewBlocker()?'':`<button class="dock-action" data-do="reviewRequested" data-manual="1" data-url="${esc(hit.url)}" title="Review this PR again with the current review rules. Nothing is posted until you choose to.">${icon('refresh')}<span>Review again</span></button>`}</div>
   <button class="link-button dock-close" data-do="dismissReviewDock" data-id="${esc(id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
@@ -2457,12 +2476,12 @@ function allProjectsWorkspace(){
  </div>
  ${batchDock(chosen,actions)}`;
 }
-function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0]){
+function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
  if(!chosen.length)return '';
  const busy=isBusy();
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected projects">
   <div class="dock-count"><strong>${chosen.length}</strong><span>${chosen.length===1?'project':'projects'}</span><button class="link-button" data-do="batchClear">Clear</button></div>
-  <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===primary?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===primary?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}${extra}</div>
  </div>`;
 }
 function batchDialog(action){
@@ -3151,8 +3170,11 @@ const withArea=(c,station)=>{if(c.area||station!==JS.e2e||c.stale||/^(Selected|D
 // E2E lanes grouped by area, in the order areas first appear, each lane carrying its area's color.
 const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new Set(l.map(c=>c.area).filter(Boolean))];
  return [...l.filter(c=>!c.area),...areas.flatMap((a,k)=>l.filter(c=>c.area===a).map(c=>({...c,areaColor:E2E_AREA_COLORS[k%E2E_AREA_COLORS.length]})))];};
+// Lanes that explain a decision open a window instead of a tooltip, keyed by lane and PR.
+const laneDetails=new Map();
+const laneOpen=c=>{if(!c.detail)return '';const key=`${c.id}:${c.detail.num}`;laneDetails.set(key,c);return ` data-do="laneDetail" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${esc(`${c.name}: ${c.word}. Show why`)}"`;};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}" title="${esc(islandTitle(c)||c.reason||'')}"><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===0&&c.caption?`<span class="jl-slot-legend">${esc(c.caption)}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}${c.detail?' has-detail':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}"${c.detail?laneOpen(c):` title="${esc(islandTitle(c)||c.reason||'')}"`}><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===0&&c.caption?`<span class="jl-slot-legend">${esc(c.caption)}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -3518,7 +3540,7 @@ function liveStep(pr){
  const n=nextAction(pr);
  if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
  if(n.action==='request-review')return {kind:'review',title:n.detail,label:pr.maintainer?'Request review':'Ask for review'};
- if(n.action==='rerun-gate')return {kind:'rerun',title:n.detail,label:n.label};
+ if(n.action==='rerun-gate')return {kind:'rerun',title:`${n.detail} Repair reruns its failed jobs without an agent round.`,label:'Repair'};
  if(!n.fromRun)return null;
  if(n.owner==='Upstream'||n.owner==='Maintainer')return {kind:'note',title:`${n.label}. ${n.detail}`};
  return null;
@@ -4155,7 +4177,10 @@ function readinessStations(pr,subs){
 // The issue whose Kokoro launch opened this PR, the point where the Research tab's issue journey handed it to Live.
 function launchedFrom(pr){
  const urls=linkedIssues(pr).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
- const url=urls.find(u=>state.runs.some(r=>r.issueTask==='implement'&&r.issueUrls?.includes(u)));
+ // A later PR on the same issue, such as one a Goal split off, was not opened by that issue's launch.
+ const opened=r=>{const told=launchPRNumbers(r),end=Date.parse(r.finishedAt),made=Date.parse(pr.createdAt);
+  return told.length?told.includes(pr.number):launchOwnsPR(r,pr)&&!(r.status!=='running'&&made>end+5*60000);};
+ const url=urls.find(u=>state.runs.some(r=>r.issueTask==='implement'&&r.issueUrls?.includes(u)&&opened(r)));
  return url?{url,number:Number(url.split('/').pop())}:null;
 }
 // A CI failure that is only in image or CI E2E checks belongs to the Images station.
@@ -4964,6 +4989,22 @@ function jlSelfPaint(root,pr){
  el.querySelector('small').textContent=s.sub;
  el.title=pr.state==='OPEN'?'Runs once this PR merges or closes.':'Turn this PR\'s archived runs, reviews and CI history into guidance.';
 }
+const LANE_TONE={pass:'green',fail:'red',warn:'amber',run:'amber',skip:'muted'};
+function laneDetailDialog(c){
+ const d=c.detail,maint=c.id==='decision:maintainer',lines=String(c.reason||'').split('\n').map(l=>l.trim()).filter(Boolean);
+ const item=l=>{const m=/^(.+?):\s*(.+)$/.exec(l);return m?`<li><span>${esc(m[1])}</span>${badge(m[2],/fail/i.test(m[2])?'red':/pass|green/i.test(m[2])?'green':'amber')}</li>`:`<li><span>${esc(l)}</span></li>`;};
+ const why=lines.length>1&&lines.every(l=>/^.+?:\s*\S/.test(l))?`<ul class="lane-why-list">${lines.map(item).join('')}</ul>`:`<p class="lane-why">${esc(lines.join(' ')||'The review gave no reason.')}</p>`;
+ const others=d.lanes.filter(l=>l.id!==c.id).map(l=>`<li><button type="button" class="link-button" data-do="laneDetail" data-key="${esc(`${l.id}:${d.num}`)}">${icon(l.icon)}<span>${esc(l.name)}</span></button>${badge(l.word,LANE_TONE[l.state])}</li>`).join('');
+ for(const l of d.lanes)laneDetails.set(`${l.id}:${d.num}`,l);
+ return `<div class="dialog-head"><span class="dialog-icon lane-icon is-${c.state}">${icon(c.icon)}</span><div><h2 id="dialog-title">${esc(c.name)}${maint?'?':''}</h2><p>#${esc(d.num)}${d.head?` · commit <code>${esc(d.head.slice(0,7))}</code>`:''} · Kokoro review ${esc(exactTime(d.at))}</p></div></div>
+ <div class="lane-detail">
+  <div class="lane-answer is-${c.state}"><small>${maint?'Answer':'Result'}</small><strong>${esc(maint?c.word.replace(/^./,ch=>ch.toUpperCase()):c.word)}</strong></div>
+  <section><h3>Why</h3>${why}</section>
+  ${maint?`<p class="lane-note">${c.state==='pass'?'A yes lifts nothing on its own: every other gate must still pass.':'A no holds an approval: the review will not recommend approving until a maintainer would merge it.'} Verdict: <strong>${esc(d.verdict)}</strong>.</p>`:''}
+  <section><h3>The decision also rests on</h3><ul class="lane-others">${others}</ul></section>
+ </div>
+ <footer class="dialog-actions"><button type="button" class="button" data-do="closeModal">Close</button></footer>`;
+}
 function selfImproveDialog(pr){
  const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
  const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and recommends a fix for each. It changes nothing: tick the fixes you want and Apply makes them in Kokoro's library or code, tests them and commits locally. It never changes the PR, its repository or GitHub.</p></div></div>
@@ -5227,7 +5268,7 @@ function journeyApply(animate,{from,history=false}={}){
    if(halt){ask.hidden=false;haltEl.textContent=`${halt.label} ${relative(new Date(halt.at).toISOString())}`;
     // The station and caption already say what is left; the agent's own reason stays on hover.
     if(!s){note.textContent='';note.title=halt.why||'';}}
-   if(s){const busy=s.kind==='repair'&&isBusy([entry.pr.repo],[entry.pr.id]);note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;}
+   if(s){const busy=['repair','rerun'].includes(s.kind)&&isBusy([entry.pr.repo],[entry.pr.id]);note.textContent=note.title=busy?busyText([entry.pr.repo],[entry.pr.id]):s.title;}
   }
  }else{
   frames=journeyScenes[jl.mode];f=demoFrame(frames[jl.step]);prevStation=(frames[jl.prev]||frames[jl.step])[0];
@@ -5627,7 +5668,14 @@ function openModal(content,{kind='dialog',label='',render:renderer=null}={}){
 function refreshModal(){
  if(!modal.open||!modalRender)return;
  const body=modal.querySelector('.modal-body'),top=body?.scrollTop||0;
+ const focus=body?.contains(document.activeElement)&&document.activeElement.id,{selectionStart:from,selectionEnd:to}=focus?document.activeElement:{};
  if(body){body.innerHTML=modalRender();body.scrollTop=top;}
+ const back=focus&&document.getElementById(focus);
+ if(back){back.focus();if(from!=null)try{back.setSelectionRange(from,to);}catch{}}
+}
+function openOnboarding(){
+ openModal(onboardingDialog(),{kind:'wide onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
+ document.getElementById('onboarding-repository')?.focus();
 }
 modal.addEventListener('close',()=>{modalRender=null;});
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
@@ -5743,8 +5791,8 @@ const actions={
  mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('kokoro-project-sort',ui.projectSort);render();},
- onboardingOpen:()=>{ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
- onboardingClose:()=>{ui.onboardingOpen=false;render();},
+ onboardingOpen:()=>openOnboarding(),
+ onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
  setupOpen:()=>openSetup(),
  setupCheck:()=>{setupCapture();setupState.data=null;refreshModal();loadSetup();},
  setupBack:()=>{setupCapture();setupState.step=Math.max(0,setupState.step-1);setupState.error='';refreshModal();},
@@ -5762,7 +5810,7 @@ const actions={
  },
  discoverOpen:()=>{openModal(discoverDialog(),{label:'dialog-title',render:discoverDialog});if(!discoverState.data&&!discoverState.loading)loadDiscover(false);},
  discoverRefresh:()=>loadDiscover(true),
- discoverAdd:t=>{modal.close();ui.onboardingRepository=t.dataset.url;ui.onboardingError='';ui.onboardingOpen=true;render();document.getElementById('onboarding-repository')?.focus();},
+ discoverAdd:t=>{ui.onboardingRepository=t.dataset.url;ui.onboardingError='';openOnboarding();},
  syncProject:()=>{const p=project();if(p)syncProject(p);},
  projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
  prFilter:t=>{ui.prFilter=t.dataset.value;render();if(ui.prFilter==='closed')loadClosedWeeks();},
@@ -5789,6 +5837,7 @@ const actions={
    done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting()&&!jl.tlPlay&&!jl.tlQueued;},
    onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
+ laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  applySelfFixes:async t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),run=state.runs.find(r=>r.id===t.dataset.run),project=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo.toLowerCase());if(!run||!project)return;
@@ -5871,8 +5920,11 @@ const actions={
  toggleOlderIssueRuns:t=>{const id=t.dataset.key||ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
 batchClear:()=>{ui.batch.ids=new Set();render();},
+ hideProjects:()=>{const ids=[...ui.batch.ids];ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(`Hid ${plural(ids.length,'project')}. Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`);},
+ unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
+ toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
  batchAction:t=>batchDialog(t.dataset.action),
- batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(p=>p.queueTracked!==false).forEach(p=>ui.batch.ids.add(p.id));render();},
+ batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(pickable).forEach(p=>ui.batch.ids.add(p.id));render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
  toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
  prState:t=>{ui.prState=t.dataset.value;ui.prLimit=30;render();if(ui.prState!=='open')loadHistory();},
@@ -6096,7 +6148,7 @@ document.addEventListener('click',async e=>{
 
 const changes={
  project:t=>{setProject(t.value);writeRoute();render();},
- onboardingRun:t=>{ui.onboardingRunId=t.value;render();},
+ onboardingRun:t=>{ui.onboardingRunId=t.value;refreshModal();},
  selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
  selfPickAll:t=>{const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;selfPicks.set(run.id,new Set(t.checked?selfFindings(run).filter(f=>f.pickable).map(f=>f.i):[]));refreshModal();},
  selfPick:t=>{const set=selfPicks.get(t.dataset.run)||new Set();t.checked?set.add(Number(t.value)):set.delete(Number(t.value));selfPicks.set(t.dataset.run,set);refreshModal();},
@@ -6108,7 +6160,7 @@ const changes={
  pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
- batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(p=>p.queueTracked!==false).map(p=>p.id)):new Set();render();},
+ batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(pickable).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Kokoro now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
@@ -6201,7 +6253,7 @@ const submits={
   d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),
- 'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;render();}}),
+ 'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;refreshModal();}}),
  'review-form':form=>submitForm(form,async()=>{
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
   const acknowledged=Boolean(form.querySelector('[name="acknowledged"]')?.checked);
