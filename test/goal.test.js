@@ -178,6 +178,13 @@ test('a hand-back given while the head is still evaluated waits for the results,
  assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:3,rounds:[{round:2,signature:over.signature}],now,gates:failedAdvisor}).stop,'blocked','the same hand-back again on that head stands');
  assert.equal(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'rfr','a wait-review hand-back with nothing failing goes on to Approval');
  assert.equal(goalDecision({entry:{...handed,next:'wait-maintainer'},pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'blocked','a hand-back to a maintainer stands');
+ const disputed={outcome:'blocked',next:'wait-review',owner:'maintainer',reason:'Unchanged Advisor false positive needs a maintainer disposition.'};
+ assert.equal(goalDecision({entry:disputed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).resume,true,'the first dispute of a finding is sent back once');
+ const again=goalDecision({entry:disputed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature.replace('abc1234','fff9999')}]});
+ assert.equal(again.stop,'blocked','sent back over the same finding on an earlier head or Goal, the dispute goes to the maintainer');
+ assert.equal(again.owner,'maintainer');assert.match(again.reason,/disputes PR Advisor.* on abc1234 .*same finding on fff9999\. Unchanged Advisor false positive/);
+ assert.equal(goalDecision({entry:{...disputed,owner:'reviewer'},pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature}]}).resume,true,'a hand-back that asks no maintainer is still overruled on a new head');
+ assert.equal(goalDecision({entry:disputed,pr:pr([run('unit','FAILURE')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature}]}).resume,true,'a failing CI check is still the agent\'s to fix');
  const runners={outcome:'blocked',next:'wait-maintainer',owner:'maintainer',reason:'HTTP 403 listing repository runners prevents verifying an approved WSL execution environment; repository policy requires stopping until access is corrected.'};
  const wsl=goalDecision({entry:runners,pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor});
  assert.equal(wsl.resume,true,'a 403 on an admin-only read over valid findings is not a reason to stop');

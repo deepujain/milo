@@ -18,6 +18,7 @@ import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
+import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {localReference} from './public/public-text.js';
@@ -52,10 +53,10 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
 import { projectSkillPath } from './lib/issue-skills.js';
 import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
-import { readFile, writeFile, mkdir, realpath, access, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlink } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
 import { discoverProjects, lineQualifiers, setContributionCap } from './lib/projects.js';
@@ -804,6 +805,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let stall='',prompt=commandPrompt(spec,root,{pool,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced kokoro-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [KOKORO_STAGE:review], [KOKORO_STAGE:repair], or [KOKORO_STAGE:checks]. For Autopilot or Chain only, use [KOKORO_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Kokoro verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works (tools for other services, such as Slack, are not covered); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Kokoro checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Kokoro. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Kokoro agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. If a shared git lock is busy, wait briefly and retry.':'');
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
    if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
+    if(spec.publish&&spec.scope.some(p=>p.localReview||p.localTests))prompt+=`\n${LOCAL_GATE}`;
     const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),e2e=pr&&dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
     if(e2e?.state==='failed'){const failed=headE2EFailedJobs(pr),base=await baseE2ERun(pr).catch(()=>null);prompt+=e2eBrief({split:e2eSplit(failed,base),base,ref:pr.baseRefName||'the base branch',head:String(pr.headRefOid||'').slice(0,7),failed:failed.length});}}
    if(['repair','goal'].includes(spec.command)&&spec.prs.length===1&&!spec.explain&&!spec.decide&&!spec.reviewTask){const p=store.state.prs.find(x=>x.url===spec.prs[0].url);if(p)prompt+=caseFile(store.state.runs.filter(r=>r.id!==run.id),p);}
@@ -1059,7 +1061,7 @@ async function settleLocalClaim(run,pr){
    was killed, is pushed by Kokoro outside the sandbox with every hook running. An agent that says nothing is left to
    fix while such a commit sits unpushed is covered too. Only a clean checkout whose commit fast-forwards the PR's own
    branch as GitHub has it is pushed, each commit at most twice; a hook that fails there fails as it would for the user. */
-async function publishSaved(run,pr,dirs){
+async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>false}={}){
   const entry=run.prNext?.[pr.number];
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
   const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
@@ -1076,8 +1078,38 @@ async function publishSaved(run,pr,dirs){
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
       if((await git(d,['ls-remote','origin',`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
+    const passes=run.goal.localPasses?.[pr.headRefOid]||0;
+    const files=pr.goalFailures?.head===pr.headRefOid?[...new Set((pr.goalFailures.items||[]).flatMap(f=>f.tests||[]))]:[];
+    if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&!run.goal.published?.[head]){
+     run.phase='Rerunning the failed tests before pushing';
+     const command=tests.replace('{files}',files.map(f=>`'${f.replace(/'/g,'')}'`).join(' '));
+     addProgress(run,'checks',`Kokoro is rerunning the ${files.length} test file${files.length>1?'s':''} CI failed on ${pr.headRefOid.slice(0,7)} against the agent's commit ${head.slice(0,7)} before pushing it.`);store.save();broadcast();
+     const release=await agentSlot(run,stopped);if(!release)return;
+     let output='',failed=false,tree=null;
+     try{
+      tree=await mergedCheckout(d,head,pr.baseRefName||'main');
+      if(!tree)output='The commit does not merge cleanly with the base, so the merge result CI tests could not be built here.';
+      else await exec('sh',['-c',command],{cwd:tree,timeout:LOCAL_TESTS_MS,maxBuffer:32*1024*1024});
+     }
+     catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);}
+     finally{release();if(tree)await dropCheckout(d,tree);}
+     if(stopped())return;
+     if(failed){run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:passes+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
+      return {tests:{command,output},commit:head,pass:passes+1};}
+     addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
+    }
+    if(rules&&worker&&passes<LOCAL_PASSES&&!run.goal.published?.[head]){
+     run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:passes+1};run.phase='Reviewing the commit before pushing it';
+     addProgress(run,'review',`Kokoro is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
+     const release=await agentSlot(run,stopped);if(!release)return;
+     let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:pr.headRefOid,commit:head,rules})});}finally{release();}
+     if(stopped())return;
+     if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
+      return {findings:found.blocking,commit:head,pass:passes+1};}
+     addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Kokoro pushes it and the review gates on GitHub decide.`);
+    }
     run.goal.published={...run.goal.published,[head]:(Number(run.goal.published?.[head])||0)+1};
-    addProgress(run,'delivery',`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Kokoro is pushing it with the repository's hooks.`);store.save();broadcast();
+    addProgress(run,'delivery',rules?`Kokoro is pushing the agent's signed commit ${head.slice(0,7)} with the repository's hooks.`:`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Kokoro is pushing it with the repository's hooks.`);store.save();broadcast();
     try{await exec('git',['-C',d,'push','origin',`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
     catch(e){addProgress(run,'delivery',`Kokoro's push of ${head.slice(0,7)} failed: ${String(e.stderr||e.message||e).trim().split('\n').slice(-3).join(' ').slice(0,400)}`);store.save();broadcast();return;}
     run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
@@ -1086,12 +1118,43 @@ async function publishSaved(run,pr,dirs){
     store.save();broadcast();return;
   }
 }
-/* The agent rounds this PR had in other Goals since it last reached ready for review, so a new Goal does not start the
-   count again. */
-function earlierRounds(run,pr){
+/* CI tests a PR merged with its base, so a test run on the branch alone can pass while CI fails. This builds that merge
+   in a throwaway checkout, without committing it (a commit would run the repository's hooks), and lends it the repair
+   worktree's installed dependencies. Null when the merge conflicts. */
+const dropCheckout=(d,tree)=>exec('git',['-C',d,'worktree','remove','--force',tree],{timeout:60000}).catch(()=>{});
+async function mergedCheckout(d,head,base){
+ const git=(cwd,args,timeout=60000)=>exec('git',['-C',cwd,...args],{timeout,maxBuffer:8*1024*1024});
+ await git(d,['fetch','--quiet','origin',base],120000).catch(()=>{});
+ const tree=join(tmpdir(),`kokoro-check-${head.slice(0,12)}-${Date.now()}`);
+ await git(d,['worktree','add','--quiet','--detach',tree,head]);
+ try{await git(tree,['-c','user.name=kokoro','-c','user.email=kokoro@localhost','merge','--quiet','--no-commit','--no-ff',`origin/${base}`],120000);}
+ catch{if((await git(tree,['diff','--name-only','--diff-filter=U']).then(r=>r.stdout.trim(),()=>'x'))){await dropCheckout(d,tree);return null;}}
+ for(const rel of ['node_modules',...(await readdir(d,{withFileTypes:true}).catch(()=>[])).filter(e=>e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules').map(e=>join(e.name,'node_modules'))])
+  if(existsSync(join(d,rel))&&!existsSync(join(tree,rel)))await symlink(join(d,rel),join(tree,rel)).catch(()=>{});
+ return tree;
+}
+// A separate read-only agent turn in the repair worktree; the findings it reports, or null when it gave none.
+async function reviewLocally({run,worker,dir,prompt,stopped}){
+ try{
+  const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
+  appendRunLog(dataDir,run.id,'prompt',prompt);
+  const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],cwd:dir});
+  let buffer='',last='';const timer=setTimeout(()=>child.kill('SIGTERM'),LOCAL_REVIEW_MS),watch=setInterval(()=>{if(stopped())child.kill('SIGTERM');},5000);
+  child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
+  child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
+  await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);}).finally(()=>{clearTimeout(timer);clearInterval(watch);});
+  return parseLocalReview(last);
+ }catch{return null;}
+}
+/* The rounds this PR had in other Goals since it last reached ready for review, so a new Goal does not start the count
+   again, nor forget what was already sent back. */
+function pastRounds(run,pr){
  const runs=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)&&r.goal).sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt)));
  const from=runs.findLastIndex(r=>r.goal.end?.kind==='rfr');
- return runs.slice(from+1).flatMap(r=>r.goal.rounds||[]).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length).length;
+ return runs.slice(from+1).flatMap(r=>r.goal.rounds||[]);
+}
+function earlierRounds(run,pr){
+ return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local).length;
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
@@ -1123,11 +1186,27 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(pr.readinessFacts?.head!==pr.headRefOid||pr.readinessFacts?.baseHead!==pr.baseRefOid)pr.readinessFacts={...await readinessFacts(pr,gh),base:pr.baseRefName,baseHead:pr.baseRefOid};
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
-  await publishSaved(run,pr,dirs);
+  const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'';
+  const local=await publishSaved(run,pr,dirs,{rules,tests,worker,stopped});
+  if(stopped())return;
+  if(local?.findings||local?.tests){
+   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
+   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:`local ${local.tests?'tests':'review'} of ${local.commit.slice(0,7)}`,local:true,at:new Date().toISOString()});
+   run.goal.state='working';store.save();broadcast();
+   const message=local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,message,local:true});
+   appendRunLog(dataDir,run.id,'prompt',prompt);
+   const release=await agentSlot(run,stopped);if(!release)return;
+   let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${worker.label} fixes what the local ${local.tests?'test run':'review'} found in ${local.commit.slice(0,7)}, before anything is pushed.`);}finally{release();}
+   if(stopped())return;
+   run.exitCode=code;
+   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
+   run.goal.rounds.at(-1).ended=new Date().toISOString();
+   await refreshScoped();store.save();broadcast();continue;
+  }
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1162,7 +1241,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,at:new Date().toISOString()});
   run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
-  const prompt=resumePrompt({round:run.goal.round,message:d.message});
+  const prompt=resumePrompt({round:run.goal.round,message:d.message,local:Boolean((rules||tests)&&run.permissions?.publish)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   const release=await agentSlot(run,stopped);if(!release)return;
   let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);}finally{release();}

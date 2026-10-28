@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage} from '../lib/local-review.js';
+import {resumePrompt} from '../lib/goal.js';
+
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+const nemoclaw=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
+
+test('a project adapter names the review-gate rules Kokoro checks a commit against before pushing it',()=>{
+  assert.equal(localReviewRules('x\nLocal review: `tools/pr-review-advisor/specialists/*.md` on the base.\n'),'tools/pr-review-advisor/specialists/*.md');
+  assert.equal(localReviewRules('Draft exit: manual'),'');
+  assert.equal(localReviewRules(nemoclaw),'tools/pr-review-advisor/specialists/*.md','NemoClaw reviews against the PR Review Advisor specialists');
+});
+
+test('the reviewer reads the rules from the base and reviews the whole change, the unpushed commits hardest',()=>{
+  const p=localReviewPrompt({repo:'NVIDIA/NemoClaw',number:7,base:'main',remote:'aaa',commit:'bbb',rules:'tools/pr-review-advisor/specialists/*.md'});
+  assert.match(p,/git ls-tree -r --name-only origin\/main -- tools\/pr-review-advisor\/specialists\//,'ls-tree takes the folder, not the glob');
+  assert.match(p,/git diff origin\/main\.\.\.bbb/);
+  assert.match(p,/git log aaa\.\.bbb/);
+  assert.match(p,/Nothing you do may change files/);
+  assert.match(p,/```kokoro-local-review/);
+});
+
+test('only well-formed findings count, and a missing or broken block is no result',()=>{
+  const out=parseLocalReview('text\n```kokoro-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
+  assert.deepEqual(out,{blocking:[{rule:'',file:'src/a.ts',line:12,finding:'leaks the token',fix:'redact it'}]});
+  assert.deepEqual(parseLocalReview('```kokoro-local-review\n{"blocking":[]}\n```'),{blocking:[]});
+  assert.equal(parseLocalReview('no block'),null);
+  assert.equal(parseLocalReview('```kokoro-local-review\nnot json\n```'),null);
+});
+
+test('findings go back to the same conversation with the commit unpushed, and the last pass says Kokoro pushes next',()=>{
+  const f=[{rule:'r.md',file:'a.ts',line:3,finding:'wrong',fix:'right'}];
+  const first=localFindingsMessage({commit:'abcdef123',blocking:f,pass:1}),last=localFindingsMessage({commit:'abcdef123',blocking:f,pass:LOCAL_PASSES});
+  assert.match(first,/commit abcdef1 .*It is not pushed/s);
+  assert.match(first,/- a\.ts:3 \(r\.md\): wrong Fix: right/);
+  assert.match(first,/do not push/);
+  assert.match(first,/reviews the new commit once more/);
+  assert.match(last,/Kokoro pushes the next commit/);
+});
+
+test('with a local review the agent commits and leaves the push to Kokoro, in round 1 and every resumed round',()=>{
+  assert.match(LOCAL_GATE,/do not push it: report outcome local/);
+  assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
+  assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
+  assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
+  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,message:d\.message,local:Boolean\(\(rules\|\|tests\)&&run\.permissions\?\.publish\)\}\)/);
+});
+
+test('Kokoro reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
+  assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&!run\.goal\.published\?\.\[head\]\)\{/);
+  assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[pr\.headRefOid\]:passes\+1\}/);
+  assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
+  assert.match(server,/if\(found\?\.blocking\.length\)\{[^\n]*\n\s+return \{findings:found\.blocking,commit:head,pass:passes\+1\};\}/);
+  assert.match(server,/agentCommand\(\{agent:worker\.agent,readOnly:true,cwd:dir,/,'the reviewer is read-only');
+});
+
+test('a review-fix turn resumes the same conversation without using a Goal round or the PR budget',()=>{
+  const block=server.slice(server.indexOf('if(local?.findings||local?.tests){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests){')));
+  assert.match(block,/local:true/);
+  assert.doesNotMatch(block,/run\.goal\.round\+\+/);
+  assert.match(block,/resumePrompt\(\{round:run\.goal\.round,message,local:true\}\)/);
+  assert.match(block,/continue;/);
+  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='kokoro'&&!r\.retryKeys\?\.length&&!r\.local\);/);
+});
+
+test('the failing test files come from the CI log: Vitest GitHub Actions and FAIL lines, Jest and pytest',()=>{
+  const vitestGH='2026-10-28T15:20:58.8140268Z ##[error]AssertionError: expected false to be true\n\n- true\n+ false\n\n \x1b[36m❯\x1b[39m test/security/mcporter-supply-chain.test.ts:212:7\n\n ❯ src/lib/run.ts:40:3\n';
+  assert.deepEqual(failedTestFiles(vitestGH),['test/security/mcporter-supply-chain.test.ts'],'source frames are not test files');
+  assert.deepEqual(failedTestFiles(' FAIL  |integration| test/a.test.ts > suite > case\nFAIL src/b.spec.js\nFAILED tests/test_c.py::test_x - assert\nFAIL ../escape.test.ts'),['src/b.spec.js','test/a.test.ts','tests/test_c.py']);
+  assert.deepEqual(failedTestFiles('all good'),[]);
+});
+
+test('a local test run blocks the push only when tests ran and failed',()=>{
+  assert.ok(testsFailed(' FAIL  |cli| test/a.test.ts > x\n Test Files  1 failed (1)'));
+  assert.ok(!testsFailed('sh: vitest: command not found'),'a missing tool is no test result');
+  const m=localTestsMessage({commit:'abcdef123',command:'npx vitest run a',output:'x\nTests  2 failed',pass:1});
+  assert.match(m,/merged with the base, as CI tests it/);assert.match(m,/update from the base/);assert.match(m,/do not push/);
+});
+
+test('NemoClaw reruns failed tests with its CLI shard command, on the commit merged with the base',()=>{
+  assert.equal(localTestCommand(nemoclaw),'npx vitest run --project cli --project integration --project e2e-support --coverage=false {files}');
+  assert.equal(localTestCommand('Local tests: `npm test`'),'','a command must name where the files go');
+  assert.match(server,/const files=pr\.goalFailures\?\.head===pr\.headRefOid\?/,'only failures on the head the commit replaces');
+  const fn=server.slice(server.indexOf('const dropCheckout='),server.indexOf('async function reviewLocally'));
+  assert.match(fn,/'merge','--quiet','--no-commit','--no-ff',`origin\/\$\{base\}`/,'the merge is never committed, so no hook runs');
+  assert.match(fn,/'diff','--name-only','--diff-filter=U'/,'a conflicted merge is no test tree');
+  assert.match(server,/finally\{release\(\);if\(tree\)await dropCheckout\(d,tree\);\}/,'the throwaway checkout is always removed');
+});
+
+test('failed job logs are read with their terminal escapes, so the CI cause is never silently lost',()=>{
+  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/gh\(\['api','--allow-escape-sequences',`\$\{base\}\/actions\/jobs\/\$\{job\.id\}\/logs`\]\)/);
+});

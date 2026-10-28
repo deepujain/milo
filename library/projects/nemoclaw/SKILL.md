@@ -391,6 +391,19 @@ selected suites for that exact head with the repository's
 `nemoclaw-maintainer-e2e` manual PR procedure, waits for the run and repairs a
 PR-caused failure. Staging Launchable jobs stay out unless separately authorized.
 
+Local review: `tools/pr-review-advisor/specialists/*.md` on the base. These are
+the PR Review Advisor's specialist rules. In a Goal, the agent commits each
+repair without pushing it. Before the push, Kokoro has a separate read-only
+agent review the commit against these rules and returns any blocking finding
+to the same conversation, so one push carries what the Advisor would otherwise
+find one round at a time. Where `npm run review:local` can run (a Linux host
+with OpenShell and `PR_REVIEW_ADVISOR_API_KEY`), the agent runs it too.
+
+Local tests: `npx vitest run --project cli --project integration --project e2e-support --coverage=false {files}`.
+This is the CLI shards' own command. When CI tests failed on the pushed head,
+Kokoro reruns those test files on the repair commit merged with the base, as CI
+tests it, before pushing.
+
 At the start of every repeated sweep, reconcile the previous/recent authored PR
 set with the current open set; a departed PR must never disappear from the
 report silently. Follow [departed-PR reconciliation](references/repair.md#departed-pr-reconciliation).

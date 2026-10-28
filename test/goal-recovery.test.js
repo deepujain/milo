@@ -8,7 +8,7 @@ const pr=(extra={})=>({id:'p',number:7,repo:'o/r',state:'OPEN',baseRefName:'main
 function fixture({attempt=2,conclusion='failure',log='##[error] npm audit failed GHSA-aaaa-bbbb-cccc',blobs=[['package-lock.json','lock'],['src/app.js','code']],prerequisite=false}={}){
  const calls=[];
  const gh=async args=>{
-  const path=args[1];calls.push(path);
+  const path=args.at(-1);calls.push(path);
   if(path.endsWith('/actions/runs/42'))return JSON.stringify({id:42,head_sha:head,run_attempt:attempt,status:'completed',conclusion,path:'.github/workflows/test.yml'});
   if(path.includes('/attempts/'))return JSON.stringify({jobs:[{id:100,name:'selector',status:'completed',conclusion}]});
   if(path.endsWith('/logs'))return log;
