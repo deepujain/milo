@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage} from '../lib/local-review.js';
+import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage,pushFailedMessage} from '../lib/local-review.js';
 import {resumePrompt} from '../lib/goal.js';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -57,7 +57,7 @@ test('Kokoro reviews a saved commit before pushing it, at most twice per pushed 
 });
 
 test('a review-fix turn resumes the same conversation without using a Goal round or the PR budget',()=>{
-  const block=server.slice(server.indexOf('if(local?.findings||local?.tests){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests){')));
+  const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){')));
   assert.match(block,/local:true/);
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,message,local:true\}\)/);
@@ -91,4 +91,13 @@ test('NemoClaw reruns failed tests with its CLI shard command, on the commit mer
 
 test('failed job logs are read with their terminal escapes, so the CI cause is never silently lost',()=>{
   assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/gh\(\['api','--allow-escape-sequences',`\$\{base\}\/actions\/jobs\/\$\{job\.id\}\/logs`\]\)/);
+});
+
+test('a push the hooks refuse goes back to the agent with the hook output, and Linux installs stay out of the worktree',()=>{
+  assert.match(server,/return \{pushFailed:\{commit:head,output\}\};/);
+  assert.match(server,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\)\{/);
+  assert.match(server,/A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree/);
+  const m=pushFailedMessage({commit:'4c247aa0499',output:'Publication validation....Failed\nError: spawnSync prek ENOEXEC'});
+  assert.match(m,/push of your commit 4c247aa failed in the repository's hooks/);assert.match(m,/ENOEXEC/);
+  assert.match(m,/reinstalling its dependencies on the host/);assert.match(m,/do not push/);
 });

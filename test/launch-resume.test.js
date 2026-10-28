@@ -16,7 +16,7 @@ test('a launch that stopped before saving anything stays on Live where it was wo
  assert.ok(!halted({...run,issueTask:'assess'}),'research stays in the Research tab');
  assert.match(app,/if\(run\.abandonedAt\|\|run\.status!=='running'&&!run\.savedWork&&!launchHalted\(run\)\)continue;/);
  assert.match(app,/find\(x=>x\.stage&&x\.stage!=='result'\)/,'it stays at the stage it reached, not at the stop line');
- assert.match(app,/Timed out after 60 minutes':run\.status==='stopped'\?'Stopped':'Stopped on an error'/);
+ assert.match(app,/Stopped after an hour of silence':run\.status==='stopped'\?'Stopped':'Stopped on an error'/);
 });
 
 test('a stopped launch offers Resume and Restart on Live and in the launches table',()=>{
@@ -53,4 +53,10 @@ test('a later PR on a launched issue is not the launch\'s, so its journey is not
  assert.equal(make([opened])(pr(2,'2026-10-27T22:55:00Z')),null,'a PR a Goal split off later');
  assert.equal(make([empty])(pr(2,'2026-10-27T22:55:00Z')),null,'a PR opened hours after a launch that opened none');
  assert.equal(make([{...empty,status:'running',finishedAt:undefined}])(pr(2,'2026-10-27T16:30:00Z'))?.number,9,'a PR a running launch opened before naming it');
+});
+
+test('a resumed launch keeps the PRs it opened, and no Repair is started on a PR a running run already works on',()=>{
+ assert.match(server,/if\(resumed\.openedPRs\?\.length\)run\.openedPRs=\[\.\.\.new Set\(\[\.\.\.\(run\.openedPRs\|\|\[\]\),\.\.\.resumed\.openedPRs\]\)\];/);
+ assert.match(server,/r\.issueTask==='implement'&&r\.scope\?\.\[0\]===pr\.repo&&r\.openedPRs\?\.includes\(pr\.number\)/);
+ assert.match(server,/is already being worked on by its running/);
 });

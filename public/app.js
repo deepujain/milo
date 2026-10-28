@@ -2756,6 +2756,8 @@ function repairInProgress(pr){
  const r=run.goal.rounds?.at(-1);if(r?.head&&r.head!==pr.headRefOid)return null;
  return {run,no:prStarts(pr).length||1};
 }
+// The Repair, or the launch that opened it, working on a PR right now.
+const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&(r.prIds?.includes(pr.id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
@@ -2766,7 +2768,7 @@ function readinessPanel(pr,x){
   ...all.map(r=>STATION_OF(r)===JS.local?r:{...r,state:'not-run',reason:'Runs after the repair is pushed.',members:null,url:'',at:''})]:all;
  const grouped=MATRIX_STATIONS().map(st=>[st,current.filter(r=>(r.id==='round'?JS.local:STATION_OF(r))===st)]).filter(([,list])=>list.length);
  if(working)return `<section class="drawer-section readiness">${head}
-  <div class="ready-summary tone-amethyst"><div><strong>Repair in progress</strong><p>Round ${working.no} is working on this PR. Every check below runs on the head it pushes.</p></div></div>
+  <div class="ready-summary tone-amethyst"><div><strong>Repair in progress</strong><p>Round ${working.no} is working on this PR. Every check below runs on the head it pushes.</p></div>${(r=>r?`<button type="button" class="button ghost small" data-do="stopRun" data-id="${esc(r.id)}">${icon('stop')}Stop Repair</button>`:'')(prRunning(pr))}</div>
   ${readinessFlow(grouped)}
  </section>`;
  const busy=isBusy([pr.repo],[pr.id]);
@@ -3520,7 +3522,7 @@ function issueLiveEntry(run,url,repo){
  // A stopped launch stays where it was working, not at the result line its stop added.
  const stage=(halted?[...(run.progress||[])].reverse().find(x=>x.stage&&x.stage!=='result')?.stage:run.progress?.at(-1)?.stage)||(run.agentStartedAt?'review':'prepare');
  const [station,verb]=saved?[JS.local,'saved locally']:ISSUE_STAGE[stage]||ISSUE_STAGE.review;
- const why=/timed out/i.test(run.error||'')?'Timed out after 60 minutes':run.status==='stopped'?'Stopped':'Stopped on an error';
+ const why=run.timedOut==='max'?'Stopped after 4 hours':run.timedOut||/timed out|was silent for/i.test(run.error||'')?'Stopped after an hour of silence':run.status==='stopped'?'Stopped':'Stopped on an error';
  const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
  const before=`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Research tab.`;
  const frame={num:`#${number}`,epic:null,title,marks:[],note:saved?'saved locally':'',layers:0,at:run.finishedAt||run.lastActivityAt||run.startedAt,diff:null,sizes:null,
@@ -4814,6 +4816,7 @@ function jlTimeline(pr,run=null){
   <header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong>
    <span class="jl-tl-key">${TL_ROWS.filter(([i,k])=>k!=='ready'&&(k==='agent'||!jlHidden.has(i))).map(([i,k])=>{const w=k==='agent'?'Repair':JOURNEY_STATIONS[i][1],t=stageTime(k);
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
+   ${(r=>r?`<button type="button" class="button ghost small jl-tl-halt" data-do="stopRun" data-id="${esc(r.id)}" title="Stop the Repair running on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop Repair</button>`:'')(!pr.issue&&prRunning(pr))}
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
    ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game" data-do="tlGame" aria-pressed="${gameOn()}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${gameOn()?`${icon('stop')}Stop game`:`${icon('play')}Play game`}</button><button type="button" class="jl-tl-game jl-cat-caret" data-do="catMenu" aria-haspopup="menu" aria-expanded="${catMenu}" aria-label="Cat menu" title="Cat: nap and sound">${icon('down')}</button>${catMenu&&window.kokoroCat?.menuItems?`<span class="jl-cat-menu" role="menu" aria-label="Cat">${window.kokoroCat.menuItems()}</span>`:''}</span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   ${pr.issue?'':loopBanner(pr)}

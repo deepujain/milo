@@ -62,3 +62,24 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   assert.equal(run.error,undefined);
  }
 });
+
+test('an agent turn ends on an hour of silence or four hours in all, not at an hour while it is still working',async()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const {TURN_IDLE_MS,TURN_MAX_MS,commandTimeoutMessage}=await import('../lib/agent-runtime.js');
+  assert.equal(TURN_IDLE_MS,3600000);assert.equal(TURN_MAX_MS,4*3600000);
+  assert.doesNotMatch(server,/child\.kill\('SIGTERM'\);\},60\*60000\);/,'no fixed one-hour turn');
+  assert.match(server,/const quiet=Date\.now\(\)-Math\.max\(began,Date\.parse\(run\.lastActivityAt\|\|0\)\|\|0\);if\(quiet>TURN_IDLE_MS\|\|Date\.now\(\)-began>TURN_MAX_MS\)/);
+  assert.match(commandTimeoutMessage({timedOut:'idle'}),/^The agent was silent for 60 minutes, so Kokoro stopped it\./);
+  assert.match(commandTimeoutMessage({timedOut:'max'}),/^The agent turn ran for 4 hours, so Kokoro stopped it\./);
+});
+
+test('a launch cut off by the turn limit, a restart or an outage resumes in its own conversation, unless a later run took its issues',()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const fn=server.slice(server.indexOf('async function carryOnLaunches'),server.indexOf('async function carryOnGoals'));
+  assert.match(fn,/\['failed', 'interrupted'\]\.includes\(r\.status\)/,'a launch the user stopped stays stopped');
+  assert.match(fn,/!r\.abandonedAt && !r\.carriedOn/);
+  assert.match(fn,/\(r\.autoResumes \|\| 0\) < LAUNCH_RESUMES/);
+  assert.match(fn,/String\(x\.startedAt\) > String\(r\.startedAt\)/,'a later launch of the same issue took it over');
+  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: true \}\)/);
+  assert.match(server,/setInterval\(\(\) => \{ void carryOnLaunches\(\); \}, 120000\)/);
+});

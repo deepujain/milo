@@ -231,3 +231,10 @@ test('a PR whose same failure came back three rounds running is shown as looping
   assert.match(app, /data-do="stopRun" data-id="\$\{esc\(l\.run\.id\)\}"[^>]*>\$\{icon\('stop'\)\}Stop the loop<\/button>/, 'the banner stops the running Goal');
   assert.match(app, /\$\{pr\.issue\?'':loopBanner\(pr\)\}/, 'the banner sits on the timeline');
 });
+
+test('the PR workspace stops the Repair running on a PR from its timeline and its readiness panel', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const prRunning=pr=>state\.runs\.find\(r=>\['running','queued'\]\.includes\(r\.status\)&&\(r\.prIds\?\.includes\(pr\.id\)\|\|/);
+  assert.match(app, /class="button ghost small jl-tl-halt" data-do="stopRun" data-id="\$\{esc\(r\.id\)\}"[^>]*>\$\{icon\('stop'\)\}Stop Repair<\/button>`:''\)\(!pr\.issue&&prRunning\(pr\)\)/, 'on the Agent Timeline');
+  assert.match(app, /Every check below runs on the head it pushes\.<\/p><\/div>\$\{\(r=>r\?`<button type="button" class="button ghost small" data-do="stopRun"/, 'on Repair in progress');
+});
