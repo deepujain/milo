@@ -58,7 +58,7 @@ import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
-import { discoverProjects, lineQualifiers } from './lib/projects.js';
+import { discoverProjects, lineQualifiers, setContributionCap } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
@@ -1290,6 +1290,18 @@ const server = http.createServer(async(req,res)=>{
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
       const found=await findSkillByName(skillMatch[1],project);
       return found?json(res,200,found):json(res,404,{error:`No skill named ${skillMatch[1]} was found in your skills or ${project?.repo||'the project'}.`});
+    }
+    const capMatch=/^\/api\/projects\/([\w.-]+)\/contributions$/.exec(url.pathname);
+    if(capMatch && req.method==='POST'){
+      const {paused,cap}=await body(req),project=store.state.projects.find(p=>p.id===capMatch[1]&&!p.branchOf);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      const n=Number(cap);if(!paused&&!(Number.isInteger(n)&&n>=1&&n<=20))return json(res,400,{error:'Choose a limit of 1 to 20 open PRs.'});
+      const file=join(root,'library','references','project-contribution-limits.md');
+      const next=setContributionCap(await readFile(file,'utf8'),project.repo,paused?'untracked':n);
+      if(next===null)return json(res,409,{error:`${project.name} has no row in the project list, so its contributions cannot be changed here.`});
+      await writeFile(file,next);await discover();
+      event('project',`${paused?'Paused':'Resumed'} contributions for ${project.name}${paused?'':` with a limit of ${n} open PR${n===1?'':'s'}`}.`);
+      return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
     }
     const reviewModeMatch=/^\/api\/projects\/([\w.-]+)\/review-mode$/.exec(url.pathname);
     if(reviewModeMatch && req.method==='POST'){

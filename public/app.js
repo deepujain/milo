@@ -228,7 +228,7 @@ document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.
 
 let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrations:[],capabilities:{}};
 let loaded=false,connections={};
-const ui={
+const ui={rotorTurn:0,
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('kokoro-project-sort')||'merged',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('kokoro-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
@@ -1118,7 +1118,7 @@ function receiptWorkspace(p=null){
 function projectWorkspace(p){
  const open=openPRs(p);
  const notices=[
-  p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.'],
+  p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.',`<button type="button" class="button small primary" data-do="resumeContributions" data-id="${esc(p.id)}">${icon('play')}Resume contributions</button>`],
   p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions are disabled.'],
   p.provider==='gitlab'&&['muted','alert','GitLab tracking is not connected.','Project skills are available, but live PR tracking is GitHub-only.'],
   p.error&&['ruby','alert','Refresh failed.',esc(p.error)]
@@ -1127,7 +1127,7 @@ function projectWorkspace(p){
   <div class="ws-identity">${projectLogo(p,'xl')}<div><h1>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${esc(slotText(p))}`:''}</p>${policyChips(p)}</div></div>
   <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
- ${notices.map(([tone,ic,title,text])=>`<div class="callout ${tone}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div></div>`).join('')}
+ ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}
  ${workspaceTabs(open.length,p)}
  <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
@@ -1143,11 +1143,11 @@ function prWorkspace(p){
  const mineNow=group('you'),waiting=group('waiting');
  const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
- const runs=workspacePRRuns(p),latest=runs[0];
- const owners=latest?all.map(pr=>prRunActivity(latest,pr)&&pr).filter(Boolean):[];
- const rowPR=owners.length===1&&rows.includes(owners[0])?owners[0]:null;
+ const runs=workspacePRRuns(p),latest=runs[0],live=runs.filter(r=>r.status==='running');
+ const ownersOf=run=>all.filter(pr=>prRunActivity(run,pr)),rowOf=run=>(o=>o.length===1&&rows.includes(o[0])?o[0]:null)(ownersOf(run));
+ const owners=latest?ownersOf(latest):[],rowPR=latest?rowOf(latest):null;
  const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
- return `${latest&&(latest.status==='running'||!owners.some(pr=>rows.includes(pr)))?runStrip(latest,rowPR):''}
+ return `${live.length>1?runRotor(live.map(r=>runStrip(r,rowOf(r)))):latest&&(latest.status==='running'||!owners.some(pr=>rows.includes(pr)))?runStrip(latest,rowPR):''}
  <section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
@@ -1158,12 +1158,26 @@ function prWorkspace(p){
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
   ${ui.prFilter==='closed'?`<p class="hint pad">Last ${plural(ui.closedWeeks,'week')}, since ${esc(shortDay(closedSince()))}. Closed PRs can be used for Learn, Explain and Reload.</p>`:''}
-  ${ui.prFilter==='open'&&open.length?groups.filter(g=>g.rows.length).map(g=>`<section class="pr-group pr-group-${g.id}" aria-label="${esc(g.label)}"><h4 class="pr-group-head">${gemDot(PR_GROUP_TONE[g.id])}${esc(g.label)}<span class="count">${g.rows.length}</span>${PR_GROUP_HINT[g.id]?`<small>${esc(PR_GROUP_HINT[g.id])}</small>`:''}</h4><div class="pr-list" role="list">${g.rows.map(r=>workspaceRow(r.pr)).join('')}</div></section>`).join('')
+  ${ui.prFilter==='open'&&open.length?groups.filter(g=>g.rows.length).map(g=>`<section class="pr-group pr-group-${g.id}" aria-label="${esc(g.label)}"><h4 class="pr-group-head">${gemDot(PR_GROUP_TONE[g.id])}${esc(g.label)}<span class="count">${g.rows.length}</span>${PR_GROUP_HINT[g.id]?`<small>${esc(PR_GROUP_HINT[g.id])}</small>`:''}</h4>${g.id==='motion'?MOTION_HEAD:''}<div class="pr-list" role="list">${g.rows.map(r=>workspaceRow(r.pr,{motion:g.id==='motion'})).join('')}</div></section>`).join('')
    :`<div class="pr-list" role="list">${rows.map(pr=>workspaceRow(pr)).join('')||prListEmpty(p)}</div>`}
   ${ui.prFilter==='closed'&&closedReady?`<button class="load-more" data-do="olderClosed" ${ui.historyLoading?'disabled':''}>${ui.historyLoading?'Loading…':`Show last ${plural(ui.closedWeeks+1,'week')} · since ${esc(shortDay(closedSince(ui.closedWeeks+1)))}`}</button>`:''}
  </section>
  ${actionDock(p,selected)}`;
 }
+// Several runs at once: one strip at a time, turning every few seconds, held while the pointer or focus is on it.
+const ROTOR_MS=6000;
+function runRotor(strips){
+ const n=strips.length,on=ui.rotorTurn%n;
+ return `<div class="run-rotor">${strips.map((s,i)=>s.replace('<section class="run-strip',`<section ${i===on?'':'hidden'} data-turn="${i}" class="run-strip`)).join('')}<span class="run-rotor-nav"><button type="button" class="icon-button" data-do="rotorStep" data-step="-1" aria-label="Previous run">${icon('left')}</button><span class="run-rotor-count">${on+1} of ${n}</span><button type="button" class="icon-button" data-do="rotorStep" data-step="1" aria-label="Next run">${icon('right')}</button></span></div>`;
+}
+function turnRotor(step){
+ const r=document.querySelector('.run-rotor');if(!r)return;
+ const strips=r.querySelectorAll('.run-strip'),n=strips.length;
+ ui.rotorTurn=((ui.rotorTurn+step)%n+n)%n;
+ strips.forEach((s,i)=>{s.hidden=i!==ui.rotorTurn;});
+ r.querySelector('.run-rotor-count').textContent=`${ui.rotorTurn+1} of ${n}`;
+}
+setInterval(()=>{const r=document.querySelector('.run-rotor');if(r&&!document.hidden&&!r.matches(':hover,:focus-within'))turnRotor(1);},ROTOR_MS);
 function runStrip(run,pr){
  const running=run.status==='running',[label,tone]=runState(run),title=ACTIONS[runAction(run)]?.label||runTitle(run);
  const link=pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">Open #${pr.number}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
@@ -1187,15 +1201,15 @@ function ciBadge(pr){
  return badge(ci.label==='Not reported'?'No checks':ci.label==='Unavailable'?'Checks unavailable':`Checks ${ci.label.toLowerCase()}`,'muted');
 }
 const epicTag=e=>e?`<a class="epic-tag" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(`Part of epic #${e.number}: ${e.title}`)}">${icon('layers')}Epic #${esc(e.number)}</a>`:'';
-function workspaceRow(pr){
+function workspaceRow(pr,{motion=false}={}){
  const st=currentPRStatus(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
  const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>${qaTag(pr.repo,i.number)}`).join(' ');
- const mine=next.owner==='You',round=roundCells(pr);
- return `<div class="pr-row ${chosen?'selected':''}" role="listitem">
+ const mine=next.owner==='You',round=motion?motionCells(pr):roundCells(pr);
+ return `<div class="pr-row ${motion?'motion-row':''} ${chosen?'selected':''}" role="listitem">
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'&&!round?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Kokoro shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'&&(!round||motion)?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Kokoro shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.asked?.length?`<em class="pr-next-who">from ${esc(nameList(next.asked.map(l=>'@'+l)))}</em>`:''}${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="${pr.maintainer?'Pick reviewers and post a handoff comment':'Post a handoff comment asking for a review'}">${icon('eye')}${pr.maintainer?'Request review':'Ask for review'}</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
@@ -1325,7 +1339,7 @@ function runLiveLine(run){
  const entries=run.progress||[],stage=entries.at(-1)?.stage;
  const note=[...entries].reverse().find(e=>e.stage!=='result'&&!isCommandEntry(run,e));
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
- return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${esc(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span>${contextButton(run)}</p>`;
+ return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${inline(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span>${contextButton(run)}</p>`;
 }
 const hasContext=run=>Boolean(run?.threadId&&run.agent!=='cursor');
 const contextButton=(run,cls='button ghost small')=>hasContext(run)?`<button type="button" class="${cls}" data-do="runContext" data-run="${esc(run.id)}" title="What filled the agent's context window during this run${run.status==='running'?', updating while it runs':''}">${icon('layers')}<span>Context</span></button>`:'';
@@ -5020,7 +5034,10 @@ const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="stat
 // Hosted stations run side by side, so once one fails the chip names every failed station, then every one still running.
 // A PR Kokoro has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed.
 function chipStatus(f){
- if(f.roundBox)return `R${f.roundBox.no} ${f.roundBox.text}`;
+ return f.roundBox?`R${f.roundBox.no} ${f.roundBox.text}`:stationStatus(f);
+}
+// What the orb's station is doing, without the round: CI running, PR Advisor failed.
+function stationStatus(f){
  if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
  // Exit draft is a step Kokoro takes once the rest is green, not a check that runs or fails.
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
@@ -5059,6 +5076,24 @@ function roundCells(pr){
   <div class="pr-next ${live?'running':''}"><small>${live?'Time in round':'Round took'}</small><span>${esc(duration(last.a,live?null:run.finishedAt||run.updatedAt))}</span></div>
   <div class="pr-progress round-links"><button type="button" class="link-button" data-do="followLive" data-id="${esc(pr.id)}">${icon('activity')}PR journey</button>${readinessLink(pr)}</div>`;
 }
+// In motion as columns: the round's number, status and duration, then the journey's station and what it is doing.
+const MOTION_TONE={ruby:'red',emerald:'green',amethyst:'purple',topaz:'amber',sapphire:'blue'};
+function motionCells(pr){
+ const f=liveEntries(projectOf(pr)).find(e=>e.pr.id===pr.id)?.frame;
+ const box=pr.state==='OPEN'&&!pr.issue&&!pr.watch?roundBox(pr):null,last=box&&prStarts(pr).at(-1),run=last?.run,live=run?.status==='running';
+ const end=box&&!live?run.goal?.end:null,why=end?.reason||(run?.status==='failed'?run.error:'');
+ const next=(end?.dependsOn||[]).length?`Next round when ${end.dependsOn.map(n=>`#${esc(n)}`).join(', ')} lands`:STOP_OWNER[end?.owner]?esc(STOP_OWNER[end.owner]):why?esc(clipText(why,60)):'';
+ const at=f&&JOURNEY_STATIONS[f.station],said=f?stationStatus(f):'',status=at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
+ const none='<span class="mc-none">–</span>',go=inner=>`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${inner}</button>`;
+ return `<div class="motion-cells">
+  <div class="mc mc-no" data-k="Round">${box?go(`<b>R${box.no}</b>`):none}</div>
+  <div class="mc mc-round" data-k="Status">${box?go(badge(box.text,{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
+  <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
+  <div class="mc mc-station" data-k="Station">${at?`${icon(at[0])}<span>${esc(at[1])}</span>`:none}</div>
+  <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),MOTION_TONE[f.tone]||'muted'):none}</div>
+ </div>`;
+}
+const MOTION_HEAD=`<div class="motion-head" aria-hidden="true"><span class="mh-pr">Pull request</span><span class="mh-round">Round</span><span class="mh-station">Station</span><span class="mh-status">Status</span><small class="mh-no">#</small><small class="mh-rstatus">Status</small><small class="mh-time">Duration</small></div>`;
 /* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
    getting closer to ready for review. Dispatches, reruns, merges and the Advisor's re-review after each push are a
    Goal's normal steps, not a failure that came back, so they are not counted. */
@@ -5923,6 +5958,13 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  hideProjects:()=>{const ids=[...ui.batch.ids];ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(`Hid ${plural(ids.length,'project')}. Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`);},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
+ rotorStep:t=>turnRotor(Number(t.dataset.step)),
+ resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
+  openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Kokoro can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
+   <label class="field-label" for="resume-cap">Most open PRs at once</label><input id="resume-cap" class="field cap-field" name="cap" type="number" min="1" max="20" value="${p.contributionLimit||5}" required>
+   <p class="hint">${icon('shield')}The repository’s own rules still apply: Kokoro rechecks its contribution policy before every PR, and a lower live limit wins.</p>
+   <p class="error-text" role="alert" data-form-error></p>
+   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="submit" class="button primary">${icon('play')}Resume contributions</button></footer></form>`,{label:'dialog-title'});},
  batchAction:t=>batchDialog(t.dataset.action),
  batchMode:t=>{ui.batch.mode=t.dataset.value;if(ui.batch.mode==='selected'&&!ui.batch.ids.size)state.projects.filter(pickable).forEach(p=>ui.batch.ids.add(p.id));render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
@@ -6253,6 +6295,9 @@ const submits={
   d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
  }),
+ 'resume-contributions':form=>submitForm(form,async()=>{
+  const p=await api(`/api/projects/${encodeURIComponent(form.dataset.id)}/contributions`,{paused:false,cap:Number(form.elements.cap.value)}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
+  modal.close();await load();toast(`Contributions resumed for ${p.name||'the project'}.`,'success');}),
  'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;refreshModal();}}),
  'review-form':form=>submitForm(form,async()=>{
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
