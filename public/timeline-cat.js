@@ -196,7 +196,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const box=host.getBoundingClientRect(),v=grid.getBoundingClientRect();if(!onScreen(v))return null;
   const cards=[];
   grid.querySelectorAll('.project-card-wrap').forEach((e,i)=>{const r=e.getBoundingClientRect();
-   if(r.width>=60&&r.height>=40)cards.push({l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,home:r.top-box.top-(chips.get(e)?.y||0),perch:'pick',chip:e,key:`perch:home:${i}`});});
+   if(r.width>=60&&r.height>=40)cards.push({l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,home:r.top-box.top-(chips.get(e)?.y||0),perch:'pick',chip:e,key:`perch:home:${e.querySelector('[data-id]')?.dataset.id??i}`});});
   if(!cards.length)return null;
   const top=Math.min(...cards.map(p=>p.home)),low=Math.max(...cards.map(p=>p.home)),H=win.innerHeight-box.top-CAT_H;
   const entry=Math.max(top,...cards.filter(p=>p.home<H).map(p=>p.home));
@@ -213,7 +213,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const PICKS='.jl-pick[data-do="jlLivePick"]',RJ_PICKS='.jl-pick[data-do="rjPick"]',HOME_PICKS='main.page-projects .project-card-wrap';
  function picks(box,floor,left,right,scope=doc,sel=PICKS){const out=[];
   scope.querySelectorAll(sel).forEach((e,i)=>{const r=e.getBoundingClientRect(),cx=r.left+r.width/2-box.left,y=r.top-box.top,home=y-(chips.get(e)?.y||0);
-   if(r.width>=40&&r.height>=12&&home>floor+8&&home<floor+CAT_H*6&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y,home,perch:'pick',chip:e,key:`perch:pick:${i}`});});
+   if(r.width>=40&&r.height>=12&&home>floor+8&&home<floor+CAT_H*6&&cx>=left&&cx<=right)out.push({l:r.left-box.left,r:r.right-box.left,y,home,perch:'pick',chip:e,key:`perch:pick:${e.dataset.id??i}`});});
   // Only the first row, by where each chip rests: the rows below sit too close under it to hop between.
   const top=Math.min(...out.map(p=>p.home));return out.filter(p=>p.home<top+8);}
  function perches(box,v,left,right,scope=doc){
@@ -514,8 +514,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* Some of its hits catch the yarn's end and pull cord off as it rolls; most just send the ball rolling. A swat in play
     does so more than a bump in passing. A toss of yours always does. */
  const TOY_PAYS={swat:.3,bump:.15};
- // Where the toys are found: each on its own card in view where there are enough, anywhere along it, new every visit.
- function scatterToys(cards){const H=win.innerHeight,seen=cards.filter(p=>{const y=sc.box.top+p.y;return y>90&&y<H-40;}),pool=[...(seen.length?seen:cards)];
+ // Where the toys are found: on the first row of cards, each on its own card where there are enough, anywhere along it.
+ function scatterToys(cards){const top=Math.min(...cards.map(p=>p.home??p.y)),pool=cards.filter(p=>(p.home??p.y)<top+8);
   return TOYS.map(spec=>{const i=Math.floor(Math.random()*pool.length),p=pool[i];if(pool.length>1)pool.splice(i,1);return toyOn(spec,p,rand(.15,.85));});}
  let toys=[],yarnEl=null;const toyEls=new Map(),TOY_SAY=['Mine!','Got it','Yarn!','Squeak','Again!'],MESS_SAY=['Oops','What mess?','Not me','Tangled'];
  function toyEl(t){let e=toyEls.get(t.kind);if(e)return e;e=doc.createElement('button');e.type='button';e.className=`tl-cat-toy toy-${t.kind}`;
@@ -542,7 +542,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   beat();return true;}
  function toysStep(dt){
   if(!dt)return;
-  if(sc?.id!=='home'||!want()||reducedMotion()){if(toys.length)toysOff();return;}
+  if(sc?.id!=='home'){if(toys.length)toysOff();return;}
+  // Away from the window for a while, the toys are only put out of sight: the yarn keeps the cord it has lost.
+  const out=!want()||reducedMotion();for(const e of toyEls.values())e.hidden=out;if(yarnEl)yarnEl.style.display=out?'none':'';if(out)return;
   const cards=all.filter(p=>p.perch==='pick');if(!cards.length)return;
   const top=Math.min(...cards.map(p=>p.y)),row=cards.filter(p=>p.y<top+8);
   if(!toys.length)toys=scatterToys(cards);
@@ -710,7 +712,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(!hit&&b.vy>0&&b.y>sc.bottom+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
-  if(s.surf?.li||s.surf?.chip||s.surf?.ride){const p=all.find(q=>q.key===s.surf.key);if(p){const dx=(p.l+p.r-s.surf.l-s.surf.r)/2,dy=p.y-s.surf.y;b.x+=dx;if(s.walk)s.walk.x+=dx;b.y+=dy;if(s.ride&&Math.abs(dx)+Math.abs(dy)>.3)s.ride.moved=t;}}
+  // A jump further than a shove moves it is the page laying the cards out again: the cat stays where it was.
+  if(s.surf?.li||s.surf?.chip||s.surf?.ride){const p=all.find(q=>q.key===s.surf.key);if(p){const dx=(p.l+p.r-s.surf.l-s.surf.r)/2,dy=p.y-s.surf.y;if(Math.abs(dx)>CAT_W||Math.abs(dy)>CAT_H){s.surf=null;}else{b.x+=dx;if(s.walk)s.walk.x+=dx;b.y+=dy;if(s.ride&&Math.abs(dx)+Math.abs(dy)>.3)s.ride.moved=t;}}}
   else if(s.surf?.el){const p=all.find(q=>q.key===s.surf.key);if(p)b.y+=p.y-s.surf.y;}
   s.tilt=0;const on=standingOn(all,b.x,b.y);
   if(!on){s.mode='air';s.surf=null;pose('jump');if(s.act&&s.act.name!=='poke')endAct();return;}

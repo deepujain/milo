@@ -222,12 +222,12 @@ test('a strand caught on the cat goes where the cat goes, and pulled taut the co
 
 });
 
-test('not every hit unwinds the yarn: one that does not just rolls it, the cord left as it was',()=>{
+test('a hit that does not catch the end just rolls a wound ball; once the end is free, every roll lays cord, never towing it back',()=>{
   const floor={l:0,r:1400,y:600,key:'floor'},t=toyOn(TOYS[0],floor,.3);
   batToy(t,1,1,false);run(t,[floor],3);
   assert.equal(t.thread.length,0);assert.equal(t.loose,false);assert.equal(t.w,TOYS[0].w);
   batToy(t,1,1,true);run(t,[floor],3);const n=t.thread.length;assert.ok(n>5&&t.loose);
-  batToy(t,-1,1,false);run(t,[floor],3);assert.equal(t.thread.length,n,'a later hit that does not catch the end lays no more');
+  batToy(t,-1,1,false);run(t,[floor],3);assert.ok(t.thread.length>n,'a later hit lays more cord as it rolls');
 });
 
 test('the cat plays with every toy, its hits only sometimes unwinding the yarn, and the toys turn up somewhere new',()=>{
@@ -284,4 +284,36 @@ test('cord off the yarn never goes back on, and a click sends a toy away from th
   assert.doesNotMatch(js,/rewind|wind up|wound up/i);
   assert.match(js,/batToy\(k,ev\.clientX<r\.left\+r\.width\/2\?1:-1,1\.6\)/,'hit on its left, it goes right');
   assert.doesNotMatch(js,/batToy\(k,Math\.random\(\)/);
+});
+
+test('a toy rides a shoved card, but stays where it was when the page lays the cards out again',()=>{
+  const t=toyOn(TOYS[1],card(100,300,'c'),.5),x=t.x;
+  toyStep(t,[card(130,300,'c')],STEP,walls);
+  assert.equal(Math.round(t.x-x),30,'a shove carries it along');
+  const at=t.x;toyStep(t,[card(700,300,'c')],STEP,walls);
+  assert.ok(Math.abs(t.x-at)<5,'a relayout does not carry it across the page');
+  assert.equal(t.on,null,'it falls from where it was');
+});
+
+test('cord laid by a fast ball stays as long as the ground it covered once the ball has stopped',()=>{
+  const floor={l:0,r:1400,y:300,key:'f'},t=toyOn(TOYS[0],floor,.05),from=t.x,len=pts=>pts.reduce((n,q,i)=>i?n+Math.hypot(q.x-pts[i-1].x,q.y-pts[i-1].y):0,0);
+  batToy(t,1,1.6,true);
+  for(let i=0;i<240;i++){toyStep(t,[floor],STEP,walls);cordStep(t,[floor],STEP,walls);}
+  const laid=t.x-from;assert.ok(laid>300,`it rolled ${laid}px`);
+  for(let i=0;i<600;i++){toyStep(t,[floor],STEP,walls);cordStep(t,[floor],STEP,walls);}
+  assert.ok(len(t.thread)>laid*.85,`cord ${Math.round(len(t.thread))}px of ${Math.round(laid)}px laid`);
+  assert.ok(t.thread.every((q,i)=>!i||Math.hypot(q.x-t.thread[i-1].x,q.y-t.thread[i-1].y)<=YARN.step+1),'no link longer than a step');
+});
+
+test('cord lying on a card is not dragged off it by the part hanging over its edge',()=>{
+  const a={l:0,r:500,y:300,key:'a'},t=toyOn(TOYS[0],a,.1);
+  t.thread=[];for(let x=580;x>=t.x+10;x-=YARN.step){const on=x<=a.r?'a':null;t.thread.push({x,y:298,px:x,py:298,len:YARN.step,on,onL:on?a.l:undefined});}
+  t.loose=true;t.cordAwake=true;const mid=t.thread.findIndex(q=>q.x<=300),at=t.thread[mid].x;
+  for(let i=0;i<1800;i++)cordStep(t,[a],STEP,walls);
+  assert.ok(Math.abs(t.thread[mid].x-at)<6,`cord on the card crept ${Math.round(t.thread[mid].x-at)}px`);
+});
+
+test('the toys always start on the first row of project cards',()=>{
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/function scatterToys\(cards\)\{const top=Math\.min\(\.\.\.cards\.map\(p=>p\.home\?\?p\.y\)\),pool=cards\.filter\(p=>\(p\.home\?\?p\.y\)<top\+8\);/);
 });

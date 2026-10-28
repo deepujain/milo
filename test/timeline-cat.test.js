@@ -238,7 +238,7 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   assert.match(js,/else if\(here==='top'\)return topPlay\(\);\s*else if\(here==='chips'\)return chipPlay\(\);\s*else if\(Math\.random\(\)<\.3&&scout\(\)\)return true;/,'on the timeline it often scrolls the rounds left or right');
   assert.match(js,/return Boolean\(edge&&goTo\(edge,\{scout:side\}\)\);/,'heading for a bar that reaches the edge');
   assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]',RJ_PICKS='\.jl-pick\[data-do="rjPick"\]',HOME_PICKS='main\.page-projects \.project-card-wrap';/,'the PR chips are a play area');
-  assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{i\}`/,'loose chips like the others');
+  assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{e\.dataset\.id\?\?i\}`/,'loose chips like the others, each known by its PR');
   assert.match(js,/through:next\.y>s\.surf\.y\+6&&\(\(next\.perch==='pick'&&s\.surf\.perch!=='pick'\)\|\|\(s\.surf\.perch&&s\.surf\.perch!=='pick'\)\)\?next\.y-2:null/,'it drops through the bottom of the timeline to them, and down between the key pills');
   assert.match(js,/if\(!hit&&b\.vy>0&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
   assert.match(js,/if\(hit\.li\)kick\(hit\.li,vy,b\.vx\);/,'every station it lands on bounces, whatever sent it there');
@@ -323,9 +323,10 @@ test('a trick is named over its head, and the timeline scrolls when it heads for
 test('on the Projects page the first row of cards are its boxes and the toolbar and stat tiles its shelves',()=>{
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/const host=doc\.querySelector\('main\.page-projects'\),grid=host\?\.querySelector\('\.project-grid'\);if\(!grid\)return null;/);
-  assert.match(js,/perch:'pick',chip:e,key:`perch:home:\$\{i\}`/,'a card is a box it can shove');
+  assert.match(js,/perch:'pick',chip:e,key:`perch:home:\$\{e\.querySelector\('\[data-id\]'\)\?\.dataset\.id\?\?i\}`/,'a card is a box it can shove, known by its project so a redraw does not swap it for another');
   assert.match(js,/plats:\[\.\.\.shelves,\.\.\.cards,ground\],floor:entry\+CAT_H,bottom:ground\.y\+CAT_H\*2/,'every row of cards and the ground under them, coming in on the lowest row in the window');
-  assert.match(js,/if\(sc\?\.id!=='home'\|\|!want\(\)\|\|reducedMotion\(\)\)\{if\(toys\.length\)toysOff\(\);return;\}/,'toys only on the Projects page with the cat');
+  assert.match(js,/if\(sc\?\.id!=='home'\)\{if\(toys\.length\)toysOff\(\);return;\}/,'toys only on the Projects page');
+  assert.match(js,/const out=!want\(\)\|\|reducedMotion\(\);for\(const e of toyEls\.values\(\)\)e\.hidden=out;/,'out of sight while the cat is away, keeping the cord the yarn has lost');
   assert.match(js,/querySelectorAll\('\.toolbar \.segmented,\.toolbar \.button,\.hero-gem'\)/,'the shelves it climbs');
   assert.match(js,/order=all\.some\(p=>p\.perch==='gem'\)\?ZONE\.order:ZONE\.order\.filter\(z=>z!=='top'\)/,'no journey zone with no stations');
   assert.match(js,/r<\(sc\?\.id==='home'\?\.4:\.15\)&&shove\(\)/,'it shoves the cards more often than PR chips');
@@ -356,7 +357,7 @@ test('it climbs from the bars onto the key boxes, then up to the stations, and d
   assert.match(js,/const d=ropePath\(rope\);for\(const p of rope\.paths\)p\.setAttribute\('d',d\);/,'the journey line is redrawn through the moved stations');
   assert.match(js,/<2\)\)\{ropeReset\(\);return;\}/,'once home, the stations and line are put back exactly');
   assert.match(js,/clearTimers\(\);ropeReset\(\);/,'and at once when the cat goes');
-  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{const dx=\(p\.l\+p\.r-s\.surf\.l-s\.surf\.r\)\/2,dy=p\.y-s\.surf\.y;b\.x\+=dx;if\(s\.walk\)s\.walk\.x\+=dx;b\.y\+=dy;/,'it rides a station or chip as it is dragged, its walk moving with it');
+  assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)\{const p=all\.find\(q=>q\.key===s\.surf\.key\);if\(p\)\{const dx=\(p\.l\+p\.r-s\.surf\.l-s\.surf\.r\)\/2,dy=p\.y-s\.surf\.y;if\(Math\.abs\(dx\)>CAT_W\|\|Math\.abs\(dy\)>CAT_H\)\{s\.surf=null;\}else\{b\.x\+=dx;if\(s\.walk\)s\.walk\.x\+=dx;b\.y\+=dy;/,'it rides a station or chip as it is dragged, its walk moving with it');
   assert.doesNotMatch(css,/\.jl-station\{transition:translate/,'the rope moves the stations, not a CSS transition');
   assert.match(js,/s\.peek=null;hush\(\);/);assert.doesNotMatch(js,/closeMenu/,'leaving never calls the retired menu');
 });
@@ -462,4 +463,9 @@ test('a double-clicked station sends the ticket off and the cat rides it',()=>{
   assert.match(js,/flyStep\(b,dt,s\.ride\?all\.filter\(p=>p\.perch==='ticket'\)/,'mid-leap it lands only on the ticket');
   assert.match(js,/t-s\.ride\.moved>RIDE_REST/,'it gets off once the ticket has stopped');
   assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.kokoroCat\?\.ride\?\.\(\),250\)/);
+});
+
+test('the cat stays put when the card under it is laid out again rather than shoved',()=>{
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/if\(Math\.abs\(dx\)>CAT_W\|\|Math\.abs\(dy\)>CAT_H\)\{s\.surf=null;\}else\{b\.x\+=dx;/);
 });
