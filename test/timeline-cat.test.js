@@ -233,11 +233,11 @@ test('it shares its time evenly between the stations, the timeline and the PR ch
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/const ZONE=\{stay:\[25000,40000\],first:\[6000,12000\],order:\['timeline','top','chips'\],/,'the same stay in each of the three');
   assert.match(js,/const zoneOf=p=>p\?\.li\?'top':p\?\.perch==='pick'\?'chips':'timeline';/);
-  assert.match(js,/if\(t>=s\.zoneUntil\)\{s\.zone=ZONE\.order\[\(ZONE\.order\.indexOf\(s\.zone\)\+1\)%ZONE\.order\.length\];s\.zoneUntil=t\+rand\(\.\.\.ZONE\.stay\);/,'then on to the next');
+  assert.match(js,/if\(t>=s\.zoneUntil\)\{s\.zone=order\[\(order\.indexOf\(s\.zone\)\+1\)%order\.length\];s\.zoneUntil=t\+rand\(\.\.\.ZONE\.stay\);/,'then on to the next');
   assert.match(js,/if\(here!==s\.zone\)\{if\(goZone\(s\.zone\)\)return true;if\(\+\+s\.zoneMiss>ZONE\.miss\)s\.zoneUntil=t;\}/,'a place it cannot get to is skipped, not waited on');
   assert.match(js,/else if\(here==='top'\)return topPlay\(\);\s*else if\(here==='chips'\)return chipPlay\(\);\s*else if\(Math\.random\(\)<\.3&&scout\(\)\)return true;/,'on the timeline it often scrolls the rounds left or right');
   assert.match(js,/return Boolean\(edge&&goTo\(edge,\{scout:side\}\)\);/,'heading for a bar that reaches the edge');
-  assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]',RJ_PICKS='\.jl-pick\[data-do="rjPick"\]';/,'the PR chips are a play area');
+  assert.match(js,/const PICKS='\.jl-pick\[data-do="jlLivePick"\]',RJ_PICKS='\.jl-pick\[data-do="rjPick"\]',HOME_PICKS='main\.page-projects \.project-card-wrap';/,'the PR chips are a play area');
   assert.match(js,/perch:'pick',chip:e,key:`perch:pick:\$\{i\}`/,'loose chips like the others');
   assert.match(js,/through:next\.y>s\.surf\.y\+6&&\(\(next\.perch==='pick'&&s\.surf\.perch!=='pick'\)\|\|\(s\.surf\.perch&&s\.surf\.perch!=='pick'\)\)\?next\.y-2:null/,'it drops through the bottom of the timeline to them, and down between the key pills');
   assert.match(js,/if\(!hit&&b\.vy>0&&b\.y>sc\.bottom\+6\)\{fellOut\(\);return;\}/,'and only falls out below them');
@@ -320,14 +320,25 @@ test('a trick is named over its head, and the timeline scrolls when it heads for
   assert.match(js,/'Checking the earlier rounds'/);
 });
 
+test('on the Projects page the first row of cards are its boxes and the toolbar and stat tiles its shelves',()=>{
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/const host=doc\.querySelector\('main\.page-projects'\),grid=host\?\.querySelector\('\.project-grid'\);if\(!grid\)return null;/);
+  assert.match(js,/perch:'pick',chip:e,key:`perch:home:\$\{i\}`/,'a card is a box it can shove');
+  assert.match(js,/plats:\[\.\.\.shelves,\.\.\.cards,ground\],floor:entry\+CAT_H,bottom:ground\.y\+CAT_H\*2/,'every row of cards and the ground under them, coming in on the lowest row in the window');
+  assert.match(js,/if\(sc\?\.id!=='home'\|\|!want\(\)\|\|reducedMotion\(\)\)\{if\(toys\.length\)toysOff\(\);return;\}/,'toys only on the Projects page with the cat');
+  assert.match(js,/querySelectorAll\('\.toolbar \.segmented,\.toolbar \.button,\.hero-gem'\)/,'the shelves it climbs');
+  assert.match(js,/order=all\.some\(p=>p\.perch==='gem'\)\?ZONE\.order:ZONE\.order\.filter\(z=>z!=='top'\)/,'no journey zone with no stations');
+  assert.match(js,/r<\(sc\?\.id==='home'\?\.4:\.15\)&&shove\(\)/,'it shoves the cards more often than PR chips');
+});
+
 test('with no Agent Timeline it lives on the PR Review Journey, never the guide demo',()=>{
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(js,/view=tl\?\.querySelector\('\.jl-rg-scroll,\.jl-tl-view'\);if\(!view\)return journeyScene\(\);/,'a timeline stays its first home');
+  assert.match(js,/view=tl\?\.querySelector\('\.jl-rg-scroll,\.jl-tl-view'\);if\(!view\)return journeyScene\(\)\|\|homeScene\(\);/,'a timeline stays its first home');
   assert.match(js,/const host=\[\.\.\.doc\.querySelectorAll\('\.rj\[data-rj\]'\)\]\.find\(e=>!\/\^guide-\/\.test\(e\.dataset\.rj\)&&e\.getClientRects\(\)\.length\),view=host\?\.querySelector\('\.jl-track'\);/);
   assert.match(js,/plats:\[\.\.\.perches\(box,v,left,right,host\),\.\.\.low\]/,'its perches are that journey\'s stations and ticket');
   assert.match(js,/low=picks\(box,floor,left,right,host,RJ_PICKS\)/,'and the review chips under it');
   assert.match(js,/for\(const li of scope\.querySelectorAll\('\.jl-station:not\(\[hidden\]\)'\)\)/);
-  assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(`\$\{PICKS\},\$\{RJ_PICKS\}`\)\]/,'review chips shove each other too');
+  assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(`\$\{PICKS\},\$\{RJ_PICKS\},\$\{HOME_PICKS\}`\)\]/,'review chips shove each other too');
   assert.match(app,/home:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)return null;/,'no PR station to peek from on a review');
   assert.match(js,/g=at!=null\?doc\.querySelector\(`\.jl-station\[data-station="\$\{at\}"\]:not\(\[hidden\]\) \.jl-gem`\):null;/,'with no home station it peeks from nowhere instead of throwing');
   assert.match(app,/read:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)\{const e=rjEntry\(id\.slice\(3\)\);/,'its line is the selected review');
@@ -372,7 +383,7 @@ test('the pills are loose chips: knocked along they slide back home without swin
   assert.match(js,/if\(s\.mode==='walk'&&s\.surf\?\.chip&&t>=\(s\.stepAt\|\|0\)\)/,'each step nudges it');
   assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)\{const p=all\.find/,'the cat rides the chip it stands on');
   assert.match(js,/function shove\(\)\{const here=s\.surf;if\(here\?\.perch!=='pick'\)return false;/,'it shoves PR chips, and leaves the timeline header still');
-  assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(`\$\{PICKS\},\$\{RJ_PICKS\}`\)\]\.map\(homeOf\)/);
+  assert.match(js,/const row=\[\.\.\.doc\.querySelectorAll\(`\$\{PICKS\},\$\{RJ_PICKS\},\$\{HOME_PICKS\}`\)\]\.map\(homeOf\)/);
   assert.match(js,/if\(Date\.now\(\)-userScrollAt<FOLLOW_USER\)\{const v=inView\(\);if\(!v\[s\.zone\]\)\{const z=v\[here\]\?here:/,'scrolled away, it makes for what is in view');
   assert.match(js,/unwobAll\(\);unchipAll\(\);/,'and every chip goes home when it leaves');
 });

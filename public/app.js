@@ -228,7 +228,7 @@ document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.
 
 let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrations:[],capabilities:{}};
 let loaded=false,connections={};
-const ui={rotorTurn:0,
+const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('kokoro-project-sort')||'merged',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('kokoro-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
@@ -487,7 +487,7 @@ function shell(){
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  return `<header class="topbar"><div class="topbar-inner">
-  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Kokoro home">${brandMark(Boolean(run||batch))}<span class="brand-word">${[...'Kokoro'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===3?JACK_SVG:''}</b>`).join('')}</span></a>
+  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Kokoro home, Agentic Engineering">${brandMark(Boolean(run||batch))}<span class="brand-text"><span class="brand-word">${[...'Kokoro'].map((c,i)=>`<b class="bl bl-${i}">${c}${i===3?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Agentic Engineering</small></span></a>
   <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
@@ -608,6 +608,7 @@ function projectsPage(){
   ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
+  ${homeRecButton()}
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
@@ -1132,7 +1133,6 @@ function projectWorkspace(p){
  <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
-function workspacePRRuns(p){return state.runs.filter(r=>r.kind==='command'&&!r.issueTask&&!['launch','train','bootstrap'].includes(r.action)&&runInProject(r,p));}
 const PR_GROUP_TONE={you:'amber',motion:'purple',watching:'blue',waiting:'muted'};
 const PR_GROUP_HINT={you:'Blocking problems first, then the longest idle',watching:'Another agent owns these. Kokoro only reports their checks'};
 function prWorkspace(p){
@@ -1143,12 +1143,8 @@ function prWorkspace(p){
  const mineNow=group('you'),waiting=group('waiting');
  const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
- const runs=workspacePRRuns(p),latest=runs[0],live=runs.filter(r=>r.status==='running');
- const ownersOf=run=>all.filter(pr=>prRunActivity(run,pr)),rowOf=run=>(o=>o.length===1&&rows.includes(o[0])?o[0]:null)(ownersOf(run));
- const owners=latest?ownersOf(latest):[],rowPR=latest?rowOf(latest):null;
  const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
- return `${live.length>1?runRotor(live.map(r=>runStrip(r,rowOf(r)))):latest&&(latest.status==='running'||!owners.some(pr=>rows.includes(pr)))?runStrip(latest,rowPR):''}
- <section class="panel pr-panel">
+ return `<section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
    ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
@@ -1163,26 +1159,6 @@ function prWorkspace(p){
   ${ui.prFilter==='closed'&&closedReady?`<button class="load-more" data-do="olderClosed" ${ui.historyLoading?'disabled':''}>${ui.historyLoading?'Loading…':`Show last ${plural(ui.closedWeeks+1,'week')} · since ${esc(shortDay(closedSince(ui.closedWeeks+1)))}`}</button>`:''}
  </section>
  ${actionDock(p,selected)}`;
-}
-// Several runs at once: one strip at a time, turning every few seconds, held while the pointer or focus is on it.
-const ROTOR_MS=6000;
-function runRotor(strips){
- const n=strips.length,on=ui.rotorTurn%n;
- return `<div class="run-rotor">${strips.map((s,i)=>s.replace('<section class="run-strip',`<section ${i===on?'':'hidden'} data-turn="${i}" class="run-strip`)).join('')}<span class="run-rotor-nav"><button type="button" class="icon-button" data-do="rotorStep" data-step="-1" aria-label="Previous run">${icon('left')}</button><span class="run-rotor-count">${on+1} of ${n}</span><button type="button" class="icon-button" data-do="rotorStep" data-step="1" aria-label="Next run">${icon('right')}</button></span></div>`;
-}
-function turnRotor(step){
- const r=document.querySelector('.run-rotor');if(!r)return;
- const strips=r.querySelectorAll('.run-strip'),n=strips.length;
- ui.rotorTurn=((ui.rotorTurn+step)%n+n)%n;
- strips.forEach((s,i)=>{s.hidden=i!==ui.rotorTurn;});
- r.querySelector('.run-rotor-count').textContent=`${ui.rotorTurn+1} of ${n}`;
-}
-setInterval(()=>{const r=document.querySelector('.run-rotor');if(r&&!document.hidden&&!r.matches(':hover,:focus-within'))turnRotor(1);},ROTOR_MS);
-function runStrip(run,pr){
- const running=run.status==='running',[label,tone]=runState(run),title=ACTIONS[runAction(run)]?.label||runTitle(run);
- const link=pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">Open #${pr.number}</button>`:`<button class="link-button" data-do="nav" data-page="activity">View in Activity ${icon('right')}</button>`;
- const status=running?runLiveLine(run):`<p class="run-live-line">${gemDot(tone)}<span><strong>Latest run: ${esc(title)}</strong> <span class="muted">${esc(label)} · ${relative(run.finishedAt||run.startedAt)}${run.prIds?.length>1?` · ${run.prIds.length} PRs`:''}</span></span>${contextButton(run)}</p>`;
- return `<section class="run-strip tone-${tone}" aria-live="${running?'polite':'off'}"><span class="run-strip-title">${running?`${esc(title)} running`:''}</span>${status}<span class="run-strip-actions">${link}${running?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</span></section>`;
 }
 function prListEmpty(p){
  if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':closedLoaded(p)?`Nothing closed since ${shortDay(closedSince())}`:'No closed PRs loaded',closedLoaded(p)?`Show last ${plural(ui.closedWeeks+1,'week')} to look further back.`:'Load your recent closed PRs to learn from them.');
@@ -4397,6 +4373,39 @@ function jlRecBounds(){
  return {left:0,width:innerWidth,top,bottom:card.bottom,height:card.bottom-top};
 }
 let jlRecTick=0;
+/* Record on the Projects page: a video of the page from this tab, through the same recorder as the Live journey. In the
+   cat style the cat puts on a show while it records, telling jokes and playing with its toys, and the file ends when
+   the show does; in other styles it records until Stop. The page's sounds, the bell ball's jingle among them, go in. */
+const HOME_SHOW_MS=60000;let homeRec=false,homeRecTick=0;
+/* A recording of the Projects page runs a minute and tours the page styles: a few seconds in each of the others, then
+   the rest in Kitty Cat, where the cat comes out for its show. The page is fitted again after each switch, as each
+   style lays the cards out a little differently. It stays in Kitty Cat afterwards. */
+const HOME_TOUR=[['normal',6000],['halloween',6000],['crayon',6000],['game',0]];let homeTour=[],homeTourAt=0;
+function tourHome(){stopTour();homeTourAt=Date.now();let at=0;
+ for(const [style,ms] of HOME_TOUR){homeTour.push(setTimeout(()=>{if(!homeRec)return;if(pageStyle()!==style)setStyle(style);requestAnimationFrame(()=>homeFit(true));
+  if(style==='game')window.kokoroCat?.perform?.(Math.max(1000,HOME_SHOW_MS-(Date.now()-homeTourAt)),{still:true});},at));at+=ms;}}
+function stopTour(){for(const t of homeTour)clearTimeout(t);homeTour=[];}
+// The recorder ends the file a moment after it is told the show is done, so it is told just short of the minute.
+const homeTourDone=()=>homeTourAt&&Date.now()-homeTourAt>=HOME_SHOW_MS-500;
+/* Filming the Projects page shows every project at once: the page goes to the top, the projects shrink just enough for
+   every row of cards to fit the window, and the page does not scroll until the recording ends. */
+// The fit is kept on the root, not on the page, so it holds through every re-render while filming.
+function homeFit(on){const root=document.documentElement;root.classList.remove('home-filming');root.style.removeProperty('--home-fit');
+ if(!on)return;const main=document.querySelector('main.page-projects');if(!main)return;scrollTo({top:0,behavior:'instant'});
+ root.classList.add('home-filming');
+ // Shrunk, the grid takes more cards a row, so its height is measured again at each try; the largest fit that holds wins.
+ const need=()=>{const m=document.querySelector('main.page-projects'),top=m.getBoundingClientRect().top,g=m.querySelector('.project-grid')?.getBoundingClientRect();return {room:innerHeight-top-16,h:(g?g.bottom:top+m.scrollHeight)-top};};
+ let z=1,best=null;
+ for(let i=0;i<8;i++){root.style.setProperty('--home-fit',String(z));const {room,h}=need();if(room<=0)break;
+  if(h<=room){best=Math.max(best??0,z);if(z>=1)break;z=Math.min(1,z*Math.min(1.2,room/h));if(z<=best+.005)break;}
+  else z=Math.max(.3,z*room/h*.995);}
+ root.style.setProperty('--home-fit',String(best??.3));}
+function homeRecButton(){
+ const rec=homeRec&&journeyRecording();
+ return rec?`<button class="button ghost home-record jl-record on" data-do="recordHome" data-shot-hide title="Stop and save the recording"><i class="jl-rec-dot"></i>Stop <time>${rec.clock}</time></button>`
+  :`<button class="button ghost home-record" data-do="recordHome" data-shot-hide title="Record a one-minute video of this page: a quick tour of the page styles, then the cat's show in Kitty Cat">${icon('record')}Record</button>`;
+}
+function homeRecUi(){clearInterval(homeRecTick);const paint=()=>{const b=document.querySelector('.home-record');if(b)b.outerHTML=homeRecButton();};paint();if(homeRec&&journeyRecording())homeRecTick=setInterval(paint,1000);}
 function jlRecUi(){
  clearInterval(jlRecTick);const rec=journeyRecording();
  const paint=()=>{const acts=document.querySelector('#journey-live .jl-acts');const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(acts&&e)acts.outerHTML=jlReplayButton(e);};
@@ -5860,6 +5869,19 @@ const actions={
  reloadReadiness:t=>loadReadiness(t.dataset.id),
  jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
  jlRefresh:()=>{document.activeElement?.blur();jlRefresh();},
+ recordHome:()=>{
+  document.activeElement?.blur();
+  if(journeyRecording()&&!homeRec){toast('Another recording is running. Stop it first.','error');return;}
+  try{audioContext()?.resume?.();}catch{}
+  const d=new Date(),pad=n=>String(n).padStart(2,'0'),cat=()=>window.kokoroCat;homeRec=true;
+  recordJourney({target:()=>null,bounds:()=>({top:0,left:0,right:innerWidth,bottom:innerHeight,width:innerWidth,height:innerHeight}),heading:()=>'Kokoro · Projects',
+   play:()=>{homeFit(true);tourHome();},
+   done:()=>homeTourDone(),
+   title:`kokoro-projects-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,
+   audio:()=>{const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const dest=ctx.createMediaStreamDestination();return {stream:dest.stream,off:music.attach({context:ctx,destination:dest})};},
+   onChange:()=>{if(!journeyRecording()){homeRec=false;stopTour();homeTourAt=0;homeFit(false);cat()?.perform?.(0);}homeRecUi();},
+   onError:m=>{homeRec=false;stopTour();homeTourAt=0;homeFit(false);cat()?.perform?.(0);homeRecUi();toast(m,'error');}});
+ },
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
   const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
@@ -5958,7 +5980,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  hideProjects:()=>{const ids=[...ui.batch.ids];ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(`Hid ${plural(ids.length,'project')}. Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`);},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
- rotorStep:t=>turnRotor(Number(t.dataset.step)),
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
   openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Kokoro can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
    <label class="field-label" for="resume-cap">Most open PRs at once</label><input id="resume-cap" class="field cap-field" name="cap" type="number" min="1" max="20" value="${p.contributionLimit||5}" required>
