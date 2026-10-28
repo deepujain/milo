@@ -1055,12 +1055,13 @@ async function settleLocalClaim(run,pr){
   run.prNext[pr.number]={...entry,outcome:'nothing-to-fix',reported:'local'};
   store.save();
 }
-/* A signed, committed repair the agent could not push, because its sandbox broke the repository's hooks, is pushed by
-   Kokoro outside the sandbox with every hook running. Only a clean checkout whose commit fast-forwards the PR's own
-   branch as GitHub has it is pushed, each commit once; a hook that fails there fails as it would for the user. */
+/* A signed, committed repair the agent could not push, because its sandbox broke the repository's hooks or the push
+   was killed, is pushed by Kokoro outside the sandbox with every hook running. An agent that says nothing is left to
+   fix while such a commit sits unpushed is covered too. Only a clean checkout whose commit fast-forwards the PR's own
+   branch as GitHub has it is pushed, each commit at most twice; a hook that fails there fails as it would for the user. */
 async function publishSaved(run,pr,dirs){
   const entry=run.prNext?.[pr.number];
-  if(!run.permissions?.publish||!entry||!['local','tooling','blocked'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
+  if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
   const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
   const trees=[...dirs||[]];
@@ -1069,13 +1070,13 @@ async function publishSaved(run,pr,dirs){
     let head;
     try{
       head=await git(d,['rev-parse','HEAD']);
-      if(head===pr.headRefOid||run.goal.published?.[head])continue;
+      if(head===pr.headRefOid||(run.goal.published?.[head]||0)>=2)continue;
       if(await git(d,['status','--porcelain','--untracked-files=no']))continue;
       await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
       if((await git(d,['ls-remote','origin',`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
-    run.goal.published={...run.goal.published,[head]:true};
+    run.goal.published={...run.goal.published,[head]:(Number(run.goal.published?.[head])||0)+1};
     addProgress(run,'delivery',`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Kokoro is pushing it with the repository's hooks.`);store.save();broadcast();
     try{await exec('git',['-C',d,'push','origin',`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
     catch(e){addProgress(run,'delivery',`Kokoro's push of ${head.slice(0,7)} failed: ${String(e.stderr||e.message||e).trim().split('\n').slice(-3).join(' ').slice(0,400)}`);store.save();broadcast();return;}
@@ -1084,6 +1085,25 @@ async function publishSaved(run,pr,dirs){
     try{Object.assign(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
   }
+}
+/* The agent rounds this PR had in other Goals since it last reached ready for review, so a new Goal does not start the
+   count again. */
+function earlierRounds(run,pr){
+ const runs=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)&&r.goal).sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt)));
+ const from=runs.findLastIndex(r=>r.goal.end?.kind==='rfr');
+ return runs.slice(from+1).flatMap(r=>r.goal.rounds||[]).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length).length;
+}
+/* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
+   hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
+const AGENT_SLOTS=2;let agentsBusy=0;
+async function agentSlot(run,stopped){
+ let said=false;
+ while(agentsBusy>=AGENT_SLOTS&&!stopped()){
+  if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${AGENT_SLOTS} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
+  await new Promise(r=>setTimeout(r,5000));
+ }
+ if(stopped())return null;
+ agentsBusy++;let done=false;return ()=>{if(!done){done=true;agentsBusy--;}};
 }
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
@@ -1107,7 +1127,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({waitingOn,shared,entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1134,7 +1154,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   delete run.goal.waitingFor;
   if(d.stop){
    run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci};
-   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
+   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
    return;
@@ -1144,7 +1164,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
   const prompt=resumePrompt({round:run.goal.round,message:d.message});
   appendRunLog(dataDir,run.id,'prompt',prompt);
-  const code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);
+  const release=await agentSlot(run,stopped);if(!release)return;
+  let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);}finally{release();}
   if(stopped())return;
   run.exitCode=code;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);

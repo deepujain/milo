@@ -103,6 +103,14 @@ test('work someone else owns ends the Goal as blocked with the owner',()=>{
 test('green checks on a head that now conflicts with the base resume the agent, not ready for review',()=>{
  const d=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/conflicts with its base branch/);
+ assert.doesNotMatch(d.message,/Review activity/);
+ // Review findings that arrive with the conflict are only reported this once, so they ride along in the same round.
+ const bot={kind:'comment',author:'coderabbitai[bot]',body:'Major: a stale manifest entry',path:'src/manifest.ts',line:244,url:'https://gh/c9'};
+ const both=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1,activity:[bot]});
+ assert.equal(both.resume,true);assert.match(both.message,/conflicts with its base branch/);
+ assert.match(both.message,/Comment from @coderabbitai\[bot\] on src\/manifest\.ts:244: Major: a stale manifest entry \(https:\/\/gh\/c9\)/);
+ assert.match(both.message,/challenged once on its thread with evidence/);
+ assert.equal(both.signature,'merge conflict with the base, coderabbitai[bot]:comment');
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'UNKNOWN'}),round:1}).wait,true);
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE'}),round:1}).stop,'rfr');
 });
@@ -349,7 +357,7 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
 });
 
 test('after an E2E repair push the agent leaves the next dispatch to Kokoro',()=>{
- const src=(m=>m)(goalDecision.toString());
+ const src=readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8');
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
  assert.match(src,/After a push, do not dispatch E2E yourself/);
 });
@@ -442,7 +450,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
- assert.match(server,/const code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
@@ -594,4 +602,44 @@ test('a Goal takes a draft out of draft once its draft-exit gates pass, whatever
  assert.equal(promoteNow({pr,markReady:true,ready,decision:{wait:true}}),false);
  assert.equal(promoteNow({pr:{...pr,statusCheckRollup:[{name:'unit',status:'IN_PROGRESS'}]},markReady:true,ready,decision:{stop:'blocked'}}),false,'not while checks run');
  assert.equal(promoteNow({pr:{...pr,isDraft:false},markReady:true,ready,decision:{stop:'blocked'}}),false);
+});
+
+test('a round that leaves the head unchanged and gets the same problem back is warned once, then the Goal stops stuck',()=>{
+ const failing=pr([run('unit','FAILURE')]),first=goalDecision({entry:ready,pr:failing,round:1});
+ assert.equal(first.resume,true);assert.doesNotMatch(first.message,/pushed nothing/);
+ const same={round:1,head:'abc1234def',signature:first.signature,at:'2026-10-28T10:00:00Z',ended:'2026-10-28T10:20:00Z'};
+ const warned=goalDecision({entry:ready,pr:failing,round:2,rounds:[same]});
+ assert.equal(warned.resume,true);assert.match(warned.message,/^Your last round ended on this same head with this same problem and pushed nothing\./);
+ const stuck=goalDecision({entry:ready,pr:failing,round:3,rounds:[same,{...same,round:2}]});
+ assert.equal(stuck.stop,'stuck');assert.match(stuck.reason,/came back on abc1234 after 2 rounds that left the head unchanged/);
+ // A push in between is progress: the same check failing on a new head is a fresh round.
+ const moved=goalDecision({entry:ready,pr:failing,round:3,rounds:[{...same,head:'0ld0ld0ld'},{...same,head:'0ld0ld0ld',round:2}]});
+ assert.equal(moved.resume,true);assert.doesNotMatch(moved.message,/pushed nothing/);
+ // Kokoro's own reruns are not agent rounds.
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'kokoro'},{...same,retryKeys:['k']}]}).message,first.message);
+});
+
+test('a PR has one round budget across its Goals; past it the Goal stops instead of starting again at round 1',()=>{
+ const failing=pr([run('unit','FAILURE')]);
+ assert.equal(goalDecision({entry:ready,pr:failing,round:1,earlier:14}).resume,true);
+ const d=goalDecision({entry:ready,pr:failing,round:2,earlier:14,rounds:[{round:1,head:'f00f00',signature:'x'}]});
+ assert.equal(d.stop,'budget');assert.match(d.reason,/15 repair rounds across its Goals without reaching ready for review/);
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40}).stop,'rfr','the budget never blocks a PR that is ready');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/earlier:earlierRounds\(run,pr\)/);
+ assert.match(server,/const from=runs\.findLastIndex\(r=>r\.goal\.end\?\.kind==='rfr'\);/,'counted from the last time it was ready for review');
+ assert.match(server,/budget:'Stopped at the PR round budget'/);
+ assert.doesNotMatch(server,/atCap = last\?\.goal\?\.end\?\.kind === 'budget'/,'and a budget stop is not carried on');
+});
+
+test('a saved repair the agent did not push is pushed by Kokoro, even when the agent said nothing is left, and retried once',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
+ assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)continue;/);
+ assert.match(server,/const AGENT_SLOTS=2;/,'and only a few agent rounds run their builds and hooks at once');
+ assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n  let code;try\{code=await once\(/);
+ assert.match(server,/\}finally\{release\(\);\}/);
+ assert.match(resumePrompt({round:2,message:'m'}),/One push meets every gate \(PR maintenance playbook\)/);
+ const book=readFileSync(new URL('../library/playbooks/pr-maintenance.md',import.meta.url),'utf8');
+ assert.match(book,/\*\*One push meets every gate\.\*\*/);assert.match(book,/report outcome `local`, so Kokoro\n   pushes it with the hooks/);
 });

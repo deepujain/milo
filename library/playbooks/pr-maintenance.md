@@ -52,6 +52,16 @@ draft exit, human-review readiness, approval, and merge are distinct outcomes.
    comment: it never sees the reply, which reads as the author talking to
    themselves. Record the disputed finding, its evidence and the remaining gap
    in the run report instead, and leave the PR silent.
+   **One push meets every gate.** Every push restarts CI and every review gate,
+   so a push that settles one finding and leaves the next costs a full cycle.
+   Before each push: update the branch from its base and resolve any conflict;
+   collect every open finding on the head (failed CI, unresolved bot and human
+   threads, review-gate findings) and settle all of them in that push; run the
+   project's local review gates over the full diff, as its adapter names them;
+   and run the checks the change affects. If the push itself fails for a reason
+   outside the change, such as a killed hook or a dropped connection, leave the
+   signed commit clean in its worktree and report outcome `local`, so Kokoro
+   pushes it with the hooks instead of spending a round.
 6. Verify the remote head, author, and the repository's applicable DCO/signature
    requirements using its publication contract. Do not rebase solely to remove
    a behind count or amend a published commit when history rewriting is forbidden.
