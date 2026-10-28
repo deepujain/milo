@@ -1153,8 +1153,10 @@ function pastRounds(run,pr){
  const from=runs.findLastIndex(r=>r.goal.end?.kind==='rfr');
  return runs.slice(from+1).flatMap(r=>r.goal.rounds||[]);
 }
+const dayStart=(now=new Date())=>new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
 function earlierRounds(run,pr){
- return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local).length;
+ const from=dayStart();
+ return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local&&(Date.parse(r.at)||0)>=from).length;
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
@@ -1206,7 +1208,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -2145,6 +2147,8 @@ async function carryOnGoals() {
     const atDraft = last?.goal?.end?.kind === 'draft' && pr.isDraft && exits && last.permissions?.publish;
     // A Goal that ran out of rounds was still moving; a fresh one picks up where it stopped.
     const atCap = last?.goal?.end?.kind === 'cap';
+    // A Goal that used its day of rounds carries on once a new day starts, whenever it stopped.
+    const atBudget = last?.goal?.end?.kind === 'budget' && Date.parse(last.finishedAt || 0) < dayStart(new Date(now));
     // Kokoro's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
     // A saved dependency continues only after its repair is verified on the selected base.
@@ -2153,15 +2157,15 @@ async function carryOnGoals() {
        waits on a fix elsewhere is carried on only when that fix closes. */
     const handed = last?.prNext?.[pr.number], atReview = last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish;
     const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && await dependencyLanded(pr,deps,gh).catch(()=>false);
-    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atSandbox || atReview) || last.carriedOn || last.resumeGoal || now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
+    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview) || last.carriedOn || last.resumeGoal || !atBudget && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: last.direction, continuationMessage: atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: last.direction, continuationMessage: atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `Yesterday's Repair on this PR used its day of rounds without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id;last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atBudget ? 'used its rounds yesterday' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }

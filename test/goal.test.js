@@ -626,17 +626,20 @@ test('a round that leaves the head unchanged and gets the same problem back is w
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'kokoro'},{...same,retryKeys:['k']}]}).message,first.message);
 });
 
-test('a PR has one round budget across its Goals; past it the Goal stops instead of starting again at round 1',()=>{
- const failing=pr([run('unit','FAILURE')]);
+test('a PR has a daily round budget across its Goals; past it the Goal stops and carries on the next day',()=>{
+ const failing=pr([run('unit','FAILURE')]),day=Date.parse('2026-10-28T07:00:00Z');
  assert.equal(goalDecision({entry:ready,pr:failing,round:1,earlier:14}).resume,true);
- const d=goalDecision({entry:ready,pr:failing,round:2,earlier:14,rounds:[{round:1,head:'f00f00',signature:'x'}]});
- assert.equal(d.stop,'budget');assert.match(d.reason,/15 repair rounds across its Goals without reaching ready for review/);
+ const d=goalDecision({entry:ready,pr:failing,round:2,earlier:14,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]});
+ assert.equal(d.stop,'budget');assert.match(d.reason,/15 repair rounds today without reaching ready for review; Kokoro carries it on tomorrow/);
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:14,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-27T23:00:00Z'}]}).resume,true,'a round from yesterday does not count today');
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40}).stop,'rfr','the budget never blocks a PR that is ready');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/earlier:earlierRounds\(run,pr\)/);
+ assert.match(server,/earlier:earlierRounds\(run,pr\),dayStart:dayStart\(\)/);
  assert.match(server,/const from=runs\.findLastIndex\(r=>r\.goal\.end\?\.kind==='rfr'\);/,'counted from the last time it was ready for review');
+ assert.match(server,/&&\(Date\.parse\(r\.at\)\|\|0\)>=from\)\.length;/,'and only today');
  assert.match(server,/budget:'Stopped at the PR round budget'/);
- assert.doesNotMatch(server,/atCap = last\?\.goal\?\.end\?\.kind === 'budget'/,'and a budget stop is not carried on');
+ assert.match(server,/const atBudget = last\?\.goal\?\.end\?\.kind === 'budget' && Date\.parse\(last\.finishedAt \|\| 0\) < dayStart\(new Date\(now\)\);/,'a budget stop carries on once a new day starts');
+ assert.match(server,/\|\| !atBudget && now - Date\.parse\(last\.finishedAt \|\| 0\) > CARRY_DAY\)\) continue;/,'however long ago it stopped');
 });
 
 test('a saved repair the agent did not push is pushed by Kokoro, even when the agent said nothing is left, and retried once',()=>{
