@@ -2025,6 +2025,8 @@ a.dock-action{text-decoration:none}
 .setup-choice{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .setup-choice:has(input:checked){border-color:var(--amethyst);background:var(--amethyst-soft)}
 .setup-choice span{display:grid}.setup-choice small{color:var(--muted)}
+.pause-choices{display:grid;gap:8px;margin:0;padding:0;border:0}.pause-choices .field-label{margin-bottom:2px}
+.setup-choice.is-disabled{opacity:.55;cursor:not-allowed}
 .setup-form .field{margin-bottom:10px}
 .setup-projects{max-height:min(46vh,380px)}
 .setup-projects li{grid-template-columns:1fr}
