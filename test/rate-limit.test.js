@@ -18,3 +18,57 @@ test('an empty bucket pauses until its reset; otherwise it is the secondary limi
   assert.equal(secondary.limit,'secondary');assert.equal(Date.parse(secondary.retryAt),now+SECONDARY_WAIT);assert.match(secondary.message,/no counter/);
   assert.equal(pauseFor(null,{now,error:'API rate limit exceeded'}).limit,'unknown');
 });
+
+import {restCall,restShape,readTtl,createRestLedger,backgroundReads,PR_COST,RESERVE} from '../lib/rate-limit.js';
+const sha='a'.repeat(40),sha2='b'.repeat(40);
+
+test('the REST budget names its calls: GraphQL and the rate_limit read spend none of it',()=>{
+  assert.equal(restCall(['api','repos/o/r/pulls/3/files']),true);
+  assert.equal(restCall(['api','graphql','-f','query=x']),false);
+  assert.equal(restCall(['api','rate_limit']),false);
+  assert.equal(restCall(['pr','view','3']),false);
+  assert.equal(restShape(['api','--paginate',`repos/o/r/commits/${sha}/check-runs?filter=latest`]),'repos/:repo/commits/:sha/check-runs');
+  assert.equal(restShape(['api','repos/o/r/actions/runs/123/jobs?per_page=100']),'repos/:repo/actions/runs/:n/jobs');
+});
+
+test('only reads that cannot change are kept long; live state is always read again',()=>{
+  assert.equal(readTtl(['api',`repos/o/r/compare/${sha}...${sha2}`,'--jq','.x']),24*36e5);
+  assert.equal(readTtl(['api','-H','Accept: application/vnd.github.raw',`repos/o/r/contents/.githooks/pre-commit?ref=${sha}`]),24*36e5);
+  assert.equal(readTtl(['api','repos/o/r/actions/workflows/77']),24*36e5);
+  assert.equal(readTtl(['api','repos/o/r','--jq','.default_branch']),10*60000);
+  for(const live of [['api',`repos/o/r/commits/${sha}/statuses?per_page=100`],['api','repos/o/r/actions/runs/5/jobs'],['api','repos/o/r/compare/main...feature'],
+    ['api','-X','POST','repos/o/r/issues/3/comments','-f','body=hi'],['api','repos/o/r/issues/3/assignees','-f','assignees[]=me'],['api','graphql','-f','query=x']])
+    assert.equal(readTtl(live),0,live.join(' '));
+});
+
+test('the ledger counts Kokoro’s own REST calls over the last hour, by kind',()=>{
+  let t=0;const l=createRestLedger({now:()=>t});
+  l.note(['api','repos/o/r/pulls/1/files']);l.note(['api','repos/o/r/pulls/2/files']);l.note(['api','graphql','-f','q']);
+  assert.equal(l.count(),2);assert.deepEqual(l.top(),[{shape:'repos/:repo/pulls/:n/files',count:2}]);
+  t=36e5+1;assert.equal(l.count(),0);
+});
+
+test('an exhausted REST hour says how much of it was Kokoro’s',()=>{
+  const b=JSON.stringify({resources:{core:{limit:5000,remaining:0,used:5000,reset}}});
+  assert.match(pauseFor(parseRateLimit(b),{now,ours:1200}).message,/Kokoro made 1,200 of them; the rest came from agents/);
+  assert.doesNotMatch(pauseFor(parseRateLimit(body(0)),{now,ours:1200}).message,/Kokoro made/,'GraphQL pauses do not blame REST');
+});
+
+test('background reads keep a reserve and spread the rest until the reset',()=>{
+  const at=(remaining,mins)=>({buckets:[{id:'core',remaining,resetAt:new Date(now+mins*60000).toISOString()}]});
+  assert.equal(backgroundReads(at(RESERVE+PR_COST-1,30),{now}),0,'never into the reserve');
+  assert.equal(backgroundReads(at(0,30),{now}),0);
+  assert.equal(backgroundReads(at(RESERVE+60*PR_COST,60),{now}),1,'one a minute spends it evenly');
+  assert.equal(backgroundReads(at(5000,2),{now}),3,'a reset close by lets it go faster, up to three');
+  assert.equal(backgroundReads(at(RESERVE+400,60),{now}),0,'too little left for the hour waits');
+  assert.equal(backgroundReads(null,{now}),1,'with no reading yet, one');
+});
+
+import {readFileSync} from 'node:fs';
+test('the server paces its sweep, rereads a settled PR only once it moved, and caches what cannot change',()=>{
+  const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(src,/queue\.slice\(0,backgroundReads\(store\.state\.rateLimit\)\)/);
+  assert.match(src,/Date\.parse\(pr\.updatedAt\|\|0\)>Date\.parse\(r\.at\)&&age>5\*60000\|\|age>2\*36e5/);
+  assert.match(src,/const ttl=readTtl\(args\)/);assert.match(src,/restLedger\.note\(args\)/);
+  assert.match(src,/pause\.bucket!=='GraphQL'/,'a REST pause stops REST calls too');
+});

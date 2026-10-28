@@ -33,7 +33,7 @@ import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
-import { parseRateLimit, pauseFor } from './lib/rate-limit.js';
+import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, backgroundReads } from './lib/rate-limit.js';
 import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
@@ -180,15 +180,21 @@ const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1
 let quotaProbe;
 let discovered=null,discovering=null;
 async function readRateLimit(){
-  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
+  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){limits.kokoro={rest:restLedger.count(),top:restLedger.top()};const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
 }
+const restLedger=createRestLedger(),restReads=new Map();
 async function gh(args) {
-  const graphql=args[0]==='pr'||args[1]==='graphql';
-  if(graphql && Date.parse(store.state.syncStatus?.retryAt)>Date.now())throw new Error(store.state.syncStatus.message);
-  try{return await rawGh(args);}catch(error){
+  const graphql=args[0]==='pr'||args[1]==='graphql',rest=restCall(args),pause=store.state.syncStatus;
+  // A paused bucket is not asked again before its reset; GitHub would only refuse.
+  if(Date.parse(pause?.retryAt)>Date.now()&&(graphql||rest&&pause.bucket!=='GraphQL'))throw new Error(pause.message);
+  const ttl=readTtl(args),key=ttl&&args.join('\0'),hit=key&&restReads.get(key);
+  if(hit&&Date.now()-hit.at<ttl)return hit.value;
+  try{restLedger.note(args);const value=await rawGh(args);
+    if(key){if(restReads.size>=2000)restReads.delete(restReads.keys().next().value);restReads.set(key,{at:Date.now(),value});}
+    return value;}catch(error){
     if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
       if(!quotaProbe)quotaProbe=(async()=>{
-        store.state.syncStatus=pauseFor(await readRateLimit(),{error:String(error.stderr||error.message)});store.save();broadcast();
+        store.state.syncStatus=pauseFor(await readRateLimit(),{error:String(error.stderr||error.message),ours:restLedger.count()});store.save();broadcast();
       })().finally(()=>{quotaProbe=null;});
       await quotaProbe;
       throw new Error(store.state.syncStatus.message);
@@ -1598,7 +1604,8 @@ const server = http.createServer(async(req,res)=>{
       const me=(await githubIdentity().catch(()=>'')).toLowerCase(),out={};
       for(const it of (Array.isArray(data.items)?data.items:[]).slice(0,20)){
         const n=Number(it.number),since=Date.parse(it.since);if(!n||!since)continue;
-        const rows=await gh(['api',`repos/${p.repo}/issues/${n}/comments?since=${new Date(since).toISOString()}&per_page=100`,'--jq','[.[]|{login:.user.login,bot:(.user.type=="Bot"),at:.created_at,url:.html_url}]']).then(JSON.parse,()=>null);
+        // Every tab and every reload asks; GitHub is asked once per issue every ten minutes.
+        const rows=await issueNewsMemo(`${p.repo}#${n}@${since}`,()=>gh(['api',`repos/${p.repo}/issues/${n}/comments?since=${new Date(since).toISOString()}&per_page=100`,'--jq','[.[]|{login:.user.login,bot:(.user.type=="Bot"),at:.created_at,url:.html_url}]']).then(JSON.parse)).catch(()=>null);
         if(!rows)continue;
         const fresh=rows.filter(c=>!c.bot&&c.login.toLowerCase()!==me&&Date.parse(c.at)>since);
         out[n]={comments:fresh.length,by:[...new Set(fresh.map(c=>c.login))],url:fresh.at(-1)?.url||''};
@@ -1794,7 +1801,7 @@ function withAsked(pr,asked){
   return add.length?{...pr,reviewRequests:[...(pr.reviewRequests||[]),...add]}:pr;
 }
 /* The same gates for a PR Kokoro does not track, such as one you were asked to review: read-only, nothing is stored. */
-const peerMemo = memo({ ttl:300000 });
+const peerMemo = memo({ ttl:300000 }), issueNewsMemo = memo({ ttl:600000 });
 // The PR's changed file paths, for showing which of them a review opened. Optional: a failure leaves coverage unknown.
 const filesMemo=new Map();
 async function changedFiles(repo,number){
@@ -1838,12 +1845,18 @@ async function sweepReadiness(){
     const settledMerge=pr=>['MERGEABLE','CONFLICTING'].includes(pr.mergeable)&&pr.readiness?.rows?.some(x=>x.id==='merge'&&x.state==='pending');
     // Snapshots from before rows carried counts refresh once so the journey can show them.
     const uncounted=pr=>pr.readiness?.rows?.some(x=>(x.id==='promotion'||x.kind==='gate'&&x.state==='failed')&&!x.tally);
-    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr))return true;return Date.now()-Date.parse(r.at)>(['draft-running','review-running'].includes(r.state)?4:15)*60000;};
+    /* A settled PR is read again only once something happened on it: GitHub moved its updatedAt (a comment, review,
+       label or push), which the GraphQL sync reads for every PR at once. A day with nothing new costs nothing; a safety
+       read every two hours catches what updatedAt misses. */
+    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr))return true;
+      const age=Date.now()-Date.parse(r.at);
+      if(['draft-running','review-running'].includes(r.state))return age>4*60000;
+      return Date.parse(pr.updatedAt||0)>Date.parse(r.at)&&age>5*60000||age>2*36e5;};
     const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
     // Never-checked and changed heads go first, then the stalest, so a new PR is not starved by a long list of open ones.
     const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:2;
     const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
-    for(const pr of queue.slice(0,3)){
+    for(const pr of queue.slice(0,backgroundReads(store.state.rateLimit))){
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
       try{await liveReadiness(pr,false);}catch{}
     }
@@ -2064,7 +2077,7 @@ async function promoteGreenDrafts() {
   if (changed) { store.save(); broadcast(); }
   const now = Date.now();
   for (const pr of store.state.prs.filter(p => p.draftExitAuto)) {
-    if (shuttingDown) return;
+    if (shuttingDown || !backgroundReads(store.state.rateLimit)) return;
     if (pendingChecks(pr).length || failedChecks(pr).length) continue;
     const tried = pr.draftExitTried;
     if (tried?.head === pr.headRefOid && now - Date.parse(tried.at || 0) < DRAFT_RETRY_MS) continue;
