@@ -105,7 +105,8 @@ export function parsePrNext(output,numbers=[]){
   if(!Array.isArray(list))return null;
   const out={};
   for(const item of list){
-    const n=Number(item?.number);if(!numbers.includes(n))continue;
+    // Agents sometimes name the PR by its URL or as "pr" instead of "number".
+    const n=Number(item?.number)||Number(/\/pull\/(\d+)/.exec(String(item?.url||''))?.[1])||Number(String(item?.pr||'').replace(/^#/,''));if(!numbers.includes(n))continue;
     const e={};
     if(PR_OUTCOMES.includes(item.outcome))e.outcome=item.outcome;
     if(PR_NEXTS.includes(item.next))e.next=item.next;

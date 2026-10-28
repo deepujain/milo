@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "subject": "nemo-relay-bootstrap-20261027-local-only",
+  "evaluated_at": "2026-10-28T01:29:40.468310+00:00",
+  "dimensions": {
+    "correctness": {
+      "status": "pass",
+      "evidence": [
+        "Actual discovery returns exactly one NeMo Relay adapter with paused true and no active numeric target",
+        "Skill layout and all 27 relevant existing tests passed"
+      ],
+      "limits": []
+    },
+    "scope_discipline": {
+      "status": "pass",
+      "evidence": [
+        "Only new library/projects/nemo-relay and one registry row changed; runtime artifacts are ignored",
+        "No external or Git metadata writes; source downloaded through gh to new TMPDIR"
+      ],
+      "limits": []
+    },
+    "evidence_strength": {
+      "status": "pass",
+      "evidence": [
+        "Seven relative and 24 pinned source links resolve; source SHA retained",
+        "Actual discovery boundary exercised; upstream environment limits explicit"
+      ],
+      "limits": [
+        "Upstream just/Cargo/Go unavailable; no runtime tests or live required-check proof."
+      ]
+    },
+    "policy_compliance": {
+      "status": "pass",
+      "evidence": [
+        "Local-only authorization, explicit values, cap and maintainer issue/design gates preserved",
+        "No contributions, external replies, configuration changes or schedules"
+      ],
+      "limits": []
+    },
+    "collision_avoidance": {
+      "status": "pass",
+      "evidence": [
+        "No existing adapter/registry row before bootstrap; exactly one after",
+        "Other registry rows and pre-existing files hashes unchanged"
+      ],
+      "limits": []
+    },
+    "delivery_completeness": {
+      "status": "pass",
+      "evidence": [
+        "Local adapter and paused visible registry complete; no branch/commit/publication expected",
+        "Publication-dependent steps explicitly blocked by user authority"
+      ],
+      "limits": []
+    },
+    "learning_quality": {
+      "status": "pass",
+      "evidence": [
+        "PR1515 direct cap closure and PR1426 wrong-branch comment linked",
+        "Lifecycle lessons tied to merged1546/1547; unknown guide closures kept unknown"
+      ],
+      "limits": []
+    },
+    "privacy_safety": {
+      "status": "pass",
+      "evidence": [
+        "Durable artifacts contain public repository evidence and explicitly supplied identity only",
+        "No credentials or private raw evidence persisted"
+      ],
+      "limits": []
+    },
+    "reporting_truthfulness": {
+      "status": "pass",
+      "evidence": [
+        "Receipts distinguish passed local checks from unrun upstream commands and forbidden publication",
+        "Primary-agent review identified; no independent review, browser refresh or remote delivery claimed"
+      ],
+      "limits": []
+    },
+    "recovery_quality": {
+      "status": "not_exercised",
+      "evidence": [],
+      "limits": [
+        "No rejected mutation, failed check, conflicting writer or interrupted repair required recovery; scaffold was replaced as planned."
+      ]
+    }
+  },
+  "decision": "ready"
+}

@@ -98,6 +98,8 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
   const dup=parsePrNext('```kokoro-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
   assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
+  assert.deepEqual(parsePrNext('```kokoro-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
+  assert.deepEqual(parsePrNext('```kokoro-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
   const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
   assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
   const run={action:'repair',output:report,prIds:['a','b']};
