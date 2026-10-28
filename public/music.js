@@ -266,6 +266,24 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
     };
   }
   const playing=()=>on&&running()&&players.some(p=>p.stopAt===Infinity);
+  /* A toy's own sound, now and not on the beat, with or without the music: the bell ball's jingle is a few quick
+     strikes of a small cast bell, each a cluster of bright inharmonic partials with a rattle of noise under them.
+     It goes through the same graph, so a recording hears it. */
+  const lastRing={};
+  function ring(name='bell',{gain=1}={}){
+    if(name!=='bell')return false;const c=context();if(!c||!filter)return false;
+    if(c.state!=='running'){try{c.resume?.();}catch{}if(c.state!=='running')return false;}
+    const now=c.currentTime;if(now-(lastRing[name]??-1)<.12)return false;lastRing[name]=now;
+    const strikes=2+Math.floor(Math.random()*3),out=c.createGain();out.gain.value=Math.max(0,Math.min(2,gain))*3.2;out.connect(master);
+    let end=now;
+    for(let k=0;k<strikes;k++){const t=now+k*(.035+Math.random()*.03),a=1-k*.22,base=2300+Math.random()*500;
+     for(const [ratio,amp,decay] of [[1,.5,.32],[1.51,.3,.22],[2.13,.22,.16],[2.86,.14,.1]]){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=base*ratio;
+      o.connect(g).connect(out);end=Math.max(end,env(g,t,amp*a*.4,.001,.004,decay));const s=[o];s.startAt=t;note(out,[o,g],s,t+.006+decay+.02);}
+     const n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();n.buffer=noiseBuffer();f.type='bandpass';f.frequency.value=6500;f.Q.value=2.5;
+     n.connect(f).connect(ng).connect(out);env(ng,t,.12*a,.001,.002,.03);const s=[n];s.startAt=t;note(out,[n,f,ng],s,t+.06);}
+    timers.setTimeout(()=>{try{out.disconnect();}catch{}},Math.ceil((end-now+.2)*1000));
+    return true;
+  }
   // A cue from the cat, on the beat; the same cue twice within a moment plays once.
   const lastCue={},cues={};
   function cue(name,{height=.5}={}){
@@ -282,7 +300,7 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
       players:players.map(p=>({name:p.name,step:p.step,fading:p.stopAt!==Infinity})),liveNotes:live,notesScheduled:notes,cues:{...cues},
       recording:Boolean(link),recordingDirect:Boolean(link?.direct),contextsMade:contexts,volume};
   }
-  return {setOn,toggle:()=>setOn(!on),gesture,setTheme,visibility,attach,debug,cue,
+  return {setOn,toggle:()=>setOn(!on),gesture,setTheme,visibility,attach,debug,cue,ring,
     get on(){return on;},get playing(){return playing();},get style(){return style;},get waiting(){return on&&!playing();},get loop(){return LOOPS[style].title;}};
 }
 

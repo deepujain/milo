@@ -23,7 +23,6 @@
  --smudge:color-mix(in srgb,var(--ink) 14%,transparent);
  --shadow:3px 4px 0 var(--smudge);
  --shadow-lg:5px 7px 0 var(--smudge),0 12px 30px #2b211814;
- --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='6'%3E%3Cpath d='M0 3q5-4 10 0t10 0' fill='none' stroke='%23e63946' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 [data-style="crayon"][data-theme="dark"]{
  --bg:#1c3a2f;--bg-glow:#2a5242;
@@ -40,7 +39,6 @@
  --smudge:#0000004d;
  --shadow:3px 4px 0 var(--smudge);
  --shadow-lg:5px 7px 0 var(--smudge),0 16px 40px #0006;
- --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='6'%3E%3Cpath d='M0 3q5-4 10 0t10 0' fill='none' stroke='%23ffd166' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 /* Paper: faint blue rules, a red margin and two soft crayon smears. Chalkboard: chalk dust where it was wiped. */
@@ -92,9 +90,8 @@
 }
 @keyframes cr-jiggle{30%{translate:0 -4px;rotate:-8deg}60%{translate:0 1px;rotate:6deg}}
 
-/* Handwritten headings, underlined with a crayon squiggle */
+/* Handwritten headings */
 [data-style="crayon"] :where(h1,h2,h3,h4){font-family:var(--hand);font-weight:700;letter-spacing:0}
-[data-style="crayon"] :is(.page-header h1,.ws-identity h1,.hero h1){text-decoration:underline wavy var(--ruby) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
 [data-style="crayon"] .hero h1 span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--sapphire-ink)}
 [data-style="crayon"] :is(.hero-gem strong,.project-card-stats b){font-family:var(--hand)}
 
@@ -144,7 +141,6 @@
 [data-style="crayon"] :is(.field,.search,.select-pill):is(:focus,:focus-within){border-color:var(--sapphire)}
 [data-style="crayon"] .tabs{border-bottom:2px dashed var(--line-strong)}
 [data-style="crayon"] .tabs [role="tab"]{font-family:var(--hand);font-size:14.5px}
-[data-style="crayon"] .tabs [role="tab"][aria-selected="true"]::after{height:6px;bottom:-4px;border-radius:0;background:var(--squiggle) repeat-x center/20px 6px}
 [data-style="crayon"] .tabs [role="tab"][aria-selected="true"] .icon{color:var(--ruby)}
 [data-style="crayon"] .segmented{border:2px solid var(--line-strong);border-radius:var(--wobble-sm)}
 [data-style="crayon"] .segmented button{font-family:var(--hand)}
