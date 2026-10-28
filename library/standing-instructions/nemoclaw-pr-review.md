@@ -49,7 +49,7 @@ Follow each skill's linked validation contract. Where a NemoClaw skill and this 
 
 A review covers five validations: Full CI, Images, CodeRabbit, PR Advisor, and E2E. Each one is a set of jobs. The review must open and read every job in each set, not only the overall status. For each set, list every job with its result and link, and open the log of every job that did not pass.
 
-**Dashboard stations.** The PR dashboard groups the same evidence as Commit, Push, CI, Images, PR Advisor, CodeRabbit, and E2E, and each station holds many jobs. Commit and Push are the governance jobs (`commit-lint`, `dco-check`, PR title lint) plus the push-triggered runs on the head. Every station must reach its full job count before a verdict: report `<passed>/<total>` per station, and the review is not done while any station is unread.
+**Dashboard stations.** The PR dashboard groups the same evidence as Commit, Push, CI, Images, PR Advisor, CodeRabbit, and E2E, and each station holds many jobs. Commit and Push are the governance jobs (`commit-lint`, `dco-check`, PR title lint) plus the push-triggered runs on the head. Every station must reach its full job count before a verdict: report `<passed>/<total>` per station, and the review is not done while any station is unread. Station counts and governance jobs belong in the private presentation; the posted body gives one line per gate with its run link and the CI total.
 
 **Rules for all five**
 
@@ -143,6 +143,7 @@ A job counts only if it ran its tests and finished on this head. These do not co
 - Check who wrote a waiver; "<name> confirmed" may be the author approving their own deferral.
 - Validate deferrals against repository rules. In NemoClaw, ordinary code PRs may defer only `docs/**`, `fern/docs.yml`, and `fern/assets/**` to the post-merge docs workflow; other sources (for example `ci/platform-matrix.json`) must change in the same PR.
 - Agree or disagree with each disposition explicitly, and ask for a tracking issue for deferred behavior.
+- When a deferral says a job cannot run before merge, read the workflow's dispatch and credential guards to check that premise. If another path may work (for example a same-repo branch dispatch), raise it as Optional rather than blocking.
 
 **Author preferences**
 - When an author asks for blocking feedback only, post must-fix findings and approval gates only. Drop Optional, Nit, and FYI from the body and inline comments, and keep them in the private summary.
@@ -153,8 +154,8 @@ APPROVE when all hold on the exact head:
 - Required status checks pass.
 - "Require no Advisor blockers" is green, or every P0/P1 is resolved or soundly dispositioned under repository policy.
 - CI, CodeRabbit, Advisor, and the important E2E jobs all ran on the latest commit sent for review.
-- CodeRabbit completed on the head, and every unresolved finding was reassessed against the head and is fixed or not applicable.
-- Every recommended E2E job was dispatched on this head and passed with the commit-to-image chain. A red job is acceptable only when triage shows it is non-blocking or also fails on main, with the reason recorded.
+- CodeRabbit completed on the head, and every unresolved finding was reassessed against the head and is fixed or not applicable. An incremental skip ("No files to review") counts as covered when CodeRabbit's last full review covers every PR-changed file and the later commits are merges of main that do not touch those files.
+- Every recommended E2E job was dispatched on this head and passed with the commit-to-image chain. A red job is acceptable only when triage shows it is non-blocking or also fails on main, with the reason recorded. A job deferred under a maintainer exception also satisfies this when you judge the exception sound on its merits, it is scoped to this head, and it records the post-merge run and holds; say you agree in the body and keep the holds in the next step.
 - Every failed Advisor job or finding is triaged as non-blocking, or as also present on main, with the reason recorded.
 - The code trace finds no regression.
 - As the maintainer, you would merge it as it stands.
@@ -163,7 +164,7 @@ REQUEST_CHANGES when a valid Advisor P0/P1 blocker exists, a CI or E2E failure i
 
 A no to "would you merge it?" is never an approval, and a yes never overrides a rule above: REQUEST_CHANGES when the reason is a defect or the wrong approach, COMMENT when it is scope, fit, upkeep or a missing test or doc the author can add.
 
-COMMENT when the code is fine but approval waits on a gate (draft state, E2E, Advisor, another reviewer); when any of CI, CodeRabbit, Advisor, or important E2E evidence is on an older commit; or when any required E2E job was never dispatched, was blocked before runtime, or lacks the commit-to-image chain.
+COMMENT when the code is fine but approval waits on a gate (draft state, E2E, Advisor, another reviewer); when any of CI, CodeRabbit, Advisor, or important E2E evidence is on an older commit; or when any required E2E job was never dispatched, was blocked before runtime, or lacks the commit-to-image chain, and no sound maintainer exception covers it.
 
 ## Presentation to the user (private)
 
@@ -213,13 +214,14 @@ Thanks for <specific thing the PR does well>. <One or two sentences on what is s
 
 **Verified on `<sha>`:**
 
-- Core CI: [passed](<url>). <coverage>.
-- Required status checks (`<names>`): passed.
-- Managed images: [passed](<url>).
-- E2E: [passed](<url>). <jobs>.
-- PR Review Advisor: [passed](<url>). <n> of 9 specialists clear.
-- Security, docs, governance: passed.
-- In total, <n> succeeded, <n> skipped, <n> failed.
+- **Problem:** <the reported bug as it exists on current main, with file:line and the failing run or issue link>.
+- **Fix:** <what the change does at file:line, and what it leaves unchanged>.
+- **Tests:** <what the new tests assert, not only that they pass>.
+- **CI:** [<run id>](<url>) has <n> succeeded, <n> skipped and <n> failed. Required checks (`<names>`) passed.
+- **Images, Security and Self-Hosted:** <one line with run links>.
+- **PR Review Advisor:** [<run id>](<url>) ran on `<sha>`. <n> of 9 specialists clear.
+- **E2E:** <jobs> passed in [<run id>](<url>).
+- **CodeRabbit:** <completed on `<sha>`, or skipped with no new files, and what its last full review covered>.
 
 **Not yet satisfied / gates pending**
 
@@ -229,7 +231,7 @@ Thanks for <specific thing the PR does well>. <One or two sentences on what is s
 - CodeRabbit: <"Please reassess this finding against the current commit." for each failed check or unresolved finding, with its link>.
 - <Draft state or other external gates.>
 
-<Next step: "Once these are addressed and E2E and Advisor are green on the new head, please re-request review.">
+**Next step:** <"Once these are addressed and E2E and Advisor are green on the new head, please re-request review." For LGTM with a post-merge hold: what to run after merge and what stays held until it passes.>
 ```
 
 Re-review approval:
@@ -260,6 +262,7 @@ FYI: <context only, no action expected>.
 
 - Open with "Thanks for ...". Direct, courteous, explain why, propose a fix.
 - Severity labels: none means must fix; otherwise "Optional:", "Nit:", "FYI:".
+- Start each Verified bullet with a bold label (**Problem:**, **CI:**, **E2E:**). Leave branch freshness out of the body unless you are asking for an update.
 - Cite exact files, lines, SHAs, and run links. Link every PR, issue, and run.
 - Separate verified facts from inferences; say when a finding comes from code tracing and was not run.
 - No em dashes.
