@@ -219,7 +219,7 @@ test('an agent turn that changed no code is named for what it did, and a dispatc
   assert.match(laps, /const e2e=\[\.\.\.\(l\.spans\?\.e2e\|\|\[\]\),\.\.\.\(l\.e2eSpan\|\|\[\]\)\]\.sort/, 'dispatched E2E is not merged into the PR\'s own E2E checks');
   assert.match(app, /const state=\(GATE_STATE\[m\.state\]\|\|'run'\)==='run'&&fail>0\?'fail':GATE_STATE\[m\.state\]\|\|'run';/, 'a failed job fails a run that is still running, on the chip as in the round');
   assert.match(app, /\.map\(s=>s&&s\.open&&e2eOf\(l\)==='failed'\?\{\.\.\.s,tone:'fail'\}:s\)/, 'and on its bar');
-  assert.match(app, /seg\(s,s\.to!=null&&'fail' in s\?s\.fail\?'fail':'pass':TL_TONE\[e2eOf\(l\)\]\|\|'none',\{k:'e2e',oid:l\.oid,label:s\.suite\?'E2E suite':'E2E checks'\}\)/, 'each E2E bar has its own result and says whether it is the PR\'s checks or the dispatched suite');
+  assert.match(app, /seg\(s,s\.to!=null&&'fail' in s\?s\.fail\?'fail':'pass':TL_TONE\[e2eOf\(l\)\]\|\|'none',\{k:'e2e',oid:l\.oid,label:s\.suite\?'E2E suite':'E2E checks',fill:fillOf\(l,'e2e',s\)\}\)/, 'each E2E bar has its own result and says whether it is the PR\'s checks or the dispatched suite');
 });
 test('a PR whose same failure came back three rounds running is shown as looping, with a way to stop its Goal', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');

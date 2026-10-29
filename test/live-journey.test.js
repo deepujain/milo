@@ -305,6 +305,25 @@ test('the replay flies straight past stations the project does not have', async 
   assert.match(app,/if\(jlHidden\.has\(b\)&&next\[0\]===b&&!orbit&&!next\[2\]\)legs\.splice\(k-1,2,\[a,next\[1\],false,next\[3\],next\[4\]\?\?x\]\)/,'no stop at a hidden Images, PR Advisor, CodeRabbit or E2E between CI and Approval');
 });
 
+test('a failed timeline bar fills red by its failed share of the checks that ran, with no stop mark after it', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  const {lapTotals}=await import('../lib/laps.js');
+  assert.ok('ci' in lapTotals([]),'each push records how many checks ran per station');
+  assert.match(app,/return n>0&&t>0\?Math\.min\(100,n\/t\*100\):1;/,'the red share is failed over what ran, a sliver when no count is on record');
+  assert.match(app,/filter\(c=>!\/:verdict\$\/\.test\(c\.id\|\|''\)\),t=cats\.reduce\(\(n,c\)=>n\+laneSize\(c\),0\),n=laneCount\(cats,'fail','failed'\)/,'the head counts as its station does: PR Advisor 1 of 9 reviewers, not the whole bar');
+  assert.match(app,/\$\{tlFill\(s\)\}<b class="jl-rg-bar">/);
+  assert.doesNotMatch(app,/class="jl-rg-stop|class="jl-tl-stop/,'the bar\'s own fill shows the failure');
+  assert.doesNotMatch(css,/\.k-(rabbit|e2e)\{--tl-c:#(ea580c|c026d3)/,'station colors stay clear of the failure red');
+});
+
+test('CodeRabbit reads the same on its station and the timeline: shown once it reviewed, a minor thread is advice on both', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\[JS\.e2e,JS\.rabbit\]\.includes\(i\)/,'the station shows what CodeRabbit finished on this head before the orb gets there');
+  assert.match(app,/const TL_RABBIT=\{fail:'failed',warn:'partial',pass:'passed'\}/);
+  assert.match(app,/laps=d\.laps\.map\(l=>tlHeadRabbit\(pr,l\)\)/,'the head takes CodeRabbit\'s result from its station lanes');
+  assert.match(app,/k==='rabbit'\?\(l\?\.stations\?\.rabbit==='partial'\?0:l\?\.findings\)/,'a round does not count advice as a CodeRabbit failure');
+});
+
 test('the failing PR action bar stays put instead of popping up on every refresh', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const same=liveDockKey===key;cur\?\.remove\(\);liveDockKey=key;[\s\S]{0,140}if\(same\)document\.querySelector\('\.live-dock'\)\?\.classList\.add\('settled'\);/,'a re-render of the same bar skips the slide-in');

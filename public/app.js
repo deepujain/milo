@@ -4468,6 +4468,7 @@ function churnSplit(laps,me){
    push was the head, so idle stretches, when neither an agent nor GitHub worked, line up across rows. */
 const TL_ROWS=[[JS.change,'agent'],[JS.ci,'ci'],[JS.images,'images'],[JS.review,'advisor'],[JS.ready,'ready'],[JS.rabbit,'rabbit'],[JS.e2e,'e2e']];
 const tlGroup=t=>t==='wait'||t==='wrap'?t:'work';
+const tlFill=s=>s.fill>0?`<i class="jl-tl-fill" style="width:${+s.fill.toFixed(1)}%"></i>`:'';
 const TL_TONE={passed:'pass',failed:'fail',running:'run',resolved:'resolved',partial:'warn'},TL_WORD={wrap:'wrapped up after the push',pass:'passed',fail:'failed',run:'running',resolved:'resolved',warn:'partly run',none:'no result',agent:'worked',wait:'paused',draft:'draft',ready:'ready'};
 const tlDur=ms=>{if(!(ms>0))return '0m';const m=Math.round(ms/6e4);return m<60?`${Math.max(1,m)}m`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;};
 const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
@@ -4632,11 +4633,17 @@ function headLap(pr,d){
  if(!d||d.laps?.length||!prStarts(pr).length)return d;
  return {...d,laps:[{oid:pr.headRefOid||'',title:pr.title,at:d.since||new Date(prStarts(pr)[0].a).toISOString(),before:true}]};
 }
+// On the head, CodeRabbit's result is its station's: a minor open thread is advice there, so it is advice here too.
+const TL_RABBIT={fail:'failed',warn:'partial',pass:'passed'};
+function tlHeadRabbit(pr,l){
+ const lanes=!pr.issue&&l.oid===pr.headRefOid&&l.stations?.rabbit?gateLanes(pr,JS.rabbit):[],t=lanes.length?TL_RABBIT[laneTone(lanes)]:null;
+ return t?{...l,stations:{...l.stations,rabbit:t}}:l;
+}
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):headLap(pr,lapsFor(pr));if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  // A landed PR's timeline ends where it landed: nothing runs on past it and the view stops following the clock.
  const endAt=!pr.issue&&landed(pr)?Date.parse(landedAt(pr)):NaN,done=Number.isFinite(endAt);
- const now=done?endAt:Date.now(),laps=[...d.laps].sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
+ const now=done?endAt:Date.now(),laps=d.laps.map(l=>tlHeadRabbit(pr,l)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
  const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...(/^https:\/\/github\.com\//.test(s.url||'')&&{url:s.url}),...extra}:null;};
  // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
@@ -4644,7 +4651,16 @@ function jlTimeline(pr,run=null){
  const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
  // A station still running on the head is already failed once one of its checks has, as its station says.
  const failing=new Set(pr.issue?[]:ownChecks(pr).filter(c=>['failed','blocked'].includes(checkState(c))).map(hostedStation));
- const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid})).map(s=>s&&s.open&&l.oid===pr.headRefOid&&failing.has(k)?{...s,tone:'fail'}:s)),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks'})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
+ /* How much of a failed bar is red: on the head, the failed share of its station's lanes, counted as the station counts
+    them (PR Advisor's reviewers without the verdict); on an earlier push, its failed checks out of those that ran. A
+    failure with no count on record is a sliver. */
+ const islands=pr.issue?{}:prIslands(pr),TL_AT={ci:JS.ci,images:JS.images,advisor:JS.review,rabbit:JS.rabbit,e2e:JS.e2e};
+ const share=k=>{const cats=(islands[TL_AT[k]]||[]).filter(c=>!/:verdict$/.test(c.id||'')),t=cats.reduce((n,c)=>n+laneSize(c),0),n=laneCount(cats,'fail','failed');return n&&t?[n,t]:null;};
+ const fillOf=(l,k,s)=>{const spans=l.spans?.[k]||[],mine=spans.some(x=>x.fail)?s.fail:s===spans.at(-1),head=l.oid===pr.headRefOid,now=head&&share(k);
+  if(!mine||!now&&(k==='e2e'?e2eOf(l):l.stations?.[k])!=='failed'&&!(head&&failing.has(k)))return 0;
+  const [n,t]=now||[l.fails?.[k],l.totals?.[k]];
+  return n>0&&t>0?Math.min(100,n/t*100):1;};
+ const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid,fill:fillOf(l,k,s)})).map(s=>s&&s.open&&l.oid===pr.headRefOid&&failing.has(k)?{...s,tone:'fail'}:s)),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks',fill:fillOf(l,'e2e',s)})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
 /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
@@ -4788,7 +4804,7 @@ function jlTimeline(pr,run=null){
   return `<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k} merged" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(`${s.parts.length} ${what} runs: ${tones}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}\nZoom in to see each one.`)}">${s.tone!=='wait'?`${icon(JOURNEY_STATIONS[stationOf(k)][0])}<span>${w*z>2.4?`×${s.parts.length}`:''}</span>`:''}</i>`;}
   const at=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[at][1],text=w*z>7?`${what} ${tlDur(s.b-s.a)}`:w*z>2.4?'':null;
   const tag=s.url?'a':'i',link=s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:'',open=s.url?`\nClick to open it on GitHub${s.tone==='fail'?', at the failed run':''}.`:'';
-  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label&&k==='agent'&&s.label!=='hooks'?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
+  return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${link} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc((s.label&&k==='agent'&&s.label!=='hooks'?`${what} #${pr.number}${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:tip(k,r,s))+open)}">${tlFill(s)}${text!=null&&s.tone!=='wait'?`${icon(JOURNEY_STATIONS[at][0])}${text?`<span>${esc(text)}</span>`:''}`:''}</${tag}>`;};
  /* Each check run on a push branches from that push's marker to where the run starts, so a glance shows every check
     started after the push and ran on that commit. Lane geometry follows the .jl-tl-seg and .jl-tl-sha rules. */
  const TL_LANE_PX=16,links=(r,items,count)=>r.pushes.filter(p=>p.l.oid).flatMap(p=>{const px=x(p.at),mid=(count*TL_LANE_PX+22)/2;return items.filter(it=>it.k!=='agent'&&(it.s.oid||it.s.parts?.[0]?.oid)===p.l.oid&&it.l>px).map(it=>{
@@ -4822,11 +4838,9 @@ function jlTimeline(pr,run=null){
    const reach=j<mid?Math.min(...g.map(y)):Math.max(...g.map(y));
    return `<i class="jl-rg-thru k-${k}" style="left:${b.x}%;${j<mid?`top:${reach}px;bottom:0`:`top:0;height:${reach}px`}"></i>`;}).join('');
   const cell=(r,k,j)=>{const segs=packed(r,k),n=Math.max(1,...segs.map(s=>s.lane+1));
-   const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%;top:${pushY(r,at(r,p.at))}px" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';
-   const stops=r.stops.filter(st=>st.k===k).map(st=>`<i class="jl-rg-stop${st.past?' past':''}" style="left:${at(r,st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}${st.why?`\n${st.why}`:''}`)}"></i>`).join('');
-   return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
+   const pushes=k==='agent'?r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-rg-push tone-${ciTone(p.l)}" style="left:${at(r,p.at)}%;top:${pushY(r,at(r,p.at))}px" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"></i>`).join(''):'';   return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
     // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
-    return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${links(r,j,k)}${pushes}${stops}</div>`;};
+    return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}">${tlFill(s)}<b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${links(r,j,k)}${pushes}</div>`;};
   const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle${b-a>TL_IDLE_FOLD?' folded':''}" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}${b-a>TL_IDLE_FOLD?'\nDrawn shorter than it was, so the work around it stays readable.':''}`)}">${b-a>TL_IDLE_FOLD?`<span>${tlDur(b-a)}</span>`:''}</i>`).join('')}</div>`;
   // Each round's header says what its agent is doing, or did, and how its checks went.
   const plain=t=>String(t||'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[`*]/g,'').replace(/\s+/g,' ').trim();
@@ -4843,10 +4857,10 @@ function jlTimeline(pr,run=null){
   const lapOf=new Map(laps.map(l=>[l.oid,l]));
   const tally=r=>{const out=new Map();for(const [k,c] of Object.entries(r.cells)){if(['agent','ready'].includes(k))continue;const segs=c.filter(s=>!s.open&&!s.point&&s.oid).sort((p,q)=>p.a-q.a),oid=segs.at(-1)?.oid;if(!oid)continue;
     const l=lapOf.get(oid),mine=segs.filter(s=>s.oid===oid),failed=mine.filter(s=>s.tone==='fail').length;
-    const n=k==='rabbit'?l?.findings:k==='e2e'?l?.e2e?.failed:k==='advisor'?failed:l?.fails?.[k];out.set(k,Math.max(failed?1:0,Number.isFinite(n)?n:failed));
+    const n=k==='rabbit'?(l?.stations?.rabbit==='partial'?0:l?.findings):k==='e2e'?l?.e2e?.failed:k==='advisor'?failed:l?.fails?.[k];out.set(k,Math.max(failed?1:0,Number.isFinite(n)?n:failed));
     (r.units||={})[k]=!Number.isFinite(n)||k==='advisor'?'runs':k==='rabbit'?'findings':k==='e2e'?'jobs':'checks';}
    const pushed=Object.values(r.cells).flat().filter(s=>s.oid&&!s.open).sort((p,q)=>p.a-q.a).at(-1)?.oid,l=lapOf.get(pushed);
-   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){out.set('rabbit',l.findings);(r.units||={}).rabbit='findings';}
+   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
    else if(!out.has('rabbit')&&l&&l.findings==null)r.unreviewed=true;
    return out;};
   const tallies=new Map(rows.map(r=>[r,tally(r)]));
@@ -4894,9 +4908,7 @@ function jlTimeline(pr,run=null){
       ${links(r,items,count)}
       ${items.map(it=>runSeg(r,it)).join('')}
       ${r.pushes.filter(p=>p.l.oid).map(p=>`<i class="jl-tl-sha tone-${ciTone(p.l)} ${p.l.oid===pr.headRefOid?'head':''}" style="left:${x(p.at)}%" title="${esc(`${p.l.oid.slice(0,7)} pushed ${tlClock(p.at)}${p.l.oid===pr.headRefOid?' (head)':''}\n${p.l.title||''}`)}"><b>${esc(p.l.oid.slice(0,7))}</b></i>`).join('')}
-      ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}
-      ${r.stops.map(st=>`<i class="jl-tl-stop${st.past?' past':''}" style="left:${x(st.at)}%" title="${esc(`${st.label} on ${st.oid.slice(0,7)} at ${tlClock(st.at)}, during ${roundName(r)}${roundRun(r)?` (${roundRun(r)})`:''}${st.why?`\n${st.why}`:''}`)}"><b>${esc(st.label)}</b></i>`).join('')}
-     </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
+      ${ready.map(s=>`<i class="jl-tl-pt" style="left:${x(s.a)}%" title="${esc(`Left draft ${tlClock(s.a)}: ready for review`)}"><b>ready</b></i>`).join('')}     </div>`;}).join('')}${more?'<i class="jl-tl-more-pad"></i>':''}
     <div class="jl-tl-axis">${ticks.map(t=>`<span class="${x(t)*z<4?'edge-l':x(t)*z>100*z-4?'edge-r':''}" style="left:${x(t)}%">${tlClock(t)}</span>`).join('')}</div>
     ${done?`<i class="jl-tl-now landed" style="left:${x(now)}%" title="${esc(`Landed ${tlClock(now)}`)}"><b>Landed ${esc(tlClock(now))}</b></i>`:`<i class="jl-tl-future" style="left:${x(now)}%" title="Ahead of now"></i>${ticks.filter(t=>t>now).map(t=>`<i class="jl-tl-future-tick" style="left:${x(t)}%"></i>`).join('')}
     <i class="jl-tl-now" style="left:${x(now)}%" title="Now"></i>`}<i class="jl-tl-veil"></i><i class="jl-tl-playhead"></i>
@@ -5420,7 +5432,8 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
  if(!flight&&!replay)jlSetLit(root,jlFrac(node));
  // A later station already known to fail or pass (changes requested at Approval while E2E runs) shows its verdict too.
  // Dispatched E2E run on the head on their own, so a set that finished shows its result while the orb waits earlier.
- const e2eDone=i=>isLive&&i>node&&i===JS.e2e&&(e2eFailedEarlier(f.islands?.[i])||(f.islands?.[i]||[]).some(c=>!c.stale&&['pass','fail'].includes(c.state))&&!(f.islands[i]).some(c=>c.state==='run'));
+ // E2E and CodeRabbit run on GitHub beside CI, so what they finished on this head shows before the orb gets there.
+ const e2eDone=i=>isLive&&i>node&&[JS.e2e,JS.rabbit].includes(i)&&(i===JS.e2e&&e2eFailedEarlier(f.islands?.[i])||(f.islands?.[i]||[]).some(c=>!c.stale&&(i===JS.rabbit?['pass','fail','warn']:['pass','fail']).includes(c.state))&&!(f.islands[i]).some(c=>c.state==='run'));
  const fact=i=>i>=(f.before||0)&&(i<=litTo||isLive&&f.subTones?.[i]&&i===JS.review||e2eDone(i)||isLive&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i))&&!(i===node&&i===JS.ci)?f.subs?.[i]||'':'';
  // A station's lanes open only when it is clicked; loading or refreshing the page never opens them.
  const visit=(r,i,o={})=>clicked&&f.islands?.[i]?.length?jlIsland(r,f.islands[i],{num:f.num,station:i,...o}):0,visitMs=i=>clicked?islandMsFor(f.islands?.[i]):0;
@@ -5447,7 +5460,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const before=i<(f.before||0);el.classList.toggle('before',before);
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
   const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
-  const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]:groupTone==='pass'||groupTone==='fail'?groupTone:null;
+  const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]||(i===JS.rabbit?laneTone(f.islands[i]):null):groupTone==='pass'||groupTone==='fail'?groupTone:null;
   el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
   el.classList.toggle('ahead-fail',ahead==='fail');el.classList.toggle('tone-amethyst',isLive&&i===node&&lanesRunning(f.islands?.[i]));
   const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
