@@ -6,11 +6,11 @@ import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} fro
 import {runContext} from './lib/run-context.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {parseShortlist,requirePrioritySource} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {goalDecision,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {goalDecision,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
@@ -34,7 +34,7 @@ import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
-import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, backgroundReads } from './lib/rate-limit.js';
+import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
 import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
@@ -181,17 +181,23 @@ const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1
 let quotaProbe;
 let discovered=null,discovering=null;
 async function readRateLimit(){
-  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){limits.kokoro={rest:restLedger.count(),top:restLedger.top()};const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
+  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){limits.kokoro={rest:restLedger.count(),top:restLedger.top(),graphql:graphqlLedger.count(),graphqlTop:graphqlLedger.top()};const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
 }
-const restLedger=createRestLedger(),restReads=new Map();
+const restLedger=createRestLedger(),graphqlLedger=createRestLedger({match:graphqlCall,shape:graphqlShape}),restReads=new Map(),PINNED_TTL=24*36e5,pinnedFile=join(dataDir,'rest-pinned.json');
+/* What a commit or blob hash names never changes, so those reads outlive a restart; the rest are read again. */
+try{for(const [k,v] of JSON.parse(readFileSync(pinnedFile,'utf8')))if(Date.now()-v.at<PINNED_TTL)restReads.set(k,v);}catch{}
+let pinnedDirty=false;
+setInterval(()=>{if(!pinnedDirty)return;pinnedDirty=false;let bytes=0;
+  const keep=[...restReads].filter(([k,v])=>readTtl(k.split('\0'))>=PINNED_TTL&&Date.now()-v.at<PINNED_TTL).reverse().filter(([,v])=>(bytes+=String(v.value).length)<2e7);
+  void writeFile(pinnedFile,JSON.stringify(keep.reverse())).catch(()=>{});},60000).unref();
 async function gh(args) {
   const graphql=args[0]==='pr'||args[1]==='graphql',rest=restCall(args),pause=store.state.syncStatus;
   // A paused bucket is not asked again before its reset; GitHub would only refuse.
   if(Date.parse(pause?.retryAt)>Date.now()&&(graphql||rest&&pause.bucket!=='GraphQL'))throw new Error(pause.message);
   const ttl=readTtl(args),key=ttl&&args.join('\0'),hit=key&&restReads.get(key);
   if(hit&&Date.now()-hit.at<ttl)return hit.value;
-  try{restLedger.note(args);const value=await rawGh(args);
-    if(key){if(restReads.size>=2000)restReads.delete(restReads.keys().next().value);restReads.set(key,{at:Date.now(),value});}
+  try{restLedger.note(args);graphqlLedger.note(args);const value=await rawGh(args);
+    if(key){if(restReads.size>=2000)restReads.delete(restReads.keys().next().value);restReads.set(key,{at:Date.now(),value});if(ttl>=PINNED_TTL)pinnedDirty=true;}
     return value;}catch(error){
     if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
       if(!quotaProbe)quotaProbe=(async()=>{
@@ -1170,7 +1176,7 @@ function pastRounds(run,pr){
 const dayStart=(now=new Date())=>new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
 function earlierRounds(run,pr){
  const from=dayStart();
- return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local&&(Date.parse(r.at)||0)>=from).length;
+ return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
@@ -2198,7 +2204,7 @@ async function carryOnGoals() {
     // A Goal that ran out of rounds was still moving; a fresh one picks up where it stopped.
     const atCap = last?.goal?.end?.kind === 'cap';
     // A Goal that used its day of rounds carries on once a new day starts, whenever it stopped.
-    const atBudget = last?.goal?.end?.kind === 'budget' && Date.parse(last.finishedAt || 0) < dayStart(new Date(now));
+    const atBudget = last?.goal?.end?.kind === 'budget' && (Date.parse(last.finishedAt || 0) < dayStart(new Date(now)) || earlierRounds({ id: null }, pr) < PR_ROUND_BUDGET);
     // Kokoro's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
     const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
     // A saved dependency continues only after its repair is verified on the selected base.
@@ -2215,7 +2221,7 @@ async function carryOnGoals() {
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: last.direction, continuationMessage: atLaunch ? `This PR was opened as a draft by a launch that opened ${last.prIds.length} PRs at once. Carry it to ready for review: read every failed job's log and every open finding on the current head, repair them in one batch, and mark it ready for review once every station before review is green.` : atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `Yesterday's Repair on this PR used its day of rounds without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+        direction: last.direction, continuationMessage: atLaunch ? `This PR was opened as a draft by a launch that opened ${last.prIds.length} PRs at once. Carry it to ready for review: read every failed job's log and every open finding on the current head, repair them in one batch, and mark it ready for review once every station before review is green.` : atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `The previous Repair on this PR stopped at its daily round budget without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
       run.carriedFrom = last.id;if (atLaunch) last.carriedPRs = [...(last.carriedPRs || []), pr.id]; else last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
       event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atLaunch ? 'opened it with other PRs' : atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atBudget ? 'used its rounds yesterday' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }

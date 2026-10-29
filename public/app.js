@@ -97,10 +97,10 @@ startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
- home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
- line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
+ home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
+ line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
  // The line the PR reads in Live: what its running agent is doing, else the PR row's status.
- read:id=>{if(String(id).startsWith('rj:')){const e=rjEntry(id.slice(3));return e?`${e.badge||`#${e.num}`} ${document.querySelector(`[data-rj="${CSS.escape(id.slice(3))}"] .jl-caption h3`)?.textContent||''}`.trim():'';}const r=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
+ read:id=>{if(String(id).startsWith('rj:')){const e=rjEntry(id.slice(3));return e?`${e.badge||`#${e.num}`} ${document.querySelector(`[data-rj="${CSS.escape(id.slice(3))}"] .jl-caption h3`)?.textContent||''}`.trim():'';}const r=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
 // from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
 const audioContext=sharedContext(window);
@@ -138,7 +138,8 @@ function apiPumpkin(f,pause){
 function apiBudget(){
  const pause=state.syncStatus?.kind==='rate-limit'&&Date.parse(state.syncStatus.retryAt)>Date.now()?state.syncStatus:null;
  const buckets=(state.rateLimit?.buckets||[]).filter(b=>b.id!=='search'),gql=buckets.find(b=>b.id==='graphql'),rest=buckets.find(b=>b.id==='core');
- const tip=[...buckets.map(b=>`${b.name}: ${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} left${b.resetAt?`, resets ${clock(b.resetAt)}`:''}`),pause?.message||'',state.rateLimit?.at?`Read ${relative(state.rateLimit.at)}.`:''].filter(Boolean).join('\n');
+ const k=state.rateLimit?.kokoro,most=(label,n,top)=>n&&top?.length?`Kokoro's ${label} calls in the last hour: ${n.toLocaleString()}. Most: ${top.slice(0,4).map(t=>`${t.shape} ${t.count}`).join(', ')}`:'';
+ const tip=[...buckets.map(b=>`${b.name}: ${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} left${b.resetAt?`, resets ${clock(b.resetAt)}`:''}`),most('GraphQL',k?.graphql,k?.graphqlTop),most('REST',k?.rest,k?.top),pause?.message||'',state.rateLimit?.at?`Read ${relative(state.rateLimit.at)}.`:''].filter(Boolean).join('\n');
  if(!buckets.length&&!pause)return '';
  const low=[...buckets].sort((a,b)=>a.remaining/a.limit-b.remaining/b.limit)[0];
  const tone=pause?'ruby':meterTone(low.remaining/low.limit);
@@ -169,7 +170,7 @@ function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||
 
 const ACTIONS={
  status:{label:'Reload',icon:'scan',desc:'Read live checks, reviews and blockers.',readOnly:true},
- repair:{label:'Repair',icon:'wrench',desc:'Repair each PR until it is ready for review: every check green and nothing left for a reviewer. Each round fixes every failure in one commit and push, waits for the checks, and goes again. Several PRs run in parallel, one agent each.'},
+ repair:{label:'Repair',icon:'wrench',desc:'Takes each PR to ready for review: every station green.'},
  // Repair on a PR runs as the per-PR loop, whose runs are named goal; earlier runs keep that name.
  goal:{label:'Repair',icon:'wrench',desc:'Repair the PR until it is ready for review.'},
  autopilot:{label:'Autopilot',icon:'zap',desc:'Take one PR through review, repair and checks, and land it only if you allow.'},
@@ -186,7 +187,7 @@ const ACTIONS={
  discover:{label:'Triage',icon:'search',desc:'Check open issues for work you can take. Read-only.'},
  review:{label:'Local review',icon:'eye'},deep:{label:'Deep review',icon:'sparkles'},fix:{label:'Local repair',icon:'wrench'}
 };
-const PR_ACTIONS=['repair','autopilot','chain','evidence','explain','status','learn'];
+const PR_ACTIONS=['repair','autopilot','chain','explain','learn'];
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
 const runState=run=>{const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
@@ -616,7 +617,7 @@ function projectsPage(){
  <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Take the selected projects off the dashboard. Nothing about them changes.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
-const HOME_BATCH=['status','repair','learn','topup'];
+const HOME_BATCH=['repair','learn','topup'];
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
 }
@@ -1243,18 +1244,6 @@ function actionDock(p,selected){
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
-function standingChoices(p,action){
- const repo=String(p?.repo||'').toLowerCase();
- return (state.standing||[]).filter(s=>(!s.repos||s.repos.includes(repo))&&(!s.commands||s.commands.includes(action)));
-}
-function standingSection(action,p,picked){
- if(!['repair','goal','autopilot','status'].includes(action)||!state.capabilities?.standing)return '';
- const choices=standingChoices(p,action),value=picked??choices[0]?.id??'none',current=choices.find(s=>s.id===value);
- return `<section class="dialog-section"><label class="field-label" for="action-standing-button">Standing instructions</label>
-  ${themedPick({id:'action-standing',name:'standing',change:'standingPick',label:'Standing instructions',value,wide:true,options:[...choices.map(c=>({value:c.id,label:c.label})),{value:'none',label:'None'}]})}
-  <p class="hint">${action==='status'?'Every Reload asks for this report. It stays read-only and never resumes stopped work.':'The agent keeps working through the PR lifecycle on its own until the work is done or only you can unblock it. It stays inside the run’s permissions.'}</p>
-  <details class="advanced standing-preview" ${current?'':'hidden'}><summary>Read the instructions</summary><div class="brief-body">${esc(current?.text||'')}</div></details></section>`;
-}
 function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
  const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
@@ -1268,16 +1257,16 @@ function actionDialog(action,prefs={}){
   <section class="dialog-section"><h3>${chain?'Order · parent first':plural(selected.length,'pull request')}</h3>
    <ol class="picked-list ${chain?'ordered':''}">${selected.map((pr,i)=>`<li><span class="num">#${pr.number}</span><span class="title" title="${esc(pr.title)}">${esc(pr.title)}</span>${chain?`<span class="order-buttons"><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move #${pr.number} earlier">${icon('up')}</button><button type="button" class="icon-button small" data-do="chainMove" data-id="${esc(pr.id)}" data-dir="1" ${i===selected.length-1?'disabled':''} aria-label="Move #${pr.number} later">${icon('down')}</button></span>`:''}</li>`).join('')}</ol>
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
-   ${action==='repair'&&selected.length>1?`<p class="hint">Kokoro starts ${selected.length} Repair agents in parallel, one per PR, each in its own worktree.</p>`:''}
+   ${action==='repair'&&selected.length>1?`<p class="hint">${selected.length} agents in parallel, one per PR.</p>`:''}
   </section>
-  ${standingSection(action,p,prefs.standing)}
-  ${writes&&['repair','goal','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field" id="action-direction" name="direction" rows="5" maxlength="2000" placeholder="For example: port the fix to the initial prompt only, drop the edits to the removed reply flow, and explain that in the PR.">${esc(prefs.direction||'')}</textarea><p class="hint">Settles judgment calls that are yours to make. It never widens the permissions or overrides repository policy.</p></section>`:''}
+  ${writes&&['repair','goal','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field direction-box" id="action-direction" name="direction" rows="12" maxlength="2000" placeholder="For example: port the fix to the initial prompt only and drop the edits to the removed reply flow.">${esc(prefs.direction||'')}</textarea></section>`:''}
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')
-    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches',`On: commits are pushed and PR descriptions updated. ${action==='repair'&&p.draftExitOptIn?'A draft leaves draft once everything it runs is green, and Repair carries on to ready for review.':'Drafts stay drafts.'} Off: everything stays local.`)}
+    :['repair','goal'].includes(action)&&selected.length?`<p class="hint">${icon('check')}Pushes each fix${p.draftExitOptIn?' and leaves draft when all stations are green':''}.</p>`
+    :switchRow('publish',prefs.publish,'Push verified repairs to your PR branches',`On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.`)}
    ${canLand?switchRow('merge',prefs.publish&&prefs.merge,'Land after every gate passes','Needs push permission. Required reviews and branch rules still apply.',!prefs.publish):''}
-   ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can; it is told to stay inside this run’s checkouts.')}
+   ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','For tests that need other processes, ports or files outside the checkout.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Kokoro finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
@@ -1615,7 +1604,7 @@ function liveAct(entry){
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
- if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
+ if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -2452,7 +2441,7 @@ function reviewRunDetails(run,number){
 }
 
 /* All projects: one action across the queue */
-const BATCH_ACTIONS={prs:['status','repair','learn'],issues:['topup','launch','train']};
+const BATCH_ACTIONS={prs:['repair','learn'],issues:['topup','launch','train']};
 const openPRCount=p=>state.prs.filter(r=>inProject(r,p)&&r.state==='OPEN').length;
 const freeSlots=p=>Math.max(0,(p.contributionLimit||1)-slotsUsed(p));
 function batchSkip(p,command){return p.contributionPaused&&command!=='status'?'Paused':['launch','train','topup'].includes(command)&&p.repairOnly?'Repair only':['launch','train','topup'].includes(command)&&projectHealth(p,state.prs)?.kind==='stale'?'Stale':command==='topup'&&!freeSlots(p)?'Full':'';}
@@ -2496,7 +2485,6 @@ function batchDialog(action){
     ${action==='topup'?'<p class="hint">Each project is triaged first. Its top available issues, up to its free slots, then launch straight away, one agent per issue and at most '+maxAgents()+' agents at once. There is no research pause.</p>':''}${switchRow('publish',d.publish,action==='repair'?'Push verified repairs':action==='topup'?'Push changes and publish the new PRs':'Push changes and publish eligible PRs','Off: everything stays local. Project limits and pauses always apply.')}
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
-   ${action==='status'?standingSection('status',null,d.standing):''}
   </div></div>
   ${agentLine()}
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
@@ -2632,17 +2620,6 @@ function prQueueStrip(){
  </div>`;
 }
 const BULK_WHAT={close:'Close with comment',ask:'Ask for review'};
-// One choice for the whole batch: each project's own default, one set every project accepts, or none.
-function bulkStanding(fix){
- if(!state.capabilities?.standing)return '';
- const repos=[...new Set(fix.map(({pr})=>pr.repo.toLowerCase()))],sets=(state.standing||[]).filter(s=>s.commands?.includes(ui.bulkFix));
- const everywhere=sets.filter(s=>repos.every(r=>!s.repos||s.repos.includes(r)));
- const defaults=[...new Set(repos.map(r=>sets.find(s=>!s.repos||s.repos.includes(r))?.label).filter(Boolean))];
- const dflt=defaults.length===1?`Project default (${defaults[0]})`:`Each project's default (${defaults.join(', ')})`;
- return `<section class="dialog-section"><label class="field-label" for="bulk-standing-button">Standing instructions</label>
-  ${themedPick({id:'bulk-standing',name:'standing',label:'Standing instructions',value:'',wide:true,options:[{value:'',label:dflt},...everywhere.map(c=>({value:c.id,label:c.label})),{value:'none',label:'None'}]})}
-  <p class="hint">Every ${esc(ACTIONS[ui.bulkFix].label)} in this batch follows it, inside the run's permissions.</p></section>`;
-}
 function bulkDialog(){
  const {fix,close,ask,all}=bulkChosen();if(!all.length)return;
  const serial=ui.bulkMode==='serial',label=ACTIONS[ui.bulkFix].label,comments=[...close,...ask];
@@ -2652,8 +2629,7 @@ function bulkDialog(){
  openModal(`<form id="bulk-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('zap')}</span><div><h2 id="dialog-title">Start on ${plural(all.length,'PR')}</h2><p>${how} ${comments.length?'Each comment is posted as you, and is checked again when its turn comes.':''}</p></div></header>
   <ul class="bulk-list">${(serial?all:[...fix,...close,...ask]).map(row).join('')}</ul>
   ${comments.length?`<details class="advanced bulk-comments"><summary>Comments to post (${comments.length})</summary>${comments.map(({pr,step})=>`<p class="hint"><strong>#${pr.number}</strong> ${esc(step.ask.text)}</p>`).join('')}</details>`:''}
-  ${fix.length?bulkStanding(fix):''}
-  ${fix.length?`<section class="dialog-section">${switchRow('publish',true,'Push verified repairs to your PR branches','On: commits are pushed and PR descriptions updated. Drafts stay drafts. Off: everything stays local.')}${switchRow('fullAccess',true,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can.')}</section>`:''}
+  ${fix.length?`<section class="dialog-section"><p class="hint">${icon('check')}Each Repair pushes its verified repairs and carries its PR to ready for review, taking a draft out of draft once every station is green where the project allows it.</p>${switchRow('fullAccess',true,'Run with full access','Turn on when tests need to see other processes, ports or services, or write files outside the checkout. The agent can then read and change anything your account can.')}</section>`:''}
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('zap')}Start</button></footer></form>`,{label:'dialog-title'});
 }
@@ -3447,7 +3423,7 @@ const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Kokoro run, or a local worktree on the PR branch with recent git activity. With all, every
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
-function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT)&&runCoversPR(r,pr));}
+function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.readOnly&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT)&&runCoversPR(r,pr));}
 // PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
 // PRs closed without merging follow those, over the same week.
 function closedThisWeek(pr){
@@ -3900,7 +3876,9 @@ function gateJobLanes(x,run,pr){
   else if(j.state==='success'&&blockedBy(j.name,areas)){state='fail';word='blocking finding';slots=[findSlot(null)];}
   else if(j.state==='success'&&blockedBy(j.name,asks)){state='warn';word='E2E ask unresolved';slots=[findSlot(0),askSlot([],e2e,1)];}
   return {...plainLane(`${x.id}:s${k}`,name,'sparkles',state,word,`${who} specialist ${name}: ${slots?slotsSaid(slots):word}.`),slots,mins:state!=='run'?mins(j):''};});
- const setup=list.filter(j=>!SPECIALIST.test(j.name)&&!VERDICT.test(j.name)),broke=setup.find(j=>JOB_STATE[j.state]==='fail'),busy=setup.find(j=>JOB_STATE[j.state]==='run');
+ /* Jobs that start once the verdict is in, such as posting its link on the PR, decide nothing about the head. */
+ const ruled=list.find(j=>VERDICT.test(j.name)),after=j=>ruled?.completedAt&&Date.parse(j.startedAt)>=Date.parse(ruled.completedAt);
+ const setup=list.filter(j=>!SPECIALIST.test(j.name)&&!VERDICT.test(j.name)&&!after(j)),broke=setup.find(j=>JOB_STATE[j.state]==='fail'),busy=setup.find(j=>JOB_STATE[j.state]==='run');
  if(broke||!lanes.length&&setup.length)lanes.unshift({...plainLane(`${x.id}:setup`,'Setup',broke?'alert':'check',broke?'fail':busy?'run':'pass',broke?'failed':busy?'running':'done',`${who} setup`),note:broke?`${broke.name} ${String(broke.state).replaceAll('_',' ')}`:busy?busy.name:''});
  const v=list.find(j=>VERDICT.test(j.name));
  if(v){const state=JOB_STATE[v.state]||'warn',t=x.tally||{},sum=f=>outs.reduce((n,o)=>n+f(o),0),known=outs.length>0;
@@ -4097,7 +4075,7 @@ function handoffLane(pr,islands,own){
  if(threads)add(threads.state==='passed'||threads.state==='advisory'?'pass':READY_BAD.includes(threads.state)?'fail':'warn',threads.state==='passed'?'No review threads are open.':`Threads: ${threads.reason||threads.state}`);
  if(pr.mergeable==='CONFLICTING'||pr.mergeStateStatus==='DIRTY')add('fail','Conflicts with the base branch.');
  else if(pr.mergeable==='MERGEABLE')add('pass',`No conflicts with ${pr.baseRefName||'the base branch'}.`);
- const busy=state.runs.find(r=>r.status==='running'&&r.prIds?.includes(pr.id));
+ const busy=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(pr.id));
  if(busy)add('run',`Kokoro is still working on it: ${busy.phase||'a run is in progress'}.`);
  const end=tlHeads.get(pr.id);
  if(end?.kind==='fail')add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
@@ -4193,7 +4171,7 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 }
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
- const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
+ const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.readOnly&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
  const named=last?.prTrouble?.[pr.id]||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
  const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
@@ -4599,7 +4577,7 @@ const STOP_OWNER={you:'Next: you',maintainer:'Next: a maintainer',reviewer:'Next
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 // Self-improve and its apply runs study a landed PR and change Kokoro, not the PR, so they are not its rounds.
-const prWork=r=>!['self-improve','self-apply'].includes(r.intent);
+const prWork=r=>!r.readOnly&&!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
 /* A round is a repair attempt. A finished turn whose stage markers never reached repair (dispatching E2E, reading checks)
    changed no code, so it stays in the round it served instead of opening one. */
@@ -6339,7 +6317,7 @@ const submits={
  'action-form':form=>submitForm(form,async()=>{
   const p=project(),data=new FormData(form),loop=form.dataset.action==='repair'&&ui.selectedPRs.length>0,action=loop?'goal':form.dataset.action;
   const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}
-   :action==='evidence'?{command:'repair',intent:'evidence',target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||''}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
+   :action==='evidence'?{command:'repair',intent:'evidence',target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||''}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:loop||data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
   const direction=String(data.get('direction')||'').trim();if(direction)payload.direction=direction;
   if(data.has('standing'))payload.standing=data.get('standing');
   if(loop&&ui.selectedPRs.length>1){
@@ -6411,7 +6389,7 @@ const submits={
  'bulk-form':form=>submitForm(form,async()=>{
   const {all}=bulkChosen(),data=new FormData(form),serial=ui.bulkMode==='serial';
   const items=all.map(({pr,step})=>({prId:pr.id,command:step.kind==='fix'?ui.bulkFix:step.kind}));
-  const q=await api('/api/pr-queue',{items,serial,publish:data.has('publish'),fullAccess:data.has('fullAccess'),standing:String(data.get('standing')||'')});
+  const q=await api('/api/pr-queue',{items,serial,publish:true,fullAccess:data.has('fullAccess'),standing:String(data.get('standing')||'')});
   const mine=items.map(i=>q.items.findLast(x=>x.prId===i.prId)).filter(Boolean),skipped=mine.filter(i=>i.status==='skipped');
   ui.bulkPRs=[];modal.close();await load();
   if(skipped.length===mine.length)throw new Error(skipped.map(i=>`#${i.number}: ${i.reason}`).join(' ')||'Nothing started.');

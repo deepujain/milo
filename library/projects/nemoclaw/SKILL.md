@@ -512,6 +512,29 @@ under the lifecycle reference's repair, retry and base boundaries. Never add an
 empty commit to bypass a maintainer decision. An external decision on one PR
 does not prevent independent contributor work.
 
+### 8.0 Repair rules
+
+- **Scope lock.** Lock the PR to its accepted outcome before repairing it: an
+  explicit maintainer scope comment, else the linked issue's acceptance
+  criteria, else the PR description. Fix in this PR a real defect in that
+  outcome, a regression, a security or credential risk or a broken recovery
+  path, with regression coverage. Do not implement a valid finding outside it;
+  record where it belongs in the handoff. Only a maintainer widens the lock. A
+  finding showing the outcome itself is wrong stays in scope however late it
+  arrives.
+- **Stable candidate.** Keep the pushed head stable while its checks run.
+  Being behind the base alone does not justify updating it; integrate only for
+  a real conflict, a needed dependency or a repository rule. Do not push
+  speculative, empty or cosmetic commits to restart checks.
+- **Workflow approval.** Before handing back a waiting workflow, verify the
+  head, the run and this account's permissions. Approve routine PR CI this run
+  may approve and confirm it started; never ask a maintainer for an action this
+  account can take. Approving a workflow run is not approving code, waiving a
+  gate or merging.
+- **No weakened checks.** Never weaken tests, raise budgets or limits, or bypass
+  security or approvals. When a repository budget is exceeded, remove obsolete
+  or redundant code and tests within scope while keeping meaningful coverage.
+
 ### 8.1 Investigate
 
 1. **Read the PR first.** Prefer `gh` when authenticated:

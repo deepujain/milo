@@ -72,3 +72,14 @@ test('the server paces its sweep, rereads a settled PR only once it moved, and c
   assert.match(src,/const ttl=readTtl\(args\)/);assert.match(src,/restLedger\.note\(args\)/);
   assert.match(src,/pause\.bucket!=='GraphQL'/,'a REST pause stops REST calls too');
 });
+
+test('a workflow file is read by its blob hash, kept for a day and across restarts, and GraphQL calls are counted by what they read',async()=>{
+  const {readTtl,graphqlShape,createRestLedger,graphqlCall}=await import('../lib/rate-limit.js');
+  assert.equal(readTtl(['api','-H','Accept: application/vnd.github.raw',`repos/o/r/git/blobs/${'a'.repeat(40)}`]),24*36e5);
+  assert.equal(graphqlShape(['api','graphql','-f','query={repository(owner:"o",name:"r"){pullRequest(number:1){id}}}']),'graphql repository.pullRequest');
+  const l=createRestLedger({match:graphqlCall,shape:graphqlShape});l.note(['pr','view','1']);l.note(['api','repos/o/r']);assert.equal(l.count(),1);
+  const facts=(await import('node:fs')).readFileSync(new URL('../lib/readiness-facts.js',import.meta.url),'utf8');
+  assert.match(facts,/`repos\/\$\{repo\}\/git\/blobs\/\$\{f\.sha\}`/);
+  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/pinnedFile=join\(dataDir,'rest-pinned\.json'\)/);
+});

@@ -2004,6 +2004,7 @@ a.dock-action{text-decoration:none}
 .publish-diff code{flex:1 1 260px;overflow-wrap:anywhere;font-size:12px}
 #issue-publish-form .check-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
 #issue-publish-form textarea.field{min-height:150px;resize:vertical}
+textarea.direction-box{min-height:220px;resize:vertical}
 .tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .tidy-row [hidden]{display:none}
 .bulk-list li small.effort-line{color:var(--ink)}

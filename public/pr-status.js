@@ -186,7 +186,7 @@ const READINESS_STEPS={
   if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:'Its setup failed before its tests started; rerun it or fix the setup.',action:null}
    :{owner:'You',label:'Fix dispatched E2E failures',detail:`${why} Fix the failing tests, push once, then dispatch the affected runs again on the new head.`,action:'repair'};
   // Checks that never reported are not a code failure; reloading shows whether they started.
-  if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Reload once they start.`,action:'status'};
+  if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Kokoro reads them once they start.`,action:'status'};
   return null;},
 };
 export const READINESS_STATION={'pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
@@ -243,7 +243,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Kokoro leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
  if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Check landing readiness',detail:'Approval is recorded; required checks and repository gates still apply.',action:'status'};
- return {owner:'Unknown',label:'Reload',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
+ return {owner:'Unknown',label:'Read comments and checks',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
 }
 
 export function reviewActivity(pr){

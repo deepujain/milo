@@ -277,3 +277,9 @@ test('a round is counted once however often the local review sends its fix back,
   assert.match(app,/fixed=r\.round\?roundAsked\(r\)\|\|roundFixed\(r\):''/);
   assert.match(app,/<em>Goal \$\{r\.round\.goal\}\/\$\{r\.round\.of\}<\/em>/);
 });
+
+test('a review gate job that starts after its verdict, such as posting its link, does not fail the gate\'s setup',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const setup=list\.filter\(j=>!SPECIALIST\.test\(j\.name\)&&!VERDICT\.test\(j\.name\)&&!after\(j\)\)/);
+  assert.match(app,/after=j=>ruled\?\.completedAt&&Date\.parse\(j\.startedAt\)>=Date\.parse\(ruled\.completedAt\)/);
+});

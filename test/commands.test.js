@@ -40,7 +40,8 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  // A Goal with draft exit leaves it to Kokoro, which marks the PR ready once everything a draft runs is green.
  const goal=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
  assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Kokoro itself marks the PR ready for review.*Do not change draft state yourself/s);
- assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false,markReady:true},list,'',known).markReady,false);
+ const asked=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false},list,'',known);
+ assert.equal(asked.publish,true,'a Goal always pushes: its one aim is ready for review');assert.equal(asked.markReady,true);
  // Leaving draft is part of a Goal wherever the project allows it, with no separate switch.
  assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
  assert.equal(commandSpec({command:'goal',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
@@ -91,6 +92,19 @@ test('Explain PR always loads the explain-product-impact skill from the Kokoro l
  assert.match(prompt,/\/kokoro\/library\/skills\/explain-product-impact\/SKILL\.md/);
  assert.ok(prompt.includes('# Explain product impact'));
  assert.match(commandPrompt(spec,'/kokoro'),/Read that file before writing/);
+ for(const part of [/the issue it fixes, as a link/,/The problem in simple words/,/What the PR does: three to five bullets/,/How big it is: changed files, lines added and removed/,/takes precedence over any layout in the skill/,/Leave out check, CI, E2E, review and readiness status/])assert.match(prompt,part);
+ assert.doesNotMatch(prompt,/validation and remaining risks/);
+});
+test('Reload and Gather evidence are not offered as actions',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ for(const list of ['PR_ACTIONS','HOME_BATCH'])assert.doesNotMatch(app.match(new RegExp(`const ${list}=\\[[^\\]]*\\]`))[0],/'status'|'evidence'/);
+ assert.doesNotMatch(app.match(/const BATCH_ACTIONS=\{prs:\[[^\]]*\]/)[0],/'status'/);
+});
+test('a read-only run never puts a PR to work in its journey',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/function prRun\(pr\)\{return state\.runs\.find\(r=>r\.kind==='command'&&!r\.readOnly&&/);
+ assert.match(app,/const prWork=r=>!r\.readOnly&&/);
+ assert.doesNotMatch(app,/status==='running'&&r\.prIds\?\.includes/,'every running-run lookup for a PR skips read-only runs');
 });
 
 test('gather evidence takes one open PR, never merges or marks ready, and never edits code',()=>{
@@ -112,38 +126,17 @@ test('user direction reaches the prompt for PR runs and is refused for read-only
   assert.doesNotMatch(commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
 });
 
-test('standing instructions default per project, can be turned off, and stay within run permissions',()=>{
+test('repairs, Goals, Autopilot, Launch and status runs carry no standing instructions; the NemoClaw adapter holds the repair rules',()=>{
   const ps=[...projects,{id:'n',name:'NemoClaw',repo:'NVIDIA/NemoClaw'}];
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'NVIDIA/NemoClaw',state:'OPEN',url:'https://github.com/NVIDIA/NemoClaw/pull/9'}];
-  const other=commandSpec({command:'repair',target:'a',prIds:['p1'],publish:true},ps,'',known);
-  assert.equal(other.standing.id,'pr-lifecycle');
-  const p=commandPrompt(other,'/lib');
-  assert.match(p,/STANDING INSTRUCTIONS \(Repair to merge\)[\s\S]*Autonomously take PR #7 from issue assessment[\s\S]*until GitHub confirms the merge/);assert.doesNotMatch(p,/\{target\}|ISSUE_URL/);assert.match(p,/Authorization means this run's permissions/);
-  const nemo=commandSpec({command:'autopilot',target:'n',prIds:['p2']},ps,'',known);
-  assert.equal(nemo.standing.id,'nemoclaw-classic');assert.match(commandPrompt(nemo,'/lib'),/STANDING INSTRUCTIONS \(NemoClaw classic\)[\s\S]*the NemoClaw skill the adapter routes each stage to/);assert.doesNotMatch(commandPrompt(nemo,'/lib'),/blocked-audit/);
-  for(const s of [other,nemo])assert.match(commandPrompt(s,'/lib'),/Lock each PR to its accepted outcome[\s\S]*Only a maintainer can change the lock/,'every lifecycle set carries the scope lock');
-  assert.equal(commandSpec({command:'goal',target:'n',prIds:['p2'],standing:'pr-lifecycle'},ps,'',known).standing.id,'pr-lifecycle');
-  const off=commandSpec({command:'goal',target:'a',prIds:['p1'],standing:'none'},ps,'',known);
-  assert.equal(off.standing,null);assert.doesNotMatch(commandPrompt(off,'/lib'),/STANDING INSTRUCTIONS|Lock each PR/);
-  assert.throws(()=>commandSpec({command:'goal',target:'a',prIds:['p1'],standing:'nemoclaw-classic'},ps,'',known),/do not apply to this project/);
-  const two=[...known,{id:'p3',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
-  assert.equal(commandSpec({command:'chain',target:'a',prIds:['p1','p3']},ps,'',two).standing,null,'only Repair, Goal and Autopilot');
-  assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],standing:'status-report'},ps,'',known),/do not apply to this project/,'the status report is for Reload only');
-});
-
-test('every Reload carries the read-only status report, for one PR, a project or all projects',()=>{
-  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
-  for(const data of [{command:'status',target:'a',prIds:['p1']},{command:'status',target:'a'},{command:'status',target:'all'}]){
-    const spec=commandSpec(data,projects,'',known);
-    assert.equal(spec.standing?.id,'status-report',JSON.stringify(data));
-    const p=commandPrompt(spec,'/lib');
-    assert.match(p,/STANDING INSTRUCTIONS \(Status report\)[\s\S]*stalled-work diagnosis/);
-    assert.match(p,/each open PR in this run's scope/);assert.match(p,/This run is read-only/);
-    assert.doesNotMatch(p,/Authorization means this run's permissions/);
+  for(const data of [{command:'repair',target:'a',prIds:['p1'],publish:true},{command:'goal',target:'n',prIds:['p2']},{command:'autopilot',target:'n',prIds:['p2']},{command:'status',target:'a',prIds:['p1']},{command:'status',target:'all'},{command:'launch',target:'n',issueTask:'implement',issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/1'],publish:true}]){
+    const spec=commandSpec(data,ps,'',known);
+    assert.equal(spec.standing,null,JSON.stringify(data));assert.doesNotMatch(commandPrompt(spec,'/lib'),/STANDING INSTRUCTIONS/);
   }
-  assert.equal(commandSpec({command:'status',target:'a',standing:'none'},projects,'',known).standing,null);
-  assert.equal(commandSpec({command:'status',target:'a',issueTask:'discover',issueUrls:[]},projects,'',known).standing,null,'triage keeps its own prompt');
-  assert.equal(commandSpec({command:'status',target:'a',prIds:['p1'],intent:'explain'},projects,'',known).standing,null);
+  const adapter=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
+  for(const rule of [/\*\*Scope lock\.\*\* Lock the PR to its accepted outcome/,/\*\*Stable candidate\.\*\* Keep the pushed head stable/,/\*\*Workflow approval\.\*\*/,/\*\*No weakened checks\.\*\* Never weaken tests, raise budgets/])assert.match(adapter,rule);
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/function standingSection|function bulkStanding/,'no standing picker in the Repair or batch dialogs');
 });
 
 test('standing instructions name the run by PR number',async()=>{

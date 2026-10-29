@@ -565,7 +565,7 @@ test('the initial Goal carries the lifecycle contract and later rounds retain it
  assert.match(GOAL_FIRST,/THE GOAL: fix the issue this PR exists for/);
  assert.match(GOAL_FIRST,/CI, images, PR Advisor, CodeRabbit, E2E/);
  assert.match(GOAL_FIRST,/batch every fix into one repair, one commit and one push/);
- assert.match(resumePrompt({round:3,message:'x'}),/same permissions, same standing instructions and direction/);
+ assert.match(resumePrompt({round:3,message:'x'}),/Same PR, same permissions and direction as before\./);
 });
 
 test('runs, PRs and queued work saved under loop load as Goal',async()=>{
@@ -635,17 +635,21 @@ test('a round that leaves the head unchanged and gets the same problem back is w
 
 test('a PR has a daily round budget across its Goals; past it the Goal stops and carries on the next day',()=>{
  const failing=pr([run('unit','FAILURE')]),day=Date.parse('2026-10-28T07:00:00Z');
- assert.equal(goalDecision({entry:ready,pr:failing,round:1,earlier:14}).resume,true);
- const d=goalDecision({entry:ready,pr:failing,round:2,earlier:14,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]});
- assert.equal(d.stop,'budget');assert.match(d.reason,/15 repair rounds today without reaching ready for review; Kokoro carries it on tomorrow/);
- assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:14,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-27T23:00:00Z'}]}).resume,true,'a round from yesterday does not count today');
+ assert.equal(goalDecision({entry:ready,pr:failing,round:1,earlier:24}).resume,true);
+ const d=goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]});
+ assert.equal(d.stop,'budget');assert.match(d.reason,/25 repair rounds today without reaching ready for review; Kokoro carries it on tomorrow/);
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-27T23:00:00Z'}]}).resume,true,'a round from yesterday does not count today');
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40}).stop,'rfr','the budget never blocks a PR that is ready');
+ const green=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40,dayStart:day,canDispatch:true,e2e:{state:'pending',members:[]},markReady:false});
+ if(green.resume)assert.match(green.signature,/^dispatch E2E on /,'dispatching E2E is not held back by the day\'s budget');
+ assert.doesNotMatch(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8').match(/if\(used>=PR_ROUND_BUDGET[^)]*\)/)[0],/^if\(used>=PR_ROUND_BUDGET\)$/);
+ assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/if\(used>=PR_ROUND_BUDGET&&!dispatch\(d\.signature\)\)return/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/earlier:earlierRounds\(run,pr\),dayStart:dayStart\(\)/);
  assert.match(server,/const from=runs\.findLastIndex\(r=>r\.goal\.end\?\.kind==='rfr'\);/,'counted from the last time it was ready for review');
  assert.match(server,/&&\(Date\.parse\(r\.at\)\|\|0\)>=from\)\.length;/,'and only today');
  assert.match(server,/budget:'Stopped at the PR round budget'/);
- assert.match(server,/const atBudget = last\?\.goal\?\.end\?\.kind === 'budget' && Date\.parse\(last\.finishedAt \|\| 0\) < dayStart\(new Date\(now\)\);/,'a budget stop carries on once a new day starts');
+ assert.match(server,/const atBudget = last\?\.goal\?\.end\?\.kind === 'budget' && \(Date\.parse\(last\.finishedAt \|\| 0\) < dayStart\(new Date\(now\)\) \|\| earlierRounds\(\{ id: null \}, pr\) < PR_ROUND_BUDGET\);/,'a budget stop carries on once a new day starts, or as soon as a raised budget leaves rounds today');
  assert.match(server,/\|\| !atBudget && now - Date\.parse\(last\.finishedAt \|\| 0\) > CARRY_DAY\)\) continue;/,'however long ago it stopped');
 });
 
