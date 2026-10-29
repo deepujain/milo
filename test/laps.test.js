@@ -111,7 +111,7 @@ test('a landed PR\'s timeline stops at its landing and says how long it took', a
   assert.match(app,/const keep=done\?TL_LANDED:TL_SHOWN,/,'on its last two rounds');assert.match(app,/const fitRows=done\?\[\.\.\.shown\]\.reverse\(\):rows;/,'its clock fits the rounds it shows');
   assert.match(app,/const vis=Math\.max\(1,done\?shown\.length:/,'and so do the Rounds view columns');
   assert.match(app,/\)\)\)\)-\(done\?TL_AFTER:TL_LEAD\),t1=/,'15 minutes before its start as after its landing, and 10 minutes of lead-in on an open PR');
-  assert.match(app,/a=r\.from-Math\.min\(TL_LEAD,Math\.max\(6e4,\(b-r\.from\)\*\.05\)\)/,'each round in the Rounds view opens with a short lead-in');
+  assert.match(app,/a=r\.from-Math\.min\(TL_LEAD,Math\.max\(6e4,\(fold\(r,b\)-r\.from\)\*\.05\)\)/,'each round in the Rounds view opens with a short lead-in');
   assert.match(app,/\.filter\(s=>s&&!\(done&&s\.a>=endAt\)\)\.map\(s=>done&&s\.b>endAt\?\{\.\.\.s,b:endAt\}:s\)/,'a job GitHub runs because the PR merged is not part of its journey');
 });
 
@@ -173,7 +173,7 @@ test('E2E passes a push only when every job the PR needs passed on it', async ()
 test('timeline rows are repair rounds with pushes and stops as events, and a new round shows nothing ahead of the orb', async () => {
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const stopOf=\(l,segs\)=>\{const k=\['ci','images','advisor','rabbit','e2e'\]\.find\(k=>\(k==='e2e'\?e2eOf\(l\):l\.stations\?\.\[k\]\)==='failed'\)/);
-  assert.match(app,/filter\(p=>\/\^Round \\d\+ of \\d\+: \(\?:resumed\|started\)\/\.test\(String\(p\.text\|\|''\)\)\)/,'a resumed or started Goal round starts a row');
+  assert.match(app,/\/\^Round \(\\d\+\) of \(\\d\+\): \(\?:resumed\|started\)\/\.exec\(String\(p\.text\|\|''\)\)/,'a resumed or started Goal round starts a row');
   assert.match(app,/r\.startedAt&&\(r\.agentStartedAt\|\|r\.status==='running'\)&&runCoversPR\(r,pr\)/,'a run where no agent started gets no row');
   assert.match(app,/for\(const l of laps\)\{const t=Date\.parse\(l\.at\),segs=hostedOf\(l\),stop=stopOf\(l,segs\);within\(t\)\?\.pushes\.push/,'a push is an event in the round that made it');
   assert.match(app,/const ahead=station<trouble,keep=o=>ahead\?Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<=station\)\):o;/);
@@ -271,4 +271,11 @@ test('a latest round that ended passed stops 15 minutes after its last activity 
   assert.match(app,/if\(lastRow\?\.round&&lastRow\.ended\?\.tone==='pass'\)/,'only a round whose Goal ended passed');
   assert.match(app,/if\(!segs\.some\(s=>s\.open\)\)\{const cap=Math\.max\(lastRow\.ended\.at,\.\.\.segs\.map\(s=>s\.b\)\)\+TL_AFTER;/,'and nothing in it still running');
   assert.ok(app.indexOf('lastRow.to=cap')<app.indexOf('r.idle=idleIn(r.from,r.to)'),'idle is counted after the round is capped');
+});
+
+test('a push counts its failed checks at each station',async()=>{
+  const {lapFails}=await import('../lib/laps.js');
+  const ck=(name,conclusion,workflow='CI')=>({name,conclusion,status:'COMPLETED',checkSuite:{workflowRun:{workflow:{name:workflow}}}});
+  const f=lapFails([ck('cli-tests','FAILURE'),ck('static-checks','FAILURE'),ck('build','SUCCESS')]);
+  assert.equal(f.ci,2);
 });

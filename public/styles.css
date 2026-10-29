@@ -2255,6 +2255,9 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-rg-round em{font-style:normal;font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-rg-round em.end-fail{color:var(--ruby)}.jl-rg-round em.end-pass{color:var(--emerald)}.jl-rg-round em.end-run{color:var(--amethyst)}
 .jl-rg-round.head{background:color-mix(in srgb,var(--amethyst) 6%,transparent)}
+.jl-rg-round strong em{margin-left:4px}.jl-rg-fail{font-size:10.5px;font-weight:600;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.jl-rg-fail span{color:var(--ruby)}.jl-rg-fail em{font-style:normal}.jl-rg-fail em.end-fail{color:var(--ruby)}.jl-rg-fail em.end-pass{color:var(--emerald)}.jl-rg-fail em.end-run{color:var(--amethyst)}.jl-rg-fail span.ok{color:var(--emerald)}.jl-rg-fail span.run{color:var(--amethyst)}.jl-rg-fail span.wait{color:var(--topaz)}.jl-rg-fail b{font-size:9.5px;margin-left:2px}.jl-rg-fail b.up{color:var(--ruby)}.jl-rg-fail b.down{color:var(--emerald)}
+.jl-rg-work{font-size:10.5px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-rg-cell.alt,.jl-rg-name.alt{background-color:color-mix(in srgb,var(--ink) 4%,var(--surface))}
 .jl-rg-cell.head{background-image:linear-gradient(color-mix(in srgb,var(--amethyst) 6%,transparent),color-mix(in srgb,var(--amethyst) 6%,transparent))}
 .jl-rg-name{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px;font-weight:600;color:var(--ink-2,var(--ink));border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);min-height:26px}
@@ -2267,6 +2270,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-rg-stop{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ruby);z-index:3}
 .jl-rg-stop.past{background:none;border-left:2px dashed var(--muted,#8a8a99);opacity:.7}
 .jl-rg-idle{position:absolute;top:8px;bottom:8px;border-radius:4px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--topaz) 30%,transparent) 0 4px,transparent 4px 8px)}
+.jl-rg-idle.folded{display:flex;align-items:center;justify-content:center;overflow:hidden}.jl-rg-idle.folded span{font-size:10px;line-height:1;padding:1px 4px;border-radius:3px;background:var(--surface,#fff);color:var(--muted,#6b7280);white-space:nowrap}
 .jl-rg-time{display:flex;flex-direction:column;padding:5px 6px 0;border-left:1px solid var(--line);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .jl-rg-time small{font-size:10px;opacity:.8}
 .jl-rg-name,.jl-rg-corner{position:sticky;left:0;z-index:5;background:var(--surface)}

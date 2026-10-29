@@ -30,7 +30,7 @@ test('a branch project adapter becomes its own project next to the repository pr
  assert.equal(next.name,'Widget next');assert.equal(next.branch,'next');assert.equal(next.branchOf,'acme--widget');
  assert.equal(next.contributionLimit,4);assert.equal(next.url,'https://github.com/acme/widget/tree/next');
  assert.equal(next.adapter,join(root,'projects/widget-next/SKILL.md'));
- assert.equal(next.draftExitOptIn,false,'a repository that does not opt in to draft exit does not opt its branch in');
+ assert.equal(next.draftExitOptIn,true,'a Goal reaches ready for review unless the adapter keeps drafts manual');
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
@@ -61,16 +61,16 @@ test('project discovery joins registry and nested adapters, deduplicates, and pr
  assert.equal(result.find(p=>p.repo==='team/internal').provider,'gitlab');
  assert.ok(result.find(p=>p.repo==='apache/spark').adapter);
  assert.ok(result.find(p=>p.repo==='owner/new-project'));
- assert.equal(result.find(p=>p.repo==='apache/spark').draftExitOptIn,false);
+ assert.equal(result.find(p=>p.repo==='apache/spark').draftExitOptIn,true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test('draft exit opt-in comes from the adapter, and the Megatron adapter declares it',async()=>{
+test('every project leaves draft unless its adapter keeps drafts manual, and the Megatron adapter allows it',async()=>{
  const root=await mkdtemp(join(tmpdir(),'kokoro-draft-exit-'));
  try{
- for(const [slug,content] of [['open','Repo: https://github.com/owner/open\n- Draft exit: eligible for opt-in automation after a clean repair.'],['gated','Repo: https://github.com/owner/gated\nDraft exit requires extra gates.']]){const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);}
+ for(const [slug,content] of [['open','Repo: https://github.com/owner/open\n- Draft exit: eligible for opt-in automation after a clean repair.'],['gated','Repo: https://github.com/owner/gated\n- Draft exit: manual, a maintainer marks it ready.'],['plain','Repo: https://github.com/owner/plain']]){const dir=join(root,'projects',slug);await mkdir(dir,{recursive:true});await writeFile(join(dir,'SKILL.md'),content);}
  const result=await discoverProjects(root);
- assert.equal(result.find(p=>p.repo==='owner/open').draftExitOptIn,true);assert.equal(result.find(p=>p.repo==='owner/gated').draftExitOptIn,false);
+ assert.equal(result.find(p=>p.repo==='owner/open').draftExitOptIn,true);assert.equal(result.find(p=>p.repo==='owner/gated').draftExitOptIn,false);assert.equal(result.find(p=>p.repo==='owner/plain').draftExitOptIn,true,'no Draft exit line is not a reason to stay a draft');
  }finally{await rm(root,{recursive:true,force:true});}
  const library=await discoverProjects(new URL('../library',import.meta.url).pathname);
  assert.equal(library.find(p=>p.repo==='NVIDIA/Megatron-LM')?.draftExitOptIn,true);

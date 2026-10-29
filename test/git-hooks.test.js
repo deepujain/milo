@@ -128,7 +128,7 @@ test('Images takes the image jobs inside a CI workflow, as the timeline does; a 
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const mine=\[\.\.\.fam\]\.map\(\(\[f,l\]\)=>l\.filter\(img\)\.length\*2>l\.length\?\[f,images\?l:\[\]\]:\[f,l\.filter\(x=>img\(x\)===images\)\]\)\.filter\(\(\[,l\]\)=>l\.length\);/);
   assert.match(app,/repushed=\(lapsCache\.get\(pr\.id\)\?\.data\?\.laps\?\.length\|\|0\)>1,before=from&&!last&&!repushed\?JS\.push:0;/);
-  assert.match(app,/\|\|state\.runs\.find\(r=>r\.issueTask==='implement'&&r\.agentStartedAt&&r\.prIds\?\.includes\(pr\.id\)\);/,'the Launch that opened the PR keeps Issue, Repair and Commit lit after it ends');
+  assert.match(app,/\|\|state\.runs\.find\(r=>r\.issueTask==='implement'&&r\.agentStartedAt&&runCoversPR\(r,pr\)\);/,'the Launch that opened the PR keeps Issue, Repair and Commit lit after it ends, found by the PRs it opened when it kept no PR ids');
 });
 
 test('stations re-read the PR once the timeline shows a result newer than their readiness', () => {
@@ -170,7 +170,7 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
   assert.equal(noCode(repair,10,Infinity),false);
   assert.equal(noCode({status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]},10,Infinity),false,'a turn still working keeps its round until it is clear it changed no code');
-  assert.match(app, /return at\.filter\(\(a,i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
+  assert.match(app, /return turns\.filter\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
 });
 test('the Rounds view puts Repair in the middle row and branches each check from its push diamond', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -234,7 +234,16 @@ test('a PR whose same failure came back three rounds running is shown as looping
 
 test('the PR workspace stops the Repair running on a PR from its timeline and its readiness panel', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /const prRunning=pr=>state\.runs\.find\(r=>\['running','queued'\]\.includes\(r\.status\)&&\(r\.prIds\?\.includes\(pr\.id\)\|\|/);
+  assert.match(app, /const prRunning=pr=>state\.runs\.find\(r=>\['running','queued'\]\.includes\(r\.status\)&&runCoversPR\(r,pr\)\);/);
   assert.match(app, /class="button ghost small jl-tl-halt" data-do="stopRun" data-id="\$\{esc\(r\.id\)\}"[^>]*>\$\{icon\('stop'\)\}Stop Repair<\/button>`:''\)\(!pr\.issue&&prRunning\(pr\)\)/, 'on the Agent Timeline');
   assert.match(app, /Every check below runs on the head it pushes\.<\/p><\/div>\$\{\(r=>r\?`<button type="button" class="button ghost small" data-do="stopRun"/, 'on Repair in progress');
+});
+
+test('a launch that kept no PR ids still owns the PRs it opened, in every project', async () => {
+  const {runCoversPR} = await import('../public/run-progress.js');
+  const run = {issueTask:'implement', scope:['NVIDIA/SkillSpector'], prIds:[], openedPRs:[943,944], startedAt:'2026-10-28T23:16:37Z', status:'completed'};
+  const pr = n => ({id:`p${n}`, number:n, repo:'NVIDIA/SkillSpector', state:'OPEN', createdAt:'2026-10-28T23:50:00Z'});
+  assert.ok(runCoversPR(run, pr(943)) && runCoversPR(run, pr(944)));
+  assert.ok(!runCoversPR(run, pr(915)), 'not a PR it did not open');
+  assert.ok(!runCoversPR(run, {...pr(943), repo:'NVIDIA/NemoClaw'}), 'not the same number in another project');
 });

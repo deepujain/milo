@@ -26,7 +26,15 @@ export function addProgress(run,stage,text,kind){
  const s=String(text),nl=s.indexOf('\n'),head=nl<0?'':s.slice(0,Math.min(nl,2000));
  const kept=s.length<=12000?s:head?`${head}\n…\n${s.slice(-(12000-head.length-3))}`:s.slice(-12000);
  run.progress.push({stage,text:kept,at:new Date().toISOString(),...(kind?{kind}:{})});
- if(run.progress.length>250)run.progress.splice(0,run.progress.length-250);
+ if(run.progress.length>250)trimProgress(run.progress,250);
+}
+// Where turns start and pause: the timeline's rounds are cut at these, so trimming never drops them.
+export const TURN_MARK=/^Round \d+ of \d+: (?:resumed|started)|The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Kokoro took the PR out of draft|^The checks finished, so the agent starts now|^Kokoro pushed /;
+// The oldest entries go first, turn marks last.
+export function trimProgress(list,max){
+ const mark=e=>TURN_MARK.test(String(e.text||''));
+ for(let i=0;i<list.length&&list.length>max;)if(mark(list[i]))i++;else list.splice(i,1);
+ if(list.length>max)list.splice(0,list.length-max);
 }
 /* A finished run's commands keep their first line, the exit code and the output lines the review evidence reads:
    the commit a checkout landed on and the checks a Python wrapper ran. A diff summary keeps its output, whose file

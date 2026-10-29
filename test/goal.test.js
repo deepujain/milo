@@ -247,7 +247,7 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e:{state:'failed',members:[{name:job,state:'failed'},{name:'other',state:'failed'}]},waitingOn}).reason,d.reason,'a job the fix does not cover is still worked on');
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn:{...waitingOn,head:'fff0000'}}).reason,d.reason,'a new head is evaluated again');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision\(\{waitingOn,shared,/);
+ assert.match(server,/const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision\(\{rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
  assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
 });
 
@@ -553,6 +553,13 @@ test('a wrong review-bot finding is challenged once with evidence, never argued 
  const d=goalDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
  assert.match(d.message,/challenged once on its thread with evidence/);
  assert.match(d.message,/PR Review Advisor reads no PR comments, so never answer it on the PR/);
+ const first=goalDecision({rabbitChallenge:true,entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:pr([run('unit','FAILURE')]),round:1,now:Date.parse('2026-10-18T11:00:00Z')});
+ assert.match(first.message,/This project challenges CodeRabbit first\. Do not change code or push for a CodeRabbit finding that has no reply from you yet/);
+ assert.match(first.message,/Every other failure here is repaired in code as usual, in one push\./);
+ assert.match(first.message,/PR Review Advisor reads no PR comments/);
+ const adapter=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
+ assert.match(adapter,/^CodeRabbit: challenge first\./m,'NemoClaw challenges CodeRabbit before changing code for it');
+ assert.match(readFileSync(new URL('../lib/projects.js',import.meta.url),'utf8'),/rabbitChallenge:\/\^\[-\*\]\?\\s\*CodeRabbit: challenge first\\b\/mi\.test\(text\)/);
 });
 test('the initial Goal carries the lifecycle contract and later rounds retain it by reference',()=>{
  assert.match(GOAL_FIRST,/THE GOAL: fix the issue this PR exists for/);
@@ -595,7 +602,7 @@ test('a PR keeps the dependency its comment names for that head, and its next st
  assert.match(app,/if\(pr\.dependsOn\?\.head===pr\.headRefOid&&!pr\.dependsOn\.carried&&pr\.dependsOn\.numbers\?\.length\)return null;/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/dependsOn: keptDependency\(pr, result\)/);
- assert.match(server,/if \(!atDependency && \(!last \|\|/);
+ assert.match(server,/if \(!atDependency && !atLaunch && \(!last \|\|/);
 });
 
 test('a Goal takes a draft out of draft once its draft-exit gates pass, whatever fails after',()=>{

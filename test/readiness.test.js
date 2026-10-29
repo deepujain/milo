@@ -299,3 +299,9 @@ test('the handoff comment lists no advisory gate or merge-time row as unpassed a
  assert.match(app,/open=rows\.filter\(r=>r\.after!=='merge'&&!\['passed','skipped','advisory','n\/a'\]\.includes\(r\.state\)\)/);
  assert.match(app,/lines\.push\('','Waiting on a maintainer review\.'\);/);
 });
+
+test('CodeRabbit\'s newer comment form, an HTML marker and an icon before the severity, still yields a plain title',async()=>{
+  const {rabbitFinding}=await import('../lib/readiness-facts.js');
+  assert.deepEqual(rabbitFinding('<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img src="https://x/major-16.svg" width="16" alt=""></picture> Major** · **Functional Correctness** · **Heavy lift**\n\n**Narrow the question rule.**\n\nbody'),
+    {title:'Narrow the question rule',category:'Functional Correctness',severity:'Major',effort:'Heavy lift'});
+});

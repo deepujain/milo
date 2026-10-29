@@ -2,7 +2,7 @@ import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-g
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
-import {appendRunLog,runLogText,runReportText} from './lib/run-log.js';
+import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
@@ -967,6 +967,8 @@ async function launchedGoal(run,spec){
   if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?Object.assign(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr))store.state.prs.push(pr);}
   if(!launchOwnsPR(run,pr))continue;own.push(pr);}
  run.openedPRs=own.map(p=>p.number);
+ // Several PRs cannot share one conversation's rounds: each gets its own Goal once the launch ends (carryOnGoals).
+ if(own.length>1){run.prIds=[...new Set([...(run.prIds||[]),...own.map(p=>p.id)])];run.launchGoals=true;}
  if(own.length!==1)return null;
  const [pr]=own;
  const refresh=async(first=false)=>{
@@ -1220,7 +1222,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({waitingOn,shared,earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal)});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1258,7 +1260,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const prompt=resumePrompt({round:run.goal.round,message:d.message,local:Boolean((rules||tests)&&run.permissions?.publish)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   const release=await agentSlot(run,stopped);if(!release)return;
-  let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}`);}finally{release();}
+  let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
   if(stopped())return;
   run.exitCode=code;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
@@ -2164,6 +2166,23 @@ async function carryOnLaunches() {
 }
 setInterval(() => { void carryOnLaunches(); }, 120000).unref();
 setTimeout(() => { void carryOnLaunches(); }, 25000).unref();
+/* A long Goal's stored progress lost its oldest entries, and with them where its earlier rounds started and paused, so
+   its timeline drew hours of rounds as one. Its full log still has them; they go back in once. */
+async function restoreTurns() {
+  for (const run of store.state.runs.filter(r => ['goal', 'launch'].includes(r.action) && r.turnsRestored !== 3 && r.progress?.length >= 250)) {
+    const restored = run.progress.filter(p => /\(restored from the agent log\)/.test(String(p.text || '')));
+    const first = (restored.length ? run.progress.find(p => !restored.includes(p)) : run.progress[0])?.at;
+    if (!(first > run.startedAt)) { run.turnsRestored = 3; continue; }
+    const text = await readFile(runLogPath(dataDir, run.id), 'utf8').catch(() => '');
+    run.progress = run.progress.filter(p => !restored.includes(p));
+    const lost = goalTurns(text).filter(t => t.at < first);
+    run.progress.unshift(...lost.flatMap(t => [...(t.pausedAt ? [{ stage: 'repair', text: 'The agent is paused (restored from the agent log).', at: t.pausedAt }] : []), { stage: 'repair', text: `Round ${t.round} of ${t.max}: ${t.round === t.prev ? 'Codex fixes what the local review found, before anything is pushed' : 'resumed'} (restored from the agent log).${t.asks.length ? ` Fixing: ${t.asks.join('; ')}.` : ''}`, at: t.at }]));
+    run.progress.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    run.turnsRestored = 3;
+  }
+  store.save(); broadcast();
+}
+setTimeout(() => { void restoreTurns(); }, 5000).unref();
 async function carryOnGoals() {
   if (shuttingDown) return;
   const now = Date.now(), active = r => ['running', 'queued'].includes(r.status);
@@ -2187,16 +2206,18 @@ async function carryOnGoals() {
     /* A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them. One that
        waits on a fix elsewhere is carried on only when that fix closes. */
     const handed = last?.prNext?.[pr.number], atReview = last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish;
+    // A launch that opened several PRs hands each to its own Goal, one PR at a time, until every one has one.
+    const atLaunch = last?.action === 'launch' && last.launchGoals && last.status === 'completed' && !(last.carriedPRs || []).includes(pr.id) && last.permissions?.publish;
     const deps = dep?.numbers || [], atDependency = Boolean(last) && deps.length > 0 && await dependencyLanded(pr,deps,gh).catch(()=>false);
-    if (!atDependency && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview) || last.carriedOn || last.resumeGoal || !atBudget && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
+    if (!atDependency && !atLaunch && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview) || last.carriedOn || last.resumeGoal || !atBudget && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: last.direction, continuationMessage: atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `Yesterday's Repair on this PR used its day of rounds without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
-      run.carriedFrom = last.id;last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
-      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atBudget ? 'used its rounds yesterday' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
+        direction: last.direction, continuationMessage: atLaunch ? `This PR was opened as a draft by a launch that opened ${last.prIds.length} PRs at once. Carry it to ready for review: read every failed job's log and every open finding on the current head, repair them in one batch, and mark it ready for review once every station before review is green.` : atDependency ? `The previous Repair stopped because ${(dep.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Kokoro could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `Yesterday's Repair on this PR used its day of rounds without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Kokoro's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` });
+      run.carriedFrom = last.id;if (atLaunch) last.carriedPRs = [...(last.carriedPRs || []), pr.id]; else last.carriedOn=true;if(atDependency){dep.carried=true;delete last.dependencyContinuation;}store.save(); broadcast();
+      event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${atLaunch ? 'opened it with other PRs' : atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atBudget ? 'used its rounds yesterday' : atCap ? 'used all its rounds' : atSandbox ? "could not commit in Kokoro's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Kokoro started Repair again.`, pr.id);
     } catch (e) { last.carryError = e.message; store.save(); }
   }
 }

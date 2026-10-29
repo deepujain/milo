@@ -2757,7 +2757,7 @@ function repairInProgress(pr){
  return {run,no:prStarts(pr).length||1};
 }
 // The Repair, or the launch that opened it, working on a PR right now.
-const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&(r.prIds?.includes(pr.id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
+const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&runCoversPR(r,pr));
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
@@ -4193,7 +4193,7 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 }
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
- const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&r.prIds?.includes(pr.id));
+ const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
  const named=last?.prTrouble?.[pr.id]||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
  const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
@@ -4508,7 +4508,7 @@ function tlAgent(pr,now){
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
-const TL_SHOWN=3,TL_LANDED=2,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,tlView=new Map(),tlLanded=new Set();
+const TL_SHOWN=3,TL_LANDED=2,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,TL_IDLE_FOLD=30*6e4,tlView=new Map(),tlLanded=new Set();
 let tlByRound=(()=>{try{return localStorage.getItem('kokoro.tlByRound')==='1';}catch{return false;}})();
 // The cat lives in the Game page style, and its Game mode plays the Rounds view as a course (cat-game.js).
 let tlGame=(()=>{try{return localStorage.getItem('kokoro.cat.game')==='1';}catch{return false;}})();
@@ -4591,6 +4591,8 @@ const PASSED_END=new Set(['rfr','merged','draft']);
 function goalEndBox(end){
  if(PASSED_END.has(end.kind))return ['pass','Passed'];
  if(end.kind==='closed')return ['wait','Closed'];
+ // Outwaiting a gate only a maintainer opens (a Prow tide, a held check) is not the round failing.
+ if(end.kind==='blocked'&&/^Waiting for .+ for more than /.test(end.reason||''))return ['wait','Wait timed out'];
  return ['fail','Failed'];
 }
 const STOP_OWNER={you:'Next: you',maintainer:'Next: a maintainer',reviewer:'Next: a reviewer'};
@@ -4618,9 +4620,23 @@ function tlHooks(run,a,b,pushTimes){
  return fail?{a:h,b:Date.parse(fail.at),why:String(fail.text).replace(/\s+/g,' ').trim().split(/(?<=\.)\s+/).slice(0,2).join(' ').slice(0,260)}:{a:h,b};
 }
 function prStarts(pr,run){
- return (pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
-  const at=[Date.parse(r.startedAt),...(r.progress||[]).filter(p=>/^Round \d+ of \d+: (?:resumed|started)/.test(String(p.text||''))).map(p=>Date.parse(p.at))].filter(Number.isFinite);
-  return at.filter((a,i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity)).map((a,i)=>({a,run:r,n:i+1}));}).sort((p,q)=>p.a-q.a);
+ const base=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
+  const marks=(r.progress||[]).map(p=>[Date.parse(p.at),/^Round (\d+) of (\d+): (?:resumed|started)/.exec(String(p.text||''))]).filter(([t,m])=>m&&Number.isFinite(t)).sort((p,q)=>p[0]-q[0]);
+  const turns=[[Date.parse(r.startedAt),1,marks[0]?.[1][2]],...marks.map(([t,m])=>[t,+m[1],m[2]])].filter(([t],i,a)=>Number.isFinite(t)&&(!i||a[i][1]!==a[i-1][1])),at=turns.map(([t])=>t);
+  return turns.filter(([a],i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity)).map(([a,goal,of],i)=>({a,run:r,n:i+1,goal,of:+of||undefined}));}).sort((p,q)=>p.a-q.a);
+ return pr.issue?base:[...base,...pushRounds(pr,base)].sort((p,q)=>p.a-q.a);
+}
+/* A round is one repair, its push and the checks on that push. A run whose progress lost the notes where its turns
+   started still pushed once a round, so a push 15 minutes or more after the last, with no round start between them,
+   opens its own round, from when the checks on the push before it finished. */
+const PUSH_ROUND_GAP=15*6e4;
+function pushRounds(pr,starts){
+ const laps=(lapsCache.get(pr.id)?.data?.laps||[]).map(l=>({l,t:Date.parse(l.at)})).filter(x=>Number.isFinite(x.t)).sort((p,q)=>p.t-q.t),out=[];
+ for(let k=1;k<laps.length;k++){const prev=laps[k-1],cur=laps[k];if(cur.t-prev.t<PUSH_ROUND_GAP)continue;
+  const owner=[...starts,...out].filter(s=>s.a<=prev.t).sort((p,q)=>q.a-p.a)[0];if(!owner||[...starts,...out].some(s=>s.a>prev.t&&s.a<=cur.t))continue;
+  const ends=Object.values(prev.l.spans||{}).flat().filter(Boolean).map(s=>Date.parse(s.to)).filter(t=>Number.isFinite(t)&&t>prev.t&&t<cur.t);
+  out.push({a:Math.min(ends.length?Math.max(...ends):prev.t+6e4,cur.t-6e4),run:owner.run,n:owner.n,inferred:true});}
+ return out;
 }
 // Rounds on a head pushed before the window still draw: the head is the lap they work from.
 function headLap(pr,d){
@@ -4669,9 +4685,16 @@ function jlTimeline(pr,run=null){
  /* The repair ends at the turn's last push; what the agent does after it (PR description, a status read) changes no code
     on the PR, so it is drawn apart as the wrap-up rather than as repair the checks have not seen. */
  const pushTimes=laps.map(l=>Date.parse(l.at)).filter(Number.isFinite);
- for(const s of agent.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(!r)continue;
+ // An agent stretch that runs across a round boundary is drawn in each round it covers.
+ const cuts=rows.slice(1).map(r=>r.from),pieces=agent.flatMap(s=>{const b=s.b??now,at=cuts.filter(c=>c>s.a&&c<b);if(!at.length)return [s];
+  return [s.a,...at].map((a,i)=>({...s,a,b:i<at.length?at[i]:s.b}));});
+ for(let s of pieces.filter(s=>(s.b??now)>=rows[0].from)){const r=within(s.a);if(!r)continue;
   const b=s.b??now,open=s.r.status==='running'&&s.b==null,hk=s.wait?null:tlHooks(s.r,s.a,b,pushTimes);
-  const tone=s.wait?'wait':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(s.label?{label:s.label,station:s.station}:{})};
+  // A run that ended before its agent started (GitHub unreachable, nothing to screen) did nothing to the PR.
+  const none=!s.wait&&!s.r.agentStartedAt&&s.r.status!=='running'&&s.r.issueTask!=='implement';
+  // A turn that pushed changed code, whatever its stage markers said.
+  if(['checks','dispatch E2E'].includes(s.label)&&pushTimes.some(t=>t>s.a&&t<=b))s={...s,label:undefined,station:undefined};
+  const tone=s.wait?'wait':none?'warn':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(none?{label:'not started'}:s.label?{label:s.label,station:s.station}:{})};
   // Commit and push hooks belong to the commit, not the repair: the repair bar stops where they start, and they run on to the push diamond.
   if(hk&&hk.a-s.a>=30000){const done=hk.b<b||!open;r.cells.agent.push({...seg,b:hk.a,open:false},{a:hk.a,b:hk.b,open:open&&!done,tone:hk.why?'fail':'hooks',run:s.r,label:'hooks',station:JS.commit,why:hk.why});
    if(hk.why)r.hookFail={at:hk.b,why:hk.why};if(b-hk.b>=30000)r.cells.agent.push({a:hk.b,b,open,tone:'wrap',run:s.r,label:'wrap-up'});continue;}
@@ -4705,7 +4728,7 @@ function jlTimeline(pr,run=null){
  /* A repair says what it was for: what stood open when its round began (people's review comments, CodeRabbit, a station
     that failed in the round before, failing CI), and what the agent reported doing once its round ended. */
  const fixing=r=>{const i=rows.indexOf(r),prev=rows[i-1],from=prev?prev.from:r.from-864e5,bot=l=>/coderabbit/i.test(l||''),robot=l=>/\[bot\]$/.test(l||'');
-  const rv=(pr.reviews||[]).filter(v=>{const t=Date.parse(v.submittedAt);return t>=from&&t<=r.from&&['CHANGES_REQUESTED','COMMENTED'].includes(v.state)&&!robot(v.author?.login);});
+  const self=String(pr.author?.login||'').toLowerCase(),rv=(pr.reviews||[]).filter(v=>{const t=Date.parse(v.submittedAt);return t>=from&&t<=r.from&&['CHANGES_REQUESTED','COMMENTED'].includes(v.state)&&!robot(v.author?.login)&&String(v.author?.login||'').toLowerCase()!==self;});
   const people=[...new Set(rv.filter(v=>!bot(v.author?.login)).map(v=>`@${v.author.login}`))],asked=rv.some(v=>v.state==='CHANGES_REQUESTED'&&!bot(v.author?.login));
   const last=prev?.pushes.at(-1);
   return [...new Set([...(people.length?[`review comments from ${people.join(', ')}${asked?' (changes requested)':''}`]:[]),...(rv.some(v=>bot(v.author?.login))?['CodeRabbit findings']:[]),
@@ -4713,7 +4736,7 @@ function jlTimeline(pr,run=null){
  const reported=(r,s)=>{if(!s.run?.report||rows.filter(x=>x.round?.run===s.run).at(-1)!==r||s.open)return '';
   return String(s.run.report).split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/`/g,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').replace(/\s+/g,' ').trim().slice(0,260);};
  const repairTip=(r,s)=>{const why=fixing(r),did=reported(r,s);return `Repair${s.open?' (still running)':s.tone==='fail'?' (failed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${why?`\nFixing: ${why}`:''}${did?`\nDone: ${did}`:''}`;};
- const tip=(k,r,s)=>k==='agent'&&s.label==='hooks'?`Commit and push hooks${s.open?' (still running)':s.why?' (failed, nothing pushed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${s.why?`\n${s.why}`:''}`:k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ const tip=(k,r,s)=>k==='agent'&&s.label==='hooks'?`Commit and push hooks${s.open?' (still running)':s.why?' (failed, nothing pushed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${s.why?`\n${s.why}`:''}`:k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.label==='not started'?`Repair did not start, nothing on the PR changed\n${tlClock(s.a)} to ${tlClock(s.b)}${s.run?.error?`\n${s.run.error}`:''}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
  // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
@@ -4782,7 +4805,9 @@ function jlTimeline(pr,run=null){
   // Every round is drawn; the hour range sets the column width so the rounds in it fill the view, and earlier ones are a scroll or drag to the left.
   // A landed PR's columns fit the rounds the timeline shows.
   const vis=Math.max(1,done?shown.length:(span?rows.filter(r=>r.to>=now-span||head(r)):rows).length),earlier=rows.length-vis;
-  const at=(r,t)=>{const b=Math.max(r.end,r.from+6e4),a=r.from-Math.min(TL_LEAD,Math.max(6e4,(b-r.from)*.05));return Math.max(0,Math.min(100,(t-a)/(b-a)*100));};
+  // An idle stretch draws at most TL_IDLE_FOLD wide, so a week of waiting on a maintainer does not squash the round's work.
+  const fold=(r,t)=>t-r.idle.reduce((cut,[p,q])=>q-p>TL_IDLE_FOLD&&t>p?cut+(Math.min(t,q)-p)*(1-TL_IDLE_FOLD/(q-p)):cut,0);
+  const at=(r,t)=>{const b=Math.max(r.end,r.from+6e4),a=r.from-Math.min(TL_LEAD,Math.max(6e4,(fold(r,b)-r.from)*.05));return Math.max(0,Math.min(100,(fold(r,t)-a)/(fold(r,b)-a)*100));};
   const pack=(r,segs)=>{const ends=[];return [...segs].sort((p,q)=>p.a-q.a).map(s=>{const l=at(r,s.a),w=Math.max(2,at(r,s.b)-l);let i=ends.findIndex(e=>e<=l);if(i<0){i=ends.length;ends.push(0);}ends[i]=l+w;return {s,l,w,lane:i};});};
   /* Repair sits in the middle row, as it runs along the rail in the Clock view, and each check that started on a push
      branches from that push's diamond: a stem leaves the diamond and runs up or down to the furthest row it reached. */
@@ -4804,10 +4829,47 @@ function jlTimeline(pr,run=null){
    return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${segs.map(({s,l,w,lane})=>{const st=s.station??stationOf(k),what=s.label?s.label[0].toUpperCase()+s.label.slice(1):JOURNEY_STATIONS[st][1],tag=s.url?'a':'i';
     // Each bar is a size container: its stylesheet shows the name only where the bar is wide enough, and the icon where it fits.
     return `<${tag} class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-${k}"${s.url?` href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"`:''} style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(tip(k,r,s))}"><b class="jl-rg-bar">${icon(JOURNEY_STATIONS[st][0])}<span>${esc(s.b-s.a<6e4?what:`${what} ${tlDur(s.b-s.a)}`)}</span></b></${tag}>`;}).join('')}${links(r,j,k)}${pushes}${stops}</div>`;};
-  const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}`)}"></i>`).join('')}</div>`;
+  const idleCell=(r,alt)=>`<div class="jl-rg-cell ${head(r)?'head':''} ${alt?'alt':''}">${r.idle.map(([a,b])=>`<i class="jl-rg-idle${b-a>TL_IDLE_FOLD?' folded':''}" style="left:${at(r,a)}%;width:${at(r,b)-at(r,a)}%" title="${esc(`Idle ${tlDur(b-a)}: ${tlClock(a)} to ${tlClock(b)}${b-a>TL_IDLE_FOLD?'\nDrawn shorter than it was, so the work around it stays readable.':''}`)}">${b-a>TL_IDLE_FOLD?`<span>${tlDur(b-a)}</span>`:''}</i>`).join('')}</div>`;
+  // Each round's header says what its agent is doing, or did, and how its checks went.
+  const plain=t=>String(t||'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[`*]/g,'').replace(/\s+/g,' ').trim();
+  const roundWork=r=>{const run=r.round?.run;if(!run)return '';
+   const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=r.from&&t<r.to&&!/^(?:\/|Round \d+ of \d+:|The agent is paused)|\(restored from the agent log\)/.test(String(p.text||''));}),own=ps.filter(p=>!/^(?:Waiting for|Kokoro |Checkout ready)/.test(String(p.text||''))),p=(own.length?own:ps).at(-1),said=p?plain(p.text).split(/(?<=\.)\s+/)[0].replace(/\b(?=[0-9]*[a-f])([0-9a-f]{7})[0-9a-f]{3,33}\b/g,'$1'):'';
+   if(run.status==='running'&&head(r)&&said)return said;
+   const s=r.cells.agent.filter(s=>s.run&&s.tone!=='wait').at(-1);
+   const did=s&&!s.open&&run.report&&rows.filter(x=>x.round?.run===run).at(-1)===r?plain(String(run.report).split(/\n\s*\n/).find(t=>!/^\s*(?:#|\||[-*] |```|Queue:|Observed:)/.test(t)&&plain(t).length>20)||'').replace(/^Selected scope: [^.]*\.\s*/,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').split(/(?<=\.)\s+/)[0].replace(/\b(?=[0-9]*[a-f])([0-9a-f]{7})[0-9a-f]{3,33}\b/g,'$1'):'';
+   return did?`Did: ${did}`:said;};
+  // Each round's header: its number and status, which stations failed in it, and what it fixed from the round before.
+  const roundStatus=(r,end)=>head(r)&&r.round?.run?.status==='running'?['run','Running']:roundFails(r).some(f=>f.n)||end?.kind==='fail'?['fail','Failed']:end?.kind==='pass'?['pass','Passed']:end?['wait',end.kind==='done'?'Done':end.text]:null;
+  /* A round's failures are its last push's at each station: failed checks for CI and Images, CodeRabbit's findings, failed
+     E2E jobs, failed PR Advisor runs. Each is set beside the round before's, so a glance says whether the fixes cut them. */
+  const lapOf=new Map(laps.map(l=>[l.oid,l]));
+  const tally=r=>{const out=new Map();for(const [k,c] of Object.entries(r.cells)){if(['agent','ready'].includes(k))continue;const segs=c.filter(s=>!s.open&&!s.point&&s.oid).sort((p,q)=>p.a-q.a),oid=segs.at(-1)?.oid;if(!oid)continue;
+    const l=lapOf.get(oid),mine=segs.filter(s=>s.oid===oid),failed=mine.filter(s=>s.tone==='fail').length;
+    const n=k==='rabbit'?l?.findings:k==='e2e'?l?.e2e?.failed:k==='advisor'?failed:l?.fails?.[k];out.set(k,Math.max(failed?1:0,Number.isFinite(n)?n:failed));
+    (r.units||={})[k]=!Number.isFinite(n)||k==='advisor'?'runs':k==='rabbit'?'findings':k==='e2e'?'jobs':'checks';}
+   const pushed=Object.values(r.cells).flat().filter(s=>s.oid&&!s.open).sort((p,q)=>p.a-q.a).at(-1)?.oid,l=lapOf.get(pushed);
+   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){out.set('rabbit',l.findings);(r.units||={}).rabbit='findings';}
+   else if(!out.has('rabbit')&&l&&l.findings==null)r.unreviewed=true;
+   return out;};
+  const tallies=new Map(rows.map(r=>[r,tally(r)]));
+  const roundFails=r=>{const now=tallies.get(r),i=rows.indexOf(r),prev=rows.slice(0,i).reverse().find(x=>x.round&&tallies.get(x)?.size),was=prev?tallies.get(prev):new Map();
+   const keys=[...new Set([...now.keys(),...was.keys()])].filter(k=>now.get(k)||now.has(k)&&was.get(k));
+   return keys.map(k=>{const n=now.get(k)||0,d=n-(was.get(k)||0);return {k,n,d,name:name(k),fresh:prev&&!was.get(k)};}).concat(r.hookFail?[{k:'hooks',n:1,d:0,name:'Push hooks'}]:[]);};
+  const roundFixed=r=>{const items=fixing(r).split('; ').filter(Boolean).map(t=>t.replace(/ failed$/,'').replace(/^review comments from (.+?)( \(changes requested\))?$/,'review from $1$2'));
+   const named=[...new Set(items.some(t=>t==='CI')?items.filter(t=>!/^failing CI on /.test(t)):items.map(t=>t.replace(/^failing CI on \S+$/,'CI')))];
+   return named.filter(t=>!(t==='CodeRabbit'&&named.includes('CodeRabbit findings'))).join(', ');};
+  // Each failure count with its change against the round before, as a percentage of what that round had.
+  const change=f=>{const was=f.n-f.d;return !f.d?'':was?`${f.d>0?'▲':'▼'}${Math.round(Math.abs(f.d)/was*100)}%`:'new';};
+  const failList=fails=>fails.map(f=>{const c=change(f);return `<span class="${f.n?'':'ok'}">${esc(f.name)}: ${f.n}${c?` <b class="${f.d>0?'up':'down'}">(${c})</b>`:''}</span>`;}).join(', ');
+  const roundClear=(r,fails)=>{const now=tallies.get(r)||new Map(),shown=new Set(fails.map(f=>f.k)),run=Object.entries(r.cells).filter(([k,c])=>!['agent','ready'].includes(k)&&c.some(s=>s.open&&!s.point)).map(([k])=>k);
+   return {passed:[...now].filter(([k,n])=>!n&&!shown.has(k)&&!run.includes(k)).map(([k])=>name(k)),running:run.map(name)};};
+  const roundAsked=r=>{const at=r.round?.a,p=(r.round?.run?.progress||[]).find(p=>Math.abs(Date.parse(p.at)-at)<2000&&/^Round \d+ of \d+: /.test(String(p.text||'')));return /\bFixing: (.+?)\.?$/.exec(String(p?.text||''))?.[1]||'';};
+  const roundHead=(r,end)=>{const st=roundStatus(r,end),fails=roundFails(r),clear=roundClear(r,fails),fixed=r.round?roundAsked(r)||roundFixed(r):'',work=roundWork(r).replace(/^Did: /,''),repair=fixed||work;
+   const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
+   return `<strong${r.round?.goal&&r.round.of?` title="This PR's repair round ${r.round.no} across every Goal. The Goal running it counted it round ${r.round.goal} of ${r.round.of}."`:''}>${r.round?`Repair Round: ${r.round.no}${r.round.goal&&r.round.of?` <em>Goal ${r.round.goal}/${r.round.of}</em>`:''}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">Repair: ${esc(repair||'no failures to fix')}</small>`:''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
-   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}"><strong>${esc(roundName(r))}</strong>${end?`<em class="end-${end.kind}">${esc(end.text)}</em>`:''}</div>`;}).join('')}
+   <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}">${roundHead(r,end)}</div>`;}).join('')}
    ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
    ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}

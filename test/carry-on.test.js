@@ -19,7 +19,7 @@ test('an agent turn cut off by the model service resumes the same conversation a
 test('a Goal or Launch that ended on an error is carried on by Kokoro, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
-  assert.match(server,/if \(!atDependency && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
+  assert.match(server,/if \(!atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
   assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by kokoro\'s sandbox carries on');
@@ -82,4 +82,26 @@ test('a launch cut off by the turn limit, a restart or an outage resumes in its 
   assert.match(fn,/String\(x\.startedAt\) > String\(r\.startedAt\)/,'a later launch of the same issue took it over');
   assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: true \}\)/);
   assert.match(server,/setInterval\(\(\) => \{ void carryOnLaunches\(\); \}, 120000\)/);
+});
+
+test('a launch that opened several PRs gives each its own Goal once it ends, not none',()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/if\(own\.length>1\)\{run\.prIds=\[\.\.\.new Set\(\[\.\.\.\(run\.prIds\|\|\[\]\),\.\.\.own\.map\(p=>p\.id\)\]\)\];run\.launchGoals=true;\}/);
+  assert.match(server,/const atLaunch = last\?\.action === 'launch' && last\.launchGoals && last\.status === 'completed' && !\(last\.carriedPRs \|\| \[\]\)\.includes\(pr\.id\)/);
+  assert.match(server,/if \(atLaunch\) last\.carriedPRs = \[\.\.\.\(last\.carriedPRs \|\| \[\]\), pr\.id\]; else last\.carriedOn=true;/,'one PR carried on does not stop the others');
+});
+
+test('trimming a long run keeps where its turns started and paused, and a Goal\'s lost rounds come back from its log',async()=>{
+  const {trimProgress,addProgress}=await import('../public/run-progress.js');
+  const run={progress:[{text:'Round 2 of 12: resumed Codex in the same conversation.',at:'1'},{text:'The agent is paused; Kokoro checks GitHub',at:'2'},...Array.from({length:300},(_,i)=>({text:`step ${i}`,at:String(3+i)}))]};
+  addProgress(run,'repair','one more');
+  assert.equal(run.progress.length,250);
+  assert.match(run.progress[0].text,/^Round 2 of 12: resumed/);assert.match(run.progress[1].text,/agent is paused/);
+  const {goalTurns}=await import('../lib/run-log.js');
+  const log='[2026-10-28T07:49:47Z] prompt\nKOKORO USER: placeholders\n\n[2026-10-28T08:40:00Z] message\nPushed 7235d6d.\n\n[2026-10-28T08:41:00Z] command\ngit status\n\n[2026-10-28T09:44:53Z] prompt\nKOKORO GOAL, round 2 of 12. Same PR.\n\n[2026-10-28T09:44:54Z] prompt\nSTAGE GUIDANCE v1\n\n[2026-10-28T10:10:00Z] message\nDone.\n\n[2026-10-28T10:17:50Z] prompt\nKOKORO GOAL, round 3 of 12. Same PR.\n';
+  const log2=log+'CI and review results since your last round:\n- Checks that failed on 8c915f1: lint (https://x/1); Advisor after CI: 2 blocking findings (docs);\n- Comment from @coderabbitai[bot] on a.ts:3: x\n\n[2026-10-28T10:30:00Z] prompt\nKOKORO GOAL, round 3 of 12. Same PR.\nKokoro reviewed your commit 02e4d5b on this machine.\n- a.ts:180 (rules.md): wrong\n';
+  assert.deepEqual(goalTurns(log2),[{round:2,max:12,at:'2026-10-28T09:44:53Z',pausedAt:'2026-10-28T08:40:00Z',prev:undefined,asks:[]},{round:3,max:12,at:'2026-10-28T10:17:50Z',pausedAt:'2026-10-28T10:10:00Z',prev:2,asks:['CI: lint','PR Advisor: 2 blocking findings (docs)','CodeRabbit: 1 comment']},{round:3,max:12,at:'2026-10-28T10:30:00Z',pausedAt:null,prev:3,asks:['local review: 1 finding']}],'a second prompt of the same round is the local review sending the fix back, not a new round');
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/text: `Round \$\{t\.round\} of \$\{t\.max\}: \$\{t\.round === t\.prev \? 'Codex fixes what the local review found, before anything is pushed' : 'resumed'\} \(restored from the agent log\)\.\$\{t\.asks\.length \? ` Fixing: \$\{t\.asks\.join\('; '\)\}\.` : ''\}`/);
+  assert.match(server,/text: 'The agent is paused \(restored from the agent log\)\.'/);
 });

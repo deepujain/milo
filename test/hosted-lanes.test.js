@@ -226,3 +226,54 @@ test('a CI approval wait says once who acts, without the next step and the last 
   assert.match(app,/caption:`CI is waiting for a maintainer to approve the workflow runs\.\$\{n\.owner==='You'\?` Next: \$\{n\.label\}\.`:''\}`,detail:since,/);
   assert.doesNotMatch(app,/blocked:'handed back'/);
 });
+
+test('a round that outwaited a maintainer gate is not failed, a run that never started its agent is not a failed repair, and long idle folds in Rounds',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const box=new Function(`${app.slice(app.indexOf('const PASSED_END='),app.indexOf('const STOP_OWNER='))};return goalEndBox;`)();
+  assert.deepEqual(box({kind:'blocked',reason:'Waiting for tide on d33108c for more than 3 hours.'}),['wait','Wait timed out']);
+  assert.deepEqual(box({kind:'blocked',reason:'The agent session cannot be resumed.'}),['fail','Failed']);
+  assert.match(app,/const none=!s\.wait&&!s\.r\.agentStartedAt&&s\.r\.status!=='running'&&s\.r\.issueTask!=='implement';/);
+  assert.match(app,/tone=s\.wait\?'wait':none\?'warn':/);
+  assert.match(app,/TL_IDLE_FOLD=30\*6e4/);
+  assert.match(app,/const fold=\(r,t\)=>t-r\.idle\.reduce/);
+  assert.match(app,/jl-rg-idle\$\{b-a>TL_IDLE_FOLD\?' folded':''\}/);
+});
+
+test('each round header reads Repair Round, what the repair fixed, and its status with each failure count and its change',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\$\{roundHead\(r,end\)\}<\/div>`/);
+  assert.match(app,/`Repair Round: \$\{r\.round\.no\}\$\{/);
+  assert.match(app,/Repair: \$\{esc\(repair\|\|'no failures to fix'\)\}/);
+  assert.match(app,/Status: <em class="end-\$\{st\[0\]\}">/);
+  assert.match(app,/const change=f=>\{const was=f\.n-f\.d;return !f\.d\?'':was\?`\$\{f\.d>0\?'▲':'▼'\}\$\{Math\.round\(Math\.abs\(f\.d\)\/was\*100\)\}%`:'new';\};/,'the change is a percentage of the round before');
+  assert.match(app,/const n=k==='rabbit'\?l\?\.findings:k==='e2e'\?l\?\.e2e\?\.failed:k==='advisor'\?failed:l\?\.fails\?\.\[k\];/);
+  assert.match(app,/!\/\^\\s\*\(\?:#\|\\\|\|\[-\*\] \|```\|Queue:\|Observed:\)\//);
+  assert.match(app,/own=ps\.filter\(p=>!\/\^\(\?:Waiting for\|Kokoro \|Checkout ready\)\//);
+});
+
+test('the PR author\'s own replies are not review comments a round is fixing',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const self=String\(pr\.author\?\.login\|\|''\)\.toLowerCase\(\),rv=\(pr\.reviews\|\|\[\]\)\.filter\([^\n]*String\(v\.author\?\.login\|\|''\)\.toLowerCase\(\)!==self;\}\);/);
+});
+
+test('a push 15 minutes or more after the last opens its own round, and an agent stretch is cut at each round it crosses',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/return pr\.issue\?base:\[\.\.\.base,\.\.\.pushRounds\(pr,base\)\]\.sort\(\(p,q\)=>p\.a-q\.a\);/);
+  assert.match(app,/const PUSH_ROUND_GAP=15\*6e4;/);
+  assert.match(app,/out\.push\(\{a:Math\.min\(ends\.length\?Math\.max\(\.\.\.ends\):prev\.t\+6e4,cur\.t-6e4\),run:owner\.run,n:owner\.n,inferred:true\}\);/,'from when the checks on the push before it finished');
+  assert.match(app,/const cuts=rows\.slice\(1\)\.map\(r=>r\.from\),pieces=agent\.flatMap/);
+});
+
+test('a round header lists the stations that passed and the ones still running, not only the failures',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/<span class="ok">Passed: \$\{esc\(clear\.passed\.join\(', '\)\)\}<\/span>/);
+  assert.match(app,/<span class="run">Running: \$\{esc\(clear\.running\.join\(', '\)\)\}<\/span>/);
+  assert.match(app,/\|The agent is paused\)\|\\\(restored from the agent log\\\)/,'a restored pause marker is never shown as the repair');
+});
+
+test('a round is counted once however often the local review sends its fix back, and its header says what its prompt asked to fix',async()=>{
+  const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/filter\(\(\[t\],i,a\)=>Number\.isFinite\(t\)&&\(!i\|\|a\[i\]\[1\]!==a\[i-1\]\[1\]\)\)/);
+  assert.match(app,/fixed=r\.round\?roundAsked\(r\)\|\|roundFixed\(r\):''/);
+  assert.match(app,/<em>Goal \$\{r\.round\.goal\}\/\$\{r\.round\.of\}<\/em>/);
+});

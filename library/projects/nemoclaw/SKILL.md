@@ -375,6 +375,13 @@ Gate B. A post-promotion pending review is not by itself a reason to toggle
 back to draft; keep/return to draft for candidate-owned repairs as upstream
 policy requires. Name a blocked gate and its owner without inventing a rerun or reviewer request.
 
+CodeRabbit: challenge first. A new CodeRabbit finding is answered on its thread
+before any code changes for it: reply once with the exact code path, the tests
+that cover it and runtime evidence, and ask it to separate a demonstrated defect
+from an optional improvement. Code changes for it only when CodeRabbit's answer
+shows a defect. A round never exists only to satisfy CodeRabbit; CI, images, the
+PR Review Advisor and E2E are repaired in code as usual.
+
 Draft exit: eligible for opt-in automation after a clean repair. When the run's
 "Mark clean drafts ready for review" switch is on, Kokoro leaves draft once Gate A
 passes on the unchanged head: `CI / Pull Request`, managed images, governance and
