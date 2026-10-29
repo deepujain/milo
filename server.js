@@ -14,7 +14,7 @@ import {goalDecision,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashe
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -881,8 +881,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    /* A turn ends when the agent goes silent, not while it is still working: a launch that builds, tests and opens PRs for
       several issues runs well past an hour. TURN_MAX_MS still bounds a turn that never stops. */
-   let buffer='';const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));run.lastActivityAt=new Date().toISOString();if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[KOKORO_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
+   // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
+   let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
+    if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;child.kill('SIGTERM');return;}
+    if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[KOKORO_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
    if(code===0){run.stageManifest=await loadedGuidance({manifest:guidance.manifest,commands:policyReads});store.save();}
@@ -1009,8 +1012,15 @@ const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['
  return [...new Set((pr.evidence?.dispatched||[]).filter(w=>urls.has(w.url)).flatMap(w=>w.jobs?.failedNames||[]))];};
 /* The readiness sweep skips PRs with a running run, so a Goal waiting on GitHub stores readiness itself on each poll:
    the stations read it while the timeline reads the same checks live. */
-async function goalPoll(pr){
- try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});}catch{try{Object.assign(pr,await fetchPR(pr));}catch{}}
+/* A read that keeps failing leaves the Goal deciding on the last evidence it got, so the run says so instead of waiting
+   on it in silence. The same error is told again only after half an hour. */
+async function goalPoll(pr,run){
+ try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});if(run?.goal)delete run.goal.pollError;}
+ catch(error){
+  try{Object.assign(pr,await fetchPR(pr));}catch{}
+  const msg=String(error?.stderr||error?.message||error).split('\n')[0].slice(0,200),was=run?.goal?.pollError;
+  if(run?.goal&&(was?.msg!==msg||Date.now()-was.at>30*60000)){run.goal.pollError={msg,at:Date.now()};addProgress(run,'checks',`Could not read this PR's checks from GitHub (${msg}). Kokoro keeps the last results it read and tries again every ${GOAL_POLL_MS/60000} minutes.`);store.save();broadcast();}
+ }
 }
 // The PR branch's current commit, read from the branch itself; '' when it cannot be read. The head repo is looked up once.
 async function branchHead(pr,goal){
@@ -1052,7 +1062,7 @@ async function goalWaitFirst(run,spec){
  for(;;){
   if(run.status==='stopped'||shuttingDown)return;
   const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
-  await goalPoll(pr);
+  await goalPoll(pr,run);
   const reason=Date.now()-from<GOAL_WAIT_MS?(e2e=>goalPrewait(pr,{e2eFailed:e2e?.state==='failed',e2eRunning:e2e?.state==='running'}))(dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})):'';
   if(!reason){if(said){delete run.goal;run.phase='Starting the agent';addProgress(run,'review','The checks finished, so the agent starts now.');store.save();broadcast();}return;}
   run.goal={round:1,max:GOAL_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
@@ -1093,7 +1103,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
       if((await git(d,['ls-remote','origin',`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
-    const passes=run.goal.localPasses?.[pr.headRefOid]||0;
+    // A relaunched Goal on the same PR head has already had its local reviews, so it pushes instead of starting over.
+    const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[pr.headRefOid]||0),0);
     const files=pr.goalFailures?.head===pr.headRefOid?[...new Set((pr.goalFailures.items||[]).flatMap(f=>f.tests||[]))]:[];
     if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&!run.goal.published?.[head]){
      run.phase='Rerunning the failed tests before pushing';
@@ -1109,12 +1120,12 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
      catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);}
      finally{release();if(tree)await dropCheckout(d,tree);}
      if(stopped())return;
-     if(failed){run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:passes+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
+     if(failed){run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
       return {tests:{command,output},commit:head,pass:passes+1};}
      addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
     }
     if(rules&&worker&&passes<LOCAL_PASSES&&!run.goal.published?.[head]){
-     run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:passes+1};run.phase='Reviewing the commit before pushing it';
+     run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Kokoro is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      const release=await agentSlot(run,stopped);if(!release)return;
      let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:pr.headRefOid,commit:head,rules})});}finally{release();}
@@ -1176,7 +1187,7 @@ function pastRounds(run,pr){
 const dayStart=(now=new Date())=>new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
 function earlierRounds(run,pr){
  const from=dayStart();
- return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
+ return pastRounds(run,pr).filter(r=>r.by!=='kokoro'&&!r.retryKeys?.length&&!r.local&&!r.interrupted&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
@@ -1244,12 +1255,13 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    if(!done.length)d={stop:'blocked',owner:run.prNext?.[pr.number]?.owner,reason:`Could not rerun the failed jobs on ${String(pr.headRefOid||'').slice(0,7)}. ${run.prNext?.[pr.number]?.reason||''}`.trim()};
    else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,retryKeys:d.retryKeys,at,ended:at,by:'kokoro'});
     run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
-    await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
+    await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr,run);continue;}
   }
   if(d.wait){
    if(run.goal.state!=='waiting'){run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Kokoro checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
+   else if(run.goal.waitingFor&&run.goal.waitingFor!==d.reason)addProgress(run,'checks',`Now: ${d.reason}.`);
    run.goal.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
-   if(Date.now()-waitedFrom<(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)){await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr);continue;}
+   if(Date.now()-waitedFrom<(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)){await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr,run);continue;}
    run.resumeGoal=true;run.status='interrupted';addProgress(run,'checks',`${d.reason}. The polling window ended; its continuation is saved.`);store.save();broadcast();return;
   }
   delete run.goal.waitingFor;
@@ -2267,7 +2279,7 @@ function shutdown() {
     const run = store.state.runs.find(r => r.id === id);
     if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Kokoro restarted while Repair waited on GitHub; it carries on when Kokoro starts.'; }
       // A Goal stopped mid-turn keeps its worktree and history, so it carries on rather than waiting for someone to restart it.
-      else if (goalTurn(run)) { run.resumeGoal = true; run.direction = String(run.direction || '').includes('Kokoro restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Kokoro restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Kokoro restarted during an agent turn; Repair carries on when Kokoro starts.'; } }
+      else if (goalTurn(run)) { const turn = run.goal?.rounds?.at(-1); if (turn && !turn.ended) turn.interrupted = true; run.resumeGoal = true; run.direction = String(run.direction || '').includes('Kokoro restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Kokoro restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Kokoro restarted during an agent turn; Repair carries on when Kokoro starts.'; } }
     child?.kill('SIGTERM');
   }
   store.save();store.flush();

@@ -68,7 +68,14 @@ test('an agent turn ends on an hour of silence or four hours in all, not at an h
   const {TURN_IDLE_MS,TURN_MAX_MS,commandTimeoutMessage}=await import('../lib/agent-runtime.js');
   assert.equal(TURN_IDLE_MS,3600000);assert.equal(TURN_MAX_MS,4*3600000);
   assert.doesNotMatch(server,/child\.kill\('SIGTERM'\);\},60\*60000\);/,'no fixed one-hour turn');
-  assert.match(server,/const quiet=Date\.now\(\)-Math\.max\(began,Date\.parse\(run\.lastActivityAt\|\|0\)\|\|0\);if\(quiet>TURN_IDLE_MS\|\|Date\.now\(\)-began>TURN_MAX_MS\)/);
+  assert.match(server,/const quiet=Date\.now\(\)-Math\.max\(began,Date\.parse\(run\.lastActivityAt\|\|0\)\|\|0\);\n[^\n]*\n    if\(quiet>TURN_IDLE_MS\|\|Date\.now\(\)-began>TURN_MAX_MS\)/);
+  // A reconnect notice is not work: it never refreshes the silence timer, and a reconnect that brings nothing back
+  // restarts the turn as a model error, which Kokoro retries on the same conversation.
+  const {RECONNECT_STALL_MS,transientAgentError,cleanDiagnostic}=await import('../lib/agent-runtime.js');
+  assert.equal(RECONNECT_STALL_MS,10*60000);
+  assert.match(server,/if\(e\?\.kind==='retry'\)\{reconnectAt\|\|=Date\.now\(\);run\.reconnectNotice=e\.text;\}else\{reconnectAt=0;run\.lastActivityAt=new Date\(\)\.toISOString\(\);\}/);
+  assert.match(server,/if\(reconnectAt&&Date\.now\(\)-reconnectAt>RECONNECT_STALL_MS\)\{clearInterval\(timer\);run\.error=/);
+  assert.ok(transientAgentError(`${cleanDiagnostic('Reconnecting... 2/5 (stream disconnected before completion: Transport error)')}. No reply came for 10 minutes after it.`));
   assert.match(commandTimeoutMessage({timedOut:'idle'}),/^The agent was silent for 60 minutes, so Kokoro stopped it\./);
   assert.match(commandTimeoutMessage({timedOut:'max'}),/^The agent turn ran for 4 hours, so Kokoro stopped it\./);
 });

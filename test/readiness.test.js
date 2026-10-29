@@ -305,3 +305,21 @@ test('CodeRabbit\'s newer comment form, an HTML marker and an icon before the se
   assert.deepEqual(rabbitFinding('<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img src="https://x/major-16.svg" width="16" alt=""></picture> Major** · **Functional Correctness** · **Heavy lift**\n\n**Narrow the question rule.**\n\nbody'),
     {title:'Narrow the question rule',category:'Functional Correctness',severity:'Major',effort:'Heavy lift'});
 });
+
+test('checks that never finish by themselves are neutral, so no Goal waits on them and no station runs',async()=>{
+ const {idleCheck,latestChecks}=await import('../public/pr-status.js');const {pendingChecks}=await import('../lib/goal.js');
+ const now=Date.parse('2026-10-29T15:00:00Z'),old='2026-10-27T07:36:00Z',fresh='2026-10-29T14:00:00Z';
+ const app=(name,url,at=old)=>({__typename:'CheckRun',name,status:'IN_PROGRESS',conclusion:'',startedAt:at,completedAt:'0001-01-01T00:00:00Z',detailsUrl:url,workflowName:''});
+ const wip=app('WIP','https://github.com/marketplace/wip',fresh),mergeable=app('Mergeable','https://github.com/jusx/mergeable');
+ const approval={__typename:'StatusContext',context:'Workflow approval',state:'PENDING',startedAt:fresh,targetUrl:'https://github.com/apache/airflow/blob/main/contributing-docs/05_pull_requests.rst'};
+ assert.match(idleCheck(wip,now),/WIP app/);assert.match(idleCheck(mergeable,now),/stopped reporting/);assert.match(idleCheck(approval,now),/maintainer/);
+ // A live app check, an Actions job, a check-run link, CodeRabbit and a long Jenkins status still count as running.
+ assert.equal(idleCheck(app('Mergeable','https://github.com/jusx/mergeable',fresh),now),'');
+ assert.equal(idleCheck({...app('build','https://github.com/o/r/actions/runs/1/job/2'),workflowName:'CI'},now),'');
+ assert.equal(idleCheck(app('CodeQL','https://github.com/NVIDIA/NemoClaw/runs/1235268041'),now),'');
+ assert.equal(idleCheck(app('CodeRabbit','https://coderabbit.ai'),now),'');
+ assert.equal(idleCheck({__typename:'StatusContext',context:'continuous-integration/jenkins/pr-merge',state:'PENDING',startedAt:fresh,targetUrl:'https://ci-hadoop.apache.org/job/x'},now),'');
+ const pr={statusCheckRollup:[wip,approval,{...app('Tests','https://github.com/o/r/actions/runs/1/job/2',fresh),workflowName:'Tests'}]};
+ assert.deepEqual(pendingChecks(pr),['Tests']);
+ assert.ok(latestChecks([wip]).every(c=>c.conclusion==='NEUTRAL'&&c.status==='COMPLETED'&&c.idle));
+});

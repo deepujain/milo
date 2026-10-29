@@ -6,7 +6,24 @@ const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||''
 export const landed=pr=>pr.state==='MERGED'||pr.state==='CLOSED'&&Boolean(pr.acceptance);
 export const landedAt=pr=>pr.mergedAt||(landed(pr)?pr.closedAt||pr.updatedAt:null)||null;
 export const realDate=s=>s&&!/^0001-/.test(String(s))?s:'';
-const cleanCheck=c=>c&&/^0001-/.test(String(c.completedAt||''))?{...c,completedAt:''}:c;
+/* Some checks never finish by themselves, so waiting on them waits forever: the WIP app holds a draft in progress until
+   it leaves draft, a status asking for workflow approval waits on a maintainer, and an app check from outside GitHub
+   still running a day later has stopped reporting. They read as neutral: no Goal waits on them and no station runs. */
+const STUCK_MS=24*36e5;
+export function idleCheck(c,now=Date.now()){
+ const status=c.__typename==='StatusContext'||c.context&&!c.name,name=String(c.name||c.context||''),url=String(c.detailsUrl||c.targetUrl||'');
+ if(status?!['PENDING','EXPECTED'].includes(String(c.state||'').toUpperCase()):!c.status||String(c.status).toUpperCase()==='COMPLETED')return '';
+ if(c.workflowName||rabbitName(name)||/^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:actions\/)?runs\//.test(url))return '';
+ if(!status&&/^https:\/\/github\.com\/marketplace\/wip\b/.test(url))return 'Held in progress by the WIP app until the PR leaves draft.';
+ if(status&&/\bapproval\b/i.test(name))return 'Waits for a maintainer to approve the workflows.';
+ const at=Date.parse(c.startedAt||'');
+ return url&&at&&now-at>STUCK_MS?`Still in progress after ${Math.floor((now-at)/36e5)} hours; it has stopped reporting.`:'';
+}
+const cleanCheck=c=>{
+ if(!c)return c;
+ const idle=idleCheck(c);if(idle)return {...c,status:'COMPLETED',state:c.state?'NEUTRAL':c.state,conclusion:'NEUTRAL',completedAt:'',idle};
+ return /^0001-/.test(String(c.completedAt||''))?{...c,completedAt:''}:c;
+};
 export function latestChecks(checks=[]){
  checks=(checks||[]).map(cleanCheck);
  const ran=c=>!['SKIPPED','NEUTRAL'].includes(c.conclusion||c.state||''),at=c=>String(c.startedAt||c.completedAt||''),pick=new Map();

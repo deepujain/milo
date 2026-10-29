@@ -283,8 +283,26 @@ test('commit and push hooks end the repair bar and run on to the push, or stop w
   const p=tlHooks(host,t('15:41:05'),t('15:46:36'),[t('15:46:27')]);
   assert.deepEqual([hhmm(p.a),hhmm(p.b),p.why],['15:44:10','15:46:27',undefined],'a recalled hook failure is not a hook run; the run ends at the push');
   assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
+  const pre={progress:[msg('16:17:06','Commit hooks are running.'),{at:'2026-10-24T16:40:52Z',stage:'review',text:"Kokoro is reviewing the agent's commit 02ef359 on this machine against NVIDIA/NemoClaw's review-gate rules before pushing it (local review 2 of 2)."}]};
+  const l=tlHooks(pre,t('16:00:00'),t('16:50:00'),[]);
+  assert.deepEqual([hhmm(l.a),hhmm(l.b),hhmm(l.review.a),hhmm(l.review.b)],['16:17:06','16:40:52','16:40:52','16:50:00'],"the hooks stop where Kokoro's own check before the push starts, which runs on to the push");
+  assert.equal(hhmm(tlHooks(pre,t('16:00:00'),t('16:50:00'),[t('16:45:00')]).review.b),'16:45:00');
+  assert.match(app,/station:JS\.commit,loop:null,round:pr\.headRefOid,status:'checking before push'/,"the running orb sits at Commit while Kokoro checks the commit, as the timeline draws it");
   assert.match(app,/run\.status==='failed'\?r\.hookFail\?\{kind:'fail',text:'Push failed',why:r\.hookFail\.why\}/,'a round whose hooks failed fails at the push');
   assert.match(app,/\(k!=='agent'\|\|p\.label===s\.label\)/,'the hooks stay a bar of their own beside the repair');
+});
+
+test('a head pushed outside Kokoro is drawn from its own checks on the stations and the timeline alike', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const named=\(onHead\(last\)&&last\?\.prTrouble\?\.\[pr\.id\]\)\|\|journeyTrouble\(pr\)/,'an old run\'s trouble does not place the orb on a head it never saw');
+  assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)/,'Repair, Commit and Push leave out local checks from a run on another head');
+  assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Kokoro row');
+  assert.match(app,/s\.open&&l\.oid===pr\.headRefOid&&failing\.has\(k\)\?\{\.\.\.s,tone:'fail'\}/,'a running timeline bar turns red once a check in it failed, as its station does');
+});
+
+test('the replay flies straight past stations the project does not have', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/if\(jlHidden\.has\(b\)&&next\[0\]===b&&!orbit&&!next\[2\]\)legs\.splice\(k-1,2,\[a,next\[1\],false,next\[3\],next\[4\]\?\?x\]\)/,'no stop at a hidden Images, PR Advisor, CodeRabbit or E2E between CI and Approval');
 });
 
 test('the failing PR action bar stays put instead of popping up on every refresh', () => {

@@ -460,8 +460,11 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
- assert.match(server,/async function goalPoll\(pr\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);\}/);
- assert.equal((server.match(/await goalPoll\(pr\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Kokoro rerun');
+ assert.match(server,/async function goalPoll\(pr,run\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);/);
+ // A failing read and a changed wait reason are told on the run, so a long wait is never silent.
+ assert.match(server,/run\.goal\.pollError=\{msg,at:Date\.now\(\)\};addProgress\(run,'checks',`Could not read this PR's checks from GitHub/);
+ assert.match(server,/else if\(run\.goal\.waitingFor&&run\.goal\.waitingFor!==d\.reason\)addProgress\(run,'checks',`Now: \$\{d\.reason\}\.`\);/);
+ assert.equal((server.match(/await goalPoll\(pr,run\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Kokoro rerun');
  assert.doesNotMatch(server,/nap\(GOAL_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
@@ -470,7 +473,7 @@ test('a Goal waiting on GitHub when Kokoro restarts carries on in the same run',
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
  assert.match(server,/if \(goalWaiting\(run, child\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a waiting Goal resumable');
- assert.match(server,/else if \(goalTurn\(run\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a Goal stopped mid-turn resumable too');
+ assert.match(server,/else if \(goalTurn\(run\)\) \{ const turn = run\.goal\?\.rounds\?\.at\(-1\); if \(turn && !turn\.ended\) turn\.interrupted = true; run\.resumeGoal = true;/,'shutdown keeps a Goal stopped mid-turn resumable too');
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => !goalWaiting\(/,'a waiting Goal does not hold a dev restart');
  assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
  assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
@@ -631,6 +634,14 @@ test('a round that leaves the head unchanged and gets the same problem back is w
  assert.equal(moved.resume,true);assert.doesNotMatch(moved.message,/pushed nothing/);
  // Kokoro's own reruns are not agent rounds.
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'kokoro'},{...same,retryKeys:['k']}]}).message,first.message);
+ // Turns a Kokoro restart cut off did not finish: they neither warn, stop the Goal nor spend the budget.
+ const cut={...same,ended:undefined,interrupted:true};
+ const resumed=goalDecision({entry:ready,pr:failing,round:3,rounds:[cut,{...cut,round:2}]});
+ assert.equal(resumed.resume,true);assert.equal(resumed.message,first.message);
+ assert.equal(goalDecision({entry:ready,pr:failing,round:3,earlier:24,rounds:[cut,{...cut,round:2}]}).resume,true);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/else if \(goalTurn\(run\)\) \{ const turn = run\.goal\?\.rounds\?\.at\(-1\); if \(turn && !turn\.ended\) turn\.interrupted = true;/);
+ assert.match(server,/function earlierRounds[\s\S]{0,200}!r\.interrupted&&/);
 });
 
 test('a PR has a daily round budget across its Goals; past it the Goal stops and carries on the next day',()=>{

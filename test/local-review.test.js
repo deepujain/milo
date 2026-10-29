@@ -50,7 +50,9 @@ test('with a local review the agent commits and leaves the push to Kokoro, in ro
 
 test('Kokoro reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
   assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&!run\.goal\.published\?\.\[head\]\)\{/);
-  assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[pr\.headRefOid\]:passes\+1\}/);
+  assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[pr\.headRefOid\]:\(run\.goal\.localPasses\?\.\[pr\.headRefOid\]\|\|0\)\+1\}/);
+  // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
+  assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[pr\.headRefOid\]\|\|0\),0\);/);
   assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
   assert.match(server,/if\(found\?\.blocking\.length\)\{[^\n]*\n\s+return \{findings:found\.blocking,commit:head,pass:passes\+1\};\}/);
   assert.match(server,/agentCommand\(\{agent:worker\.agent,readOnly:true,cwd:dir,/,'the reviewer is read-only');
@@ -62,7 +64,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,message,local:true\}\)/);
   assert.match(block,/continue;/);
-  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='kokoro'&&!r\.retryKeys\?\.length&&!r\.local\);/);
+  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='kokoro'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
 });
 
 test('the failing test files come from the CI log: Vitest GitHub Actions and FAIL lines, Jest and pytest',()=>{

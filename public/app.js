@@ -4172,7 +4172,9 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
  const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.readOnly&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
- const named=last?.prTrouble?.[pr.id]||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
+ // A run speaks for the head it started on or pushed. A head pushed after it, outside Kokoro, has none of its trouble or checks.
+ const onHead=r=>{const heads=[r?.prHeads?.[pr.id],r?.prResults?.find(x=>x.prId===pr.id)?.headAfter].filter(Boolean);return !r||r.status==='running'||!heads.length||heads.includes(pr.headRefOid);};
+ const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
  const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
  if(own.total&&!own.pending)subs[JS.ci]=`${own.passed}/${own.total-own.skipped} passed`;else if(own.failed)subs[JS.ci]=`${own.failed} failing`;
@@ -4186,9 +4188,9 @@ function liveFrame(pr,run,local,worktree=local){
  // The replay shows the PR before the repair up to where it looped back, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
  // Checks and hooks Kokoro has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
- const locals=localLanes(last,pr).filter(l=>l.word!=='no record');
+ const locals=onHead(localRecord(pr)?.run)?localLanes(last,pr).filter(l=>l.word!=='no record'):[];
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'before repair'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(last,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(onHead(last)?last:null,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
  const handoff=handoffLane(pr,base.islands,own);if(handoff)base.islands[JS.queue]=[handoff,...base.islands[JS.queue]];
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
@@ -4229,6 +4231,11 @@ function liveFrame(pr,run,local,worktree=local){
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${prStarts(pr).length} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
+  /* Kokoro reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
+     orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
+  const last=run.progress?.at(-1),pre=!sent&&KOKORO_PREPUSH.test(String(last?.text||''))?last:null;
+  if(pre){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.commit));
+   return {...base,subs:ahead(runSubs),subTones:ahead(base.subTones),stationTitles:ahead(base.stationTitles),islands:ahead(base.islands),draftEvent:'',diff,station:JS.commit,loop:null,round:pr.headRefOid,status:'checking before push',tone:'amethyst',caption:String(pre.text).replace(/ on this machine against [^ ]+ review-gate rules/,'').replace(/\.$/,''),detail:`Started ${relative(pre.at)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
@@ -4588,11 +4595,15 @@ function noCodeTurn(r,a,b){const ps=(r.progress||[]).filter(p=>{const t=Date.par
 // Hooks that are running now, not ones a message recalls from an earlier push.
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
+// Kokoro's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
+const KOKORO_PREPUSH=/^Kokoro is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
 // The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
-// they let through, or to the message that says they failed.
+// they let through, or to the message that says they failed. Kokoro's checks before its push are drawn after them.
 function tlHooks(run,a,b,pushTimes){
  const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=a&&t<b;}),start=ps.find(p=>HOOKS_RUN.test(String(p.text||'')));
  if(!start)return null;const h=Date.parse(start.at),push=pushTimes.filter(t=>t>h&&t<=b+6e4).sort((x,y)=>x-y)[0];
+ const pre=ps.find(p=>Date.parse(p.at)>h&&KOKORO_PREPUSH.test(String(p.text||''))),r=pre&&Date.parse(pre.at);
+ if(r&&(push==null||r<push))return {a:h,b:r,review:{a:r,b:push!=null?Math.min(push,b):b}};
  if(push!=null)return {a:h,b:Math.min(push,b)};
  const fail=ps.find(p=>Date.parse(p.at)>h&&HOOKS_FAIL.test(String(p.text||'')));
  return fail?{a:h,b:Date.parse(fail.at),why:String(fail.text).replace(/\s+/g,' ').trim().split(/(?<=\.)\s+/).slice(0,2).join(' ').slice(0,260)}:{a:h,b};
@@ -4631,7 +4642,9 @@ function jlTimeline(pr,run=null){
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
  const fails=pr.issue?[]:dispatchMembers(pr).filter(m=>['failed','blocked'].includes(m.state)),busyE2E=!pr.issue&&dispatchMembers(pr).some(m=>['running','pending'].includes(m.state));
  const e2eOf=l=>l.e2e?.verdict||l.stations?.e2e||(l.oid&&l.oid===pr.headRefOid?fails.length?'failed':busyE2E?'running':undefined:undefined);
- const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid}))),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks'})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
+ // A station still running on the head is already failed once one of its checks has, as its station says.
+ const failing=new Set(pr.issue?[]:ownChecks(pr).filter(c=>['failed','blocked'].includes(checkState(c))).map(hostedStation));
+ const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid})).map(s=>s&&s.open&&l.oid===pr.headRefOid&&failing.has(k)?{...s,tone:'fail'}:s)),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks'})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
 /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
@@ -4643,7 +4656,12 @@ function jlTimeline(pr,run=null){
  const since=Math.min(Date.parse(d.since||0)||0,done&&Number.isFinite(began)?began:Infinity);
  const rounds=starts.map((s,i)=>({...s,no:i+1,to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
  const first=Math.min(...laps.map(l=>Date.parse(l.at)).filter(Number.isFinite),rounds[0]?.a??now);
- const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))].map(r=>({...r,cells:Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),pushes:[],stops:[]}));
+ const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))];
+ // A push made after the round's run had ended came from outside Kokoro: it and its checks start a row of their own.
+ if(!pr.issue)for(const t of laps.map(l=>Date.parse(l.at)).filter(Number.isFinite).sort((a,b)=>a-b)){
+  const i=rows.findIndex(r=>t>=r.from&&t<r.to),r=rows[i],run=r?.round?.run;
+  if(run&&run.status!=='running'&&Date.parse(run.finishedAt)<t){rows.splice(i+1,0,{from:t,to:r.to,round:null,outside:true});r.to=t;}}
+ for(const r of rows)Object.assign(r,{cells:Object.fromEntries(TL_ROWS.map(([,k])=>[k,[]])),pushes:[],stops:[]});
  const within=a=>rows.find(r=>a>=r.from&&a<r.to)||(a<rows[0].from?rows[0]:a>=rows.at(-1).to?rows.at(-1):null);
  for(const l of laps){const t=Date.parse(l.at),segs=hostedOf(l),stop=stopOf(l,segs);within(t)?.pushes.push({l,at:t});
   for(const s of segs)within(s.a)?.cells[s.k].push(s);if(stop)within(stop.at)?.stops.push(stop);}
@@ -4675,6 +4693,8 @@ function jlTimeline(pr,run=null){
   const tone=s.wait?'wait':none?'warn':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(none?{label:'not started'}:s.label?{label:s.label,station:s.station}:{})};
   // Commit and push hooks belong to the commit, not the repair: the repair bar stops where they start, and they run on to the push diamond.
   if(hk&&hk.a-s.a>=30000){const done=hk.b<b||!open;r.cells.agent.push({...seg,b:hk.a,open:false},{a:hk.a,b:hk.b,open:open&&!done,tone:hk.why?'fail':'hooks',run:s.r,label:'hooks',station:JS.commit,why:hk.why});
+   if(hk.review){const live=open&&hk.review.b>=b;r.cells.agent.push({a:hk.review.a,b:hk.review.b,open:live,tone:'hooks',run:s.r,label:'local review',station:JS.commit});
+    if(b-hk.review.b>=30000)r.cells.agent.push({a:hk.review.b,b,open,tone:'wrap',run:s.r,label:'wrap-up'});continue;}
    if(hk.why)r.hookFail={at:hk.b,why:hk.why};if(b-hk.b>=30000)r.cells.agent.push({a:hk.b,b,open,tone:'wrap',run:s.r,label:'wrap-up'});continue;}
   const last=tone==='agent'&&!s.label?Math.max(...pushTimes.filter(t=>t>s.a&&t<b)):-Infinity;
   if(b-last>=30000&&last-s.a>=30000)r.cells.agent.push({...seg,b:last,open:false},{a:last,b,open,tone:'wrap',run:s.r,label:'wrap-up'});
@@ -4733,7 +4753,7 @@ function jlTimeline(pr,run=null){
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Before Kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:r.outside?'Outside Kokoro':'Before Kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
  // open PR; a landed one opens on its last two rounds.
  const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
@@ -5480,6 +5500,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   // A station this head passes by (Exit draft after the PR already left draft) is flown over on the head's own journey.
   for(const i of f.skips||[])for(let k=legs.length-1;k>0;k--){const [a,b,orbit,lap]=legs[k-1],next=legs[k];
    if(b===i&&next[0]===i&&!orbit&&!next[2]&&(lap||f.loop==null&&!commits?.length))legs.splice(k-1,2,[a,next[1],false,next[3],next[4]]);}
+  // A station the project does not have is not drawn, so the ticket flies straight past it.
+  for(let k=legs.length-1;k>0;k--){const [a,b,orbit,,x]=legs[k-1],next=legs[k];
+   if(jlHidden.has(b)&&next[0]===b&&!orbit&&!next[2])legs.splice(k-1,2,[a,next[1],false,next[3],next[4]??x]);}
   const shaOn=j=>{rp.sha=j;R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===j));};
   const old=(b,{c,j,next})=>{
    rp.at=b;rp.done.add(b);const el=stations()[b],sha=c.oid.slice(0,7),[t,word]=COMMIT_CI[c.ci]||['','CI not reported'];
