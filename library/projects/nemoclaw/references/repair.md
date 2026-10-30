@@ -37,6 +37,58 @@ Look for **all** of these when reading an open PR:
 - **Approval after a changed candidate** - Re-read qualifying approval, relevant base evidence and effective rules after every push. Do not infer approval of a new candidate solely from `reviewDecision=APPROVED`. Record the exact reviewer action needed without automatically requesting review or adding code churn.
 - **Other overlapping open PRs** - if the PR touches shared hot files (`bin/nemoclaw.js`, onboarding helpers, workflow files, common tests), inspect other open PRs touching the same files so you do not miss collision context or hidden rebase pressure.
 
+## Check-cycle map
+
+NemoClaw's values for the shared [check-cycle economy](../../../references/check-cycle.md).
+A push here restarts roughly eighty checks, image builds, CodeRabbit and the
+PR Review Advisor, so every round prefers a targeted rerun or substitute
+evidence over a commit. Re-verify each entry against current workflow files
+when it is used; the workflows own the truth.
+
+- **Workflow graph.** `Images / Build, Test, and Publish Managed Images` builds,
+  activates and publishes the PR's managed images. Jobs in
+  `E2E / Self-Hosted PR Qualification` that consume managed images (for example
+  `llama.cpp on generic NVIDIA GPU` and its `select-*` job) wait on that
+  publication and fail or skip when Images fails. Rerun the failed Images job;
+  the waiting E2E run restarts by itself once publication succeeds, and a manual
+  rerun of it is refused while it is already running. The PR Review Advisor
+  publishes from a separate `workflow_run`.
+- **Known flaky jobs.** `PR exact all-agent managed runtime activation (arm64)`
+  fails intermittently on an OpenClaw admin-approval step while the amd64
+  sibling passes on the same head. When it passed on the PR's recent heads,
+  rerun its run's failed jobs once ([#13662](https://github.com/NVIDIA/NemoClaw/pull/13662)).
+- **Rerun rules.** Hosted CI, Images and E2E jobs may be rerun once per
+  classified flake or upstream failure. Advisor infrastructure or model failures
+  follow the Advisor rule above and are not rerun automatically.
+- **Secret-gated lanes.** The E2E workflow passes `TAVILY_API_KEY` only on
+  default-branch push or dispatch, or for maintainer-admitted candidates, so
+  authenticated Tavily checks (Deep Agents check 09) cannot pass on an ordinary
+  PR. Substitute evidence is a standalone run of the same check on the exact
+  head with `NEMOCLAW_E2E_TAVILY_AUTHENTICATED=1` and redacted logs; the
+  post-merge push runs it for real.
+- **Local gates.** Run the repository hooks, never `--no-verify`. Test files
+  are budgeted at 1500 lines and budgets are not raised: fold cases into
+  `it.each` tables or move coverage into a focused new test file. The PR
+  session report must pass `tools/ci/pr-session-report.rs`; run it in a
+  `rust:1-slim` container when rustc is absent, mounting a directory the
+  container runtime shares (on Colima, not `/tmp`). A session that only
+  publishes the PR marks every report row unavailable, which is the template's
+  intended state.
+- **Live E2E recipe.** Run one registry target with
+  `npx tsx tools/e2e/live-vitest-invocation.mts run --test-path test/e2e/live/registry-targets.test.ts --selector "^<target-id>:"`
+  and set `TARGET_ID`, `E2E_TARGET_ID`, `E2E_ARTIFACT_DIR`, `NEMOCLAW_CLI_BIN`,
+  `NEMOCLAW_RUN_LIVE_E2E=1`, `NEMOCLAW_E2E_USE_HOSTED_INFERENCE=1`,
+  `NEMOCLAW_GATEWAY_RUNTIME=docker`, `NEMOCLAW_E2E_EXPECTED_SHA`, an empty
+  `NEMOCLAW_E2E_RISK_SIGNAL_EXPECTED_SHA` outside the risk shard, and
+  `E2E_WORKLOAD_SOURCE=managed-image` (a base-image override is not consulted
+  for managed images). Use the public `integrate.api.nvidia.com` endpoint with a
+  personal build key. Preflight each candidate model with that key first:
+  availability differs per key organization, and the largest model is often
+  overloaded, so pick one that answers reliably.
+- **Remote host.** Brev instances are reached with `brev exec` and `brev copy`
+  when SSH is blocked by organization policy; logins expire often, so check
+  them before each batch. Report hourly cost and ask about teardown at handoff.
+
 ## Departed-PR reconciliation
 
 At the start of every repeated sweep, reconcile the previous/recent authored PR

@@ -28,6 +28,8 @@ selecting the final issue:
   clean gate depends on unmerged work owned elsewhere; dependency stacking is
   allowed only when the user or maintainer explicitly requests that workflow.
 - **One fix, multiple issues:** When the same change addresses another issue, say so in the PR summary and closing line: e.g. "Fixes #54. Also addresses #32 (README one-liner when nvidia.com/nemoclaw.sh is 404)."
+- **Stop patching classifier cases after three rounds.** A web-research grounding PR spent dozens of rounds adding one exception per input shape (call notation, file formats, named lookups, filename inspection) because each Advisor or reviewer pass found the next variant ([#13607](https://github.com/NVIDIA/NemoClaw/pull/13607)). When rounds keep fixing variants of one rule, state the rule in one sentence, rework the implementation once against it, and cover every found variant plus its neighbors in one table-driven test, as the shared [check-cycle economy](../../../references/check-cycle.md#13-detect-a-round-loop-that-is-not-converging) requires.
+- **Keep base merges from widening the PR.** A loopback-forward fix accumulated a dozen merges from `main`, and each one pulled in adaptation work for Podman cleanup, OpenClaw storage and migration ledgers ([#13515](https://github.com/NVIDIA/NemoClaw/pull/13515)). Integrate the base only when a conflict or required gate demands it, and flag adaptation outside the issue's subsystem before doing it.
 - **Do not grow docs/UX PRs with tests by default.** Maintainers have called out contributor-agent PRs that add test churn to simple docs or UX updates and then break CI. For docs/copy/UX-only work, keep the diff in that surface unless a reviewer explicitly asks for coverage.
 
 ## PR body and documentation

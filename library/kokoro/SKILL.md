@@ -188,6 +188,14 @@ hooks once over the whole batch, and push once. Never push a partial fix to see
 what CI says. When a failure cannot be reproduced on this machine, say so, name
 the evidence the fix relies on, and still ship it in the same batch.
 
+**Spend check cycles deliberately.** Apply the
+[check-cycle economy](../references/check-cycle.md) on every repair round:
+rerun the smallest unit instead of committing, rerun upstream jobs rather than
+their downstream victims, run CI's guardrails locally before the push, prove
+secret-gated lanes with substitute evidence, and stop patching cases when
+rounds keep fixing variants of the same behavior or the PR drifts out of the
+issue's scope.
+
 **The Goal is a continuing objective, not a continuously running process.**
 The goal remains active across turns, interruptions, and machine restarts, but
 work only executes while an agent turn or an explicitly configured automation

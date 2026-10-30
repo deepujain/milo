@@ -50,7 +50,9 @@ document false positives, duplicates, inherited failures, or advisory findings
 with evidence. Route ambiguous scope and maintainer-owned decisions to their
 owner. Retry only under project policy and existing authority, with a finite
 budget; a pending job is not a reason to restart it. Do not use empty commits to
-bypass a rerun decision or a runner trust gate.
+bypass a rerun decision or a runner trust gate. Choose between a code change,
+a targeted rerun, an upstream rerun and substitute evidence with the
+[check-cycle economy](check-cycle.md).
 
 An external-failure exception is evidence, not optimism. Apply one only when
 current project policy or explicit maintainer direction permits it and primary
