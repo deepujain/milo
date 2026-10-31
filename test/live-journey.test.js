@@ -298,6 +298,10 @@ test('a head pushed outside Kokoro is drawn from its own checks on the stations 
   assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)/,'Repair, Commit and Push leave out local checks from a run on another head');
   assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Kokoro row');
   assert.match(app,/s\.open&&l\.oid===pr\.headRefOid&&failing\.has\(k\)\?\{\.\.\.s,tone:'fail'\}/,'a running timeline bar turns red once a check in it failed, as its station does');
+  assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Kokoro row takes its status from its push\'s checks');
+  assert.match(app,/end\?\.kind==='run'\?\['run','Running'\]/,'an Outside Kokoro round header reads Running while its checks run');
+  assert.match(app,/r\.outside\?\(p=>p\?`<small class="jl-rg-work"/,'an Outside Kokoro round header has a work line');
+  assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Kokoro round header names the commit it pushed');
 });
 
 test('the replay flies straight past stations the project does not have', async ()=>{
