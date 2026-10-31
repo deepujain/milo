@@ -4,17 +4,19 @@ import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
 const block=issues=>'```kokoro-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
-test('a NemoClaw triage that neither read nor reported its QA source carries the gap',()=>{
+test('a triage that neither read nor reported its outside priority source carries the gap',()=>{
  const nemo=extra=>'```kokoro-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,url:'https://github.com/NVIDIA/NemoClaw/issues/1'}],...extra})+'\n```';
- const silent=requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
- assert.equal(silent.accessGaps.length,1);assert.match(silent.accessGaps[0].what,/SWQA status post/);assert.match(silent.accessGaps[0].reason,/lanes come from labels/);
- const read=requirePrioritySource(parseShortlist(nemo({sources:[{what:'Daily QA post',read:'October 20'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ const qa={'nvidia/nemoclaw':{what:'Daily QA post',fix:'sign in'}},need=(list,project)=>requirePrioritySource(list,project,qa);
+ assert.deepEqual(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw').accessGaps,[],'NemoClaw ranks by its GitHub QA labels, so no Slack post is missing');
+ const silent=need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ assert.equal(silent.accessGaps.length,1);assert.equal(silent.accessGaps[0].what,'Daily QA post');assert.match(silent.accessGaps[0].reason,/lanes come from labels/);
+ const read=need(parseShortlist(nemo({sources:[{what:'Daily QA post',read:'October 20'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
  assert.deepEqual(read.accessGaps,[]);assert.deepEqual(read.sources,[{what:'Daily QA post',read:'October 20'}]);
- const told=requirePrioritySource(parseShortlist(nemo({accessGaps:[{what:'Slack',reason:'not signed in',fix:'sign in'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
+ const told=need(parseShortlist(nemo({accessGaps:[{what:'Slack',reason:'not signed in',fix:'sign in'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
  assert.equal(told.accessGaps[0].what,'Slack','a reported gap stands as reported');
- assert.deepEqual(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw',branchOf:'nvidia--nemoclaw'}).accessGaps,[],'a branch project such as v1 has no daily QA post to read');
- assert.equal(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw'}).accessGaps.length,1);
- assert.deepEqual(requirePrioritySource(parseShortlist(block([issue]),'owner/repo'),'owner/repo').accessGaps,[],'a project without an outside source needs none');
+ assert.deepEqual(need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw',branchOf:'nvidia--nemoclaw'}).accessGaps,[],'a branch project such as v1 has no daily QA post to read');
+ assert.equal(need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw'}).accessGaps.length,1);
+ assert.deepEqual(need(parseShortlist(block([issue]),'owner/repo'),'owner/repo').accessGaps,[],'a project without an outside source needs none');
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.match(p,/Read it with that service's own tool, such as a Slack tool for a Slack post: the rule against GitHub connectors covers GitHub only\. Never stand in a label for it/);
  assert.match(p,/"sources":\[\{"what"/);
@@ -131,13 +133,13 @@ test('triage screens a priority source the adapter names first, keeps it private
 });
 
 test('a branch project triage, such as v1, never reads or misses the default branch QA post',async()=>{
- const {dropBranchSourceGaps}=await import('../lib/issue-shortlist.js');
+ const {dropStaleSourceGaps}=await import('../lib/issue-shortlist.js');
  const p={id:'v',repo:'NVIDIA/NemoClaw',branch:'v1',branchOf:'m'},t=commandPrompt({issueTask:'discover',scope:[p]},'/r');
  assert.match(t,/v1 branch project: .*do not read it, do not report it as an access gap/);assert.doesNotMatch(t,/read it first/);
  assert.match(commandPrompt({issueTask:'discover',scope:[{id:'m',repo:'NVIDIA/NemoClaw'}]},'/r'),/read it first/);
  const gap=w=>({what:w,reason:'r',fix:'f'}),state={projects:[{id:'m'},p],runs:[{projectIds:['v'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack'),gap('Project fields')]}},{projectIds:['m'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack')]}}]};
- dropBranchSourceGaps(state);
- assert.deepEqual(state.runs.map(r=>r.issueShortlist.accessGaps.map(g=>g.what)),[['Project fields'],['Daily NemoClaw SWQA status post in Slack']]);
+ dropStaleSourceGaps(state);
+ assert.deepEqual(state.runs.map(r=>r.issueShortlist.accessGaps.map(g=>g.what)),[['Project fields'],[]],'NemoClaw retired the Slack post for its QA labels, so no saved triage still misses it');
 });
 
 test('triage keeps screening until enough are ready, never stopping at a number screened',async()=>{
