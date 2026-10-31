@@ -4078,7 +4078,7 @@ function handoffLane(pr,islands,own){
  const busy=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(pr.id));
  if(busy)add('run',`Kokoro is still working on it: ${busy.phase||'a run is in progress'}.`);
  const end=tlHeads.get(pr.id);
- if(end?.kind==='fail')add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
+ if(end?.kind==='fail'&&!end.outside)add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
  if(ready?.summary?.state==='blocked')add('fail',`Readiness: ${ready.summary.detail}`);
  const n=s=>out.filter(x=>x.state===s).length,st=n('fail')?'fail':n('run')?'run':n('warn')?'warn':'pass';
  const word={fail:`${n('fail')} not green`,run:'checking',warn:'not verified',pass:'safe to ask'}[st];
@@ -4771,6 +4771,8 @@ function jlTimeline(pr,run=null){
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
+ // A push made outside Kokoro after the latest round holds the head: the box says how its own checks stand, not the round.
+ else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{no:starts.length,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:r.outside?'Outside Kokoro':'Before Kokoro',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Kokoro'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
@@ -4879,7 +4881,7 @@ function jlTimeline(pr,run=null){
   const roundClear=(r,fails)=>{const now=tallies.get(r)||new Map(),shown=new Set(fails.map(f=>f.k)),run=Object.entries(r.cells).filter(([k,c])=>!['agent','ready'].includes(k)&&c.some(s=>s.open&&!s.point)).map(([k])=>k);
    return {passed:[...now].filter(([k,n])=>!n&&!shown.has(k)&&!run.includes(k)).map(([k])=>name(k)),running:run.map(name)};};
   const roundAsked=r=>{const at=r.round?.a,p=(r.round?.run?.progress||[]).find(p=>Math.abs(Date.parse(p.at)-at)<2000&&/^Round \d+ of \d+: /.test(String(p.text||'')));return /\bFixing: (.+?)\.?$/.exec(String(p?.text||''))?.[1]||'';};
-  const roundHead=(r,end)=>{const st=roundStatus(r,end),fails=roundFails(r),clear=roundClear(r,fails),fixed=r.round?roundAsked(r)||roundFixed(r):'',work=roundWork(r).replace(/^Did: /,''),repair=fixed||work;
+  const roundHead=(r,end)=>{const st=roundStatus(r,end),fails=roundFails(r),box=head(r)&&tlHeads.get(pr.id);if(st&&box?.outside)Object.assign(box,{kind:st[0],text:st[1]});const clear=roundClear(r,fails),fixed=r.round?roundAsked(r)||roundFixed(r):'',work=roundWork(r).replace(/^Did: /,''),repair=fixed||work;
    const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
    return `<strong${r.round?.goal&&r.round.of?` title="This PR's repair round ${r.round.no} across every Goal. The Goal running it counted it round ${r.round.goal} of ${r.round.of}."`:''}>${r.round?`Repair Round: ${r.round.no}${r.round.goal&&r.round.of?` <em>Goal ${r.round.goal}/${r.round.of}</em>`:''}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">Repair: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
@@ -5127,9 +5129,11 @@ const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="stat
 // One PR chip as Live draws it; the Map tab draws the same chips.
 // From CI to E2E a chip names the orb's station and its state, the same as the stage shows; elsewhere the frame's status.
 // Hosted stations run side by side, so once one fails the chip names every failed station, then every one still running.
-// A PR Kokoro has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed.
+// A PR Kokoro has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed, or
+// Outside Running once a push made outside Kokoro holds the head.
+const boxLabel=b=>b.outside?`Outside ${b.text}`:`R${b.no} ${b.text}`;
 function chipStatus(f){
- return f.roundBox?`R${f.roundBox.no} ${f.roundBox.text}`:stationStatus(f);
+ return f.roundBox?boxLabel(f.roundBox):stationStatus(f);
 }
 // What the orb's station is doing, without the round: CI running, PR Advisor failed.
 function stationStatus(f){
@@ -5159,7 +5163,7 @@ function roundBox(pr){
 // The round box as a status chip, in the colors the timeline gives its kind.
 function roundChip(pr){
  const box=pr.state==='OPEN'&&!pr.issue&&!pr.watch?roundBox(pr):null;if(!box)return '';
- return `<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${badge(`R${box.no} ${box.text}`,{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')}</button>`;
+ return `<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${badge(boxLabel(box),{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')}</button>`;
 }
 // Round status, time in round, then the journey and readiness links.
 function roundCells(pr){
@@ -5181,7 +5185,7 @@ function motionCells(pr){
  const at=f&&JOURNEY_STATIONS[f.station],said=f?stationStatus(f):'',status=at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
  const none='<span class="mc-none">–</span>',go=inner=>`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${inner}</button>`;
  return `<div class="motion-cells">
-  <div class="mc mc-no" data-k="Round">${box?go(`<b>R${box.no}</b>`):none}</div>
+  <div class="mc mc-no" data-k="Round">${box?go(`<b>${box.outside?'Outside':`R${box.no}`}</b>`):none}</div>
   <div class="mc mc-round" data-k="Status">${box?go(badge(box.text,{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
   <div class="mc mc-station" data-k="Station">${at?`${icon(at[0])}<span>${esc(at[1])}</span>`:none}</div>
@@ -5211,7 +5215,9 @@ function prLoop(pr){
 const loopText=l=>`${l.signature.replace(/^E2E fails only on this PR: /,'E2E ')} failed the same way in ${l.rounds} rounds${l.heads.length>1?` on ${l.heads.length} pushes`:''} over ${tlDur(Date.now()-Date.parse(l.since))}`;
 const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
  return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Repair on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Repair is running on it now.</small>'}</div>`;};
-function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN';return `<button class="jl-pick tone-${e.frame.tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(e.frame.tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Kokoro does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+// An outside push's chip takes its status's color, as its timeline header does, not the journey's verdict on the head.
+const BOX_TONE={run:'amethyst',fail:'ruby',pass:'emerald',wait:'topaz'};
+function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Kokoro does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Kokoro could not assess

@@ -304,6 +304,25 @@ test('a head pushed outside Kokoro is drawn from its own checks on the stations 
   assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Kokoro round header names the commit it pushed');
 });
 
+test('a PR chip reads an Outside Kokoro push that followed the latest round, as its timeline header does', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
+  const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
+  const roundBox=new Function('prStarts','tlHeads','goalEndBox',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['done','Finished']);
+  assert.equal(boxLabel(roundBox(pr)),'R104 Failed','without a drawn timeline the chip reads the last round');
+  tlHeads.set('p',{no:104,outside:true,kind:'run',text:'Running'});
+  assert.equal(boxLabel(roundBox(pr)),'Outside Running','the outside push holds the head, so R104 Failed is not claimed');
+  tlHeads.set('p',{no:104,outside:true,kind:'fail',text:'Failed'});
+  assert.equal(boxLabel(roundBox(pr)),'Outside Failed');
+  starts.push({run:{status:'running'}});
+  assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Kokoro round newer than the push takes the chip back');
+  tlHeads.set('p',{no:105,kind:'fail',text:'CI failed'});
+  assert.equal(boxLabel(roundBox(pr)),'R105 CI failed');
+  assert.match(app,/else if\(!pr\.issue&&rows\.at\(-1\)\?\.outside\)tlHeads\.set\(pr\.id,\{no:starts\.length,outside:true,\.\.\.\(e=>\(\{kind:e\?\.kind\|\|'wait',text:e\?\.text\|\|'Pushed'\}\)\)\(endOf\(rows\.at\(-1\)\)\)\}\);/,'the timeline records the outside row\'s own end as the latest box');
+  assert.match(app,/box=head\(r\)&&tlHeads\.get\(pr\.id\);if\(st&&box\?\.outside\)Object\.assign\(box,\{kind:st\[0\],text:st\[1\]\}\);/,'the chip takes the Rounds header\'s status, so the two cannot disagree');
+  assert.match(app,/tone=e\.frame\.roundBox\?\.outside&&BOX_TONE\[e\.frame\.roundBox\.kind\]\|\|e\.frame\.tone/,'an Outside Running chip is not drawn red');
+});
+
 test('the replay flies straight past stations the project does not have', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/if\(jlHidden\.has\(b\)&&next\[0\]===b&&!orbit&&!next\[2\]\)legs\.splice\(k-1,2,\[a,next\[1\],false,next\[3\],next\[4\]\?\?x\]\)/,'no stop at a hidden Images, PR Advisor, CodeRabbit or E2E between CI and Approval');
@@ -341,7 +360,7 @@ test('Approval opens with a check that every station is green before a person is
   assert.match(app,/const handoff=handoffLane\(pr,base\.islands,own\);if\(handoff\)base\.islands\[JS\.queue\]=\[handoff,\.\.\.base\.islands\[JS\.queue\]\];/,'first in the Approval station');
   assert.match(app,/else if\(!lanes\.length&&all\.length\)add\('fail',`\$\{name\}: its last result is from an earlier head; nothing ran on this one\.`\)/,'a result from an earlier head is not green');
   assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&!r\.readOnly&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Kokoro is still working on');
-  assert.match(app,/if\(end\?\.kind==='fail'\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
+  assert.match(app,/if\(end\?\.kind==='fail'&&!end\.outside\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
   assert.match(app,/threads=\(ready\?\.rows\|\|\[\]\)\.find\(x=>x\.id==='findings'\)/,'open threads are read from the readiness pass, CodeRabbit\'s and people\'s alike');
   assert.match(app,/pass:'safe to ask'\}\[st\]/);
 });
