@@ -1451,22 +1451,33 @@ async function recheckIssues(p,list){
  finally{due.forEach(i=>issueChecking.delete(i.url));render();}
 }
 function goodToLaunch(p){const all=launchCandidates(p);recheckIssues(p,all);return {checking:all.some(i=>!issueCheck(i.url)),good:all.filter(i=>issueCheck(i.url)&&!issueCheck(i.url).taken)};}
-/* Triage screens issues; this panel is the one place to launch what it found. */
+/* Triage screens issues; its candidate list is the one place to launch what it found: one issue from its own row, the
+   ticked ones, or all of them. Issues that need research first start Research from their row. */
+const launchTicks=new Map();
+// The candidates a Launch button names, or every one when it names none.
+const launchPick=(good,urls)=>{const want=String(urls||'').split(' ').filter(Boolean);return want.length?good.filter(i=>want.includes(i.url)):good;};
 function triageWorkspace(p){
  const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),busy=issueBlocker(p.repo,'','discover'),block=issueLaunchBlock(p);
- const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null,{checking,good}=goodToLaunch(p);
- const line=block?'':checking?'Checking each candidate on GitHub…':good.length?`${plural(good.length,'issue')} good to launch. Each is still open, unclaimed and without a PR on GitHub.`:triage.length?'':`Kokoro scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`;
- const list=good.length?`<ul class="launch-list">${good.map(i=>`<li><a class="num" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><span class="title">${esc(i.title||'')}</span><span class="muted">${i.plan?'Researched on current main':'Passed every triage check'}${issueCheck(i.url)?.error?' · GitHub recheck failed, Launch reads it again':''}</span></li>`).join('')}</ul>`:'';
- const find=more?`<button class="button ${good.length?'ghost':'primary'}" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${good.length?'ghost':'primary'}" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}Triage</button>`;
- return `<div class="review-top issue-top solo"><section class="issue-hero panel">
-  ${line?`<header class="issue-hero-head"><p class="issue-hero-line">${esc(line)}</p></header>`:''}
-  ${list}
-  <div class="issue-actions">${find}${good.length?`<button class="button primary" data-do="launchGood" ${checking||block?'disabled':''}>${icon('rocket')}Launch ${good.length===1?`#${esc(good[0].number)}`:plural(good.length,'issue')}</button>`:''}</div>
+ const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null,{good}=goodToLaunch(p);
+ const waiting=launchCandidates(p).filter(i=>!issueCheck(i.url)),research=researchableIssues(p);
+ const ticks=new Set([...(launchTicks.get(p.id)||[])].filter(u=>good.some(i=>i.url===u)));launchTicks.set(p.id,ticks);
+ const off=block||busy?`disabled title="${esc(block||busy)}"`:'';
+ const row=(i,kind)=>{const key=`cand-${p.id}-${i.number}`,open=isOpen(key),err=issueCheck(i.url)?.error;
+  const note=kind==='launch'?(i.plan?'Researched on current main':'Passed every triage check')+(err?' · GitHub recheck failed, Launch reads it again':''):kind==='checking'?'Checking on GitHub…':'Research first: triage could not confirm every check';
+  const go=kind==='launch'?`<button class="button primary small" data-do="launchGood" data-urls="${esc(i.url)}" ${off}>${icon('rocket')}Launch</button>`:kind==='research'?`<button class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${off}>${icon('book')}Research</button>`:`<button class="button primary small" disabled>${icon('rocket')}Launch</button>`;
+  return `<li class="cand cand-${kind}${ticks.has(i.url)?' selected':''}"><span class="cand-tick">${kind==='launch'?`<input type="checkbox" data-change="tickLaunch" value="${esc(i.url)}" aria-label="Select #${esc(i.number)}" ${ticks.has(i.url)?'checked':''}>`:''}</span><a class="num" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><div class="cand-main"><span class="title" title="${esc(i.title||'')}">${esc(i.title||i.url)}</span><span class="cand-meta">${i.lane?badge(i.lane,/blocker/i.test(i.lane)?'red':'amber'):''}<span class="muted">${esc(note)}</span></span></div><button type="button" class="link-button cand-why" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}">${open?'Hide':'Why'}</button>${go}${open?`<div class="cand-more">${gateChecks(i,p.repo)}${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}</div>`:''}</li>`;};
+ const rows=[...good.map(i=>row(i,'launch')),...waiting.map(i=>row(i,'checking')),...research.map(i=>row(i,'research'))],count=good.length+waiting.length+research.length;
+ const find=more?`<button class="button ${count?'ghost':'primary'} small" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${count?'ghost':'primary'} small" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${triage.length?'Triage again':'Triage'}</button>`;
+ const picked=good.filter(i=>ticks.has(i.url)),bulk=picked.length?`<button class="button primary small" data-do="launchGood" data-urls="${esc(picked.map(i=>i.url).join(' '))}" ${off}>${icon('rocket')}Launch ${plural(picked.length,'selected issue')}</button><button class="link-button" data-do="clearLaunchTicks">Clear</button>`:good.length>1?`<button class="button ghost small" data-do="launchGood" ${off}>${icon('rocket')}Launch all ${good.length}</button>`:'';
+ const line=!triage.length?`Kokoro scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:lastTriage?.status==='running'?'Triage is running. Candidates appear here as it finishes.':'No candidates left from the last triage.';
+ const historyOpen=isOpen(`thist-${p.id}`,lastTriage?.status==='running');
+ return `<section class="panel triage-cands"><header class="panel-head"><h3>Candidates</h3>${count?`<span class="count">${count}</span>`:''}<span class="toolbar-spacer"></span>${bulk}${find}</header>
+  <p class="hint cand-line">${esc(line)}</p>
+  ${rows.length?`<ul class="cand-list">${rows.join('')}</ul>`:''}
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
- </section></div>
- ${!triage.length?emptyState('search','No triage yet','Use <strong>Triage</strong> to look for work in this project. To work on an issue you already know, use <strong>Pick an issue</strong> in Research.'):''}
+ </section>
  ${triageJourney(triage,p)}
- ${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}`;
+ ${triage.length?`<details class="triage-history" data-key="thist-${esc(p.id)}" ${historyOpen?'open':''}><summary>Triage history · ${plural(triage.length,'run')}<span class="muted"> · every screened and ruled-out issue, with the agent log</span></summary>${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}</details>`:''}`;
 }
 /* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it shortlists ── */
 const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
@@ -5999,6 +6010,7 @@ const actions={
   try{await api('/api/commands',{command:'learn',target:project.id,prIds:[pr.id],intent:'self-apply',fixes});selfPicks.delete(run.id);toast(`Applying ${plural(fixes.length,'fix','fixes')} from #${pr.number}.`);await load();refreshModal();}catch(e){toast(e.message,'error');}
  },
  clearRetryPicks:()=>{retryPicks.clear();render();},
+ clearLaunchTicks:()=>{launchTicks.delete(project()?.id);render();},
  resumeLaunch:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=run&&launchProject(run);if(!p||!run.issueUrls?.length)return;
   t.disabled=true;
@@ -6188,9 +6200,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
- launchGood:()=>{const p=project();if(!p)return;const {good}=goodToLaunch(p);if(!good.length)return;
+ launchGood:t=>{const p=project();if(!p)return;const want=t?.dataset?.urls||'',good=launchPick(goodToLaunch(p).good,want);if(!good.length)return;
   const fresh=good.filter(i=>!i.plan).length;
-  openModal(`<form id="launch-good-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?`#${esc(good[0].number)}`:plural(good.length,'issue')}</h2><p>Kokoro reads each issue on GitHub once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">#${esc(i.number)}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="launch-good-form" class="dialog-form" data-urls="${esc(want)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?`#${esc(good[0].number)}`:plural(good.length,'issue')}</h2><p>Kokoro reads each issue on GitHub once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">#${esc(i.number)}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
   const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked',why=t.dataset.why||'',stop=launchStop(why,i.number);
   openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
@@ -6315,6 +6327,7 @@ const changes={
  bulkAll:t=>{const ids=[...document.querySelectorAll('[data-change="bulkPR"]:not(:disabled)')].map(x=>x.value);ui.bulkPRs=t.checked?[...new Set([...ui.bulkPRs,...ids])]:ui.bulkPRs.filter(id=>!ids.includes(id));render();},
  selectPR:t=>{ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,t.value])]:ui.selectedPRs.filter(id=>id!==t.value);render();},
  // The whole row ticks its issue; its links, buttons and the box itself keep their own clicks.
+ tickLaunch:t=>{const id=project()?.id;if(!id)return;const ticks=launchTicks.get(id)||new Set();t.checked?ticks.add(t.value):ticks.delete(t.value);launchTicks.set(id,ticks);render();},
  pickRetry:t=>{t.checked?retryPicks.add(t.value):retryPicks.delete(t.value);render();},
  pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
@@ -6381,7 +6394,7 @@ const submits={
   pick.loading=false;render();
  },
  'launch-good-form':form=>submitForm(form,async()=>{
-  const p=project(),{good}=goodToLaunch(p);if(!good.length)throw new Error('Nothing is good to launch any more.');
+  const p=project(),good=launchPick(goodToLaunch(p).good,form.dataset.urls);if(!good.length)throw new Error('Nothing is good to launch any more.');
   good.forEach(i=>issueChecks.delete(i.url));await recheckIssues(p,good);
   const go=good.filter(i=>!issueCheck(i.url)?.taken),gone=good.filter(i=>issueCheck(i.url)?.taken);
   if(!go.length)throw new Error(`GitHub shows ${gone.map(i=>`#${i.number} ${issueCheck(i.url).taken}`).join('; ')}.`);

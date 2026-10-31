@@ -582,11 +582,23 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-hero-head h3{margin:0;font-size:15px}
 .issue-hero-line{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
 .issue-group-toggle{display:inline-flex;align-items:center;gap:6px;font:inherit;color:inherit}
-.launch-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
-.launch-list li{display:flex;align-items:baseline;gap:10px;min-width:0;padding:9px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)}
-.launch-list .num{flex:none;font-family:var(--mono);font-size:12px;color:var(--amethyst-ink);font-weight:600}
-.launch-list .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
-.launch-list .muted{flex:none;font-size:12px}
+.triage-cands{padding:16px 18px;margin-bottom:18px}
+.triage-cands>.panel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0;margin:0}
+.triage-cands>.panel-head h3{margin:0;font-size:15px}
+.cand-line{margin:6px 0 0}
+.cand-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.cand{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)}
+.cand.selected{border-color:var(--amethyst-ink)}
+.cand .num{font-family:var(--mono);font-size:12px;color:var(--amethyst-ink);font-weight:600}
+.cand-main{display:grid;gap:3px;min-width:0}
+.cand-main .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
+.cand-meta{display:flex;align-items:center;gap:8px;font-size:12px;min-width:0}
+.cand-why{font-size:12.5px}
+.cand-more{grid-column:2/-1;display:grid;gap:6px;padding-top:4px}
+.cand-more p{margin:0;font-size:12.5px;line-height:1.5}
+.triage-history{margin-top:18px}
+.triage-history>summary{cursor:pointer;padding:10px 4px;font-weight:600;font-size:14px}
+.triage-history>summary .muted{font-weight:400;font-size:12.5px}
 .issue-pick-open,.issue-pick-close{margin-left:auto}
 .issue-pick{align-content:start}
 .issue-pick .input-row{flex-wrap:wrap}

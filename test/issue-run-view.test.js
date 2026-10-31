@@ -59,7 +59,7 @@ test('on a draft, CodeRabbit says it waits for ready for review instead of not s
  assert.match(source,/parLine\(f\.islands\?\.\[i\],i===JS\.rabbit&&Boolean\(f\.draft\)\)/);
 });
 
-test('Triage offers one list of what is good to launch, research verdicts first, and one Launch button', async ()=>{
+test('Triage offers one list of what is good to launch, research verdicts first, launched one at a time or together', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=app.slice(app.indexOf('function launchCandidates('),app.indexOf('const issueChecks='));
   const url=n=>`https://github.com/o/r/issues/${n}`,iss=(n,status)=>({url:url(n),number:n,status});
@@ -80,6 +80,11 @@ test('Triage offers one list of what is good to launch, research verdicts first,
   assert.doesNotMatch(app,/Nothing is good to launch right now/);
   assert.match(app,/const fold=title==='Ruled out',k=`igrp-\$\{run\.id\}-ruled`,open=!fold\|\|isOpen\(k\)/,'ruled-out issues stay folded until asked for');
   assert.doesNotMatch(app,/triage-dock|triagePick|data-do="tickIssue"|data-change="selectIssue"/,'no second way to launch from Triage');
+  assert.match(app,/data-do="launchGood" data-urls="\$\{esc\(i\.url\)\}"/,'each candidate row launches just that issue');
+  const pick=new Function(`${app.slice(app.indexOf('const launchPick='),app.indexOf('function triageWorkspace('))};return launchPick;`)();
+  const good=[{url:'a'},{url:'b'},{url:'c'}];
+  assert.deepEqual(pick(good,'b').map(i=>i.url),['b']);assert.deepEqual(pick(good,'a c').map(i=>i.url),['a','c']);assert.equal(pick(good,'').length,3,'no names launches every candidate');
+  assert.match(app,/good=launchPick\(goodToLaunch\(p\)\.good,form\.dataset\.urls\)/,'the dialog launches only what its button named');
   assert.match(app,/good\.filter\(i=>!issueCheck\(i\.url\)\?\.taken\)/,'Launch reads GitHub again and skips taken issues');
 });
 
