@@ -1,26 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {parseShortlist,requirePrioritySource} from '../lib/issue-shortlist.js';
+import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
 const block=issues=>'```kokoro-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
-test('a triage that neither read nor reported its outside priority source carries the gap',()=>{
- const nemo=extra=>'```kokoro-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,url:'https://github.com/NVIDIA/NemoClaw/issues/1'}],...extra})+'\n```';
- const qa={'nvidia/nemoclaw':{what:'Daily QA post',fix:'sign in'}},need=(list,project)=>requirePrioritySource(list,project,qa);
- assert.deepEqual(requirePrioritySource(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw').accessGaps,[],'NemoClaw ranks by its GitHub QA labels, so no Slack post is missing');
- const silent=need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
- assert.equal(silent.accessGaps.length,1);assert.equal(silent.accessGaps[0].what,'Daily QA post');assert.match(silent.accessGaps[0].reason,/lanes come from labels/);
- const read=need(parseShortlist(nemo({sources:[{what:'Daily QA post',read:'October 20'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
- assert.deepEqual(read.accessGaps,[]);assert.deepEqual(read.sources,[{what:'Daily QA post',read:'October 20'}]);
- const told=need(parseShortlist(nemo({accessGaps:[{what:'Slack',reason:'not signed in',fix:'sign in'}]}),'NVIDIA/NemoClaw'),'NVIDIA/NemoClaw');
- assert.equal(told.accessGaps[0].what,'Slack','a reported gap stands as reported');
- assert.deepEqual(need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw',branchOf:'nvidia--nemoclaw'}).accessGaps,[],'a branch project such as v1 has no daily QA post to read');
- assert.equal(need(parseShortlist(nemo({}),'NVIDIA/NemoClaw'),{repo:'NVIDIA/NemoClaw'}).accessGaps.length,1);
- assert.deepEqual(need(parseShortlist(block([issue]),'owner/repo'),'owner/repo').accessGaps,[],'a project without an outside source needs none');
+test('triage reads no source outside GitHub, so Kokoro adds no gap for one',()=>{
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
- assert.match(p,/Read it with that service's own tool, such as a Slack tool for a Slack post: the rule against GitHub connectors covers GitHub only\. Never stand in a label for it/);
- assert.match(p,/"sources":\[\{"what"/);
- assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/run\.issueShortlist=requirePrioritySource\(withSkipped/);
+ assert.doesNotMatch(p,/outside GitHub|Slack tool|chat channel|"sources":/);
+ assert.doesNotMatch(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/requirePrioritySource/);
 });
 test('shortlist preserves blockers and rejects PR or other repository links',()=>{
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].status,'blocked');
@@ -114,13 +101,13 @@ test('access failures are errors rather than successful empty shortlists',()=>{
  assert.equal(parseShortlist(block([]),'owner/repo').error,null);
 });
 
-test('triage screens a priority source the adapter names first, keeps it private, and shows each issue lane',async()=>{
+test('triage screens the adapter priority lanes first and shows each issue lane',async()=>{
  const spec=commandSpec({command:'status',target:'p',issueTask:'discover'},projects);
  const prompt=commandPrompt(spec,'/root',{});
- assert.match(prompt,/If the adapter names a priority source outside GitHub, such as a daily QA post in a chat channel, read it first with the tools available to you, read only, and screen the issues it lists first in the adapter's lane order, whether or not Kokoro listed them, applying every gate; give each issue the lane it came from\. Read it with that service's own tool[\s\S]*?A triage that does neither is marked incomplete\. That source only ranks: never quote, link or cite it in any issue, PR, commit or comment\./);
+ assert.match(prompt,/Screen the issues in the adapter's priority lanes first, in lane order, applying every gate; give each issue the lane it came from\./);
  assert.match(prompt,/"lane":"priority lane it came from, or omit"/);
  const {poolPrompt}=await import('../lib/issue-pool.js');
- assert.match(poolPrompt({listed:3,assigned:0,candidates:[]}),/except that the issues a priority source named by the project adapter lists are screened first/);
+ assert.match(poolPrompt({listed:3,assigned:0,candidates:[]}),/except that the issues in the project adapter's priority lanes are screened first/);
  const parsed=parseShortlist(block([{...issue,status:'ready',lane:' Test blocker '},{...issue,url:'https://github.com/owner/repo/issues/2'}]),'owner/repo');
  assert.equal(parsed.issues[0].lane,'Test blocker');assert.equal('lane' in parsed.issues[1],false);
  const {triageFrames}=await import('../public/review-journey.js');
@@ -132,12 +119,11 @@ test('triage screens a priority source the adapter names first, keeps it private
  assert.doesNotMatch(adapter,/situation-room|C0ALN454EH4|go\/no-go/);
 });
 
-test('a branch project triage, such as v1, never reads or misses the default branch QA post',async()=>{
+test('a branch project triage, such as v1, ranks by its own branch rules; saved Slack QA gaps are dropped',async()=>{
  const {dropStaleSourceGaps}=await import('../lib/issue-shortlist.js');
  const p={id:'v',repo:'NVIDIA/NemoClaw',branch:'v1',branchOf:'m'},t=commandPrompt({issueTask:'discover',scope:[p]},'/r');
- assert.match(t,/v1 branch project: .*do not read it, do not report it as an access gap/);assert.doesNotMatch(t,/read it first/);
- assert.match(commandPrompt({issueTask:'discover',scope:[{id:'m',repo:'NVIDIA/NemoClaw'}]},'/r'),/read it first/);
- const gap=w=>({what:w,reason:'r',fix:'f'}),state={projects:[{id:'m'},p],runs:[{projectIds:['v'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack'),gap('Project fields')]}},{projectIds:['m'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack')]}}]};
+ assert.match(t,/v1 branch project: rank by the adapter's rules for this branch and its issue label\./);assert.doesNotMatch(t,/priority lanes first/);
+ const gap=w=>({what:w,reason:'r',fix:'f'}),state={runs:[{projectIds:['v'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack'),gap('Project fields')]}},{projectIds:['m'],issueShortlist:{accessGaps:[gap('Daily NemoClaw SWQA status post in Slack')]}}]};
  dropStaleSourceGaps(state);
  assert.deepEqual(state.runs.map(r=>r.issueShortlist.accessGaps.map(g=>g.what)),[['Project fields'],[]],'NemoClaw retired the Slack post for its QA labels, so no saved triage still misses it');
 });
