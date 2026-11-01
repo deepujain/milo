@@ -40,3 +40,10 @@ Classification: verified repairs; prerequisite mismatch also recorded in the arc
 - Merged into the parity rule: attest to the final committed base/candidate SHAs. A working-tree pass preceded a failing committed candidate; any later commit invalidates that evidence.
 - Merged into workflow/config correctness: check runtime, network, architecture and credential-profile prerequisites before dispatch. The public-provider scenario returned HTTP 401 under the internal credential profile and passed after moving to the compatible suite.
 - Pruned: removed the obsolete E2E shell-command/coverage-map inventory, whose owning repository guidance supplies current commands, and replaced the unrelated package-publication example. Existing paused-review guidance remains unchanged.
+
+## 2026-10-31: failure diagnostics through callers and independent streams
+
+Source: https://github.com/NVIDIA/NemoClaw/pull/14045 (caller regressions in `b5fec58`; bounded log polling in `11c9182`). Classification: verified repairs.
+
+- Merged into external-process validation: valid caller state must reach the changed diagnostic path and expose output before cleanup; helper-only coverage missed it. Exercise stdout/stderr interleavings and search bounded stored records for the condition; the last record need not be the warning.
+- Pruned the duplicate external-CLI contract bullet. The consolidated rule keeps real argument acceptance checks and changes the next validation choice from an argv mock or final-record assertion to caller and stream evidence. Net change in `validation-by-area.md`: one line removed.

@@ -114,3 +114,38 @@ test('a new CodeRabbit receipt supersedes requested changes and policy exception
  assert.equal(codeRabbitReceipt(off).ok,true);
  assert.equal(codeRabbitReceipt({...off,baseRefOid:'changed',statusCheckRollup:[{name:'CodeRabbit',status:'COMPLETED',conclusion:'SUCCESS',description:'Skipped'}]}).ok,false,'stale base evidence cannot waive a skipped review');
 });
+
+test('a crashed specialist workflow retries the whole artifact set once per run and head',()=>{
+ const p=pr({statusCheckRollup:[]}),entry={next:'wait-review'},gate={name:'PR Advisor after CI',status:'completed',conclusion:'failure',incomplete:true,
+  url:'https://github.com/o/r/actions/runs/42/attempts/2',specialists:{total:2,failed:1,outputs:{security:{findings:[],unresolved:[]}}}};
+ const first=goalDecision({pr:p,entry,round:1,gates:[gate]});
+ assert.deepEqual(first.rerun,[{id:'42',name:'PR Advisor after CI',full:true}]);
+ assert.equal(first.retryKeys.length,1);
+ const rounds=[{head,signature:first.signature,retryKeys:first.retryKeys,by:'kokoro'}];
+ const renamed={...gate,name:`PR Advisor after CI PR #7 head ${head} base new gate true`,url:'https://github.com/o/r/actions/runs/42/attempts/3'};
+ const again=goalDecision({pr:p,entry,round:1,rounds,gates:[renamed]});
+ assert.equal(again.rerun,undefined,'display name and attempt changes do not buy another retry');
+ assert.equal(again.stop,'blocked');
+ assert.equal(goalDecision({pr:p,entry,round:1,rounds,gates:[{...gate,url:'https://github.com/o/r/actions/runs/43'}]}).rerun.length,1,'a new workflow run has its own budget');
+ assert.equal(goalDecision({pr:{...p,headRefOid:'b'.repeat(40)},entry,round:1,rounds,gates:[gate]}).rerun.length,1,'a changed head can be evaluated');
+ const ordinary=goalDecision({pr:p,entry,round:1,gates:[{...gate,specialists:undefined}]});
+ assert.equal(ordinary.rerun[0].full,undefined,'ordinary crashed gates still retry failed jobs only');
+});
+
+test('retained specialist findings are repaired before retrying an incomplete gate',()=>{
+ const gate={name:'PR Advisor after CI',status:'completed',conclusion:'failure',incomplete:true,url:'https://github.com/o/r/actions/runs/42',
+  specialists:{total:2,failed:1,outputs:{documentation:{findings:[{title:'Recovery instructions diverge from the new behavior',path:'docs/recovery.md',line:8}],unresolved:[]}}}};
+ const d=goalDecision({pr:pr({statusCheckRollup:[]}),entry:{next:'wait-review'},round:1,gates:[gate]});
+ assert.equal(d.rerun,undefined);assert.equal(d.resume,true);
+ assert.match(d.message,/retained.*finding/i);
+ assert.match(d.message,/Recovery instructions diverge/);
+});
+
+test('mixed CI and crashed Advisor retries keep full-workflow selection and its run budget',()=>{
+ const p=pr(),entry={outcome:'upstream',next:'wait-maintainer',reason:'Runner failure.'},gate={name:'PR Advisor',status:'completed',conclusion:'failure',incomplete:true,url:'https://github.com/o/r/actions/runs/43',specialists:{total:2,failed:1}};
+ const d=goalDecision({pr:p,entry,round:1,gates:[gate]});
+ assert.equal(d.rerun.find(t=>t.id==='43').full,true);
+ const later={...gate,name:'PR Advisor head renamed',url:gate.url+'/attempts/3'};
+ const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'kokoro'}]});
+ assert.equal(again.rerun?.some(t=>t.id==='43')||false,false);
+});

@@ -1130,6 +1130,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
      const release=await agentSlot(run,stopped);if(!release)return;
      let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:pr.headRefOid,commit:head,rules})});}finally{release();}
      if(stopped())return;
+     if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
      if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
       return {findings:found.blocking,commit:head,pass:passes+1};}
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Kokoro pushes it and the review gates on GitHub decide.`);
@@ -1177,6 +1178,16 @@ async function reviewLocally({run,worker,dir,prompt,stopped}){
   return parseLocalReview(last);
  }catch{return null;}
 }
+// A final Goal verdict supersedes the agent's earlier waiting observation before the report is saved or archived.
+function finalizeGoalReport(run,pr){
+ const end=run.goal?.end;if(run.goal?.state!=='done'||!end?.head)return;
+ const labels={rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back'};
+ const ev=pr.headRefOid===end.head&&pr.evidence?.head===end.head?pr.evidence:null;
+ const evidence=[...(ev?.linked||[]),...(ev?.dispatched||[]).filter(w=>!w.earlier)].map(w=>`- ${w.label||w.name}: ${w.status}${w.conclusion?` / ${w.conclusion}`:''}${w.url?` (${w.url})`:''}`);
+ run.agentReport??=run.report||run.output||'';
+ run.report=`${labels[end.kind]||end.kind}. ${end.reason||''}\n\nEvaluated commit: ${end.head}${evidence.length?`\n\nFinal verification evidence:\n${evidence.join('\n')}`:''}${run.agentReport?`\n\nEarlier agent observations (historical; the final result above supersedes their status):\n\n${run.agentReport}`:''}`;
+}
+
 /* The rounds this PR had in other Goals since it last reached ready for review, so a new Goal does not start the count
    again, nor forget what was already sent back. */
 function pastRounds(run,pr){
@@ -1267,6 +1278,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   delete run.goal.waitingFor;
   if(d.stop){
    run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci};
+   finalizeGoalReport(run,pr);
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});

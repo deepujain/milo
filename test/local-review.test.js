@@ -25,9 +25,54 @@ test('the reviewer reads the rules from the base and reviews the whole change, t
 test('only well-formed findings count, and a missing or broken block is no result',()=>{
   const out=parseLocalReview('text\n```kokoro-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
   assert.deepEqual(out,{blocking:[{rule:'',file:'src/a.ts',line:12,finding:'leaks the token',fix:'redact it'}]});
-  assert.deepEqual(parseLocalReview('```kokoro-local-review\n{"blocking":[]}\n```'),{blocking:[]});
+  assert.equal(parseLocalReview('```kokoro-local-review\n{"blocking":[]}\n```'),null,'an old empty code-only result does not establish complete specialist review');
   assert.equal(parseLocalReview('no block'),null);
   assert.equal(parseLocalReview('```kokoro-local-review\nnot json\n```'),null);
+});
+
+const receipt=()=>({blocking:[],specialists:[{rule:'documentation.md',disposition:'clear',evidence:'Compared recovery instructions with the changed caller and its tests.'}],
+ documentation:{disposition:'consistent',evidence:'Owning instructions describe output before cleanup.'},e2e:{covered:[{rule:'delivery.md',evidence:'The Docker failure scenario checks stored diagnostics.'}],unresolved:[]}});
+const parseReceipt=v=>parseLocalReview('```kokoro-local-review\n'+JSON.stringify(v)+'\n```');
+
+test('local review requires specialist dispositions and documentation consistency evidence',()=>{
+ const v=receipt(),out=parseReceipt(v);
+ assert.deepEqual(out,v);
+ for(const change of [v=>delete v.documentation,v=>v.documentation.evidence='',v=>v.specialists=[],v=>v.specialists[0].disposition='maybe',v=>delete v.e2e]){
+  const broken=receipt();change(broken);assert.equal(parseReceipt(broken),null);
+ }
+ const p=localReviewPrompt({repo:'o/r',number:7,base:'main',remote:'a',commit:'b',rules:'specialists/*.md'});
+ assert.match(p,/every specialist.*disposition/i);assert.match(p,/documentation.*consistency/i);
+ assert.match(p,/unresolved.*E2E/i);assert.match(p,/zero code findings/i);
+});
+
+test('required documentation and E2E obligations block even with zero code findings',()=>{
+ const v=receipt();v.e2e.unresolved=[{rule:'delivery.md',evidence:'No real Docker scenario tests the retained warning.',fix:'Add the affected Docker scenario.'}];
+ const out=parseReceipt(v);
+ assert.equal(out.blocking.length,1);assert.deepEqual(out.e2e.unresolved,v.e2e.unresolved);
+ assert.match(localFindingsMessage({commit:'abcdef123',blocking:out.blocking,pass:1}),/No real Docker scenario/);
+ const docs=receipt();docs.documentation={disposition:'blocking',evidence:'Restart instructions omit the newly required failure output.'};
+ assert.match(parseReceipt(docs).blocking[0].finding,/Restart instructions/);
+ const specialist=receipt();specialist.specialists[0].disposition='blocking';
+ assert.match(parseReceipt(specialist).blocking[0].finding,/Compared recovery instructions/);
+});
+
+test('a coverage-only local receipt returns to repair before the production push caller can publish',async()=>{
+ const v=receipt();v.e2e.unresolved=[{rule:'delivery.md',evidence:'The real process failure scenario is missing.',fix:'Cover the changed failure path.'}];
+ const run={permissions:{publish:true},prNext:{7:{outcome:'local'}},goal:{}},head='b'.repeat(40),remote='a'.repeat(40),calls=[];
+ const exec=async(_cmd,args)=>{
+  calls.push(args);
+  if(args.includes('rev-parse'))return {stdout:head};
+  if(args.includes('log'))return {stdout:'G'};
+  if(args.includes('ls-remote'))return {stdout:remote+' refs/heads/feature'};
+  return {stdout:''};
+ };
+ const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
+ const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt',src+'return publishSaved;')(
+  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt);
+ const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
+ assert.match(result.findings[0].finding,/real process failure scenario/);
+ assert.equal(calls.some(args=>args.includes('push')),false);
+ assert.deepEqual(run.goal.localReviews[head].e2e.unresolved,v.e2e.unresolved,'the full specialist receipt survives for the evaluated local commit');
 });
 
 test('findings go back to the same conversation with the commit unpushed, and the last pass says Kokoro pushes next',()=>{
