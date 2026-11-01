@@ -2578,6 +2578,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 /* The cat's menu hangs under the Play game button: nap and sound. */
 .jl-cat-pick{position:relative;display:inline-flex;align-items:center;gap:2px}
 .jl-tl-game.jl-cat-caret{padding-inline:4px}
+.jl-cat-pick{gap:6px}.jl-tl-game.jl-tl-icon{padding:0;width:28px;justify-content:center}.jl-tl-game.jl-tl-icon svg{margin:0;width:14px;height:14px}.jl-cat-pick .jl-tl-icon~.jl-tl-icon{margin-left:0}
 .jl-cat-caret svg{transition:rotate .15s}
 .jl-cat-caret[aria-expanded="true"] svg{rotate:180deg}
 .jl-cat-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:flex;flex-direction:column;min-width:140px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg)}
