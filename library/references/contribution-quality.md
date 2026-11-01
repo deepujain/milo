@@ -152,7 +152,7 @@ Do not call a contribution ready unless the evidence matches the change type.
 
 | Change type | Minimum evidence |
 | --- | --- |
-| Docs only | Source check plus rendered docs, preview URL, screenshot, or explicit note why rendering was unavailable |
+| Docs only | Source check plus rendered docs, preview URL, screenshot, or explicit note why rendering was unavailable. Every link the change adds or edits resolves to a page that exists on the head, checked by mapping the link to its source file or rendered route (a build that passes with warnings is not this check; read each warning that names a changed page) |
 | Tests only | Targeted test run showing the changed test fails or passes for the intended reason |
 | Bug fix | Regression test or realistic reproducer for the reported failure, plus nearby existing tests |
 | CLI or integration | Real command invocation, help output, subprocess run, or contract check in addition to unit tests |
