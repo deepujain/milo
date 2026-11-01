@@ -143,14 +143,14 @@ test('it talks as the PR\'s author on the PR journey and as the reviewer on the 
   for(const j of [...JOKES,...REVIEW_JOKES,...Object.values(STATION_LINES.author),...Object.values(STATION_LINES.review)])assert.doesNotMatch(j,/\u2014/,'no em dash');
 });
 
-test('nothing pops up beside the cat: a tap plays a trick, a double tap opens a small trick panel beside it, and its menu sits under Play game', () => {
+test('nothing pops up beside the cat: a tap plays a trick, a double tap opens a small trick panel beside it, and nap is its own button beside the game', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(js,/tl-cat-ring|tl-cat-menu|openMenu|contextmenu/);
   assert.match(js,/if\(tapTimer\)\{win\.clearTimeout\(tapTimer\);tapTimer=0;openPanel\(\);return;\}/);
   assert.match(js,/tapTimer=win\.setTimeout\(\(\)=>\{tapTimer=0;trick\(\);\},TAP_GAP\)/);
-  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),menuDo,readLine,openPanel,closePanel/);
+  assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),napping:\(\)=>s\.mood==='nap',menuDo,readLine,openPanel,closePanel/);
   assert.match(css,/\.tl-cat-panel\{position:fixed;left:0;top:0;z-index:60;width:212px/,'a small panel');assert.match(js,/let x=r\.right\+10;if\(x\+w>W-8\)x=r\.left-10-w;/,'just right of the cat, or left where the window ends');
-  assert.match(app,/data-do="catMenu" aria-haspopup="menu" aria-expanded="\$\{catMenu\}"/);
+  assert.match(app,/catNap:\(\)=>\{window\.kokoroCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
   assert.match(app,/catMenuDo:t=>\{window\.kokoroCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
   assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'the panel can still read the line the PR shows');
 });
