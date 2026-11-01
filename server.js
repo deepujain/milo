@@ -22,6 +22,7 @@ import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
+import {readTesting,testingDir,testingType,TESTING_IMAGE} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -1530,6 +1531,17 @@ const server = http.createServer(async(req,res)=>{
       try{const key=`${pr.id}:${pr.headRefOid}:${pr.state}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh));
         return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps)));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s review findings.'});}
+    }
+    const testingMatch=/^\/api\/prs\/([\w-]+)\/testing(?:\/([^/]+))?$/.exec(url.pathname);
+    if(testingMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===testingMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      const dir=testingDir(dataDir,pr,store.state.projects),name=testingMatch[2]&&decodeURIComponent(testingMatch[2]);
+      if(!name)return json(res,200,await readTesting(dir));
+      if(!TESTING_IMAGE.test(name))return json(res,404,{error:'Not a testing image.'});
+      let data;try{data=await readFile(join(dir,name));}catch{return json(res,404,{error:'Testing image not found.'});}
+      res.writeHead(200,{'content-type':testingType(name),'cache-control':'no-store',...(url.searchParams.has('download')&&{'content-disposition':`attachment; filename="${name}"`})});
+      return res.end(data);
     }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
     if(evidenceMatch && req.method==='GET'){

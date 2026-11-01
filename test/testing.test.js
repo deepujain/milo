@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {readTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+
+test('testing evidence lists before before after, keeps the comment, and ignores other files', async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'kokoro-testing-'));
+ for(const n of ['14049-after.png','14049-before.png','notes.txt','extra.jpg'])await writeFile(join(dir,n),'x');
+ await writeFile(join(dir,'comment.md'),'Before and after.\n');
+ const t=await readTesting(dir);
+ assert.deepEqual(t.images.map(f=>[f.name,f.side]),[['14049-before.png','before'],['14049-after.png','after'],['extra.jpg','']]);
+ assert.equal(t.comment,'Before and after.');
+ assert.ok(t.at);
+});
+
+test('a PR with no testing folder has no evidence', async()=>{
+ const t=await readTesting(join(tmpdir(),'kokoro-testing-missing-'+Date.now()));
+ assert.deepEqual([t.images,t.comment,t.at],[[],'',null]);
+});
+
+test('only plain image names can be served from the folder', ()=>{
+ assert.ok(TESTING_IMAGE.test('14049-before.png'));
+ for(const n of ['../pr.json','a/b.png','comment.md','x.svg'])assert.equal(TESTING_IMAGE.test(n),false,n);
+ assert.match(testingDir('/d',{repo:'NVIDIA/NemoClaw',number:14049},[{id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw'}]),/archive\/nvidia--nemoclaw\/14049\/testing$/);
+});

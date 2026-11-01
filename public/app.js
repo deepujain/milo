@@ -3162,7 +3162,7 @@ const byArea=cats=>{const l=(cats||[]).map(c=>withArea(c,JS.e2e)),areas=[...new 
 const laneDetails=new Map();
 const laneOpen=c=>{if(!c.detail)return '';const key=`${c.id}:${c.detail.num}`;laneDetails.set(key,c);return ` data-do="laneDetail" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${esc(`${c.name}: ${c.word}. Show why`)}"`;};
 const islandLanes=st=>{const cats=st.cats,color=a=>cats.find(c=>c.area===a)?.areaColor||E2E_AREA_COLORS[0];
- return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}${c.detail?' has-detail':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}"${c.detail?laneOpen(c):` title="${esc(islandTitle(c)||c.reason||'')}"`}><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===0&&c.caption?`<span class="jl-slot-legend">${esc(c.caption)}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
+ return cats.map((c,k)=>`<li class="jl-lane is-${c.state}${c.area?' has-area':''}${c.slots?.length?' has-slots':''}${c.detail||c.act?' has-detail':''}" style="top:${islandLaneY(k)}px${c.area?`;--area:${color(c.area)}`:''}"${c.detail?laneOpen(c):c.act?` data-do="${esc(c.act)}" data-id="${esc(c.prId)}" role="button" tabindex="0" title="${esc(c.reason||'')}"`:` title="${esc(islandTitle(c)||c.reason||'')}"`}><span class="jl-gem">${icon(c.icon||CI_ICON[c.id]||"check")}</span><span class="jl-lane-label">${k===0&&c.caption?`<span class="jl-slot-legend">${esc(c.caption)}</span>`:''}<b>${c.area?`<i class="jl-area">${esc(c.area)}</i>`:''}${esc(c.label)}${c.where||c.mins||c.note?`<em>${esc([c.where,c.mins||c.note].filter(Boolean).join(" · "))}</em>`:""}</b><small></small>${c.slots?.length?`<span class="jl-slots" aria-label="${esc(slotsSaid(c.slots))}">${c.slots.map(x=>`<span class="jl-slot is-${x.k} is-${x.tone}">${icon(SLOT_ICON[x.k])}<b>${esc(x.text)}</b>${x.run?`<i class="jl-slot-run is-${x.run.tone}">E2E ${esc(x.run.text)}</i>`:''}</span>`).join('')}</span>`:''}</span><i class="jl-lane-track"><i class="jl-lane-lit"></i></i></li>`).join("");};
 const islandDots=st=>st.cats.map(c=>`<i class="jl-lane-dot is-${c.state} ${c.state==="skip"?"skip":""}"${c.areaColor?` style="--area-tone:${c.areaColor}"`:''}><i class="jl-lane-core"></i>${c.id==="coderabbit"?`<span class="jl-lane-bat jl-lane-rabbit">${RABBIT_SVG}</span>`:`<span class="jl-lane-bat">${BAT_SVG}</span>`}<span class="jl-lane-bug">${LADYBUG_SVG}</span></i>`).join("");
 const islandOpen=st=>Boolean(st&&st.phase!=="closed");
 // A station whose lanes are still running, none failed, reads as running even when trouble elsewhere colors the PR.
@@ -4112,6 +4112,35 @@ function proofLanes(run,pr){
  return (run?.prNext?.[pr.number]?.proof||[]).map((p,i)=>{const [st,word]=PROOF_LANE[p.state];return plainLane(`proof-${i}`,PROOF_NAME[p.step],'flask',st,word,p.detail||'');});
 }
 // Other issues and PRs that reviewers point to: their merge order or overlap can matter, as with a fix that depends on another.
+/* Before and after pictures and a comment saved for the PR: a lane at Approval that opens them. It is evidence for the
+   reviewer, not a check, so it counts toward no station. */
+const testingCache=new Map();
+function testingFor(pr){
+ const c=testingCache.get(pr.id);
+ if(!c?.loading&&(!c||Date.now()-c.at>60000)){
+  testingCache.set(pr.id,{...c,loading:true});
+  api(`/api/prs/${pr.id}/testing`).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)render();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
+ }
+ return c?.data||null;
+}
+function testingLane(pr){
+ const t=testingFor(pr),n=t?.images?.length||0;
+ if(!n&&!t?.comment)return [];
+ const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
+ return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
+}
+const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
+function testingDialog(pr){
+ const t=testingCache.get(pr.id)?.data||{images:[],comment:''};
+ const fig=f=>`<figure class="testing-shot"><figcaption><b>${esc(f.side?f.side.replace(/^./,c=>c.toUpperCase()):f.name)}</b><code>${esc(f.name)}</code><a class="button ghost small" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}">${icon('download')}Download</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}" loading="lazy"></a></figure>`;
+ return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
+ <div class="testing">
+  ${t.images.length?`<div class="testing-shots">${t.images.map(fig).join('')}</div>`:''}
+  ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
+  <p class="hint">Kokoro posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
+ </div>
+ <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
+}
 function relatedLane(pr){
  const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,pr.epic?.number,...linkedIssues(pr).map(i=>i.number)].filter(Boolean)),seen=new Map();
  const repo=String(pr.repo||'').toLowerCase().replace('/','\\/');
@@ -4202,7 +4231,7 @@ function liveFrame(pr,run,local,worktree=local){
  // Checks and hooks Kokoro has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
  const locals=onHead(localRecord(pr)?.run)?localLanes(last,pr).filter(l=>l.word!=='no record'):[];
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'before repair'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
- const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(onHead(last)?last:null,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr)]},draft:Boolean(pr.isDraft),before};
+ const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(onHead(last)?last:null,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr),...testingLane(pr)]},draft:Boolean(pr.isDraft),before};
  const handoff=handoffLane(pr,base.islands,own);if(handoff)base.islands[JS.queue]=[handoff,...base.islands[JS.queue]];
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
  for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
@@ -6057,6 +6086,9 @@ const actions={
    done:()=>{const lane=jlRoots.get('guide');return !lane?.replay&&!islandOpen(lane?.island)&&!lane?.burstWait&&!bursting()&&!jl.tlPlay&&!jl.tlQueued;},
    onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
+ openTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)openModal(testingDialog(pr),{kind:'wide testing-dialog',label:'dialog-title',render:()=>testingDialog(pr)});},
+ copyTesting:async t=>{const c=testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await navigator.clipboard.writeText(c);toast('Comment copied.');}catch{toast('Could not copy: select the comment and copy it.');}},
+ downloadTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);for(const f of testingCache.get(t.dataset.id)?.data?.images||[]){const a=document.createElement('a');a.href=testingSrc(pr,f,true);a.download=f.name;document.body.append(a);a.click();a.remove();}},
  laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  applySelfFixes:async t=>{
