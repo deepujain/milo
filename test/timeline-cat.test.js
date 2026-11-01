@@ -229,6 +229,18 @@ test('the 3D cat rests on the ground in every pose instead of hovering', () => {
   assert.match(js,/r3d=cat3d\(el,/);assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/'\/cat-3d\.js':'cat-3d\.js'/);
 });
 
+test('on a rope the cat hangs by both raised paws with its back to you, in play and on its own', () => {
+  const cs=o=>({getPropertyValue:k=>o[k]??'',opacity:o.opacity??'0'}),css={'--pitch':'-62'};
+  const rope=back=>poseUniforms({vis:0,back,root:{},parts:{cs:e=>e==='root'||!e.k?cs(css):cs(e.k==='arms'?{opacity:'1'}:{}),el:k=>({k}),blink:()=>1}}).v;
+  const face=rope(false),hang=rope(true);
+  assert.ok(Math.abs(face.uYaw+hang.uYaw)<1e-9,'turned the other way round');assert.equal(hang.uHA[1],Math.PI,'its head turns away with it');assert.equal(hang.uMisc[2],1,'paws close round the rope');
+  const g=armPoints(hang,[0,0],{grip:true});
+  assert.ok(g.uP1[1]<hang.uHC[1]-15&&g.uP2[1]<hang.uHC[1]-15,'both paws reach above its head');assert.ok(g.uP1[1]<g.uP2[1],'one paw above the other');
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  assert.match(js,/s\.mode='climb';s\.front=true;s\.back=true;/);assert.match(js,/s\.back=Boolean\(p\.rope\)/);assert.match(js,/pose\(p\.rope\?'rope'/);
+  assert.match(readFileSync(new URL('../public/styles.css',import.meta.url),'utf8'),/\.tl-cat:is\(\[data-act=climb\],\[data-pose=rope\]\) \.ct-arms\{opacity:1\}/);
+});
+
 test('it shares its time evenly between the stations, the timeline and the PR chips, and the page follows', () => {
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
   assert.match(js,/const ZONE=\{stay:\[25000,40000\],first:\[6000,12000\],order:\['timeline','top','chips'\],/,'the same stay in each of the three');

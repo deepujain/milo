@@ -374,7 +374,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function grabRope(){const c=s.climb;if(!c||!s.surf||!c.el.isConnected){dropRope();return;}const y=s.surf.y,{bar,down,foot}=c.to,top=c.el.getBoundingClientRect().top-sc.box.top;
   // Legs: where its feet go, one after another. Going down it sometimes climbs a little way up first.
   c.legs=down?[...(Math.random()<.35&&y-top>CAT_H*1.6?[y-rand(14,Math.min(40,y-top-CAT_H))]:[]),Math.max(y+CLIMB.grip,foot)]:[bar.y];
-  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;c.t0=now();for(const p of pieces(c.el)){p.classList.add('tl-cat-rope');if(p!==c.el)p.style.transformOrigin=`${p.classList.contains('jl-tl-link')?'0':'50%'} ${(top-(p.getBoundingClientRect().top-sc.box.top)).toFixed(1)}px`;}swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);set('act','climb');pose('stand');
+  b.y=y+(down?CLIMB.grip:0);b.x=ropeX(c);b.vx=b.vy=0;s.surf=null;s.mode='climb';s.front=true;s.back=true;c.t0=now();for(const p of pieces(c.el)){p.classList.add('tl-cat-rope');if(p!==c.el)p.style.transformOrigin=`${p.classList.contains('jl-tl-link')?'0':'50%'} ${(top-(p.getBoundingClientRect().top-sc.box.top)).toFixed(1)}px`;}swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);set('act','climb');pose('stand');
   voice.call('mrrp');caption(down?'Down the rope':'Up the rope',1600);}
  function climbStep(t,dt){const c=s.climb;if(!c?.legs||!c.el.isConnected){dropRope();s.mode='air';pose('jump');return;}
   const k=(t-c.t0)/1000,beat=Math.sin(k*CLIMB.pull*Math.PI),goal=c.legs[0],d=goal-b.y;
@@ -385,7 +385,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const {bar,down}=c.to,p=bar&&(all.find(q=>q.key===bar.key)||bar);dropRope();s.tilt=0;
   if(down){s.mode='air';s.surf=null;s.hop=null;b.vx=0;b.vy=0;pose('jump');caption('Wheee!',1100);voice.call('chirp');}
   else{b.y=p.y;land(p,200);caption('Made it!',1200);}}
- function dropRope(){const c=s.climb;s.climb=null;s.front=false;if(!s.act)set('act',null);if(c?.el){for(const p of pieces(c.el))p.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
+ function dropRope(){const c=s.climb;s.climb=null;s.front=false;s.back=false;if(!s.act)set('act',null);if(c?.el){for(const p of pieces(c.el))p.classList.remove('tl-cat-rope');if(c.el.isConnected)swing(c.el,(Math.random()<.5?-1:1)*SWAY.kick);}}
  // A slip is a real fall: nothing catches it on the way down, and it drops out of the timeline.
  function slip(){const e=s.edge;s.edge=null;if(!e)return;s.face=e.side;b.x=e.x;b.vx=e.side*60;b.vy=-120;s.mode='air';s.surf=null;s.falling=true;s.fallFrom=b.y;pose('jump');glyph('head','!');voice.call('protest');caption('Whoops!',1400);}
  // To the end of the bar that runs out of view, where the timeline scrolls to show the rounds beyond it.
@@ -753,7 +753,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y+dip-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${(s.tilt+(plank?plank.th*180/Math.PI:0)).toFixed(1)}deg`);
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang','climb'].includes(s.mode)&&el.dataset.pose!=='jump';
-  if(r3d)try{r3d.render({vis:s.vis,tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
+  if(r3d)try{r3d.render({vis:s.vis,back:Boolean(s.back),tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
   placeTalk();
  }
@@ -893,9 +893,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span><span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
   if(el.hidden)return true;
   const p=g.p;b.x=vr.left-box.left+p.x-view.scrollLeft;b.y=vr.top-box.top+p.y;
-  if(Math.abs(p.vx)>12)s.face=p.vx>0?1:-1;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,s.face-s.vis));s.surf=p.ground;s.mode=p.ground?'idle':'air';
+  // On a rope it turns to face the rope, its back to the page; off it, the way it runs.
+  if(Math.abs(p.vx)>12&&!p.rope)s.face=p.vx>0?1:-1;s.back=Boolean(p.rope);const aim=p.rope?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));s.surf=p.ground;s.mode=p.ground?'idle':'air';
   s.tilt=p.ground?0:p.rope?-p.th*40:Math.max(-22,Math.min(22,Math.atan2(p.vy,Math.abs(p.vx)+60)*20));
-  pose(p.rope?'dangle':!p.ground?'jump':t-landT<120?'land':Math.abs(p.vx)>150?'run':Math.abs(p.vx)>10?'walk':'stand');
+  pose(p.rope?'rope':!p.ground?'jump':t-landT<120?'land':Math.abs(p.vx)>150?'run':Math.abs(p.vx)>10?'walk':'stand');
   draw();return true;
  }
  const typing=e=>e.target?.closest?.('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
@@ -997,7 +998,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const sel=win.getSelection?.();if(sel&&!sel.isCollapsed)sel.removeAllRanges();sendTo(t,x,true,{x:e.clientX,y:e.clientY});});
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
- win.kokoroCat={playable:Boolean(GAME),perform:(ms,o)=>show(ms,o),performing:()=>showing(),toys:()=>toys.map(({kind,x,y,vx,vy,rot,spin,on,thread,cordAwake,catBats,cordSwats,trod,snags})=>({kind,x,y,vx,vy,rot,spin,on,catBats:catBats||0,cordSwats:cordSwats||0,trod:trod||0,snags:snags||0,cord:thread?{points:thread.length,resting:thread.filter(q=>q.on).length,awake:Boolean(cordAwake)}:null})),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),ropes:()=>ropeLines().length,ride:()=>ride(),riding:()=>Boolean(s.ride?.on&&s.surf?.perch==='ticket'),where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),napping:()=>s.mood==='nap',menuDo,readLine,openPanel,closePanel,panelOpen:()=>!panel.hidden,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
+ win.kokoroCat={playable:Boolean(GAME),perform:(ms,o)=>show(ms,o),performing:()=>showing(),toys:()=>toys.map(({kind,x,y,vx,vy,rot,spin,on,thread,cordAwake,catBats,cordSwats,trod,snags})=>({kind,x,y,vx,vy,rot,spin,on,catBats:catBats||0,cordSwats:cordSwats||0,trod:trod||0,snags:snags||0,cord:thread?{points:thread.length,resting:thread.filter(q=>q.on).length,awake:Boolean(cordAwake)}:null})),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),climbNow:()=>{if(!sc||!s.surf||s.mode==='climb')return false;clearTimers();endAct();s.walk=null;s.route=null;s.mode='idle';return climb();},ropes:()=>ropeLines().length,ride:()=>ride(),riding:()=>Boolean(s.ride?.on&&s.surf?.perch==='ticket'),where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),napping:()=>s.mood==='nap',menuDo,readLine,openPanel,closePanel,panelOpen:()=>!panel.hidden,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
   goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

@@ -2503,6 +2503,12 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-cat[data-act=hang]{--pitch:-58deg;--tuck:1;--l1:8deg;--l2:-8deg;--l3:10deg;--l4:-10deg;--tail:84deg;--ear:12deg}
 .tl-cat[data-act=hang] .ct-arms{opacity:1}
 .tl-cat[data-act=hang] .ct-tail{animation:none}
+/* On a rope it hangs upright from both paws over its head, its back to the page; climbing, it pulls hand over hand. */
+.tl-cat:is([data-act=climb],[data-pose=rope]){--pitch:-62deg;--tuck:1;--l1:6deg;--l2:-6deg;--l3:8deg;--l4:-8deg;--tail:84deg;--ear:12deg}
+.tl-cat:is([data-act=climb],[data-pose=rope]) .ct-arms{opacity:1}
+.tl-cat:is([data-act=climb],[data-pose=rope]) .ct-tail{animation:none}
+.tl-cat[data-act=climb] .ct-a1{animation:ct-pull .8s ease-in-out infinite}
+.tl-cat[data-act=climb] .ct-a2{animation:ct-pull .8s ease-in-out .4s infinite}
 .tl-cat[data-act=scratch] .ct-a1{animation:ct-pull .55s ease-in-out .42s infinite}
 .tl-cat[data-act=scratch] .ct-a2{animation:ct-pull .55s ease-in-out .695s infinite}
 @keyframes ct-pull{0%,100%{transform:translateY(0)}55%,62%{transform:translateY(4px)}}
