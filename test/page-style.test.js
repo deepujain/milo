@@ -26,11 +26,11 @@ test('retired style values migrate to Normal under the same key',()=>{
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
   assert.equal(off.store.get('kokoro-style'),'normal','and is saved again as normal');
 
-  const on=boot({'kokoro-style':'halloween'});
-  assert.equal(on.root.dataset.style,'halloween');
+  const on=boot({'kokoro-style':'crayon'});
+  assert.equal(on.root.dataset.style,'crayon');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
-  for(const [value,style] of [['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
+  for(const [value,style] of [['halloween','normal'],['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
     const b=boot({'kokoro-style':value});
     assert.equal(b.api.get(),style,`${value} reads as ${style}`);
     assert.equal(b.store.get('kokoro-style'),style);
@@ -48,14 +48,14 @@ test('Normal stays the default and nothing is written until a style is chosen',(
 
 test('a chosen style persists and is applied before first paint on the next load, in light and dark',()=>{
   const first=boot({'kokoro-theme':'dark'});
-  assert.equal(first.api.set('halloween'),'halloween');
-  assert.equal(first.root.dataset.style,'halloween');
-  assert.equal(first.meta.content,'#150b21');
+  assert.equal(first.api.set('crayon'),'crayon');
+  assert.equal(first.root.dataset.style,'crayon');
+  assert.equal(first.meta.content,'#1c3a2f');
   const next=boot(first.stored());
-  assert.equal(next.root.dataset.style,'halloween');
+  assert.equal(next.root.dataset.style,'crayon');
   assert.equal(next.root.dataset.theme,'dark','appearance is kept separately');
-  assert.equal(next.meta.content,'#150b21');
-  assert.equal(boot({...first.stored(),'kokoro-theme':'light'}).meta.content,'#f7ecd8');
+  assert.equal(next.meta.content,'#1c3a2f');
+  assert.equal(boot({...first.stored(),'kokoro-theme':'light'}).meta.content,'#fbf6ea');
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
@@ -75,21 +75,21 @@ test('Crayon is paper in light and a chalkboard in dark, and persists like the o
   assert.deepEqual(next.writes,[]);
 });
 
-test('the menu offers Normal, Halloween, Crayon and Game as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','halloween','crayon','game']);
+test('the menu offers Normal, Crayon and Game as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','crayon','game'],'Halloween is out of season');
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
     assert.deepEqual(items,STYLES.map(s=>[s,String(s===current)]));
-    assert.equal((html.match(/tabindex="-1"/g)||[]).length,4,'items are reached with the arrow keys, not Tab');
+    assert.equal((html.match(/tabindex="-1"/g)||[]).length,STYLES.length,'items are reached with the arrow keys, not Tab');
     assert.match(toggleLabel(current),new RegExp(`Page style: ${STYLE_NAMES[current]}\\.`));
   }
   assert.match(menuMarkup('normal'),/sm-icon is-normal[^>]*>Aa</);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-varsity/);
-  assert.match(menuMarkup('normal'),/sm-icon is-halloween/);
   assert.match(menuMarkup('normal'),/sm-icon is-crayon/);
+  assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-halloween/,'Halloween is not offered');
   assert.match(menuMarkup('normal'),/sm-icon is-game/);
-  assert.doesNotMatch(menuMarkup('halloween'),/data-style=/,'items must not match the root [data-style] palette selectors');
+  assert.doesNotMatch(menuMarkup('crayon'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
 });
 
@@ -100,12 +100,12 @@ test('arrow keys, Home and End move focus through the menu and wrap; opening foc
   assert.equal(nextFocus('Home',2,3),0);
   assert.equal(nextFocus('End',0,3),2);
   assert.equal(nextFocus('Enter',1,3),null,'Enter activates the item as a click');
-  assert.equal(openFocus('halloween'),1);
-  assert.equal(openFocus('crayon'),2);
-  assert.equal(openFocus('game'),3);
+  assert.equal(openFocus('crayon'),1);
+  assert.equal(openFocus('game'),2);
+  assert.equal(openFocus('halloween'),0,'out of season it opens on Normal');
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
-  assert.equal(openFocus('normal','last'),3);
+  assert.equal(openFocus('normal','last'),STYLES.length-1);
 });
 
 test('the bat starts and ends hidden at the lantern and circles it',()=>{

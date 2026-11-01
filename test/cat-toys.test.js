@@ -264,7 +264,7 @@ test('a recording of the Projects page lasts a minute, tours the styles and ends
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   const show=Number(app.match(/const HOME_SHOW_MS=(\d+);/)[1]);assert.equal(show,60000);
   const tour=JSON.parse(app.match(/const HOME_TOUR=(\[.*?\]\]);/)[1].replace(/'/g,'"'));
-  assert.deepEqual(tour.map(([s])=>s).sort(),['crayon','game','halloween','normal'],'every style is shown');
+  assert.deepEqual(tour.map(([s])=>s).sort(),['crayon','game','normal'],'every offered style is shown');
   assert.equal(tour.at(-1)[0],'game','and it ends on the cat');
   const before=tour.slice(0,-1).reduce((n,[,ms])=>n+ms,0);
   assert.ok(show-before>show/2,'with most of the minute in Kitty Cat');

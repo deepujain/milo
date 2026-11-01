@@ -24,7 +24,8 @@ const noTimers={setTimeout:()=>1,clearTimeout(){}};
 const settle=async()=>{await Promise.resolve();await Promise.resolve();};
 
 test('each page style has its own loop, and an unknown style plays Normal',()=>{
-  assert.deepEqual([...MUSIC_STYLES].sort(),[...STYLES].sort(),'one loop for every T style');
+  for(const s of STYLES)assert.ok(MUSIC_STYLES.includes(s),`a loop for ${s}`);
+  assert.ok(MUSIC_STYLES.includes('halloween'),'Halloween keeps its loop for next season');
   for(const s of STYLES)assert.equal(loopFor(s),s);
   assert.equal(loopFor('classic'),'normal');assert.equal(loopFor(undefined),'normal');
   const voices=name=>new Set(LOOPS[name].tracks.map(t=>t.voice));

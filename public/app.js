@@ -4386,7 +4386,7 @@ const HOME_SHOW_MS=60000;let homeRec=false,homeRecTick=0;
 /* A recording of the Projects page runs a minute and tours the page styles: a few seconds in each of the others, then
    the rest in Kitty Cat, where the cat comes out for its show. The page is fitted again after each switch, as each
    style lays the cards out a little differently. It stays in Kitty Cat afterwards. */
-const HOME_TOUR=[['normal',6000],['halloween',6000],['crayon',6000],['game',0]];let homeTour=[],homeTourAt=0;
+const HOME_TOUR=[['normal',6000],['crayon',6000],['game',0]];let homeTour=[],homeTourAt=0;
 function tourHome(){stopTour();homeTourAt=Date.now();let at=0;
  for(const [style,ms] of HOME_TOUR){homeTour.push(setTimeout(()=>{if(!homeRec)return;if(pageStyle()!==style)setStyle(style);requestAnimationFrame(()=>homeFit(true));
   if(style==='game')window.kokoroCat?.perform?.(Math.max(1000,HOME_SHOW_MS-(Date.now()-homeTourAt)),{still:true});},at));at+=ms;}}
