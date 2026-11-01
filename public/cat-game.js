@@ -156,6 +156,12 @@ export function placeFoes(c,{boss=null}={}){
   out.push({id:'dragon',kind:'dragon',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||'the last failure',titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
  return out;
 }
+// The foes for a course read again as the live timeline grows: placed on the new bars, with the dragon over the new bowl,
+// keeping what the cat already beat, the dragon's lives and the fire in the air.
+export function keepFoes(next,prev=[]){
+ const old=new Map(prev.map(f=>[f.id,f]));
+ return [...next.map(f=>{const o=old.get(f.id);return o?Object.assign(f,{alive:o.alive,hp:o.hp??f.hp,hurt:o.hurt||0,fired:o.fired||0,cool:o.cool??f.cool}):f;}),...prev.filter(f=>f.kind==='fire'&&f.alive)];
+}
 const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b:f.y});
 const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}};
 // One step of every foe; a dragon's new fireballs are added to the list, aimed at the cat's height.

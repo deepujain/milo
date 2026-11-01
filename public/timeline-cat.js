@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached,keepFoes}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -878,7 +878,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!tl)return true;
   if(tl.dataset.tlId!==g.id||g.pending){if(!startStage(tl)){if(now()>(g.waitUntil||0)){g.id=tl.dataset.tlId;advance();}return true;}}
   const gv=gameView(tl);if(!gv)return true;const {view,lw}=gv;
-  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=foodOf(r.course,g.foes);g.flags=placeFlags?placeFlags(r.course,g.foes):[];paintFood();}}
+  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;if(placeFoes&&keepFoes)g.foes=keepFoes(placeFoes(r.course,{boss:boss(g.id)}),g.foes);g.food=foodOf(r.course,g.foes);g.flags=placeFlags?placeFlags(r.course,g.foes):[];paintFood();}}
   const c=g.course,t=now();
   if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else if(k==='over')continueGame();else newGame(tl);}}
   else if(g.respawn){if(t>=g.respawn){g.respawn=0;g.safeUntil=now()+1500;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:g.safe.on||null,rope:null});el.hidden=false;

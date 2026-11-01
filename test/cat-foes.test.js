@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,throwYarn,stepYarn,placeFlags,flagReached,BOSS_MIN,BOSS_MAX,FOE_H,YARN_PILE,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,throwYarn,stepYarn,placeFlags,flagReached,keepFoes,BOSS_MIN,BOSS_MAX,FOE_H,YARN_PILE,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -109,4 +109,13 @@ test('checkpoint flags a third and two thirds along and before the dragon; out o
  assert.equal(flagReached({ground:c.path[3],x:flags[0].x-30},flags,new Set()),null,'not before the pole');
  const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
  assert.match(cat,/else if\(k==='over'\)continueGame\(\);/);assert.match(cat,/function continueGame\(\)\{const at=g\.check\|\|\{\.\.\.g\.course\.start,score:g\.base\};\n  Object\.assign\(g,\{lives:LIVES,/);
+});
+
+test('as the live timeline grows the dragon moves with the bowl, keeping its lives, and beaten foes stay beaten', ()=>{
+ const boss={name:'CI',titles:['a','b','c']},before=placeFoes(course(segs),{boss}),d=before.find(f=>f.kind==='dragon'),bug=before.find(f=>f.kind==='bug');
+ d.hp=1;bug.alive=false;before.push({id:'fire:1',kind:'fire',x:0,y:0,vx:1,life:2,alive:true});
+ const grown=course([...segs,{l:950,r:1150,y:111,tone:'pass',kind:'agent'}]),after=keepFoes(placeFoes(grown,{boss}),before),d2=after.find(f=>f.kind==='dragon');
+ assert.equal(d2.bar.key,grown.goal.key,'over the new bowl');assert.ok(d2.home>d.home);assert.equal(d2.hp,1);
+ assert.equal(after.find(f=>f.kind==='bug').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
+ assert.match(readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
 });
