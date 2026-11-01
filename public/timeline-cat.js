@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -145,7 +145,7 @@ export function catLine({bar,status,station,work='author',r=Math.random}={}){
  return !pool.length||r()<.3?pick(review?REVIEW_JOKES:JOKES):pick(pool);
 }
 
-export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,read=()=>'',home=()=>null,music=null}={}){
+export function startTimelineCat({doc=document,win=window,reducedMotion=()=>false,waiting=()=>false,line=()=>null,read=()=>'',home=()=>null,boss=()=>null,music=null}={}){
  const el=doc.createElement('div');
  el.className='tl-cat';el.hidden=true;el.innerHTML=`${CAT_SVG}<span class="tl-cat-z" aria-hidden="true">z<b>z</b><i>z</i></span>`;
  el.setAttribute('role','img');el.setAttribute('aria-label','A cat at work on the PR: writing it on the PR journey, reviewing it on the PR Review Journey. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.');
@@ -820,20 +820,35 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const clock=ms=>{const t=Math.round(ms/1000);return t>=60?`${Math.floor(t/60)}m ${t%60}s`:`${t}s`;};
  function gameView(tl){const view=tl?.querySelector('.jl-rg-scroll');return view?{view,lw:tl.querySelector('.jl-rg-name')?.offsetWidth||0}:null;}
  function readCourse(tl){const gv=gameView(tl);if(!gv)return null;const {view,lw}=gv,vr=view.getBoundingClientRect(),sl=view.scrollLeft;
-  const segs=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {l:r.left-vr.left+sl,r:r.right-vr.left+sl,y:r.top-vr.top,tone:(e.className.match(/\btone-(\w+)/)||[])[1]||''};});
+  const segs=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=e.getBoundingClientRect();return {l:r.left-vr.left+sl,r:r.right-vr.left+sl,y:r.top-vr.top,tone:(e.className.match(/\btone-(\w+)/)||[])[1]||'',kind:(e.className.match(/\bk-(\w+)/)||[])[1]||''};});
   return {sig:`${segs.length}:${view.scrollWidth}`,course:buildCourse(segs,{width:view.scrollWidth,height:view.clientHeight,inset:lw})};}
  function paintFood(){const c=g.course;
   track.style.width=`${c.width}px`;track.style.height=`${c.height}px`;
   track.innerHTML=c.ropes.map(r=>`<b class="tl-rope" data-rope="${esc(r.key)}" data-len="${r.len.toFixed(1)}" style="animation-delay:${(-(r.x%3.2)).toFixed(2)}s;left:${r.x.toFixed(1)}px;top:${r.top.toFixed(1)}px;height:${r.len.toFixed(1)}px"></b>`).join('')
    +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
-   +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`;}
+   +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`
+   +(g.foes||[]).map(foeMarkup).join('');}
+ const FOE_FACE={bug:'\u{1F41B}',rabbit:'\u{1F407}',dragon:'\u{1F409}',fire:'\u{1F525}'};
+ function foeMarkup(f){
+  if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
+  const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(String(f.title||'').slice(0,42))}</small>`:'';
+  return `<i class="tl-foe ${f.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span>${FOE_FACE[f.kind]}</span>${extra}</i>`;}
+ function paintFoes(){
+  for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
+   if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
+   e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
+   if(f.kind==='rabbit'||f.kind==='bug')e.classList.toggle('left',f.dir<0);
+   if(f.kind==='dragon'){e.classList.toggle('hurt',f.hurt>0);const hp=e.querySelector('.tl-boss-hp');if(hp)hp.textContent='\u2665'.repeat(Math.max(0,f.hp));}}
+  for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();}
  function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}
  function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
-  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:placeFood(rc.course),got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
+  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:placeFood(rc.course),foes:placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[],got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
+ function foeSummary(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon');
+  return [n('bug')&&`${n('bug')} bug${n('bug')===1?'':'s'} on failed checks`,n('rabbit')&&`${n('rabbit')} CodeRabbit rabbit${n('rabbit')===1?'':'s'}`,n('spike')&&`${n('spike')} PR Advisor spike${n('spike')===1?'':'s'}`].filter(Boolean).join(' · ')+(d?`${n('bug')||n('rabbit')||n('spike')?'. ':''}A dragon guards the bowl: stomp it ${d.max} times.`:'');}
  function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();
-  if(tl&&startStage(tl))showCard('ready',`<strong>Stage ${g.n} of ${g.of} · ${esc(prNum(g.id))}</strong><span>Stay on the bars, eat the food and reach the bowl at the end. Falling off costs a life.</span><small>Space jumps · ← → run · ↓ drops · Esc stops</small><small>Ropes: jump to catch one, ← → swing, Space lets go</small><small>Press Space to start</small>`);}
+  if(tl&&startStage(tl))showCard('ready',`<strong>Stage ${g.n} of ${g.of} · ${esc(prNum(g.id))}</strong><span>Stay on the bars, eat the food and reach the bowl at the end. Falling off costs a life.</span>${(g.foes||[]).length?`<span>${foeSummary(g.foes)}</span>`:''}<small>Space jumps · ← → run · ↓ drops · Esc stops</small><small>Ropes: jump to catch one, ← → swing, Space lets go</small><small>Press Space to start</small>`);}
  function advance(){const next=nextStage(pills().map(e=>e.dataset.id),g.id);
   if(!next){finish();return;}g.pending=next;g.waitUntil=now()+4000;card.hidden=true;g.card=null;pills().find(e=>e.dataset.id===next)?.click();}
  function finish(){const best=recordBest(loadBest(),{total:g.score});saveBest(best);
@@ -854,7 +869,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=placeFood(r.course);paintFood();}}
   const c=g.course,t=now();
   if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else newGame(tl);}}
-  else if(g.respawn){if(t>=g.respawn){g.respawn=0;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:g.safe.on||null,rope:null});el.hidden=false;
+  else if(g.respawn){if(t>=g.respawn){g.respawn=0;g.safeUntil=now()+1500;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:g.safe.on||null,rope:null});el.hidden=false;
    say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
   else{const surf=surfacesOf(c);acc+=dt;
    while(acc>=STEP){const r=stepPlayer(g.p,keys,STEP,surf,{left:c.inset+CAT_W/2,right:c.width-CAT_W/2,ropes:c.ropes});keys.pressed=false;acc-=STEP;if(r.landed)landT=t;}
@@ -864,7 +879,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(g.p.ground)g.safe={...safeSpot(g.p,g.p.ground),on:g.p.ground};
    const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
     if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
-   if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c))clearStage();}
+   if(g.foes?.length){stepFoes(g.foes,dt,g.p);const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
+    if(hit?.hit==='stomp'){const f=hit.foe;g.score+=stomp(g.p,f);voice.call('chirp');
+     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(f.kind==='bug'?'Squashed!':'Got the rabbit!',800);}
+    else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='fire'?String(hit.foe.title||'Ouch!').slice(0,60):hit.foe.kind==='spike'?'Spikes!':'Ouch!',1400);loseLife();}
+    paintFoes();}
+   if(g.respawn||g.card){}
+   else if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c)){if(bossLeft?.(g.foes||[])){if(!g.toldBoss||now()-g.toldBoss>3000){g.toldBoss=now();caption('Beat the dragon first!',1600);}}else clearStage();}}
   const sl=camera(g.p.x,view.clientWidth,view.scrollWidth,lw);if(Math.abs(view.scrollLeft-sl)>.5)view.scrollLeft=sl;
   const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
   layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;

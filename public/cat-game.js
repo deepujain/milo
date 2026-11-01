@@ -29,7 +29,7 @@ export function ropesBetween(a,b,{height=Infinity}={}){
 
 // The course from the timeline's bars, given as {l,r,y,tone} in course coordinates.
 export function buildCourse(segs,{width,height,inset=0}){
- const bars=segs.filter(s=>s.r-s.l>=10&&s.y>0&&s.y<height-8).map(s=>{const pad=Math.max(0,(MIN_W-(s.r-s.l))/2);return {l:s.l-pad,r:s.r+pad,y:s.y,tone:s.tone||'',key:`${Math.round(s.l)}:${Math.round(s.y)}`};}).sort((a,b)=>a.l-b.l||a.y-b.y);
+ const bars=segs.filter(s=>s.r-s.l>=10&&s.y>0&&s.y<height-8).map(s=>{const pad=Math.max(0,(MIN_W-(s.r-s.l))/2);return {l:s.l-pad,r:s.r+pad,y:s.y,tone:s.tone||'',kind:s.kind||'',key:`${Math.round(s.l)}:${Math.round(s.y)}`};}).sort((a,b)=>a.l-b.l||a.y-b.y);
  const ropes=[],path=bars.length?[bars[0]]:[];
  // The route: from each bar, on to the bar that starts soonest among those reaching further right.
  for(let cur=bars[0];cur;){const next=bars.filter(b=>b.r>cur.r+8).sort((a,b)=>a.l-b.l||a.y-b.y)[0];if(!next)break;ropes.push(...ropesBetween(cur,next,{height}));path.push(next);cur=next;}
@@ -108,3 +108,54 @@ export function recordBest(best,{id,stage,total}){const out={total:Math.max(best
  if(id&&stage!=null)out.pr[id]=Math.max(out.pr[id]||0,stage);return out;}
 // The camera keeps the cat a little left of the middle of what the lane labels (inset) leave in view.
 export const camera=(x,viewW,width,inset=0)=>Math.max(0,Math.min(Math.max(0,width-viewW),x-inset-(viewW-inset)*.4));
+
+/* Foes, from the PR's real trouble, so a PR that struggled is a harder stage. A bug walks each failed check's bar and a
+   rabbit hops on each CodeRabbit bar that failed: land on one to squash it, touch it any other way and it costs a life.
+   A spike sits on each failed PR Advisor bar, a dozen at most, and cannot be squashed. A PR that had any trouble ends with a dragon
+   hovering over the bowl at its last repair round, breathing fire named after that round's findings; it takes one stomp
+   per finding, at least two and at most six, and the bowl only counts once it is beaten. */
+export const FOE_W={bug:22,rabbit:22,spike:12,dragon:54,fire:18},FOE_H={bug:14,rabbit:20,spike:10,dragon:40,fire:14};
+export const BUG_SPEED=40,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
+export function placeFoes(c,{boss=null}={}){
+ const out=[],fails=c.bars.filter(b=>b.tone==='fail'&&b.r-b.l>=48&&b!==c.path[0]);
+ for(const b of fails.filter(b=>b.kind!=='advisor'&&b.kind!=='rabbit').slice(0,MAX_BUGS))out.push({id:`bug:${b.key}`,kind:'bug',bar:b,x:(b.l+b.r)/2,y:b.y,dir:1,alive:true});
+ for(const b of fails.filter(b=>b.kind==='rabbit'))out.push({id:`rabbit:${b.key}`,kind:'rabbit',bar:b,x:(b.l+b.r)/2,y:b.y,dir:-1,t:0,alive:true});
+ for(const b of fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES))out.push({id:`spike:${b.key}`,kind:'spike',bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,alive:true});
+ const trouble=c.bars.some(b=>b.tone==='fail')||boss?.titles?.length;
+ if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length));
+  const home=Math.max(c.goal.l+FOE_W.dragon/2,c.end-70);
+  out.push({id:'dragon',kind:'dragon',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||'the last failure',titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
+ return out;
+}
+const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b:f.y});
+// One step of every foe; a dragon's new fireballs are added to the list, aimed at the cat's height.
+export function stepFoes(foes,dt,p){
+ for(const f of [...foes]){if(!f.alive)continue;
+  if(f.kind==='bug'){f.x+=f.dir*BUG_SPEED*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}}
+  else if(f.kind==='rabbit'){f.t=(f.t+dt)%RABBIT_EVERY;const k=f.t/RABBIT_EVERY,hop=k<.45?Math.sin(k/.45*Math.PI):0;
+   if(k<.45)f.x=Math.max(f.bar.l+10,Math.min(f.bar.r-10,f.x+f.dir*60*dt));else if(k>.95&&(f.x<=f.bar.l+10||f.x>=f.bar.r-10||Math.random()<.3))f.dir=-f.dir;
+   f.y=f.bar.y-hop*RABBIT_HOP;}
+  else if(f.kind==='dragon'){f.hurt=Math.max(0,f.hurt-dt);f.phase=(f.phase||0)+dt;f.x=f.home+Math.sin(f.phase*.9)*40;f.y=f.bar.y-52+Math.sin(f.phase*2.1)*6;
+   f.cool-=dt;if(f.cool<=0&&p&&Math.abs(p.x-f.x)<520){f.cool=FIRE_EVERY;const dir=p.x<f.x?-1:1,title=f.titles[f.fired++%f.titles.length];
+    foes.push({id:`fire:${f.fired}`,kind:'fire',x:f.x+dir*FOE_W.dragon/2,y:Math.max(f.y-6,Math.min(f.bar.y-4,p.y-6)),vx:dir*FIRE_SPEED,life:4,title,alive:true});}}
+  else if(f.kind==='fire'){f.x+=f.vx*dt;f.life-=dt;if(f.life<=0)f.alive=false;}
+ }
+ for(let i=foes.length-1;i>=0;i--)if(!foes[i].alive&&foes[i].kind==='fire')foes.splice(i,1);
+ return foes;
+}
+// What the cat's body touching a foe does: 'stomp' when it comes down on top of one that can be stomped, else 'hurt'.
+export function touchFoes(p,foes){
+ const cat={l:p.x-CAT_W/2+4,r:p.x+CAT_W/2-4,t:p.y-CAT_H+4,b:p.y};
+ for(const f of foes){if(!f.alive||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
+  if(cat.r<o.l||cat.l>o.r||cat.b<o.t||cat.t>o.b)continue;
+  const top=p.vy>0&&cat.b-o.t<=STOMP&&['bug','rabbit','dragon'].includes(f.kind);
+  return {foe:f,hit:top?'stomp':'hurt'};}
+ return null;
+}
+// A stomp: a bug or rabbit is squashed, the dragon loses one life and is safe for a moment; the cat bounces off.
+export function stomp(p,f){
+ p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;
+ if(f.kind==='dragon'){f.hp--;f.hurt=1;if(f.hp<=0)f.alive=false;return f.alive?10:100;}
+ f.alive=false;return 20;
+}
+export const bossLeft=foes=>foes.some(f=>f.kind==='dragon'&&f.alive);

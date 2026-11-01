@@ -99,6 +99,10 @@ startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
+ // The game's dragon: the newest repair round that had findings, named after what found most of them.
+ boss:id=>{const r=[...(findingsCache.get(id)?.data?.rounds||[])].reverse().find(r=>r.findings?.length);if(!r)return null;
+  const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];
+  return {name:{advisor:'PR Advisor',rabbit:'CodeRabbit',ci:'CI',images:'Images',e2e:'E2E'}[top]||top,titles:r.findings.map(f=>f.title).filter(Boolean)};},
  home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
  line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
  // The line the PR reads in Live: what its running agent is doing, else the PR row's status.
