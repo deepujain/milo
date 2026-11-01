@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CAT_H,STEP} from '../public/cat-physics.js';
-import {LIVES,FOOD,HOP_X,HOP_Y,HANG,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,GOLD_MIN_W,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
+import {LIVES,FOOD,HOP_X,HOP_Y,HANG,hangPoint,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,GOLD_MIN_W,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
 
 // The Rounds view of a PR as the timeline draws it: station lanes about 28 px apart, a quiet stretch between rounds.
 const segs=[{l:133,r:194,y:111,tone:'agent'},{l:229,r:246,y:111,tone:'agent'},{l:704,r:716,y:111},{l:1317,r:1575,y:111},{l:1606,r:1683,y:55,tone:'fail'},{l:1606,r:1829,y:83,tone:'pass'},{l:1908,r:1938,y:55}];
@@ -30,6 +30,10 @@ test('the bars are never added to: ropes hang from the top over the gaps a jump 
   assert.ok(far[0].x-a.r<=ROPE_END+.01&&b.l-far.at(-1).x<=ROPE_END+.01,'the first and last rope are a jump from the bars');
   for(let k=1;k<far.length;k++)assert.ok(far[k].x-far[k-1].x<=ROPE_GAP+.01,'no two ropes are more than ROPE_GAP apart');
   assert.ok(far.every(r=>Math.abs(r.top+r.len+HANG-(111+8))<.01),'a hanging cat\'s feet are just below the bars\' line');
+  assert.ok(HANG>CAT_H,'it hangs its whole length under its raised paws, not perched on the rope');
+  const r={x:300,top:0},grip=ropePoint(r,100,.5),feet=hangPoint(r,100,.5);
+  assert.deepEqual(hangPoint(r,100,0),{x:300,y:100+HANG},'straight down, the feet are HANG under the grip');
+  assert.ok(Math.abs(Math.atan2(feet.x-grip.x,feet.y-CAT_H/4-grip.y)-.5)<1e-9,'swinging, it leans with the rope, its body on the rope\'s line');
   assert.deepEqual(ropePoint({x:10,top:0},100,0),{x:10,y:100});
 });
 
@@ -44,15 +48,13 @@ test('in the air it catches a rope, the arrows pump the swing, and Space lets go
   stepPlayer(p,{},STEP,c.bars,{ropes:[rope]});assert.equal(p.rope,null,'and it does not catch the same rope straight away');
 });
 
-test('cat food is sparse and the same every time: one piece a bar, two on a long failed one, gold over very long bars', () => {
+test('cat food is sparse and the same every time: about one bar in three, and gold over the very long bars', () => {
   const c=course(),food=placeFood(c);
   assert.deepEqual(food,placeFood(course()),'the same course always has the same food');
   const kibble=food.filter(f=>f.kind==='kibble'),gold=food.filter(f=>f.kind==='gold');
-  const on=b=>kibble.filter(f=>f.y===b.y-14&&f.x>b.l&&f.x<b.r).length;
-  assert.equal(on({l:133,r:194,y:111}),1,'a bar gets one piece');assert.equal(on({l:1606,r:1683,y:55}),1,'a short failed bar too');
-  assert.equal(on({l:704,r:716,y:111}),0,'a bar too short to land on easily gets none');
-  assert.equal(placeFood({bars:[{l:0,r:200,y:100,tone:'fail'}]}).filter(f=>f.kind==='kibble').length,2,'a long failed bar gets two');
-  assert.ok(kibble.length<=c.bars.length+1,`no more than about one piece a bar (${kibble.length} for ${c.bars.length} bars)`);
+  const long=c.bars.filter(b=>b.r-b.l>=40);
+  assert.equal(kibble.length,Math.ceil(long.length/3),`one piece for every three bars long enough to land on (${kibble.length} for ${long.length})`);
+  assert.ok(kibble.every(f=>long.some(b=>f.y===b.y-14&&f.x>b.l&&f.x<b.r)),'each on a bar long enough to land on');
   assert.equal(gold.length,2,'gold only over the very long bars');assert.ok(gold.every(f=>c.bars.some(b=>b.r-b.l>=GOLD_MIN_W&&Math.abs(f.y-(b.y-CAT_H*2.2))<.01)));
   assert.ok(!food.some(f=>c.ropes.some(r=>f.x===r.x)),'none at the ropes');
   assert.equal(points([{kind:'kibble'},{kind:'gold'},{kind:'kibble'}]),2*FOOD.kibble+FOOD.gold);
@@ -127,7 +129,8 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   assert.match(app,/data-do="catNap" aria-pressed="\$\{Boolean\(window\.kokoroCat\?\.napping\?\.\(\)\)\}"/,'nap is its own button beside the game');
   assert.match(app,/tlGame:\(\)=>\{if\(!gameOn\(\)&&!window\.kokoroCat\?\.playable\)\{toast\(/,'a server without the game says so instead of doing nothing');
   assert.match(cat,/win\.kokoroCat=\{playable:Boolean\(GAME\),/);
-  assert.match(cat,/function newGame\(tl\)\{g=\{lives:LIVES,score:0\};doc\.activeElement\?\.blur\?\.\(\);\n  if\(tl&&startStage\(tl\)\)showCard\('ready'/,'the game starts on the PR in view, behind a ready card');
+  assert.match(cat,/function newGame\(tl\)\{g=\{lives:LIVES,score:0\};doc\.activeElement\?\.blur\?\.\(\);if\(tl&&startStage\(tl\)\)stageCard\(\);\}/,'the game starts on the PR in view, behind a ready card');
+  assert.match(cat,/function stageCard\(\)\{showCard\('ready'/);
   assert.match(cat,/const GAME=await import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\);/,'a server that cannot serve the game still shows the cat');
   assert.match(cat,/if\(!k\)return;e\.preventDefault\(\);/,'Space and the arrows never scroll the page while playing');
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);

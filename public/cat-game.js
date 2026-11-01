@@ -10,11 +10,12 @@ import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from './cat-physi
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
 // The farthest and highest a plain jump is asked to go, well inside a held running jump (about 167 and 109 px).
 // A short bar still gives a jump MIN_W px to land on, centred on the bar.
-export const HOP_X=96,HOP_Y=78,MIN_W=32,RUNWAY=120,FOOD={kibble:10,gold:25},CLEAR_BONUS=50;
+export const HOP_X=96,HOP_Y=78,MIN_W=32,RUNWAY=120,FOOD={kibble:10,gold:25,yarn:0,heart:0},CLEAR_BONUS=50;
 // Ropes: the first and last within ROPE_END of the bars, the rest at most ROPE_GAP apart, each hanging so the cat's feet
-// are FEET below the line between the bars; the paws hang HANG below the grip; the arrows pump the swing; letting go
+// are FEET below the line between the bars; the feet hang HANG below the grip, the cat's whole length under its raised paws,
+// and as the rope swings the cat leans with it, its body carrying on the rope's line below the paws; the arrows pump the swing; letting go
 // adds a hop; a rope just let go of cannot be caught again for REGRAB s.
-export const ROPE_GAP=140,ROPE_END=70,ROPE_MIN=40,FEET=8,GRAB=20,HANG=CAT_H*.75,PUMP=520,SWING_DAMP=.12,SWING_MAX=1.25,LET_GO=.7,REGRAB=.35;
+export const ROPE_GAP=140,ROPE_END=70,ROPE_MIN=40,FEET=8,GRAB=20,HANG=CAT_H*1.22,PUMP=520,SWING_DAMP=.12,SWING_MAX=1.25,LET_GO=.7,REGRAB=.35;
 
 // The ropes that take the cat from bar a to bar b, none when a plain jump or a walk off the end gets there.
 export function ropesBetween(a,b,{height=Infinity}={}){
@@ -39,31 +40,52 @@ export function buildCourse(segs,{width,height,inset=0}){
 }
 export const surfacesOf=c=>c.bars;
 
-// Cat food, the same for a course every time and kept sparse: one piece on each bar long enough to land on, a second on
-// a long failed one, and a gold piece high over each very long bar that takes a held jump to reach.
-export const FOOD_MIN_W=40,GOLD_MIN_W=160;
+// Cat food, the same for a course every time and kept sparse however many rounds the PR had: about one bar in
+// FOOD_EVERY that is long enough to land on gets a piece, spread along the course, FOOD_MAX at most, and gold high over
+// the GOLD_MAX longest bars, which takes a held jump to reach.
+export const FOOD_MIN_W=40,GOLD_MIN_W=160,FOOD_EVERY=3,FOOD_MAX=8,GOLD_MAX=2;
 export function placeFood(c){
  const out=new Map(),add=(kind,x,y)=>{const id=`${kind}:${Math.round(x)}:${Math.round(y)}`;if(!out.has(id))out.set(id,{id,kind,x,y});};
- for(const b of c.bars){const w=b.r-b.l;if(w<FOOD_MIN_W)continue;
-  if(b.tone==='fail'&&w>=120){add('kibble',b.l+w/3,b.y-14);add('kibble',b.l+2*w/3,b.y-14);}else add('kibble',(b.l+b.r)/2,b.y-14);
-  if(w>=GOLD_MIN_W)add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);}
+ const ok=c.bars.filter(b=>b.r-b.l>=FOOD_MIN_W),n=Math.min(FOOD_MAX,Math.ceil(ok.length/FOOD_EVERY));
+ for(let i=0;i<n;i++){const b=ok[Math.floor((i+.5)*ok.length/n)];add('kibble',(b.l+b.r)/2,b.y-14);}
+ for(const b of ok.filter(b=>b.r-b.l>=GOLD_MIN_W).sort((a,b)=>b.r-b.l-(a.r-a.l)||a.l-b.l).slice(0,GOLD_MAX))add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);
  return [...out.values()].sort((a,b)=>a.x-b.x);
 }
+// What else lies on the course: a pile of YARN_PILE yarn balls on the bar before a dragon, enough to beat it with some to
+// miss, and on a long course a heart halfway along that gives back a lost life.
+export const YARN_PILE=9,HEART_PATH=6;
+export function placePickups(c,foes=[]){
+ const out=[],d=foes.find(f=>f.kind==='dragon');
+ if(d&&c.goal){const b=c.path.length>1?c.path.at(-2):c.goal,x=b===c.goal?b.l+16:Math.min(b.r-12,(b.l+b.r)/2+18);out.push({id:`yarn:${Math.round(x)}`,kind:'yarn',x,y:b.y-14,n:YARN_PILE});}
+ if(c.path.length>=HEART_PATH){const b=c.path[Math.floor(c.path.length/2)];out.push({id:`heart:${Math.round(b.l)}`,kind:'heart',x:b.l+(b.r-b.l)*.25,y:b.y-CAT_H*1.6});}
+ return out;
+}
 
+// Checkpoint flags along the route, a third and two thirds of the way, and on the bar before a dragon: losing every
+// life starts the cat again at the last flag it reached, with all its lives back, not at the start of the course.
+export function placeFlags(c,foes=[]){
+ const n=c.path.length,at=[];if(n>=4)at.push(c.path[Math.floor(n/3)],c.path[Math.floor(2*n/3)]);
+ if(foes.some(f=>f.kind==='dragon')&&n>2)at.push(c.path.at(-2));
+ return [...new Set(at)].filter(b=>b&&b!==c.path[0]&&b!==c.goal).map(b=>({id:`flag:${b.key}`,bar:b,x:b.l+12,y:b.y}));
+}
+// The flag the cat has just reached: standing on its bar at or past the pole.
+export const flagReached=(p,flags,seen)=>flags.find(f=>!seen.has(f.id)&&p.ground?.key===f.bar.key&&p.x>=f.x-6)||null;
 // Where the rope's grip is and how fast it moves, for a cat holding it at length L and angle th.
 export const ropePoint=(r,L,th)=>({x:r.x+L*Math.sin(th),y:r.top+L*Math.cos(th)});
+// Where the feet of a cat hanging there are: it leans about a point a quarter of its height above its feet.
+export const hangPoint=(r,L,th)=>{const at=ropePoint(r,L,th),k=HANG-CAT_H/4;return {x:at.x+k*Math.sin(th),y:at.y+k*Math.cos(th)+CAT_H/4};};
 
 // One step of the player: run with the arrows, jump with Space (a tap hops, a hold goes higher), Down drops through a bar.
 // In the air it catches any rope its paws reach; on a rope the arrows pump the swing and Space lets go.
 export function stepPlayer(p,input,dt,surf,{left=CAT_W/2,right=Infinity,ropes=[]}={}){
- const dir=(input.right?1:0)-(input.left?1:0),acc=ACCEL*2.2*(p.ground?1:AIR_CTRL);
+ const dir=(input.right?1:0)-(input.left?1:0),acc=ACCEL*2.2*(p.ground?1:AIR_CTRL);if(dir)p.face=dir;
  p.regrab=Math.max(0,(p.regrab||0)-dt);
  if(p.rope){const r=p.rope,L=p.ropeLen;
   if(input.pressed){const w=p.w*L;p.vx=w*Math.cos(p.th)+dir*40;p.vy=-w*Math.sin(p.th)-JUMP_V*LET_GO;
    p.lastRope=r.key;p.regrab=REGRAB;p.rope=null;p.cut=false;p.buffer=0;return {jumped:true,landed:false,let:true};}
   p.w+=(-(G/L)*Math.sin(p.th)+dir*PUMP/L*Math.cos(p.th))*dt;p.w*=1-SWING_DAMP*dt;p.th+=p.w*dt;
   if(Math.abs(p.th)>SWING_MAX){p.th=Math.sign(p.th)*SWING_MAX;p.w=0;}
-  const at=ropePoint(r,L,p.th);p.x=at.x;p.y=at.y+HANG;p.vx=p.w*L*Math.cos(p.th);p.vy=-p.w*L*Math.sin(p.th);
+  const at=hangPoint(r,L,p.th);p.x=at.x;p.y=at.y;p.vx=p.w*L*Math.cos(p.th);p.vy=-p.w*L*Math.sin(p.th);
   return {jumped:false,landed:false,swinging:true};}
  if(dir)p.vx+=Math.sign(dir*RUN-p.vx)*Math.min(Math.abs(dir*RUN-p.vx),acc*dt);
  else if(p.ground){const dv=FRICTION*dt;p.vx=Math.abs(p.vx)<=dv?0:p.vx-Math.sign(p.vx)*dv;}
@@ -87,7 +109,7 @@ export function stepPlayer(p,input,dt,surf,{left=CAT_W/2,right=Infinity,ropes=[]
     Object.assign(p,{rope:r,ropeLen:L,th,w:(p.vx*Math.cos(th)-p.vy*Math.sin(th))/L,ground:null,buffer:0});return {jumped,landed,caught:true};}}}
  return {jumped,landed};
 }
-export const player=c=>({x:c.start.x,y:c.start.y,vx:0,vy:0,ground:c.start.on||null,coyote:0,buffer:0,drop:0,cut:true,rope:null});
+export const player=c=>({x:c.start.x,y:c.start.y,vx:0,vy:0,ground:c.start.on||null,face:1,coyote:0,buffer:0,drop:0,cut:true,rope:null});
 
 // The food the cat's body touches this step, marked as got.
 export function collect(p,food,got){
@@ -109,18 +131,25 @@ export function recordBest(best,{id,stage,total}){const out={total:Math.max(best
 // The camera keeps the cat a little left of the middle of what the lane labels (inset) leave in view.
 export const camera=(x,viewW,width,inset=0)=>Math.max(0,Math.min(Math.max(0,width-viewW),x-inset-(viewW-inset)*.4));
 
-/* Foes, from the PR's real trouble, so a PR that struggled is a harder stage. A bug walks each failed check's bar and a
-   rabbit hops on each CodeRabbit bar that failed: land on one to squash it, touch it any other way and it costs a life.
-   A spike sits on each failed PR Advisor bar, a dozen at most, and cannot be squashed. A PR that had any trouble ends with a dragon
-   hovering over the bowl at its last repair round, breathing fire named after that round's findings; it takes one stomp
-   per finding, at least two and at most six, and the bowl only counts once it is beaten. */
-export const FOE_W={bug:22,rabbit:22,spike:12,dragon:54,fire:18},FOE_H={bug:14,rabbit:20,spike:10,dragon:40,fire:14};
-export const BUG_SPEED=40,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
+/* Foes, from the PR's real trouble, so a PR that struggled is a harder stage, and a different foe on each failure so a
+   PR with many rounds does not repeat itself. The failed checks' bars take turns: a bug walks one, a bat swoops over the
+   next, a crab scuttles fast along the one after. A rabbit hops on each CodeRabbit bar that failed. Land on any of them
+   to squash it or hit it with yarn; touch it any other way and it costs a life. The failed PR Advisor bars take turns too,
+   a dozen at most: spikes, then a flame jet that burns in bursts; neither can be squashed. A PR that had any trouble ends
+   with a dragon hovering over the bowl at its last repair round, breathing fire named after that round's findings; it
+   takes one hit per finding, at least two and at most six, from a stomp or a yarn ball, and the bowl only counts once
+   it is beaten. */
+export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14};
+export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={bug:40,bat:55,crab:95};
+export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
+export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon'];
 export function placeFoes(c,{boss=null}={}){
  const out=[],fails=c.bars.filter(b=>b.tone==='fail'&&b.r-b.l>=48&&b!==c.path[0]);
- for(const b of fails.filter(b=>b.kind!=='advisor'&&b.kind!=='rabbit').slice(0,MAX_BUGS))out.push({id:`bug:${b.key}`,kind:'bug',bar:b,x:(b.l+b.r)/2,y:b.y,dir:1,alive:true});
+ fails.filter(b=>b.kind!=='advisor'&&b.kind!=='rabbit').slice(0,MAX_BUGS).forEach((b,i)=>{const kind=FAIL_FOES[i%FAIL_FOES.length];
+  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:(b.l+b.r)/2,y:kind==='bat'?b.y-BAT_SWOOP:b.y,dir:i%2?-1:1,t:i*.7,alive:true});});
  for(const b of fails.filter(b=>b.kind==='rabbit'))out.push({id:`rabbit:${b.key}`,kind:'rabbit',bar:b,x:(b.l+b.r)/2,y:b.y,dir:-1,t:0,alive:true});
- for(const b of fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES))out.push({id:`spike:${b.key}`,kind:'spike',bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,alive:true});
+ fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES).forEach((b,i)=>{const kind=ADVISOR_FOES[i%ADVISOR_FOES.length];
+  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:false,alive:true});});
  const trouble=c.bars.some(b=>b.tone==='fail')||boss?.titles?.length;
  if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length));
   const home=Math.max(c.goal.l+FOE_W.dragon/2,c.end-70);
@@ -128,10 +157,13 @@ export function placeFoes(c,{boss=null}={}){
  return out;
 }
 const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b:f.y});
+const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}};
 // One step of every foe; a dragon's new fireballs are added to the list, aimed at the cat's height.
 export function stepFoes(foes,dt,p){
  for(const f of [...foes]){if(!f.alive)continue;
-  if(f.kind==='bug'){f.x+=f.dir*BUG_SPEED*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}}
+  if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
+  else if(f.kind==='bat'){pace(f,SPEED.bat,dt);f.t+=dt;f.y=f.bar.y-BAT_SWOOP+Math.sin(f.t*2.4)*BAT_SWOOP*.9;}
+  else if(f.kind==='jet'){f.t=(f.t+dt)%JET_EVERY;f.on=f.t<JET_ON;}
   else if(f.kind==='rabbit'){f.t=(f.t+dt)%RABBIT_EVERY;const k=f.t/RABBIT_EVERY,hop=k<.45?Math.sin(k/.45*Math.PI):0;
    if(k<.45)f.x=Math.max(f.bar.l+10,Math.min(f.bar.r-10,f.x+f.dir*60*dt));else if(k>.95&&(f.x<=f.bar.l+10||f.x>=f.bar.r-10||Math.random()<.3))f.dir=-f.dir;
    f.y=f.bar.y-hop*RABBIT_HOP;}
@@ -144,18 +176,35 @@ export function stepFoes(foes,dt,p){
  return foes;
 }
 // What the cat's body touching a foe does: 'stomp' when it comes down on top of one that can be stomped, else 'hurt'.
+// A flame jet between bursts is safe to cross.
 export function touchFoes(p,foes){
  const cat={l:p.x-CAT_W/2+4,r:p.x+CAT_W/2-4,t:p.y-CAT_H+4,b:p.y};
- for(const f of foes){if(!f.alive||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
+ for(const f of foes){if(!f.alive||f.kind==='dragon'&&f.hurt>0||f.kind==='jet'&&!f.on)continue;const o=box(f);
   if(cat.r<o.l||cat.l>o.r||cat.b<o.t||cat.t>o.b)continue;
-  const top=p.vy>0&&cat.b-o.t<=STOMP&&['bug','rabbit','dragon'].includes(f.kind);
+  const top=p.vy>0&&cat.b-o.t<=STOMP&&SQUASH.includes(f.kind);
   return {foe:f,hit:top?'stomp':'hurt'};}
  return null;
 }
-// A stomp: a bug or rabbit is squashed, the dragon loses one life and is safe for a moment; the cat bounces off.
-export function stomp(p,f){
- p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;
+// One hit on a foe, from a stomp or a yarn ball: the dragon loses one life and is safe for a moment, anything else is
+// beaten. The points it is worth.
+export function hitFoe(f){
  if(f.kind==='dragon'){f.hp--;f.hurt=1;if(f.hp<=0)f.alive=false;return f.alive?10:100;}
- f.alive=false;return 20;
+ f.alive=false;return f.kind==='fire'?5:20;
 }
+// A stomp: the foe takes a hit and the cat bounces off.
+export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;return hitFoe(f);}
 export const bossLeft=foes=>foes.some(f=>f.kind==='dragon'&&f.alive);
+
+// Yarn: the cat throws a ball the way it faces, in a low arc; it beats anything that can be squashed, takes one life off
+// the dragon and puts out a fireball. A ball lives YARN_LIFE s.
+export const YARN_SPEED=360,YARN_LIFT=160,YARN_LIFE=1.4,YARN_G=G*.3,YARN_R=7;
+export function throwYarn(p,n=0){const dir=p.face||1;return {id:`yarn:${n}`,kind:'yarn',x:p.x+dir*CAT_W*.4,y:p.y-CAT_H*.6,vx:dir*YARN_SPEED+p.vx*.3,vy:-YARN_LIFT,life:YARN_LIFE,alive:true};}
+// One step of the balls in flight; the foes they hit this step, with the points each was worth.
+export function stepYarn(balls,dt,foes){
+ const hits=[];
+ for(const y of balls){if(!y.alive)continue;y.vy+=YARN_G*dt;y.x+=y.vx*dt;y.y+=y.vy*dt;y.life-=dt;if(y.life<=0){y.alive=false;continue;}
+  for(const f of foes){if(!f.alive||!(SQUASH.includes(f.kind)||f.kind==='fire')||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
+   if(y.x<o.l-YARN_R||y.x>o.r+YARN_R||y.y<o.t-YARN_R||y.y>o.b+YARN_R)continue;y.alive=false;hits.push({foe:f,points:hitFoe(f)});break;}}
+ for(let i=balls.length-1;i>=0;i--)if(!balls[i].alive)balls.splice(i,1);
+ return hits;
+}

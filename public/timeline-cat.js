@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -347,7 +347,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  /* The timeline's upright lines, where each round starts, now and the stops, are ropes. It walks to one that runs past
     its bar, grabs it and climbs hand over hand: down, now and then up a little first, letting go to drop onto the bar
     below, or up and onto the bar above. */
- const ROPES='.jl-tl-link,.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick,.jl-rg-thru',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*.45,clear:14};
+ const ROPES='.jl-tl-link,.jl-tl-push,.jl-tl-stop,.jl-tl-now,.jl-tl-future-tick,.jl-rg-thru',CLIMB={speed:40,pull:2.4,sway:7,grip:CAT_H*1.3,clear:14};
  // A link between a push and its checks is drawn by its left border; the other lines by their middle.
  const lineX=(e,r)=>(e.classList.contains('jl-tl-link')?r.left:r.left+r.width/2);
  function ropeLines(){if(!sc)return [];return joinRopes([...sc.view.querySelectorAll(ROPES)].map(e=>{const r=e.getBoundingClientRect();return {el:e,x:lineX(e,r)-sc.box.left,top:r.top-sc.box.top,bot:r.bottom-sc.box.top};}))
@@ -753,7 +753,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   el.style.transform=`translate(${(sc.box.left+b.x-CAT_W/2).toFixed(1)}px,${(sc.box.top+b.y+dip-CAT_H+1).toFixed(1)}px)`;
   const k=Math.max(.3,Math.abs(s.vis));el.style.setProperty('--face',(s.vis<0?-k:k).toFixed(3));el.style.setProperty('--hk',(1/k).toFixed(3));el.style.setProperty('--fs',s.vis<0?-1:1);el.style.setProperty('--fo',Math.max(0,Math.min(1,(.8-Math.abs(s.vis))/.4)).toFixed(2));if(s.mode==='peek')clipToGem();el.style.setProperty('--tilt',`${(s.tilt+(plank?plank.th*180/Math.PI:0)).toFixed(1)}deg`);
   const grounded=Boolean(s.surf)&&!['air','carry','peek','hang','climb'].includes(s.mode)&&el.dataset.pose!=='jump';
-  if(r3d)try{r3d.render({vis:s.vis,back:Boolean(s.back),tilt:s.tilt,fs:s.vis<0?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
+  if(r3d)try{r3d.render({vis:s.vis,back:Boolean(s.back),tilt:s.tilt,fs:s.vis<0&&!s.back?-1:1,sleep:el.dataset.pose==='sleep',grounded});}catch(e){win.console?.warn?.(e);r3d.canvas.remove();el.classList.remove('is-3d');r3d=null;}
   const at=s.act?.name==='scratch'&&r3d?.paws();fog.hidden=!at;if(at){const o=el.getBoundingClientRect();fog.style.transform=`translate(${(o.left+at.nose.x-9).toFixed(1)}px,${(o.top+at.nose.y-7).toFixed(1)}px)`;}
   placeTalk();
  }
@@ -810,7 +810,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const layer=doc.createElement('div');layer.className='tl-game';layer.hidden=true;
  layer.innerHTML='<div class="tl-game-track"></div><div class="tl-game-hud" aria-live="polite"></div><div class="tl-game-card" role="status" hidden></div>';
  doc.body.append(layer);
- const [track,hud,card]=layer.children,keys={left:false,right:false,jump:false,down:false,pressed:false};
+ const [track,hud,card]=layer.children,keys={left:false,right:false,jump:false,down:false,pressed:false,throw:false};
  let g=null,landT=0;
  const loadBest=()=>{try{return JSON.parse(win.localStorage?.getItem('kokoro.cat.best')||'null');}catch{return null;}};
  const saveBest=v=>{try{win.localStorage?.setItem('kokoro.cat.best',JSON.stringify(v));}catch{}};
@@ -826,10 +826,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   track.style.width=`${c.width}px`;track.style.height=`${c.height}px`;
   track.innerHTML=c.ropes.map(r=>`<b class="tl-rope" data-rope="${esc(r.key)}" data-len="${r.len.toFixed(1)}" style="animation-delay:${(-(r.x%3.2)).toFixed(2)}s;left:${r.x.toFixed(1)}px;top:${r.top.toFixed(1)}px;height:${r.len.toFixed(1)}px"></b>`).join('')
    +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
+   +(g.flags||[]).map(f=>`<b class="tl-flag${g.flagsSeen?.has(f.id)?' up':''}" data-flag="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"></b>`).join('')
    +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`
    +(g.foes||[]).map(foeMarkup).join('');}
- const FOE_FACE={bug:'\u{1F41B}',rabbit:'\u{1F407}',dragon:'\u{1F409}',fire:'\u{1F525}'};
+ const foodOf=(c,foes)=>[...placeFood(c),...(placePickups?placePickups(c,foes):[])];
+ const FOE_FACE={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',dragon:'\u{1F409}',fire:'\u{1F525}'};
  function foeMarkup(f){
+  if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(String(f.title||'').slice(0,42))}</small>`:'';
   return `<i class="tl-foe ${f.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span>${FOE_FACE[f.kind]}</span>${extra}</i>`;}
@@ -837,26 +840,35 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
    e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
-   if(f.kind==='rabbit'||f.kind==='bug')e.classList.toggle('left',f.dir<0);
+   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.kind==='jet')e.classList.toggle('on',f.on);
    if(f.kind==='dragon'){e.classList.toggle('hurt',f.hurt>0);const hp=e.querySelector('.tl-boss-hp');if(hp)hp.textContent='\u2665'.repeat(Math.max(0,f.hp));}}
-  for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();}
+  for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();
+  for(const y of g.balls){let e=track.querySelector(`[data-yarn="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-yarn" data-yarn="${esc(y.id)}" aria-hidden="true"></i>`);e=track.lastElementChild;}
+   e.style.left=`${y.x.toFixed(1)}px`;e.style.top=`${y.y.toFixed(1)}px`;}
+  for(const e of track.querySelectorAll('.tl-yarn'))if(!g.balls.some(y=>y.id===e.dataset.yarn))e.remove();}
  function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}
  function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
-  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:placeFood(rc.course),foes:placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[],got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
+  const foes=placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[];
+  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:foodOf(rc.course,foes),foes,flags:placeFlags?placeFlags(rc.course,foes):[],flagsSeen:new Set(),check:null,yarn:0,balls:[],thrown:0,got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
- function foeSummary(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon');
-  return [n('bug')&&`${n('bug')} bug${n('bug')===1?'':'s'} on failed checks`,n('rabbit')&&`${n('rabbit')} CodeRabbit rabbit${n('rabbit')===1?'':'s'}`,n('spike')&&`${n('spike')} PR Advisor spike${n('spike')===1?'':'s'}`].filter(Boolean).join(' · ')+(d?`${n('bug')||n('rabbit')||n('spike')?'. ':''}A dragon guards the bowl: stomp it ${d.max} times.`:'');}
- function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();
-  if(tl&&startStage(tl))showCard('ready',`<strong>Stage ${g.n} of ${g.of} · ${esc(prNum(g.id))}</strong><span>Stay on the bars, eat the food and reach the bowl at the end. Falling off costs a life.</span>${(g.foes||[]).length?`<span>${foeSummary(g.foes)}</span>`:''}<small>Space jumps · ← → run · ↓ drops · Esc stops</small><small>Ropes: jump to catch one, ← → swing, Space lets go</small><small>Press Space to start</small>`);}
+ const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',dragon:'\u{1F409}'};
+ function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon');
+  return Object.keys(FOE_ICON).filter(n).map(k=>`<span>${FOE_ICON[k]}<b>${k==='dragon'?'\u2665'.repeat(d.max):`\u00D7${n(k)}`}</b></span>`).join('');}
+ const kbd=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join('');
+ function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span>${g.foes?.some(f=>f.kind==='dragon')?`<span>${kbd('X')}yarn</span>`:''}</div><p class="gc-go">Press Space</p>`);}
+ function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}
+ // Out of lives: all nine back, at the last flag reached on this stage, or its start, with the score it had there.
+ function continueGame(){const at=g.check||{...g.course.start,score:g.base};
+  Object.assign(g,{lives:LIVES,score:at.score,safe:{x:at.x,y:at.y,on:at.on},respawn:now()+300});el.hidden=true;}
  function advance(){const next=nextStage(pills().map(e=>e.dataset.id),g.id);
   if(!next){finish();return;}g.pending=next;g.waitUntil=now()+4000;card.hidden=true;g.card=null;pills().find(e=>e.dataset.id===next)?.click();}
  function finish(){const best=recordBest(loadBest(),{total:g.score});saveBest(best);
-  showCard('done',`<strong>Course complete</strong><span>${g.of} PR${g.of===1?'':'s'} run</span><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Best</dt><dd>${best.total}</dd></div></dl><small>Space to play again · Esc to stop</small>`);caption('All done!',2400);}
+  showCard('done',`<strong>You win!</strong><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Best</dt><dd>${best.total}</dd></div></dl><p class="gc-go">Space to play again</p>`);caption('All done!',2400);}
  function clearStage(){const stage=g.score-g.base+CLEAR_BONUS;g.score+=CLEAR_BONUS;saveBest(recordBest(loadBest(),{id:g.id,stage,total:g.score}));voice.call('trill');
-  showCard('clear',`<strong>Stage clear!</strong><span>${esc(prNum(g.id))} · stage ${g.n} of ${g.of}</span><dl><div><dt>Food</dt><dd>${g.got.size}/${g.food.length}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Time</dt><dd>${clock(now()-g.t0)}</dd></div><div><dt>Score</dt><dd>${g.score}</dd></div></dl><small>${nextStage(pills().map(e=>e.dataset.id),g.id)?'Next PR in a moment · Space to go now':'Space to see your total'}</small>`,2800);caption('Stage clear!',2400);}
+  showCard('clear',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage clear!</strong><dl><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Time</dt><dd>${clock(now()-g.t0)}</dd></div><div><dt>Score</dt><dd>${g.score}</dd></div></dl><p class="gc-go">${nextStage(pills().map(e=>e.dataset.id),g.id)?'Next stage':'Space'}</p>`,2800);caption('Stage clear!',2400);}
  function loseLife(){g.lives--;voice.call('protest');
-  if(g.lives<=0){saveBest(recordBest(loadBest(),{total:g.score}));showCard('over',`<strong>Out of lives</strong><span>Even a cat gets nine.</span><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Best</dt><dd>${loadBest()?.total||g.score}</dd></div></dl><small>Space to start again · Esc to stop</small>`);return;}
+  if(g.lives<=0){saveBest(recordBest(loadBest(),{total:g.score}));showCard('over',`<strong>Game over</strong><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Best</dt><dd>${loadBest()?.total||g.score}</dd></div></dl><p class="gc-go">Space: continue from ${g.check?'\u{1F6A9}':'stage start'}</p>`);return;}
   g.respawn=now()+900;el.hidden=true;}
  function endGame(){g=null;layer.hidden=true;card.hidden=true;for(const k in keys)keys[k]=false;el.hidden=true;hide();awayUntil=0;}
  // One frame of the game; false when the game has nothing to show yet.
@@ -866,9 +878,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!tl)return true;
   if(tl.dataset.tlId!==g.id||g.pending){if(!startStage(tl)){if(now()>(g.waitUntil||0)){g.id=tl.dataset.tlId;advance();}return true;}}
   const gv=gameView(tl);if(!gv)return true;const {view,lw}=gv;
-  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=placeFood(r.course);paintFood();}}
+  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;g.food=foodOf(r.course,g.foes);g.flags=placeFlags?placeFlags(r.course,g.foes):[];paintFood();}}
   const c=g.course,t=now();
-  if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else newGame(tl);}}
+  if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else if(k==='over')continueGame();else newGame(tl);}}
   else if(g.respawn){if(t>=g.respawn){g.respawn=0;g.safeUntil=now()+1500;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:g.safe.on||null,rope:null});el.hidden=false;
    say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
   else{const surf=surfacesOf(c);acc+=dt;
@@ -877,12 +889,19 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    if(held!==g.held){const was=g.held&&ropeEl(g.held);if(was){was.classList.remove('held');was.style.removeProperty('transform');was.style.height=`${was.dataset.len}px`;}g.held=held;}
    if(held){const el=ropeEl(held);if(el){el.classList.add('held');el.style.height=`${g.p.ropeLen.toFixed(1)}px`;el.style.transform=`rotate(${(-g.p.th).toFixed(3)}rad)`;}}
    if(g.p.ground)g.safe={...safeSpot(g.p,g.p.ground),on:g.p.ground};
+   const flag=flagReached?.(g.p,g.flags||[],g.flagsSeen);if(flag){g.flagsSeen.add(flag.id);g.check={x:flag.x+16,y:flag.y,on:g.p.ground,score:g.score};
+    track.querySelector(`[data-flag="${CSS.escape(flag.id)}"]`)?.classList.add('up');caption('Checkpoint!',1200);voice.call('chirp');}
    const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
-    if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
-   if(g.foes?.length){stepFoes(g.foes,dt,g.p);const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
+    const pile=got.find(f=>f.kind==='yarn'),heart=got.some(f=>f.kind==='heart');if(pile)g.yarn+=pile.n||1;if(heart)g.lives=Math.min(LIVES,g.lives+1);
+    if(pile){caption(`${pile.n} yarn balls! Press X to throw`,2200);voice.call('chirp');}else if(heart){caption('Extra life!',1200);voice.call('trill');}
+    else if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
+   if(keys.throw){keys.throw=false;if(g.yarn>0&&throwYarn){g.yarn--;g.balls.push(throwYarn(g.p,++g.thrown));voice.call('chirp');}else caption(bossLeft?.(g.foes||[])?'No yarn yet. Find the pile!':'No yarn',900);}
+   if(g.balls.length&&stepYarn)for(const h of stepYarn(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
+    caption(f.kind==='dragon'?f.alive?`${f.hp} to go!`:'Dragon defeated!':f.kind==='fire'?'Put it out!':'Got it!',f.kind==='dragon'&&!f.alive?2200:800);}
+   if(g.foes?.length||g.balls.length){stepFoes(g.foes,dt,g.p);const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
     if(hit?.hit==='stomp'){const f=hit.foe;g.score+=stomp(g.p,f);voice.call('chirp');
-     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(f.kind==='bug'?'Squashed!':'Got the rabbit!',800);}
-    else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='fire'?String(hit.foe.title||'Ouch!').slice(0,60):hit.foe.kind==='spike'?'Spikes!':'Ouch!',1400);loseLife();}
+     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(f.kind==='rabbit'?'Got the rabbit!':'Squashed!',800);}
+    else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='fire'?String(hit.foe.title||'Ouch!').slice(0,60):hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'?'Too hot!':'Ouch!',1400);loseLife();}
     paintFoes();}
    if(g.respawn||g.card){}
    else if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c)){if(bossLeft?.(g.foes||[])){if(!g.toldBoss||now()-g.toldBoss>3000){g.toldBoss=now();caption('Beat the dragon first!',1600);}}else clearStage();}}
@@ -890,22 +909,22 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
   layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;
   track.style.transform=`translateX(${(-view.scrollLeft).toFixed(1)}px)`;
-  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span><span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
+  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span>${g.yarn?`<span class="yarn" title="Yarn balls, X throws">${g.yarn}</span>`:''}<span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
   if(el.hidden)return true;
   const p=g.p;b.x=vr.left-box.left+p.x-view.scrollLeft;b.y=vr.top-box.top+p.y;
   // On a rope it turns to face the rope, its back to the page; off it, the way it runs.
   if(Math.abs(p.vx)>12&&!p.rope)s.face=p.vx>0?1:-1;s.back=Boolean(p.rope);const aim=p.rope?0:s.face;s.vis+=Math.max(-dt*TURN,Math.min(dt*TURN,aim-s.vis));s.surf=p.ground;s.mode=p.ground?'idle':'air';
-  s.tilt=p.ground?0:p.rope?-p.th*40:Math.max(-22,Math.min(22,Math.atan2(p.vy,Math.abs(p.vx)+60)*20));
+  s.tilt=p.ground?0:p.rope?-p.th*180/Math.PI:Math.max(-22,Math.min(22,Math.atan2(p.vy,Math.abs(p.vx)+60)*20));
   pose(p.rope?'rope':!p.ground?'jump':t-landT<120?'land':Math.abs(p.vx)>150?'run':Math.abs(p.vx)>10?'walk':'stand');
   draw();return true;
  }
  const typing=e=>e.target?.closest?.('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
- const KEY={' ':'jump',ArrowUp:'jump',w:'jump',W:'jump',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowDown:'down',s:'down',S:'down'};
+ const KEY={' ':'jump',ArrowUp:'jump',w:'jump',W:'jump',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowDown:'down',s:'down',S:'down',x:'throw',X:'throw',f:'throw',F:'throw'};
  doc.addEventListener('keydown',e=>{if(!g||typing(e)||e.metaKey||e.ctrlKey||e.altKey)return;const k=KEY[e.key];
   if(e.key==='Escape'){doc.querySelector('[data-do="tlGame"][aria-pressed="true"]')?.click();return;}
   if(e.key==='Enter'&&g.card){e.preventDefault();keys.pressed=true;return;}
-  if(!k)return;e.preventDefault();if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
- doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k)return;e.preventDefault();keys[k]=false;});
+  if(!k)return;e.preventDefault();if(k==='throw'){if(!e.repeat&&!g.card)keys.throw=true;return;}if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
+ doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k||k==='throw')return;e.preventDefault();keys[k]=false;});
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  let lostAt=0;const LOST_MS=1500;
  function frame(ts){
@@ -999,6 +1018,6 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
  win.kokoroCat={playable:Boolean(GAME),perform:(ms,o)=>show(ms,o),performing:()=>showing(),toys:()=>toys.map(({kind,x,y,vx,vy,rot,spin,on,thread,cordAwake,catBats,cordSwats,trod,snags})=>({kind,x,y,vx,vy,rot,spin,on,catBats:catBats||0,cordSwats:cordSwats||0,trod:trod||0,snags:snags||0,cord:thread?{points:thread.length,resting:thread.filter(q=>q.on).length,awake:Boolean(cordAwake)}:null})),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),climbNow:()=>{if(!sc||!s.surf||s.mode==='climb')return false;clearTimers();endAct();s.walk=null;s.route=null;s.mode='idle';return climb();},ropes:()=>ropeLines().length,ride:()=>ride(),riding:()=>Boolean(s.ride?.on&&s.surf?.perch==='ticket'),where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),napping:()=>s.mood==='nap',menuDo,readLine,openPanel,closePanel,panelOpen:()=>!panel.hidden,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
-  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
+  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,yarn:g.yarn||0,check:Boolean(g.check),flags:g.flags?.length||0,foes:(g.foes||[]).map(f=>f.kind),rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }

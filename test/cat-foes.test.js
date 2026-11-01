@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,BOSS_MIN,BOSS_MAX,FOE_H} from '../public/cat-game.js';
+import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,throwYarn,stepYarn,placeFlags,flagReached,BOSS_MIN,BOSS_MAX,FOE_H,YARN_PILE,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -14,9 +14,48 @@ test('foes come from the PR\'s real trouble: a bug per failed check, a rabbit pe
  assert.equal(foes.at(-1).kind,'dragon','any trouble ends with a dragon at the last round');
 });
 
-test('spikes stop at a dozen however often the Advisor failed', ()=>{
+test('Advisor traps stop at a dozen however often the Advisor failed, spikes and flame jets in turn', ()=>{
  const many=Array.from({length:20},(_,i)=>({l:100+i*80,r:160+i*80,y:83,tone:'fail',kind:'advisor'}));
- assert.equal(placeFoes(course([{l:20,r:90,y:111},...many])).filter(f=>f.kind==='spike').length,12);
+ const traps=placeFoes(course([{l:20,r:90,y:111},...many])).filter(f=>f.kind==='spike'||f.kind==='jet');
+ assert.equal(traps.length,12);assert.deepEqual(kinds(traps.slice(0,4)),['spike','jet','spike','jet']);
+});
+
+test('a PR with many rounds meets a different foe on each failed check, not the same bug again and again', ()=>{
+ const rounds=Array.from({length:6},(_,i)=>({l:100+i*160,r:220+i*160,y:111,tone:'fail',kind:'ci'}));
+ const foes=placeFoes(course([{l:20,r:90,y:111},...rounds])).filter(f=>f.kind!=='dragon');
+ assert.deepEqual(kinds(foes),['bug','bat','crab','bug','bat','crab']);
+ const bat=foes.find(f=>f.kind==='bat'),ys=new Set();for(let i=0;i<20;i++){stepFoes([bat],.1,null);ys.add(Math.round(bat.y));}
+ assert.ok(ys.size>5&&Math.max(...ys)<=bat.bar.y,'a bat swoops up and down over its bar');
+ const jet=placeFoes(course([{l:20,r:90,y:111},{l:100,r:220,y:111,tone:'fail',kind:'advisor'},{l:260,r:380,y:111,tone:'fail',kind:'advisor'}])).find(f=>f.kind==='jet');
+ const cat={x:jet.x,y:jet.y,vx:0,vy:0},seen=new Set();for(let i=0;i<30;i++){stepFoes([jet],.1,null);seen.add(touchFoes(cat,[jet])?.hit||'safe');}
+ assert.deepEqual([...seen].sort(),['hurt','safe'],'a flame jet only burns in bursts, so it can be crossed between them');
+});
+
+test('fish stay few on a long PR: about one bar in three, a capped number, and gold only over the longest bars', ()=>{
+ const bars=Array.from({length:60},(_,i)=>({l:100+i*120,r:(i%7?180:300)+i*120,y:111}));
+ const food=placeFood(course(bars)),kib=food.filter(f=>f.kind==='kibble'),gold=food.filter(f=>f.kind==='gold');
+ assert.equal(kib.length,FOOD_MAX);assert.equal(gold.length,GOLD_MAX);
+ assert.ok(kib.at(-1).x-kib[0].x>bars.at(-1).l*.7,'spread along the whole course');
+ assert.deepEqual(placeFood(course(bars)),food,'the same course always has the same food');
+});
+
+test('the bar before the dragon holds a pile of yarn to beat it with, and a long course has a heart halfway', ()=>{
+ const c=course(segs),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b','c','d','e','f','g']}}),d=foes.find(f=>f.kind==='dragon');
+ const pile=placePickups(c,foes).find(f=>f.kind==='yarn');
+ assert.ok(pile&&pile.n===YARN_PILE&&YARN_PILE>d.max,'enough yarn for every hit and a few misses');assert.equal(pile.y,c.path.at(-2).y-14,'on the bar before the bowl');
+ assert.deepEqual(placePickups(c,[]),[],'no dragon, no yarn, and a short course has no heart');
+ const long=course(Array.from({length:8},(_,i)=>({l:100+i*120,r:200+i*120,y:111})));assert.equal(placePickups(long,[]).filter(f=>f.kind==='heart').length,1);
+});
+
+test('yarn thrown the way the cat faces takes a life off the dragon, puts out its fire and squashes a bug', ()=>{
+ const c=course(segs),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b']}}),d=foes.find(f=>f.kind==='dragon');
+ const cat={x:d.x-150,y:d.y+18,vx:0,vy:0,face:1},ball=throwYarn(cat,1);assert.ok(ball.vx>0,'thrown forward');
+ const balls=[ball];let hits=[];for(let i=0;i<40&&!hits.length;i++)hits=stepYarn(balls,.02,[d]);
+ assert.equal(hits[0]?.foe,d);assert.equal(d.hp,1);assert.equal(balls.length,0,'the ball is used up');
+ const back=throwYarn({...cat,face:-1},2);assert.ok(back.vx<0,'facing left it throws left');
+ const fire={id:'fire:1',kind:'fire',x:cat.x+60,y:cat.y-30,vx:0,life:4,alive:true};hits=[];const b2=[throwYarn(cat,3)];for(let i=0;i<40&&!hits.length;i++)hits=stepYarn(b2,.02,[fire]);
+ assert.equal(fire.alive,false,'a fireball can be put out');
+ const lone=[throwYarn(cat,4)];for(let i=0;i<100;i++)stepYarn(lone,.02,[]);assert.equal(lone.length,0,'a miss falls away');
 });
 
 test('a PR with no trouble is an easy stage: no foes and no dragon', ()=>{
@@ -55,7 +94,19 @@ test('the bowl does not count while the dragon lives, and a stomped dragon is sa
 test('the game reads each bar\'s kind and asks Kokoro for the dragon from the last round\'s findings', ()=>{
  const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(cat,/kind:\(e\.className\.match\(\/\\bk-\(\\w\+\)\/\)\|\|\[\]\)\[1\]\|\|''/);
- assert.match(cat,/foes:placeFoes\?placeFoes\(rc\.course,\{boss:boss\(tl\.dataset\.tlId\)\}\):\[\]/);
+ assert.match(cat,/const foes=placeFoes\?placeFoes\(rc\.course,\{boss:boss\(tl\.dataset\.tlId\)\}\):\[\];/);
+ assert.match(cat,/food:foodOf\(rc\.course,foes\)/);assert.match(cat,/x:'throw',X:'throw'/);assert.match(cat,/g\.balls\.push\(throwYarn\(g\.p,\+\+g\.thrown\)\)/);
+ assert.match(cat,/if\(pile\)g\.yarn\+=pile\.n\|\|1;if\(heart\)g\.lives=Math\.min\(LIVES,g\.lives\+1\)/);
  assert.match(cat,/else if\(cleared\(g\.p,c\)\)\{if\(bossLeft\?\.\(g\.foes\|\|\[\]\)\)/,'the bowl waits for the dragon');
  assert.match(app,/boss:id=>\{const r=\[\.\.\.\(findingsCache\.get\(id\)\?\.data\?\.rounds\|\|\[\]\)\]\.reverse\(\)\.find\(r=>r\.findings\?\.length\)/);
+});
+
+test('checkpoint flags a third and two thirds along and before the dragon; out of lives it goes on from the last one', ()=>{
+ const bars=Array.from({length:9},(_,i)=>({l:100+i*120,r:200+i*120,y:111,tone:i===4?'fail':'pass',kind:'ci'})),c=course(bars),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b']}});
+ const flags=placeFlags(c,foes);assert.deepEqual(flags.map(f=>f.bar.key),[c.path[3].key,c.path[6].key,c.path[7].key]);
+ assert.deepEqual(placeFlags(course(bars.slice(0,3)),[]),[],'a short course has none');
+ const seen=new Set(),on={ground:c.path[3],x:flags[0].x+2};assert.equal(flagReached(on,flags,seen),flags[0]);seen.add(flags[0].id);assert.equal(flagReached(on,flags,seen),null,'each flag counts once');
+ assert.equal(flagReached({ground:c.path[3],x:flags[0].x-30},flags,new Set()),null,'not before the pole');
+ const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+ assert.match(cat,/else if\(k==='over'\)continueGame\(\);/);assert.match(cat,/function continueGame\(\)\{const at=g\.check\|\|\{\.\.\.g\.course\.start,score:g\.base\};\n  Object\.assign\(g,\{lives:LIVES,/);
 });
