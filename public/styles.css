@@ -2683,17 +2683,24 @@ html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 .fr-detail p{margin:6px 0 0;font-size:12px;color:var(--muted)}
 @keyframes fr-in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.fr-stack,.fr-col,.fr-detail{transition:none;animation:none}}
-/* Testing: before and after pictures side by side, the comment to paste below them. */
-dialog.testing-dialog{width:min(1280px,calc(100vw - 48px))}
-.testing{display:grid;gap:16px}
-.testing-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
-.testing-shot{margin:0;display:grid;gap:8px;min-width:0}
-.testing-shot figcaption{display:flex;align-items:center;gap:10px}
-.testing-shot figcaption code{color:var(--muted);font-size:12px;margin-right:auto}
-.testing-shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
-.testing-comment header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.testing-comment h3{margin:0}
-.testing-comment pre{margin:0;white-space:pre-wrap;font:13px/1.5 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:280px;overflow:auto}
+/* Testing: the window fits the screen without scrolling. The problem and the comment read down the left; the pictures
+   stack on the right, each scaled to its share of the height. Open one for full size. */
+dialog.testing-dialog{width:min(1440px,calc(100vw - 48px))}
+dialog.testing-dialog .modal-body{height:calc(100vh - 48px);max-height:none;overflow:hidden;display:flex;flex-direction:column;padding:20px 24px}
+dialog.testing-dialog .dialog-head,dialog.testing-dialog .dialog-actions{flex:none}
+.testing{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,2fr) 3fr;gap:20px}
+.testing.no-shots{grid-template-columns:1fr}
+.testing-text{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+.testing-text>*{margin:0}
 .testing-problem{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
 .testing-problem h3{margin:0 0 4px;font-size:13px;color:var(--muted)}
-.testing-problem p{margin:0;font-size:15px;line-height:1.55;white-space:pre-line}
+.testing-problem p{margin:0;font-size:15px;line-height:1.5;white-space:pre-line}
+.testing-shots{min-height:0;display:grid;grid-template-rows:repeat(var(--shots,2),minmax(0,1fr));gap:12px}
+.testing-shot{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px;min-width:0;min-height:0}
+.testing-shot figcaption{display:flex;align-items:center;gap:10px}
+.testing-shot figcaption code{color:var(--muted);font-size:12px;margin-right:auto}
+.testing-shot>a{display:block;min-height:0;height:100%}
+.testing-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:top left}
+.testing-comment header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.testing-comment h3{margin:0}
+.testing-comment pre{margin:0;white-space:pre-wrap;font:12.5px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
