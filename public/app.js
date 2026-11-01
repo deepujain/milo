@@ -4446,8 +4446,8 @@ function tlSyncStations(id,data){
 // round never starts on a failure the timeline does not show yet.
 const lapsKey=pr=>{const c=pr.statusCheckRollup||[],done=c.filter(x=>x.status==='COMPLETED'||x.state&&x.state!=='PENDING').length,bad=c.filter(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||'')).length;
  return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}`;};
-/* Below the timeline: each push's review-gate findings, new, on text the push before added, or back from an earlier push.
-   Play steps through the pushes in place, so it shows whether the repairs converge or each writes the next findings. */
+/* Below the timeline: each repair round's failures (failed checks, CodeRabbit and the review gate), new, caused by the
+   last fix, or back from an earlier round. Play steps through the rounds in place, so it shows whether repairs converge. */
 const findingsCache=new Map(),FR_STEP=1400;
 function findingsFor(pr){
  const c=findingsCache.get(pr.id),key=lapsKey(pr);
@@ -4460,36 +4460,39 @@ function findingsFor(pr){
 const FR_KINDS=[['new','New problem'],['last','Caused by the last fix'],['again','Came back']];
 function frTrend(rs){
  const done=rs.filter(r=>r.state!=='running'),last=done.at(-1);if(!last)return '';
- if(last.state==='passed')return 'Cleared: the PR Advisor passed on the latest push.';
+ if(last.state==='passed')return 'Cleared: nothing failed in the latest round.';
  const back=last.findings.filter(f=>f.kind==='again');
- if(back.length)return `${plural(back.length,'PR Advisor finding')} on the latest push ${back.length===1?'is one':'are ones'} an earlier push already had.`;
+ if(back.length)return `${plural(back.length,'failure')} in the latest round ${back.length===1?'is one':'are ones'} an earlier round already had.`;
  const recent=done.slice(-3).flatMap(r=>r.findings);
- if(done.length>=3&&recent.length&&recent.filter(f=>f.kind==='last').length/recent.length>=.5)return 'Most recent PR Advisor findings are about what the last fix added: each fix is causing the next findings.';
+ if(done.length>=3&&recent.length&&recent.filter(f=>f.kind==='last').length/recent.length>=.5)return 'Most recent failures are about what the last fix added: each fix is causing the next failures.';
  const n=done.slice(-3).map(r=>r.findings.length);
- return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'PR Advisor findings are shrinking push by push.':'';
+ return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'Failures are shrinking round by round.':'';
 }
-function frDetail(r,i){
- const state={passed:'passed',failed:'blocked',incomplete:'did not finish',running:'still running'}[r.state]||r.state;
- return `<header><strong>Push ${i+1} · ${esc(r.oid.slice(0,7))}</strong><small>${tlClock(Date.parse(r.at))}${r.late?' · GitHub delivered it late':''} · PR Advisor ${state}${r.attempt>1?` on attempt ${r.attempt}`:''}</small>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Run ${icon('external')}</a>`:''}</header>
-  ${r.findings.length?`<ul>${r.findings.map(f=>`<li class="k-${f.kind}"><span class="fr-kind">${esc(FR_KINDS.find(k=>k[0]===f.kind)?.[1]||f.kind)}</span><b title="The PR Advisor reviewer that raised it">${esc(f.interest.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()))} reviewer:</b> ${esc(f.title)}${f.path?` <code>${esc(f.path.split('/').pop())}${f.line?`:${f.line}`:''}</code>`:''}</li>`).join('')}</ul>`:`<p>${r.state==='passed'?'No blocking findings.':r.state==='running'?'The PR Advisor is still reviewing this push.':'No findings were recorded: a PR Advisor reviewer crashed before finishing.'}</p>`}`;
+// The repair round a push belongs to, numbered as the timeline numbers them: 0 for a push before Kokoro's first round.
+const frRound=(pr,r)=>prStarts(pr,null).filter(x=>x.a<=Date.parse(r.at)).length;
+const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Before Kokoro';};
+function frDetail(pr,r){
+ const state={passed:'nothing failed',failed:plural(r.findings.length,'failure'),incomplete:'a PR Advisor reviewer crashed',running:'checks still running'}[r.state]||r.state;
+ return `<header><strong>${frName(pr,r)} · ${esc(r.oid.slice(0,7))}</strong><small>pushed ${tlClock(Date.parse(r.at))}${r.late?' (GitHub delivered it late)':''} · ${state}</small>${r.advisor?.url?`<a href="${esc(r.advisor.url)}" target="_blank" rel="noopener noreferrer">PR Advisor run${r.advisor.attempt>1?` (attempt ${r.advisor.attempt})`:''} ${icon('external')}</a>`:''}</header>
+  ${r.findings.length?`<ul>${r.findings.map(f=>`<li class="k-${f.kind}"><span class="fr-kind">${esc(FR_KINDS.find(k=>k[0]===f.kind)?.[1]||f.kind)}</span><b class="fr-src">${esc(f.source)}${f.interest?` · ${esc(f.interest.replace(/-/g,' '))} reviewer`:''}</b> ${f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>`:esc(f.title)}${f.path?` <code>${esc(f.path.split('/').pop())}${f.line?`:${f.line}`:''}</code>`:''}</li>`).join('')}</ul>`:`<p>${r.state==='passed'?'Every check, CodeRabbit and the PR Advisor passed on this push.':r.state==='running'?'Checks are still running on this push.':'Nothing failed, but a PR Advisor reviewer crashed before finishing.'}</p>`}`;
 }
 function roundFindingsStrip(pr){
  const rs=findingsFor(pr)?.rounds||[];if(!rs.some(r=>r.findings.length))return '';
  const max=Math.max(1,...rs.map(r=>r.findings.length)),at=rs.length-1,trend=frTrend(rs);
  return `<div class="fr" data-fr="${esc(pr.id)}">
-  <header class="fr-head"><strong>${icon('eye')}PR Advisor findings by push</strong><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
+  <header class="fr-head"><strong>${icon('alert')}Failures by repair round</strong><small class="fr-sources">CI, Images, E2E, CodeRabbit and PR Advisor</small><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
    <button type="button" class="jl-tl-game" data-do="frPlay" data-id="${esc(pr.id)}" data-shot-hide>${icon('play')}Play</button></header>
   ${trend?`<p class="fr-trend">${esc(trend)}</p>`:''}
-  <div class="fr-cols" style="--n:${rs.length}">${rs.map((r,i)=>`<button type="button" class="fr-col state-${r.state} ${i===at?'on':''}" data-do="frPick" data-id="${esc(pr.id)}" data-i="${i}" title="${esc(`Push ${i+1}, ${r.oid.slice(0,7)}: ${r.findings.length?`PR Advisor blocked it with ${plural(r.findings.length,'finding')}`:`PR Advisor ${r.state}`}`)}">
+  <div class="fr-cols" style="--n:${rs.length}">${rs.map((r,i)=>{const srcs=[...new Set(r.findings.map(f=>f.source))].join(', ');return `<button type="button" class="fr-col state-${r.state} ${i===at?'on':''}" data-do="frPick" data-id="${esc(pr.id)}" data-i="${i}" title="${esc(`${frName(pr,r)}, ${r.oid.slice(0,7)}: ${r.findings.length?`${plural(r.findings.length,'failure')} (${srcs})`:r.state==='passed'?'nothing failed':r.state}`)}">
    <span class="fr-stack" style="--h:${(r.findings.length/max).toFixed(3)}">${FR_KINDS.map(([k])=>{const n=r.findings.filter(f=>f.kind===k).length;return n?`<i class="k-${k}" style="flex:${n}"></i>`:'';}).join('')}</span>
-   <b>${r.findings.length||(r.state==='passed'?icon('check'):'·')}</b><small>${esc(r.oid.slice(0,7))}</small></button>`).join('')}</div>
-  <div class="fr-detail">${frDetail(rs[at],at)}</div>
+   <b>${r.findings.length||(r.state==='passed'?icon('check'):'·')}</b><small>${esc(frName(pr,r).replace('Round ','R'))}</small></button>`;}).join('')}</div>
+  <div class="fr-detail">${frDetail(pr,rs[at])}</div>
  </div>`;
 }
 function frShow(id,i,ahead=false){
  const box=[...document.querySelectorAll('.fr[data-fr]')].find(el=>el.dataset.fr===id),r=findingsCache.get(id)?.data?.rounds?.[i];if(!box||!r)return;
  box.querySelectorAll('.fr-col').forEach((c,j)=>{c.classList.toggle('on',j===i);c.classList.toggle('ahead',ahead&&j>i);});
- box.querySelector('.fr-detail').innerHTML=frDetail(r,i);
+ const pr=state.prs.find(p=>p.id===id);if(pr)box.querySelector('.fr-detail').innerHTML=frDetail(pr,r);
 }
 function frPlay(id){
  clearTimeout(frPlay.t);const n=findingsCache.get(id)?.data?.rounds?.length||0;if(!n)return;

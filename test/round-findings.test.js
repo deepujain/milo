@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classifyRounds} from '../lib/round-findings.js';
+import {classifyRounds,rabbitTitle} from '../lib/round-findings.js';
+import {lapFailed} from '../lib/laps.js';
 
 const f=(interest,title,line=10,path='docs/ca.mdx')=>({interest,title,path,line,severity:'P1'});
 
@@ -20,4 +21,15 @@ test('the timeline shows the findings strip with a play control, and the server 
  assert.match(app,/\$\{pr\.issue\?'':roundFindingsStrip\(pr\)\}\n <\/section>/);
  assert.match(app,/data-do="frPlay"/);
  assert.match(server,/\/\^\\\/api\\\/prs\\\/\(\[\\w-\]\+\)\\\/findings\$\//);
+});
+
+test('a round lists failed checks by name, and a check failing again comes back rather than being new', () => {
+ const ctx=(name,conclusion,workflow='CI')=>({__typename:'CheckRun',name,conclusion,status:'COMPLETED',detailsUrl:`https://gh/${name}`,checkSuite:{workflowRun:{workflow:{name:workflow}}}});
+ assert.deepEqual(lapFailed([ctx('unit','FAILURE'),ctx('lint','SUCCESS')]).map(c=>[c.station,c.name]),[['ci','unit']]);
+ const rounds=classifyRounds([{findings:[{source:'CI',title:'unit'}]},{findings:[{source:'CI',title:'unit'},{source:'CI',title:'lint'}]}]);
+ assert.deepEqual(rounds[1].findings.map(x=>x.kind),['again','new']);
+});
+
+test('a CodeRabbit thread is named by its bold first line', () => {
+ assert.equal(rabbitTitle('_⚠️ Potential issue_ | _🟠 Major_\n\n**Guard the `null` profile before reading it.**\n\nMore text'),'Guard the null profile before reading it.');
 });
