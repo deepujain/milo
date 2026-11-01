@@ -2694,3 +2694,6 @@ dialog.testing-dialog{width:min(1280px,calc(100vw - 48px))}
 .testing-comment header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .testing-comment h3{margin:0}
 .testing-comment pre{margin:0;white-space:pre-wrap;font:13px/1.5 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:280px;overflow:auto}
+.testing-problem{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
+.testing-problem h3{margin:0 0 4px;font-size:13px;color:var(--muted)}
+.testing-problem p{margin:0;font-size:15px;line-height:1.55;white-space:pre-line}

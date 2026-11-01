@@ -5,19 +5,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {readTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
-test('testing evidence lists before before after, keeps the comment, and ignores other files', async()=>{
+test('testing evidence lists before before after, keeps the problem and the comment, and ignores other files', async()=>{
  const dir=await mkdtemp(join(tmpdir(),'kokoro-testing-'));
  for(const n of ['14049-after.png','14049-before.png','notes.txt','extra.jpg'])await writeFile(join(dir,n),'x');
  await writeFile(join(dir,'comment.md'),'Before and after.\n');
+ await writeFile(join(dir,'problem.md'),'Calls fail and the docs do not say why.\n');
  const t=await readTesting(dir);
  assert.deepEqual(t.images.map(f=>[f.name,f.side]),[['14049-before.png','before'],['14049-after.png','after'],['extra.jpg','']]);
  assert.equal(t.comment,'Before and after.');
+ assert.equal(t.problem,'Calls fail and the docs do not say why.');
  assert.ok(t.at);
 });
 
 test('a PR with no testing folder has no evidence', async()=>{
  const t=await readTesting(join(tmpdir(),'kokoro-testing-missing-'+Date.now()));
- assert.deepEqual([t.images,t.comment,t.at],[[],'',null]);
+ assert.deepEqual([t.images,t.problem,t.comment,t.at],[[],'','',null]);
 });
 
 test('only plain image names can be served from the folder', ()=>{

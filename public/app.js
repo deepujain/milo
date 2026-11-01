@@ -4125,7 +4125,7 @@ function testingFor(pr){
 }
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
- if(!n&&!t?.comment)return [];
+ if(!n&&!t?.comment&&!t?.problem)return [];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
@@ -4135,6 +4135,7 @@ function testingDialog(pr){
  const fig=f=>`<figure class="testing-shot"><figcaption><b>${esc(f.side?f.side.replace(/^./,c=>c.toUpperCase()):f.name)}</b><code>${esc(f.name)}</code><a class="button ghost small" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}">${icon('download')}Download</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}" loading="lazy"></a></figure>`;
  return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
  <div class="testing">
+  ${t.problem?`<section class="testing-problem"><h3>The problem</h3><p>${esc(t.problem)}</p></section>`:''}
   ${t.images.length?`<div class="testing-shots">${t.images.map(fig).join('')}</div>`:''}
   ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
   <p class="hint">Kokoro posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
