@@ -830,11 +830,13 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`
    +(g.foes||[]).map(foeMarkup).join('');}
  const foodOf=(c,foes)=>[...placeFood(c),...(placePickups?placePickups(c,foes):[])];
+ // A fireball's name: the first words of its finding, short enough to read at speed.
+ const fireWord=t=>{const w=String(t||'').split(/\s+/).slice(0,2).join(' ');return w.length>14?`${w.slice(0,13)}\u2026`:w;};
  const FOE_FACE={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',dragon:'\u{1F409}',fire:'\u{1F525}'};
  function foeMarkup(f){
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
-  const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(String(f.title||'').slice(0,42))}</small>`:'';
+  const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(fireWord(f.title))}</small>`:'';
   return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${f.icon||FOE_FACE[f.kind]}</span>`}${extra}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
