@@ -36,7 +36,7 @@ export function buildCourse(segs,{width,height,inset=0}){
  for(let cur=bars[0];cur;){const next=bars.filter(b=>b.r>cur.r+8).sort((a,b)=>a.l-b.l||a.y-b.y)[0];if(!next)break;ropes.push(...ropesBetween(cur,next,{height}));path.push(next);cur=next;}
  const first=path[0],goal=path.at(-1);
  return {width,height,inset,bars,ropes,path,goal,
-  start:first&&{x:first.l+Math.min(16,(first.r-first.l)/2),y:first.y,on:first},end:goal?goal.r-10:width-28};
+  start:first&&{x:first.l+Math.min(16,(first.r-first.l)/2),y:first.y,on:first},end:goal?Math.min(goal.r-10,width-CAT_W/2-8):width-28};
 }
 export const surfacesOf=c=>c.bars;
 

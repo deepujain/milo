@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {CAT_W} from '../public/cat-physics.js';
+import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -63,6 +64,12 @@ test('goons are named from the PR\'s own findings, in agent terms', ()=>{
  assert.deepEqual(w.slice(0,3),['CA','recovery','sandbox'],w.join());assert.ok(pickWords(titles,20).includes('MCP'));assert.ok(!w.some(x=>/code|https|the/.test(x)),'no markup, links or filler');
  assert.ok(pickWords(['Fix the Hermes bridge']).includes('Hermes'),'a name keeps its capital');
  assert.equal(goonName(['CA'],0),'stale CA');assert.ok(goonName(['credentials'],7).length<=16);assert.ok(goonName([],0).length>0,'agent words when the PR has none');
+});
+
+test('a last bar running to the course\'s right edge still has a bowl the cat can reach', ()=>{
+ const c=buildCourse([{l:20,r:300,y:111},{l:340,r:1200,y:111}],{width:1200,height:300,inset:0});
+ assert.ok(c.end<=1200-CAT_W/2-6,'inside where the cat can run');
+ const p={x:c.end,y:111,ground:c.goal};assert.ok(cleared(p,c));
 });
 
 test('a PR with no trouble is an easy stage: one goon a bar and a small dragon for the final review', ()=>{
