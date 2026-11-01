@@ -4457,30 +4457,30 @@ function findingsFor(pr){
  }
  return c?.data||null;
 }
-const FR_KINDS=[['new','New'],['last','On text the push before added'],['again','Back from an earlier push']];
+const FR_KINDS=[['new','New problem'],['last','Caused by the last fix'],['again','Came back']];
 function frTrend(rs){
  const done=rs.filter(r=>r.state!=='running'),last=done.at(-1);if(!last)return '';
- if(last.state==='passed')return 'Cleared: the gate passed on the latest push.';
+ if(last.state==='passed')return 'Cleared: the PR Advisor passed on the latest push.';
  const back=last.findings.filter(f=>f.kind==='again');
- if(back.length)return `${plural(back.length,'finding')} came back on the latest push after an earlier push had it.`;
+ if(back.length)return `${plural(back.length,'PR Advisor finding')} on the latest push ${back.length===1?'is one':'are ones'} an earlier push already had.`;
  const recent=done.slice(-3).flatMap(r=>r.findings);
- if(done.length>=3&&recent.length&&recent.filter(f=>f.kind==='last').length/recent.length>=.5)return 'Most recent findings land on text the push before added: each repair is drawing the next findings.';
+ if(done.length>=3&&recent.length&&recent.filter(f=>f.kind==='last').length/recent.length>=.5)return 'Most recent PR Advisor findings are about what the last fix added: each fix is causing the next findings.';
  const n=done.slice(-3).map(r=>r.findings.length);
- return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'Findings are shrinking push by push.':'';
+ return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'PR Advisor findings are shrinking push by push.':'';
 }
 function frDetail(r,i){
  const state={passed:'passed',failed:'blocked',incomplete:'did not finish',running:'still running'}[r.state]||r.state;
- return `<header><strong>Push ${i+1} · ${esc(r.oid.slice(0,7))}</strong><small>${tlClock(Date.parse(r.at))}${r.late?' · GitHub delivered it late':''} · gate ${state}${r.attempt>1?` on attempt ${r.attempt}`:''}</small>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Run ${icon('external')}</a>`:''}</header>
-  ${r.findings.length?`<ul>${r.findings.map(f=>`<li class="k-${f.kind}"><span class="fr-kind">${esc(FR_KINDS.find(k=>k[0]===f.kind)?.[1]||f.kind)}</span><b>${esc(f.interest.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()))}</b> ${esc(f.title)}${f.path?` <code>${esc(f.path.split('/').pop())}${f.line?`:${f.line}`:''}</code>`:''}</li>`).join('')}</ul>`:`<p>${r.state==='passed'?'No blocking findings.':r.state==='running'?'The gate is still judging this push.':'No blocking findings were recorded; a reviewer failed to finish.'}</p>`}`;
+ return `<header><strong>Push ${i+1} · ${esc(r.oid.slice(0,7))}</strong><small>${tlClock(Date.parse(r.at))}${r.late?' · GitHub delivered it late':''} · PR Advisor ${state}${r.attempt>1?` on attempt ${r.attempt}`:''}</small>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Run ${icon('external')}</a>`:''}</header>
+  ${r.findings.length?`<ul>${r.findings.map(f=>`<li class="k-${f.kind}"><span class="fr-kind">${esc(FR_KINDS.find(k=>k[0]===f.kind)?.[1]||f.kind)}</span><b title="The PR Advisor reviewer that raised it">${esc(f.interest.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()))} reviewer:</b> ${esc(f.title)}${f.path?` <code>${esc(f.path.split('/').pop())}${f.line?`:${f.line}`:''}</code>`:''}</li>`).join('')}</ul>`:`<p>${r.state==='passed'?'No blocking findings.':r.state==='running'?'The PR Advisor is still reviewing this push.':'No findings were recorded: a PR Advisor reviewer crashed before finishing.'}</p>`}`;
 }
 function roundFindingsStrip(pr){
  const rs=findingsFor(pr)?.rounds||[];if(!rs.some(r=>r.findings.length))return '';
  const max=Math.max(1,...rs.map(r=>r.findings.length)),at=rs.length-1,trend=frTrend(rs);
  return `<div class="fr" data-fr="${esc(pr.id)}">
-  <header class="fr-head"><strong>${icon('eye')}Review findings by push</strong><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
+  <header class="fr-head"><strong>${icon('eye')}PR Advisor findings by push</strong><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
    <button type="button" class="jl-tl-game" data-do="frPlay" data-id="${esc(pr.id)}" data-shot-hide>${icon('play')}Play</button></header>
   ${trend?`<p class="fr-trend">${esc(trend)}</p>`:''}
-  <div class="fr-cols" style="--n:${rs.length}">${rs.map((r,i)=>`<button type="button" class="fr-col state-${r.state} ${i===at?'on':''}" data-do="frPick" data-id="${esc(pr.id)}" data-i="${i}" title="${esc(`Push ${i+1}, ${r.oid.slice(0,7)}: ${r.findings.length?plural(r.findings.length,'blocking finding'):r.state}`)}">
+  <div class="fr-cols" style="--n:${rs.length}">${rs.map((r,i)=>`<button type="button" class="fr-col state-${r.state} ${i===at?'on':''}" data-do="frPick" data-id="${esc(pr.id)}" data-i="${i}" title="${esc(`Push ${i+1}, ${r.oid.slice(0,7)}: ${r.findings.length?`PR Advisor blocked it with ${plural(r.findings.length,'finding')}`:`PR Advisor ${r.state}`}`)}">
    <span class="fr-stack" style="--h:${(r.findings.length/max).toFixed(3)}">${FR_KINDS.map(([k])=>{const n=r.findings.filter(f=>f.kind===k).length;return n?`<i class="k-${k}" style="flex:${n}"></i>`:'';}).join('')}</span>
    <b>${r.findings.length||(r.state==='passed'?icon('check'):'·')}</b><small>${esc(r.oid.slice(0,7))}</small></button>`).join('')}</div>
   <div class="fr-detail">${frDetail(rs[at],at)}</div>
