@@ -89,7 +89,13 @@ test('RFR requires a terminal CodeRabbit receipt on the final head, including pa
  const old={author:{login:'coderabbitai'},state:'COMMENTED',body:'Reviewed',commit:{oid:'old'}};
  const p=pr({statusCheckRollup:[rabbit],reviews:[old],comments:[{author:{login:'coderabbitai'},body:'Reviews paused. Latest commit unreviewed.',createdAt:'2026-10-24'}]});
  assert.equal(codeRabbitReceipt(p).ok,false);
- assert.equal(goalDecision({pr:p,entry:{next:'wait-review'},round:1}).stop,'blocked');
+ const ask=goalDecision({pr:p,entry:{next:'wait-review'},round:1,max:12,rounds:[]});
+ assert.equal(ask.resume,true,'a paused CodeRabbit is asked for its review before the Goal stops on it');
+ assert.match(ask.message,/post one comment on the PR that says only `@coderabbitai review`/);
+ const asked=[{signature:ask.signature,ended:'2026-10-24T10:00:00Z'}];
+ assert.equal(goalDecision({pr:p,entry:{next:'wait-review'},round:2,max:12,rounds:asked,now:Date.parse('2026-10-24T10:10:00Z')}).wait,true);
+ const late=goalDecision({pr:p,entry:{next:'wait-review'},round:2,max:12,rounds:asked,now:Date.parse('2026-10-24T10:31:00Z')});
+ assert.equal(late.stop,'blocked');assert.match(late.reason,/asked to review and has not after 30 minutes/);
  const current={...old,commit:{oid:head}};
  assert.equal(goalDecision({pr:{...p,reviews:[current]},entry:{next:'wait-review'},round:1}).stop,'rfr');
  assert.equal(codeRabbitReceipt({...p,comments:[],statusCheckRollup:[{...rabbit,description:'Reviews paused'}]}).ok,false);
