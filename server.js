@@ -21,6 +21,7 @@ import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
+import {roundFindings} from './lib/round-findings.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -99,7 +100,7 @@ const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:it
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
 const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
-const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 }), lapsMemo = memo({ ttl:300000 });
+const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 }), lapsMemo = memo({ ttl:300000 }), findingsMemo = memo({ ttl:300000 });
 /* A PR based on another open PR's branch is stacked: it cannot land, and often cannot be published, before its parent.
    Only same-repository branches count, since a fork's branch name says nothing about this repository's PRs. */
 async function stackedParent(pr){
@@ -1521,6 +1522,14 @@ const server = http.createServer(async(req,res)=>{
       if(!pr)return json(res,404,{error:'PR not found.'});
       try{return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}:${pr.state}`,()=>fetchLaps(pr,gh)));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s pushes and runs.'});}
+    }
+    const findingsMatch=/^\/api\/prs\/([\w-]+)\/findings$/.exec(url.pathname);
+    if(findingsMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===findingsMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      try{const key=`${pr.id}:${pr.headRefOid}:${pr.state}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh));
+        return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps)));}
+      catch{return json(res,502,{error:'GitHub could not list this PR\'s review findings.'});}
     }
     const evidenceMatch=/^\/api\/prs\/([\w-]+)\/evidence$/.exec(url.pathname);
     if(evidenceMatch && req.method==='GET'){
