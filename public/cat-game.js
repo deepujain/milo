@@ -10,7 +10,7 @@ import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from './cat-physi
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
 // The farthest and highest a plain jump is asked to go, well inside a held running jump (about 167 and 109 px).
 // A short bar still gives a jump MIN_W px to land on, centred on the bar.
-export const HOP_X=96,HOP_Y=78,MIN_W=32,RUNWAY=120,FOOD={kibble:10,gold:25,yarn:0,heart:0},CLEAR_BONUS=50;
+export const HOP_X=96,HOP_Y=78,MIN_W=32,RUNWAY=120,FOOD={kibble:10,gold:25,heart:0},CLEAR_BONUS=50;
 // Ropes: the first and last within ROPE_END of the bars, the rest at most ROPE_GAP apart, each hanging so the cat's feet
 // are FEET below the line between the bars; the feet hang HANG below the grip, the cat's whole length under its raised paws,
 // and as the rope swings the cat leans with it, its body carrying on the rope's line below the paws; the arrows pump the swing; letting go
@@ -51,12 +51,10 @@ export function placeFood(c){
  for(const b of ok.filter(b=>b.r-b.l>=GOLD_MIN_W).sort((a,b)=>b.r-b.l-(a.r-a.l)||a.l-b.l).slice(0,GOLD_MAX))add('gold',(b.l+b.r)/2,b.y-CAT_H*2.2);
  return [...out.values()].sort((a,b)=>a.x-b.x);
 }
-// What else lies on the course: a pile of YARN_PILE yarn balls on the bar before a dragon, enough to beat it with some to
-// miss, and on a long course a heart halfway along that gives back a lost life.
-export const YARN_PILE=9,HEART_PATH=6;
-export function placePickups(c,foes=[]){
- const out=[],d=foes.find(f=>f.kind==='dragon');
- if(d&&c.goal){const b=c.path.length>1?c.path.at(-2):c.goal,x=b===c.goal?b.l+16:Math.min(b.r-12,(b.l+b.r)/2+18);out.push({id:`yarn:${Math.round(x)}`,kind:'yarn',x,y:b.y-14,n:YARN_PILE});}
+// What else lies on the course: on a long course, a heart halfway along that gives back a lost life.
+export const HEART_PATH=6;
+export function placePickups(c){
+ const out=[];
  if(c.path.length>=HEART_PATH){const b=c.path[Math.floor(c.path.length/2)];out.push({id:`heart:${Math.round(b.l)}`,kind:'heart',x:b.l+(b.r-b.l)*.25,y:b.y-CAT_H*1.6});}
  return out;
 }
@@ -131,31 +129,46 @@ export function recordBest(best,{id,stage,total}){const out={total:Math.max(best
 // The camera keeps the cat a little left of the middle of what the lane labels (inset) leave in view.
 export const camera=(x,viewW,width,inset=0)=>Math.max(0,Math.min(Math.max(0,width-viewW),x-inset-(viewW-inset)*.4));
 
+/* The project's own words, for naming what the cat meets: the nouns its findings keep coming back to (CA, sandbox,
+   MCP...), most frequent first, with words that only describe a finding left out. */
+const STOP=new Set('the a an and or to of for in on at by with without from into onto that this these those its it is are be was were can cannot does do not no new still only after before when then than uses use used has have had must should would could through via path paths procedure procedures replacement guidance guide link links page pages section sections step steps documented documentation document missing users user tells applies changed change changes existing omits omit removes remove targets target route routes required requires require add adds added ensure enable enabled real recorded selections duplicates incorrectly depends directs retains superseded nonexistent checked target usable provide provides newly supplied same other more less any all each every finding findings issue issues error errors file files line lines code test tests check checks run runs fix fixes make makes copy copies command commands replay inconsistent retains'.split(' '));
+export function pickWords(titles=[],n=8){
+ const count=new Map();
+ for(const t of titles){const clean=String(t||'').replace(/<[^>]*>|https?:\/\/\S+/g,' ');
+  clean.split(/[^A-Za-z0-9-]+/).forEach((w,at)=>{if(!w||/^\d+$/.test(w))return;const acr=/^[A-Z]{2,5}$/.test(w),name=at>0&&/^[A-Z][a-z]/.test(w),k=acr||name?w:w.toLowerCase().replace(/-+$/,'');
+   if(STOP.has(k.toLowerCase())||!acr&&k.length<4||k.length>12||k.includes('-'))return;count.set(k,(count.get(k)||0)+1);});}
+ return [...count].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,n).map(([w])=>w);
+}
+// What the creatures on the waits are called: how agents get things wrong, of the project's own words.
+export const AGENT_WOES=['stale','flaky','leaked','drifted','looping','orphan','phantom','racy'],AGENT_NOUNS=['prompt','context','token','tool call','agent','commit'];
+export function goonName(words,i){const w=words.length?words:AGENT_NOUNS,noun=w[(i*3)%w.length],adj=AGENT_WOES[i%AGENT_WOES.length];
+ return `${adj} ${noun}`.length<=16?`${adj} ${noun}`:noun;}
 /* Foes, from the PR's real trouble, so a PR that struggled is a harder stage, and a different foe on each failure so a
    PR with many rounds does not repeat itself. The failed checks' bars take turns: a bug walks one, a bat swoops over the
    next, a crab scuttles fast along the one after. A rabbit hops on each CodeRabbit bar that failed. Land on any of them
-   to squash it or hit it with yarn; touch it any other way and it costs a life. The failed PR Advisor bars take turns too,
+   to squash it or shoot it; touch it any other way and it costs a life. The failed PR Advisor bars take turns too,
    a dozen at most: spikes, then a flame jet that burns in bursts; neither can be squashed. A PR that had any trouble ends
    with a dragon hovering over the bowl at its last repair round, breathing fire named after that round's findings; it
-   takes one hit per finding, at least two and at most six, from a stomp or a yarn ball, and the bowl only counts once
-   it is beaten. */
-export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18,roll:20,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14,roll:16,drop:20};
+   takes BOSS_PER shots per finding, between BOSS_MIN and BOSS_MAX (a stomp counts two); at half its life it gets angry,
+   moves faster and breathes a fan of three; the bowl only counts once it is beaten. */
+export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18,roll:22,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14,roll:18,drop:20};
 export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={bug:40,bat:55,crab:95};
-export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
+export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_PER=3,BOSS_MIN=6,BOSS_MAX=18,ANGRY_EVERY=1.3,MAX_BUGS=8,MAX_SPIKES=12;
 export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon','roll'];
-/* The long stretches a PR spent waiting are not empty running: every long bar that passed gets an obstacle every few
-   hundred px, from the work the bar stands for. On CI and repair bars, code that goes wrong rolls back and forth (null,
-   NaN, TODO...): jump it or stomp it. On E2E bars a computer mouse scurries about for the cat to catch. Review comments
-   drop on the PR Advisor and CodeRabbit bars and container images on the Images bars: each shows where it will land,
-   then falls (step aside). Nothing flies in on its own; what flies comes from the dragon. */
-export const HAZARD={ci:['roll',['null','NaN','undefined','404']],agent:['roll',['TODO','FIXME']],e2e:['roll','\u{1F5B1}\uFE0F'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4AC}'],rabbit:['drop','\u{1F4AC}']};
+/* The long stretches a PR spent waiting are not empty running: every long bar that passed gets something every few
+   hundred px, from the work the bar stands for. On CI and repair bars little creatures waddle back and forth, named after
+   the project's own trouble the way an agent gets it wrong (stale CA, flaky sandbox...): stomp them or shoot them. On
+   E2E bars a computer mouse scurries about for the cat to catch. Review comments drop on the PR Advisor and CodeRabbit
+   bars and container images on the Images bars: each shows where it will land, then falls (step aside). Nothing flies
+   in on its own; what flies comes from the dragon. */
+export const HAZARD={ci:['roll','goon'],agent:['roll','goon'],e2e:['roll','\u{1F5B1}\uFE0F'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4AC}'],rabbit:['drop','\u{1F4AC}']};
 export const HAZ_MIN=240,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
-export function placeHazards(c){
- const out=[],start=c.path[0];
+export function placeHazards(c,{words=[]}={}){
+ const out=[],start=c.path[0];let n=0;
  for(const b of c.bars){const [kind,look]=HAZARD[b.kind]||HAZARD.ci;if(b.tone==='fail'||b===c.goal||b.r-b.l<HAZ_MIN)continue;
   for(let x=b.l+(b===start?HAZ_EDGE+80:HAZ_EDGE),i=0;x<=b.r-HAZ_EDGE;i++){
-   const word=Array.isArray(look)?look[(i+Math.round(b.l/97))%look.length]:null;
-   out.push({id:`${kind}:${b.key}:${i}`,kind,icon:word||look,word:Boolean(word),bar:b,x0:x,x,y:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
+   const goon=look==='goon';
+   out.push({id:`${kind}:${b.key}:${i}`,kind,...goon?{goon:true,name:goonName(words,n++)}:{icon:look},bar:b,x0:x,x,y:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
    x+=HAZ_GAP+(i*37+Math.round(b.l))%3*40;}}
  // Past MAX_HAZ, an even pick along the whole course, so the far end is not left empty.
  return out.length<=MAX_HAZ?out:Array.from({length:MAX_HAZ},(_,k)=>out[Math.floor((k+.5)*out.length/MAX_HAZ)]);
@@ -167,9 +180,9 @@ export function placeFoes(c,{boss=null}={}){
  for(const b of fails.filter(b=>b.kind==='rabbit'))out.push({id:`rabbit:${b.key}`,kind:'rabbit',bar:b,x:(b.l+b.r)/2,y:b.y,dir:-1,t:0,alive:true});
  fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES).forEach((b,i)=>{const kind=ADVISOR_FOES[i%ADVISOR_FOES.length];
   out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:kind==='spike',alive:true});});
- out.push(...placeHazards(c));
+ out.push(...placeHazards(c,{words:pickWords(boss?.all||boss?.titles||[])}));
  const trouble=c.bars.some(b=>b.tone==='fail')||boss?.titles?.length;
- if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length));
+ if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length*BOSS_PER));
   const home=Math.max(c.goal.l+FOE_W.dragon/2,c.end-70);
   out.push({id:'dragon',kind:'dragon',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||'the last failure',titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
  return out;
@@ -195,12 +208,15 @@ export function stepFoes(foes,dt,p,{view=0}={}){
   else if(f.kind==='rabbit'){f.t=(f.t+dt)%RABBIT_EVERY;const k=f.t/RABBIT_EVERY,hop=k<.45?Math.sin(k/.45*Math.PI):0;
    if(k<.45)f.x=Math.max(f.bar.l+10,Math.min(f.bar.r-10,f.x+f.dir*60*dt));else if(k>.95&&(f.x<=f.bar.l+10||f.x>=f.bar.r-10||Math.random()<.3))f.dir=-f.dir;
    f.y=f.bar.y-hop*RABBIT_HOP;}
-  else if(f.kind==='dragon'){f.hurt=Math.max(0,f.hurt-dt);f.phase=(f.phase||0)+dt;f.x=f.home+Math.sin(f.phase*.9)*40;f.y=f.bar.y-52+Math.sin(f.phase*2.1)*6;
+  else if(f.kind==='dragon'){f.hurt=Math.max(0,f.hurt-dt);f.phase=(f.phase||0)+dt;f.angry=f.hp<=f.max/2;const k=f.angry?1.6:1;
+   f.x=f.home+Math.sin(f.phase*.9*k)*(f.angry?70:45);f.y=f.bar.y-56+Math.sin(f.phase*1.7*k)*(f.angry?26:14);
    f.cool-=dt;if(f.cool<=0&&p){const near=Math.abs(p.x-f.x)<NEAR,edge=p.x+view*.6+30;
-    if(near||view&&edge<f.x){const dir=p.x<f.x?-1:1,title=f.titles[f.fired++%f.titles.length];f.cool=near?FIRE_EVERY:FAR_EVERY;
-     foes.push(near?{id:`fire:${f.fired}`,kind:'fire',x:f.x+dir*FOE_W.dragon/2,y:Math.max(f.y-6,Math.min(f.bar.y-4,p.y-6)),vx:dir*FIRE_SPEED,life:4,title,alive:true}
-      :{id:`fire:${f.fired}`,kind:'fire',x:edge,y:p.y-22,vx:-FAR_SPEED,life:(view+60)/FAR_SPEED,title,alive:true});}}}
-  else if(f.kind==='fire'){f.x+=f.vx*dt;f.life-=dt;if(f.life<=0)f.alive=false;}
+    if(near||view&&edge<f.x){const dir=p.x<f.x?-1:1;f.cool=near?f.angry?ANGRY_EVERY:FIRE_EVERY:FAR_EVERY;
+     const next=()=>f.titles[f.fired++%f.titles.length];
+     if(!near)foes.push({id:`fire:${f.fired}`,kind:'fire',x:edge,y:p.y-22,vx:-FAR_SPEED,vy:0,life:(view+60)/FAR_SPEED,title:next(),alive:true});
+     // Angry, it breathes a fan of three.
+     else for(const vy of f.angry?[-70,0,70]:[0])foes.push({id:`fire:${f.fired}`,kind:'fire',x:f.x+dir*FOE_W.dragon/2,y:Math.max(f.y-6,Math.min(f.bar.y-4,p.y-6)),vx:dir*FIRE_SPEED,vy,life:4,title:next(),alive:true});}}}
+  else if(f.kind==='fire'){f.x+=f.vx*dt;f.y+=(f.vy||0)*dt;f.life-=dt;if(f.life<=0)f.alive=false;}
  }
  for(let i=foes.length-1;i>=0;i--)if(!foes[i].alive&&foes[i].kind==='fire')foes.splice(i,1);
  return foes;
@@ -215,26 +231,29 @@ export function touchFoes(p,foes){
   return {foe:f,hit:top?'stomp':'hurt'};}
  return null;
 }
-// One hit on a foe, from a stomp or a yarn ball: the dragon loses one life and is safe for a moment, anything else is
+// One hit on a foe, from a stomp or a shot: the dragon loses dmg of its life and flinches for stun s, anything else is
 // beaten. The points it is worth.
-export function hitFoe(f){
- if(f.kind==='dragon'){f.hp--;f.hurt=1;if(f.hp<=0)f.alive=false;return f.alive?10:100;}
+export function hitFoe(f,{dmg=1,stun=.12}={}){
+ if(f.kind==='dragon'){f.hp=Math.max(0,f.hp-dmg);f.hurt=stun;if(f.hp<=0)f.alive=false;return f.alive?5:200;}
  f.alive=false;return f.kind==='fire'?5:20;
 }
-// A stomp: the foe takes a hit and the cat bounces off.
-export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;return hitFoe(f);}
+// A stomp: the foe takes a hit, two off the dragon, and the cat bounces off.
+export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;return hitFoe(f,f.kind==='dragon'?{dmg:2,stun:1}:{});}
 export const bossLeft=foes=>foes.some(f=>f.kind==='dragon'&&f.alive);
 
-// Yarn: the cat throws a ball the way it faces, in a low arc; it beats anything that can be squashed, takes one life off
-// the dragon and puts out a fireball. A ball lives YARN_LIFE s.
-export const YARN_SPEED=360,YARN_LIFT=160,YARN_LIFE=1.4,YARN_G=G*.3,YARN_R=7;
-export function throwYarn(p,n=0){const dir=p.face||1;return {id:`yarn:${n}`,kind:'yarn',x:p.x+dir*CAT_W*.4,y:p.y-CAT_H*.6,vx:dir*YARN_SPEED+p.vx*.3,vy:-YARN_LIFT,life:YARN_LIFE,alive:true};}
-// One step of the balls in flight; the foes they hit this step, with the points each was worth.
-export function stepYarn(balls,dt,foes){
+// Shots: the cat fires a green check the way it faces, straight and fast, as often as SHOT_COOL allows; it beats
+// anything that can be squashed, takes one off the dragon's life and puts out a fireball.
+export const SHOT_SPEED=460,SHOT_LIFE=.9,SHOT_R=8,SHOT_COOL=.25,SHOT_SEEK=260,SHOT_TURN=220;
+export function shoot(p,n=0){const dir=p.face||1;return {id:`shot:${n}`,kind:'shot',x:p.x+dir*CAT_W*.4,y:p.y-CAT_H*.55,vx:dir*SHOT_SPEED+p.vx*.25,life:SHOT_LIFE,alive:true};}
+// One step of the shots in flight; the foes they hit this step, with the points each was worth.
+export function stepShots(shots,dt,foes){
  const hits=[];
- for(const y of balls){if(!y.alive)continue;y.vy+=YARN_G*dt;y.x+=y.vx*dt;y.y+=y.vy*dt;y.life-=dt;if(y.life<=0){y.alive=false;continue;}
-  for(const f of foes){if(!f.alive||f.on===false||!(SQUASH.includes(f.kind)||f.kind==='fire')||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
-   if(y.x<o.l-YARN_R||y.x>o.r+YARN_R||y.y<o.t-YARN_R||y.y>o.b+YARN_R)continue;y.alive=false;hits.push({foe:f,points:hitFoe(f)});break;}}
- for(let i=balls.length-1;i>=0;i--)if(!balls[i].alive)balls.splice(i,1);
+ const can=f=>f.alive&&f.on!==false&&(SQUASH.includes(f.kind)||f.kind==='fire')&&!(f.kind==='dragon'&&f.hurt>0);
+ for(const y of shots){if(!y.alive)continue;y.x+=y.vx*dt;y.life-=dt;if(y.life<=0){y.alive=false;continue;}
+  let aim=null,best=SHOT_SEEK;for(const f of foes){if(!can(f))continue;const dx=(f.x-y.x)*Math.sign(y.vx);if(dx>0&&dx<best){best=dx;aim=f;}}
+  if(aim){const o=box(aim),want=(o.t+o.b)/2-y.y;y.y+=Math.sign(want)*Math.min(Math.abs(want),SHOT_TURN*dt);}
+  for(const f of foes){if(!can(f))continue;const o=box(f);
+   if(y.x<o.l-SHOT_R||y.x>o.r+SHOT_R||y.y<o.t-SHOT_R||y.y>o.b+SHOT_R)continue;y.alive=false;hits.push({foe:f,points:hitFoe(f)});break;}}
+ for(let i=shots.length-1;i>=0;i--)if(!shots[i].alive)shots.splice(i,1);
  return hits;
 }

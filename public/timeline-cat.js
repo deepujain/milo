@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached,keepFoes,HAZARD}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,shoot,stepShots,SHOT_COOL,placeFlags,flagReached,keepFoes,HAZARD}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -810,7 +810,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const layer=doc.createElement('div');layer.className='tl-game';layer.hidden=true;
  layer.innerHTML='<div class="tl-game-track"></div><div class="tl-game-hud" aria-live="polite"></div><div class="tl-game-card" role="status" hidden></div>';
  doc.body.append(layer);
- const [track,hud,card]=layer.children,keys={left:false,right:false,jump:false,down:false,pressed:false,throw:false};
+ const [track,hud,card]=layer.children,keys={left:false,right:false,jump:false,down:false,pressed:false,fire:false};
  let g=null,landT=0;
  const loadBest=()=>{try{return JSON.parse(win.localStorage?.getItem('kokoro.cat.best')||'null');}catch{return null;}};
  const saveBest=v=>{try{win.localStorage?.setItem('kokoro.cat.best',JSON.stringify(v));}catch{}};
@@ -836,32 +836,33 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function foeMarkup(f){
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
-  const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(fireWord(f.title))}</small>`:'';
+  if(f.goon)return `<i class="tl-foe roll goon g-${f.bar.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><small>${esc(f.name)}</small><span class="goon"><b></b></span></i>`;
+  const extra=f.kind==='dragon'?`<b class="tl-boss-bar" aria-label="${f.hp} of ${f.max}"><i style="width:${(100*f.hp/f.max).toFixed(0)}%"></i></b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(fireWord(f.title))}</small>`:'';
   return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${f.icon||FOE_FACE[f.kind]}</span>`}${extra}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
    e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
    if(f.dir)e.classList.toggle('left',f.dir<0);if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
-   if(f.kind==='dragon'){e.classList.toggle('hurt',f.hurt>0);const hp=e.querySelector('.tl-boss-hp');if(hp)hp.textContent='\u2665'.repeat(Math.max(0,f.hp));}}
+   if(f.kind==='dragon'){e.classList.toggle('hurt',f.hurt>0);e.classList.toggle('angry',Boolean(f.angry));const hp=e.querySelector('.tl-boss-bar i');if(hp)hp.style.width=`${(100*Math.max(0,f.hp)/f.max).toFixed(0)}%`;}}
   for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();
-  for(const y of g.balls){let e=track.querySelector(`[data-yarn="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-yarn" data-yarn="${esc(y.id)}" aria-hidden="true"></i>`);e=track.lastElementChild;}
+  for(const y of g.balls){let e=track.querySelector(`[data-shot="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-shot${y.vx<0?' left':''}" data-shot="${esc(y.id)}" aria-hidden="true">\u2713</i>`);e=track.lastElementChild;}
    e.style.left=`${y.x.toFixed(1)}px`;e.style.top=`${y.y.toFixed(1)}px`;}
-  for(const e of track.querySelectorAll('.tl-yarn'))if(!g.balls.some(y=>y.id===e.dataset.yarn))e.remove();}
+  for(const e of track.querySelectorAll('.tl-shot'))if(!g.balls.some(y=>y.id===e.dataset.shot))e.remove();}
  function showCard(kind,html,ms=0){g.card={kind,until:ms?now()+ms:Infinity};card.innerHTML=html;card.hidden=false;keys.pressed=false;}
  function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
   const foes=placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[];
-  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:foodOf(rc.course,foes),foes,flags:placeFlags?placeFlags(rc.course,foes):[],flagsSeen:new Set(),check:null,yarn:0,balls:[],thrown:0,got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
+  Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:foodOf(rc.course,foes),foes,flags:placeFlags?placeFlags(rc.course,foes):[],flagsSeen:new Set(),check:null,balls:[],thrown:0,coolUntil:0,got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
  const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',dragon:'\u{1F409}'};
  function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon'),obs=new Map();
-  for(const f of foes)if(f.icon){const k=f.word?'<code>null</code>':f.icon;obs.set(k,(obs.get(k)||0)+1);}
+  for(const f of foes)if(f.icon||f.goon){const k=f.goon?'<i class="gc-goon"></i>':f.icon;obs.set(k,(obs.get(k)||0)+1);}
   const fails=Object.keys(FOE_ICON).filter(k=>k!=='dragon'&&n(k)).map(k=>`<span>${FOE_ICON[k]}<b>\u00D7${n(k)}</b></span>`);
-  return [...fails,...[...obs].map(([i,c])=>`<span>${i}<b>\u00D7${c}</b></span>`),d?`<span>${FOE_ICON.dragon}<b>${'\u2665'.repeat(d.max)}</b></span>`:''].join('');}
- const beatSay=f=>f.word?`Fixed ${f.icon}!`:f.bar?.kind==='e2e'&&f.icon?'Caught the mouse!':f.kind==='rabbit'?'Got the rabbit!':'Squashed!';
+  return [...fails,...[...obs].map(([i,c])=>`<span>${i}<b>\u00D7${c}</b></span>`),d?`<span>${FOE_ICON.dragon}<b>HP ${d.max}</b></span>`:''].join('');}
+ const beatSay=f=>f.goon?`Fixed: ${f.name}!`:f.bar?.kind==='e2e'&&f.icon?'Caught the mouse!':f.kind==='rabbit'?'Got the rabbit!':'Squashed!';
  const kbd=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join('');
- function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span>${g.foes?.some(f=>f.kind==='dragon')?`<span>${kbd('X')}yarn</span>`:''}</div><p class="gc-go">Press Space</p>`);}
+ function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span><span>${kbd('X')}shoot</span></div><p class="gc-go">Press Space</p>`);}
  function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}
  // Out of lives: all nine back, at the last flag reached on this stage, or its start, with the score it had there.
  function continueGame(){const at=g.check||{...g.course.start,score:g.base};
@@ -897,15 +898,16 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    const flag=flagReached?.(g.p,g.flags||[],g.flagsSeen);if(flag){g.flagsSeen.add(flag.id);g.check={x:flag.x+16,y:flag.y,on:g.p.ground,score:g.score};
     track.querySelector(`[data-flag="${CSS.escape(flag.id)}"]`)?.classList.add('up');caption('Checkpoint!',1200);voice.call('chirp');}
    const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
-    const pile=got.find(f=>f.kind==='yarn'),heart=got.some(f=>f.kind==='heart');if(pile)g.yarn+=pile.n||1;if(heart)g.lives=Math.min(LIVES,g.lives+1);
-    if(pile){caption(`${pile.n} yarn balls! Press X to throw`,2200);voice.call('chirp');}else if(heart){caption('Extra life!',1200);voice.call('trill');}
+    const heart=got.some(f=>f.kind==='heart');if(heart)g.lives=Math.min(LIVES,g.lives+1);
+    if(heart){caption('Extra life!',1200);voice.call('trill');}
     else if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
-   if(keys.throw){keys.throw=false;if(g.yarn>0&&throwYarn){g.yarn--;g.balls.push(throwYarn(g.p,++g.thrown));voice.call('chirp');}else caption(bossLeft?.(g.foes||[])?'No yarn yet. Find the pile!':'No yarn',900);}
-   if(g.balls.length&&stepYarn)for(const h of stepYarn(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
-    caption(f.kind==='dragon'?f.alive?`${f.hp} to go!`:'Dragon defeated!':f.kind==='fire'?'Put it out!':beatSay(f),f.kind==='dragon'&&!f.alive?2200:800);}
+   if(keys.fire&&shoot&&t>=g.coolUntil&&!g.p.rope){g.coolUntil=t+SHOT_COOL*1000;g.balls.push(shoot(g.p,++g.thrown));}
+   if(g.balls.length&&stepShots)for(const h of stepShots(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
+    if(f.kind==='dragon'){if(!f.alive){caption('Dragon defeated!',2400);voice.call('trill');}else if(f.angry&&!g.toldAngry){g.toldAngry=true;caption('It is angry!',1200);}}
+    else caption(f.kind==='fire'?'Put it out!':beatSay(f),800);}
    if(g.foes?.length||g.balls.length){stepFoes(g.foes,dt,g.p,{view:view.clientWidth-lw});const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
     if(hit?.hit==='stomp'){const f=hit.foe;g.score+=stomp(g.p,f);voice.call('chirp');
-     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(beatSay(f),800);}
+     if(f.kind==='dragon')caption(f.alive?'Ouch, dragon!':'Dragon defeated!',f.alive?900:2400);else caption(beatSay(f),800);}
     else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='fire'?String(hit.foe.title||'Ouch!').slice(0,60):hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'?'Too hot!':'Ouch!',1400);loseLife();}
     paintFoes();}
    if(g.respawn||g.card){}
@@ -914,7 +916,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
   layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;
   track.style.transform=`translateX(${(-view.scrollLeft).toFixed(1)}px)`;
-  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span>${g.yarn?`<span class="yarn" title="Yarn balls, X throws">${g.yarn}</span>`:''}<span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
+  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span><span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
   if(el.hidden)return true;
   const p=g.p;b.x=vr.left-box.left+p.x-view.scrollLeft;b.y=vr.top-box.top+p.y;
   // On a rope it turns to face the rope, its back to the page; off it, the way it runs.
@@ -924,12 +926,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   draw();return true;
  }
  const typing=e=>e.target?.closest?.('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
- const KEY={' ':'jump',ArrowUp:'jump',w:'jump',W:'jump',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowDown:'down',s:'down',S:'down',x:'throw',X:'throw',f:'throw',F:'throw'};
+ const KEY={' ':'jump',ArrowUp:'jump',w:'jump',W:'jump',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowDown:'down',s:'down',S:'down',x:'fire',X:'fire',f:'fire',F:'fire'};
  doc.addEventListener('keydown',e=>{if(!g||typing(e)||e.metaKey||e.ctrlKey||e.altKey)return;const k=KEY[e.key];
   if(e.key==='Escape'){doc.querySelector('[data-do="tlGame"][aria-pressed="true"]')?.click();return;}
   if(e.key==='Enter'&&g.card){e.preventDefault();keys.pressed=true;return;}
-  if(!k)return;e.preventDefault();if(k==='throw'){if(!e.repeat&&!g.card)keys.throw=true;return;}if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
- doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k||k==='throw')return;e.preventDefault();keys[k]=false;});
+  if(!k)return;e.preventDefault();if(k==='fire'){if(!g.card)keys.fire=true;return;}if(k==='jump'&&!e.repeat)keys.pressed=true;keys[k]=true;});
+ doc.addEventListener('keyup',e=>{if(!g)return;const k=KEY[e.key];if(!k)return;e.preventDefault();keys[k]=false;});
  win.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
  let lostAt=0;const LOST_MS=1500;
  function frame(ts){
@@ -1023,6 +1025,6 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  el.addEventListener('click',e=>e.stopPropagation());
  win.requestAnimationFrame(frame);
  win.kokoroCat={playable:Boolean(GAME),perform:(ms,o)=>show(ms,o),performing:()=>showing(),toys:()=>toys.map(({kind,x,y,vx,vy,rot,spin,on,thread,cordAwake,catBats,cordSwats,trod,snags})=>({kind,x,y,vx,vy,rot,spin,on,catBats:catBats||0,cordSwats:cordSwats||0,trod:trod||0,snags:snags||0,cord:thread?{points:thread.length,resting:thread.filter(q=>q.on).length,awake:Boolean(cordAwake)}:null})),climb:()=>Boolean(sc&&s.mode==='idle'&&climb()),climbNow:()=>{if(!sc||!s.surf||s.mode==='climb')return false;clearTimers();endAct();s.walk=null;s.route=null;s.mode='idle';return climb();},ropes:()=>ropeLines().length,ride:()=>ride(),riding:()=>Boolean(s.ride?.on&&s.surf?.perch==='ticket'),where:()=>({zone:s.zone,climb:s.climb&&{down:s.climb.to.down,legs:s.climb.legs?.map(v=>v|0)},y:b.y|0,here:zoneOf(s.surf),mode:s.mode,surf:s.surf?.key,act:s.act?.name,quest:s.quest&&{key:s.quest.key,x:s.quest.x|0,detours:s.quest.detours},feast:Boolean(s.feast),route:s.route?.map(p=>p.key)}),zone:z=>{s.zone=z;s.zoneUntil=now()+40000;s.zoneMiss=0;},voice,paws:()=>r3d?.paws(),turn:()=>{s.face=-s.face;},show:(on=true)=>{force=on;},replay:()=>{el.hidden=true;hide();},act:name=>{const r=REACTIONS.find(x=>x[0]===name);return r?act(r[0],r[2]):act(name,2400);},mood,touch,menuItems:()=>menuMarkup({nap:s.mood==='nap'}),napping:()=>s.mood==='nap',menuDo,readLine,openPanel,closePanel,panelOpen:()=>!panel.hidden,mischief:()=>mischief(),edge:kind=>Boolean(s.surf&&sc&&overEdge(kind)),scout:()=>Boolean(s.surf&&sc&&s.mode==='idle'&&scout()),bars:()=>({all:all.map(({l,r,y})=>({l,r,y})),left:sc?.left,right:sc?.right,surf:s.surf&&{l:s.surf.l,r:s.surf.r,y:s.surf.y}}),
-  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,yarn:g.yarn||0,check:Boolean(g.check),flags:g.flags?.length||0,foes:(g.foes||[]).map(f=>f.kind),rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
+  goTo:i=>{const t=all[i];return t&&s.surf?goTo(t):false;},game:()=>g&&{id:g.id,n:g.n,of:g.of,score:g.score,lives:g.lives,card:g.card?.kind||null,pending:g.pending,x:g.p?.x,y:g.p?.y,ground:Boolean(g.p?.ground),end:g.course?.end,height:g.course?.height,ropes:g.course?.ropes?.length||0,shots:g.balls?.length||0,check:Boolean(g.check),flags:g.flags?.length||0,foes:(g.foes||[]).map(f=>f.kind),rope:g.p?.rope?.key||null,food:g.food?.length||0,got:g.got?.size||0},state:()=>({...s,...b,hidden:el.hidden,pose:el.dataset.pose,surfaces:all.length})};
  return win.kokoroCat;
 }
