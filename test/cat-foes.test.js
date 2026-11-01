@@ -65,8 +65,10 @@ test('goons are named from the PR\'s own findings, in agent terms', ()=>{
  assert.equal(goonName(['CA'],0),'stale CA');assert.ok(goonName(['credentials'],7).length<=16);assert.ok(goonName([],0).length>0,'agent words when the PR has none');
 });
 
-test('a PR with no trouble is an easy stage: no foes and no dragon', ()=>{
- assert.deepEqual(placeFoes(course(segs.map(s=>({...s,tone:'pass'})))),[]);
+test('a PR with no trouble is an easy stage: one goon a bar and a small dragon for the final review', ()=>{
+ const foes=placeFoes(course(segs.map(s=>({...s,tone:'pass'})))),d=foes.find(f=>f.kind==='dragon');
+ assert.ok(foes.every(f=>f.kind==='dragon'||f.goon||f.kind==='drop'),'no failure foes');assert.equal(foes.filter(f=>f.bar===foes[1]?.bar).length,1,'a short bar gets one in its middle');
+ assert.equal(d.hp,BOSS_MIN);assert.equal(d.name,'Final review');
 });
 
 test('the dragon takes three hits per finding of the last round with findings, between the bounds, and breathes them', ()=>{

@@ -147,7 +147,7 @@ export function goonName(words,i){const w=words.length?words:AGENT_NOUNS,noun=w[
    PR with many rounds does not repeat itself. The failed checks' bars take turns: a bug walks one, a bat swoops over the
    next, a crab scuttles fast along the one after. A rabbit hops on each CodeRabbit bar that failed. Land on any of them
    to squash it or shoot it; touch it any other way and it costs a life. The failed PR Advisor bars take turns too,
-   a dozen at most: spikes, then a flame jet that burns in bursts; neither can be squashed. A PR that had any trouble ends
+   a dozen at most: spikes, then a flame jet that burns in bursts; neither can be squashed. Every stage ends
    with a dragon hovering over the bowl at its last repair round, breathing fire named after that round's findings; it
    takes BOSS_PER shots per finding, between BOSS_MIN and BOSS_MAX (a stomp counts two); at half its life it gets angry,
    moves faster and breathes a fan of three; the bowl only counts once it is beaten. */
@@ -156,17 +156,17 @@ export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={
 export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_PER=3,BOSS_MIN=6,BOSS_MAX=18,ANGRY_EVERY=1.3,MAX_BUGS=8,MAX_SPIKES=12;
 export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon','roll'];
 /* The long stretches a PR spent waiting are not empty running: every long bar that passed gets something every few
-   hundred px, from the work the bar stands for. On CI and repair bars little creatures waddle back and forth, named after
+   hundred px and a shorter one gets one in its middle, from the work the bar stands for. On CI and repair bars little creatures waddle back and forth, named after
    the project's own trouble the way an agent gets it wrong (stale CA, flaky sandbox...): stomp them or shoot them. On
    E2E bars a computer mouse scurries about for the cat to catch. Review comments drop on the PR Advisor and CodeRabbit
    bars and container images on the Images bars: each shows where it will land, then falls (step aside). Nothing flies
    in on its own; what flies comes from the dragon. */
 export const HAZARD={ci:['roll','goon'],agent:['roll','goon'],e2e:['roll','\u{1F5B1}\uFE0F'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4AC}'],rabbit:['drop','\u{1F4AC}']};
-export const HAZ_MIN=240,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
+export const HAZ_MIN=240,HAZ_SHORT=90,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
 export function placeHazards(c,{words=[]}={}){
  const out=[],start=c.path[0];let n=0;
- for(const b of c.bars){const [kind,look]=HAZARD[b.kind]||HAZARD.ci;if(b.tone==='fail'||b===c.goal||b.r-b.l<HAZ_MIN)continue;
-  for(let x=b.l+(b===start?HAZ_EDGE+80:HAZ_EDGE),i=0;x<=b.r-HAZ_EDGE;i++){
+ for(const b of c.bars){const [kind,look]=HAZARD[b.kind]||HAZARD.ci,w=b.r-b.l;if(b.tone==='fail'||b===c.goal||w<HAZ_SHORT||b===start&&w<HAZ_MIN)continue;
+  for(let x=w<HAZ_MIN?(b.l+b.r)/2:b.l+(b===start?HAZ_EDGE+80:HAZ_EDGE),i=0;i===0||x<=b.r-HAZ_EDGE;i++){
    const goon=look==='goon';
    out.push({id:`${kind}:${b.key}:${i}`,kind,...goon?{goon:true,name:goonName(words,n++)}:{icon:look},bar:b,x0:x,x,y:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
    x+=HAZ_GAP+(i*37+Math.round(b.l))%3*40;}}
@@ -181,10 +181,9 @@ export function placeFoes(c,{boss=null}={}){
  fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES).forEach((b,i)=>{const kind=ADVISOR_FOES[i%ADVISOR_FOES.length];
   out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:kind==='spike',alive:true});});
  out.push(...placeHazards(c,{words:pickWords(boss?.all||boss?.titles||[])}));
- const trouble=c.bars.some(b=>b.tone==='fail')||boss?.titles?.length;
- if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length*BOSS_PER));
+ if(c.goal){const fail=c.bars.some(b=>b.tone==='fail'),titles=boss?.titles?.length?boss.titles:[fail?'Failing check':'Final review'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length*BOSS_PER));
   const home=Math.max(c.goal.l+FOE_W.dragon/2,c.end-70);
-  out.push({id:'dragon',kind:'dragon',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||'the last failure',titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
+  out.push({id:'dragon',kind:'dragon',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||(fail?'the last failure':'Final review'),titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
  return out;
 }
 // The foes for a course read again as the live timeline grows: placed on the new bars, with the dragon over the new bowl,
