@@ -28,8 +28,25 @@ async function cssText(rules,fonts){
   return out;
 }
 
-export async function pageSVG({hide='[data-shot-hide]'}={}){
+// A clone starts unscrolled, so a scrolled box shifts its content back by hand and its sticky children with it.
+function keepScroll(body,marked){
+  for(const [i,box] of marked.entries()){
+    const twin=body.querySelector(`[data-shot-scroll="${i}"]`);if(!twin)continue;
+    const x=box.scrollLeft,y=box.scrollTop;twin.style.overflow='hidden';
+    for(const child of twin.children)child.style.transform=`translate(${-x}px,${-y}px)`;
+    twin.querySelectorAll('*').forEach(el=>{const pin=el.dataset.shotSticky;if(pin)el.style.transform=`translate(${pin.includes('x')?x:0}px,${pin.includes('y')?y:0}px)`;});
+  }
+}
+
+export async function pageSVG({hide='[data-shot-hide]',clip}={}){
   await document.fonts?.ready;
+  const marked=[...(clip?[clip,...clip.querySelectorAll('*')]:[])].filter(el=>el.scrollLeft||el.scrollTop);
+  marked.forEach((el,i)=>{el.dataset.shotScroll=i;el.querySelectorAll('*').forEach(c=>{const s=getComputedStyle(c);if(s.position==='sticky')c.dataset.shotSticky=`${s.left!=='auto'?'x':''}${s.top!=='auto'?'y':''}`;});});
+  try{return await draw({hide,clip,marked});}
+  finally{document.querySelectorAll('[data-shot-scroll],[data-shot-sticky]').forEach(el=>{delete el.dataset.shotScroll;delete el.dataset.shotSticky;});}
+}
+
+async function draw({hide,clip,marked}){
   const fonts=new Map();let css='';
   for(const sheet of document.styleSheets){try{css+=await cssText(sheet.cssRules,fonts);}catch{}}
   css+='.shot-root *,.shot-root *::before,.shot-root *::after{animation:none!important;transition:none!important}';
@@ -40,17 +57,20 @@ export async function pageSVG({hide='[data-shot-hide]'}={}){
   const originals=[...document.body.querySelectorAll('img')];
   for(const child of document.body.children){if(child.matches('script,dialog,template'))continue;body.appendChild(child.cloneNode(true));}
   body.querySelectorAll(`${hide},script,dialog`).forEach(el=>el.remove());
+  keepScroll(body,marked);
   const pairs=[...body.querySelectorAll('img')];
   await Promise.all(pairs.map(async img=>{const src=originals.find(o=>o.getAttribute('src')===img.getAttribute('src'))?.currentSrc||img.src;try{img.src=await inline(src);}catch{img.removeAttribute('src');}img.removeAttribute('srcset');img.removeAttribute('loading');}));
   document.querySelectorAll('input,textarea,select').forEach(el=>{const twin=el.id&&body.querySelector(`#${CSS.escape(el.id)}`);if(!twin)return;if(el.tagName==='SELECT')twin.querySelectorAll('option').forEach(o=>o.toggleAttribute('selected',o.value===el.value));else if(el.type==='checkbox'||el.type==='radio')twin.toggleAttribute('checked',el.checked);else twin.setAttribute('value',el.value);});
   const style=document.createElement('style');style.textContent=css;
   root.append(style,body);root.style.cssText=`width:${width}px;height:${height}px;overflow:hidden`;
   const xhtml=new XMLSerializer().serializeToString(root).replace(/^<div (?![^>]*\bxmlns=)/,`<div xmlns="${XHTML}" `);
-  return {width,height,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`};
+  const box=clip?.getBoundingClientRect(),x=box?Math.round(box.left+scrollX):0,y=box?Math.round(box.top+scrollY):0,w=box?Math.ceil(box.width):width,h=box?Math.ceil(box.height):height;
+  return {width:w,height:h,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="${-x}" y="${-y}" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`};
 }
 
-export async function capturePage({scale=2,hide}={}){
-  const {width,height,svg}=await pageSVG({hide});
+// clip: an element on the page; the picture is just that element, as it looks now.
+export async function capturePage({scale=2,hide,clip}={}){
+  const {width,height,svg}=await pageSVG({hide,clip});
   const img=new Image();img.decoding='sync';
   await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(new Error('The page picture could not be drawn.'));img.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;});
   const canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
