@@ -155,6 +155,9 @@ test('a review gate the agent re-ran is waited for until a result newer than its
  assert.match(again.message,/still fails on abc1234: PR Advisor after CI: 1 blocking finding \(security\).*Do not challenge it again\. Repair each finding/s);
  const twice=[...rounds,{round:2,signature:again.signature},{round:3,signature:again.signature}];
  assert.equal(goalDecision({entry,pr:green,round:4,rounds:twice,now,gates:gate('2026-10-20T16:20:00Z')}).resume,true,'the same gate failing again is repaired again');
+ const later=goalDecision({entry,pr:green,round:2,rounds,now:Date.parse('2026-10-20T16:31:00Z'),gates:gate('2026-10-20T15:30:00Z')});
+ assert.equal(later.stop,'blocked','a rerun that never starts is not waited on for hours');
+ assert.equal(later.owner,'reviewer');assert.match(later.reason,/No rerun of PR Advisor after CI started on abc1234 within 30 minutes of your round\. Advisor re-evaluation/);
 });
 
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
