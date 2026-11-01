@@ -2267,6 +2267,14 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-food.yarn::before{content:'\1F9F6';font-size:20px}.tl-food.yarn::after{content:'\1F9F6';position:absolute;left:10px;top:4px;font-size:14px}
 .tl-food.heart::before{content:'\2665';color:#e0457b;font-size:20px;filter:drop-shadow(0 0 4px rgb(224 69 123/.6))}
 .tl-food.yarn.got,.tl-food.heart.got{transform:translateY(-18px) scale(.3);opacity:0}
+.tl-foe.off{opacity:0}
+.tl-foe.roll>span{font-size:19px;animation:tl-roll .6s linear infinite}.tl-foe.roll.left>span{animation-direction:reverse}
+@keyframes tl-roll{to{rotate:360deg}}
+.tl-foe.fly>span{font-size:19px}.tl-foe.fly.i-e2e>span{rotate:-135deg}
+.tl-foe.drop>span{font-size:19px}
+.tl-foe.drop.warn>span{opacity:.5;animation:gc-blink .3s steps(2,jump-none) infinite}
+.tl-foe.drop.warn::after{content:'';position:absolute;left:50%;top:calc(100% + var(--drop,90px) - 3px);width:20px;height:5px;margin-left:-10px;border-radius:50%;background:rgb(30 20 50/.35)}
+@media (prefers-reduced-motion:reduce){.tl-foe.roll>span{animation:none}}
 .tl-foe.dragon>span{font-size:44px;scale:-1 1;animation:tl-dragon-bob 1.2s ease-in-out infinite alternate}
 .tl-foe.dragon.hurt>span{animation:tl-dragon-hurt .15s steps(2) infinite}
 .tl-foe.dragon small,.tl-foe.fire small{order:-1;margin-bottom:2px;padding:1px 6px;border-radius:999px;font:600 10px/1.3 var(--font,system-ui);white-space:nowrap;color:#fff;background:rgb(30 20 50/.78)}

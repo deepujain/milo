@@ -139,17 +139,32 @@ export const camera=(x,viewW,width,inset=0)=>Math.max(0,Math.min(Math.max(0,widt
    with a dragon hovering over the bowl at its last repair round, breathing fire named after that round's findings; it
    takes one hit per finding, at least two and at most six, from a stomp or a yarn ball, and the bowl only counts once
    it is beaten. */
-export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14};
+export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18,roll:20,fly:22,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14,roll:20,fly:16,drop:20};
 export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={bug:40,bat:55,crab:95};
 export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
-export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon'];
+export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon','roll','fly'];
+/* The long stretches a PR spent waiting are not empty running: every long bar that passed gets an obstacle every few
+   hundred px, themed by what the bar was. Rollers go back and forth on the bar (jump them or stomp them), fliers cross
+   at head height (time the jump), droppers show where they will land and then fall from above (step aside). */
+export const HAZARD={ci:['roll','\u2699\uFE0F'],agent:['roll','\u{1F527}'],e2e:['fly','\u{1F680}'],rabbit:['fly','\u{1F41D}'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4DC}']};
+export const HAZ_MIN=240,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,FLY_SPAN=110,FLY_SPEED=150,FLY_EVERY=3.2,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
+export function placeHazards(c){
+ const out=[],start=c.path[0];
+ for(const b of c.bars){const [kind,icon]=HAZARD[b.kind]||['roll','\u26BD'];if(b.tone==='fail'||b===c.goal||b.r-b.l<HAZ_MIN)continue;
+  for(let x=b.l+(b===start?HAZ_EDGE+80:HAZ_EDGE),i=0;x<=b.r-HAZ_EDGE;i++){
+   out.push({id:`${kind}:${b.key}:${i}`,kind,icon,bar:b,x0:x,x,y:kind==='fly'?b.y-22:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
+   x+=HAZ_GAP+(i*37+Math.round(b.l))%3*40;}}
+ // Past MAX_HAZ, an even pick along the whole course, so the far end is not left empty.
+ return out.length<=MAX_HAZ?out:Array.from({length:MAX_HAZ},(_,k)=>out[Math.floor((k+.5)*out.length/MAX_HAZ)]);
+}
 export function placeFoes(c,{boss=null}={}){
  const out=[],fails=c.bars.filter(b=>b.tone==='fail'&&b.r-b.l>=48&&b!==c.path[0]);
  fails.filter(b=>b.kind!=='advisor'&&b.kind!=='rabbit').slice(0,MAX_BUGS).forEach((b,i)=>{const kind=FAIL_FOES[i%FAIL_FOES.length];
   out.push({id:`${kind}:${b.key}`,kind,bar:b,x:(b.l+b.r)/2,y:kind==='bat'?b.y-BAT_SWOOP:b.y,dir:i%2?-1:1,t:i*.7,alive:true});});
  for(const b of fails.filter(b=>b.kind==='rabbit'))out.push({id:`rabbit:${b.key}`,kind:'rabbit',bar:b,x:(b.l+b.r)/2,y:b.y,dir:-1,t:0,alive:true});
  fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES).forEach((b,i)=>{const kind=ADVISOR_FOES[i%ADVISOR_FOES.length];
-  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:false,alive:true});});
+  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:kind==='spike',alive:true});});
+ out.push(...placeHazards(c));
  const trouble=c.bars.some(b=>b.tone==='fail')||boss?.titles?.length;
  if(trouble&&c.goal){const titles=boss?.titles?.length?boss.titles:['Failing check'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length));
   const home=Math.max(c.goal.l+FOE_W.dragon/2,c.end-70);
@@ -168,6 +183,10 @@ const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1
 export function stepFoes(foes,dt,p){
  for(const f of [...foes]){if(!f.alive)continue;
   if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
+  else if(f.kind==='roll'){f.x+=f.dir*ROLL_SPEED*dt;const lo=Math.max(f.bar.l+10,f.x0-ROLL_SPAN),hi=Math.min(f.bar.r-10,f.x0+ROLL_SPAN);if(f.x>hi){f.x=hi;f.dir=-1;}else if(f.x<lo){f.x=lo;f.dir=1;}}
+  else if(f.kind==='fly'){f.t=(f.t+dt)%FLY_EVERY;const k=f.t*FLY_SPEED/(2*FLY_SPAN);f.on=k<1;f.dir=-1;f.x=f.x0+FLY_SPAN-k*2*FLY_SPAN;}
+  else if(f.kind==='drop'){f.t=(f.t+dt)%DROP_EVERY;const top=Math.max(18,f.bar.y-DROP_H),fall=f.t-DROP_WARN;f.warn=fall<0;f.on=fall>=0&&fall<DROP_FALL+DROP_REST;
+   f.y=f.warn?top:Math.min(f.bar.y,top+(f.bar.y-top)*Math.min(1,fall/DROP_FALL)**2);}
   else if(f.kind==='bat'){pace(f,SPEED.bat,dt);f.t+=dt;f.y=f.bar.y-BAT_SWOOP+Math.sin(f.t*2.4)*BAT_SWOOP*.9;}
   else if(f.kind==='jet'){f.t=(f.t+dt)%JET_EVERY;f.on=f.t<JET_ON;}
   else if(f.kind==='rabbit'){f.t=(f.t+dt)%RABBIT_EVERY;const k=f.t/RABBIT_EVERY,hop=k<.45?Math.sin(k/.45*Math.PI):0;
@@ -185,7 +204,7 @@ export function stepFoes(foes,dt,p){
 // A flame jet between bursts is safe to cross.
 export function touchFoes(p,foes){
  const cat={l:p.x-CAT_W/2+4,r:p.x+CAT_W/2-4,t:p.y-CAT_H+4,b:p.y};
- for(const f of foes){if(!f.alive||f.kind==='dragon'&&f.hurt>0||f.kind==='jet'&&!f.on)continue;const o=box(f);
+ for(const f of foes){if(!f.alive||f.kind==='dragon'&&f.hurt>0||f.on===false)continue;const o=box(f);
   if(cat.r<o.l||cat.l>o.r||cat.b<o.t||cat.t>o.b)continue;
   const top=p.vy>0&&cat.b-o.t<=STOMP&&SQUASH.includes(f.kind);
   return {foe:f,hit:top?'stomp':'hurt'};}
@@ -209,7 +228,7 @@ export function throwYarn(p,n=0){const dir=p.face||1;return {id:`yarn:${n}`,kind
 export function stepYarn(balls,dt,foes){
  const hits=[];
  for(const y of balls){if(!y.alive)continue;y.vy+=YARN_G*dt;y.x+=y.vx*dt;y.y+=y.vy*dt;y.life-=dt;if(y.life<=0){y.alive=false;continue;}
-  for(const f of foes){if(!f.alive||!(SQUASH.includes(f.kind)||f.kind==='fire')||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
+  for(const f of foes){if(!f.alive||f.on===false||!(SQUASH.includes(f.kind)||f.kind==='fire')||f.kind==='dragon'&&f.hurt>0)continue;const o=box(f);
    if(y.x<o.l-YARN_R||y.x>o.r+YARN_R||y.y<o.t-YARN_R||y.y>o.b+YARN_R)continue;y.alive=false;hits.push({foe:f,points:hitFoe(f)});break;}}
  for(let i=balls.length-1;i>=0;i--)if(!balls[i].alive)balls.splice(i,1);
  return hits;

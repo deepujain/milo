@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached,keepFoes}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,throwYarn,stepYarn,placeFlags,flagReached,keepFoes,HAZARD}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -835,12 +835,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(String(f.title||'').slice(0,42))}</small>`:'';
-  return `<i class="tl-foe ${f.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span>${FOE_FACE[f.kind]}</span>${extra}</i>`;}
+  return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span>${f.icon||FOE_FACE[f.kind]}</span>${extra}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
    e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
-   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.kind==='jet')e.classList.toggle('on',f.on);
+   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
    if(f.kind==='dragon'){e.classList.toggle('hurt',f.hurt>0);const hp=e.querySelector('.tl-boss-hp');if(hp)hp.textContent='\u2665'.repeat(Math.max(0,f.hp));}}
   for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();
   for(const y of g.balls){let e=track.querySelector(`[data-yarn="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-yarn" data-yarn="${esc(y.id)}" aria-hidden="true"></i>`);e=track.lastElementChild;}
@@ -853,8 +853,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
  const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',dragon:'\u{1F409}'};
- function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon');
-  return Object.keys(FOE_ICON).filter(n).map(k=>`<span>${FOE_ICON[k]}<b>${k==='dragon'?'\u2665'.repeat(d.max):`\u00D7${n(k)}`}</b></span>`).join('');}
+ function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon'),obs=new Map();
+  for(const f of foes)if(f.icon)obs.set(f.icon,(obs.get(f.icon)||0)+1);
+  const fails=Object.keys(FOE_ICON).filter(k=>k!=='dragon'&&n(k)).map(k=>`<span>${FOE_ICON[k]}<b>\u00D7${n(k)}</b></span>`);
+  return [...fails,...[...obs].map(([i,c])=>`<span>${i}<b>\u00D7${c}</b></span>`),d?`<span>${FOE_ICON.dragon}<b>${'\u2665'.repeat(d.max)}</b></span>`:''].join('');}
  const kbd=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join('');
  function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span>${g.foes?.some(f=>f.kind==='dragon')?`<span>${kbd('X')}yarn</span>`:''}</div><p class="gc-go">Press Space</p>`);}
  function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}

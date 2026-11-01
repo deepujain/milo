@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,throwYarn,stepYarn,placeFlags,flagReached,keepFoes,BOSS_MIN,BOSS_MAX,FOE_H,YARN_PILE,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {buildCourse,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,throwYarn,stepYarn,placeFlags,flagReached,keepFoes,placeHazards,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,YARN_PILE,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -118,4 +118,18 @@ test('as the live timeline grows the dragon moves with the bowl, keeping its liv
  assert.equal(d2.bar.key,grown.goal.key,'over the new bowl');assert.ok(d2.home>d.home);assert.equal(d2.hp,1);
  assert.equal(after.find(f=>f.kind==='bug').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
  assert.match(readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
+});
+
+test('long waits are not empty running: long passed bars get obstacles themed by what they were, spread over the course', ()=>{
+ const kinds=['ci','images','agent','advisor','rabbit','e2e'];
+ const c=course(kinds.map((k,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:k}))),hz=placeHazards(c);
+ for(const k of kinds.filter(k=>c.bars.find(b=>b.kind===k)!==c.goal))assert.ok(hz.some(f=>f.bar.kind===k&&f.kind===HAZARD[k][0]&&f.icon===HAZARD[k][1]),k);
+ assert.ok(!hz.some(f=>f.bar===c.goal),'the dragon\'s bar is left to the dragon');assert.ok(hz.every(f=>f.x0>=f.bar.l+100&&f.x0<=f.bar.r-100),'never at a bar\'s ends');
+ assert.deepEqual(placeHazards(course(segs)),[],'short bars stay clear');
+ const huge=course(Array.from({length:80},(_,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:'ci'}))),many=placeHazards(huge);
+ assert.equal(many.length,MAX_HAZ);assert.ok(many.at(-1).x>huge.bars.at(-1).l*.9,'capped, but still reaching the far end');
+ const fly=hz.find(f=>f.kind==='fly'),drop=hz.find(f=>f.kind==='drop'),seenF=new Set(),seenD=new Set();
+ for(let i=0;i<60;i++){stepFoes([fly,drop],.1,null);seenF.add(fly.on);seenD.add(drop.warn?'warn':drop.on?'on':'off');}
+ assert.deepEqual([...seenF].sort(),[false,true],'a flier comes across, then a pause');assert.deepEqual([...seenD].sort(),['off','on','warn'],'a dropper warns, falls, then goes');
+ assert.equal(touchFoes({x:drop.x,y:drop.bar.y,vx:0,vy:0},[{...drop,warn:true,on:false}]),null,'its warning does not hurt');
 });
