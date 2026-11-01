@@ -117,7 +117,7 @@ test('the PR Advisor station shows a lane per specialist saying what it found, s
   assert.match(css,/\.jl-lane\.has-slots small\{display:none\}/,'the slots replace the chip, so nothing is added below a lane to run into the next');
   assert.doesNotMatch(css,/has-slots:not\(\.on\) \.jl-slots/,'they show from the moment the lanes open');
   assert.doesNotMatch(css,/jl-lane-says/);
-  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?370:210,W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
+  assert.match(app,/const room=cats\.some\(c=>c\.slots\?\.length\)\?370:laneRoom\(cats\),W=[^;]*frac=step===JL_STEP\?jlFrac\(station\):station\*step\/100,right=W\*\(1-frac\)-room/,'the room is measured from where the island really sits');
   assert.match(css,/\.jl-island-pill\{[^}]*width:calc\(var\(--room,210px\) \+ 66px \+ var\(--tw,300px\)\)/,'the island pill grows with the room its labels take');
   assert.match(app,/else if\(gate\?\.tally\?\.e2e>0&&!blocking&&gate\.state==='failed'\)\{subs\[JS\.review\]=`no findings · \$\{plural\(gate\.tally\.e2e,'E2E ask'\)\} unresolved`;subTones\[JS\.review\]='fail';\}/,'the station never reads passed while its gate is red');
 });

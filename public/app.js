@@ -3178,6 +3178,13 @@ function islandLabel(cur,st,final=false){
  el.classList.add("where");sub.textContent=finished?st.prev.text:`${st.count}/${st.total} ${st.cats.every(c=>String(c.id).startsWith('dispatch-'))?'running':'checking'}`;
  if(finished&&st.prev.cls)sub.classList.add(st.prev.cls);
 }
+// Room for the lane labels: the longest name with its note, so a long E2E job name stays inside the island.
+function laneRoom(cats){
+ const ctx=laneRoom.ctx||(laneRoom.ctx=document.createElement('canvas').getContext('2d')),family=getComputedStyle(document.body).fontFamily;
+ const width=(text,font)=>{ctx.font=`${font} ${family}`;return ctx.measureText(text).width;};
+ const need=c=>{const note=[c.where,c.mins||c.note].filter(Boolean).join(' · ');return width(`${c.area?`${c.area} `:''}${c.label||''}`,'620 12px')+(note?6+width(note,'500 11px'):0);};
+ return Math.round(Math.min(340,Math.max(210,...cats.map(need))+24));
+}
 // Lane bars, dots, counts and the station label at the island's current point in the timeline.
 // The lane gem's rounded tip sits LANE_TIP px from its centre; lanes end there and a finished dot parks with its edge on it.
 const LANE_TIP=16,LANE_DOT_R=6,LANE_START=8;
@@ -3252,7 +3259,7 @@ function jlIsland(root,cats,{speed=1,num="",station=JS.ci,step=JL_STEP}={}){
  Object.assign(root.querySelector(".jl-island").style,{left:`${station*step}%`,top:`${JL_Y+ISLAND.top}px`});
  const lane=jlRoot(root),timers=lane.islandTimers,gates=cats.every(c=>c.gate),T=islandTimes(speed,gates);
  // The lanes run from the station to each gem, leaving room for its label after it; near the right edge they run left.
- const room=cats.some(c=>c.slots?.length)?370:210,W=root.querySelector(".jl-inner")?.clientWidth||900,frac=step===JL_STEP?jlFrac(station):station*step/100,right=W*(1-frac)-room,left=W*frac-room,flip=right<200&&left>right;
+ const room=cats.some(c=>c.slots?.length)?370:laneRoom(cats),W=root.querySelector(".jl-inner")?.clientWidth||900,frac=step===JL_STEP?jlFrac(station):station*step/100,right=W*(1-frac)-room,left=W*frac-room,flip=right<200&&left>right;
  const tw=Math.round(Math.max(120,Math.min(320,flip?left:right)));
  const running=cats.some(c=>c.state==="run"),{total}=laneTally(cats),t=laneTone(cats);
  const st=lane.island={running,cats,room,num:String(num),id:`${num}:${station}`,station,step,flip,phase:"open",tau:0,tw,count:0,total,key:`${root.dataset.key||"guide"}:${num}:${station}`,
