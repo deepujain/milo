@@ -139,20 +139,23 @@ export const camera=(x,viewW,width,inset=0)=>Math.max(0,Math.min(Math.max(0,widt
    with a dragon hovering over the bowl at its last repair round, breathing fire named after that round's findings; it
    takes one hit per finding, at least two and at most six, from a stomp or a yarn ball, and the bowl only counts once
    it is beaten. */
-export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18,roll:20,fly:22,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14,roll:20,fly:16,drop:20};
+export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,dragon:54,fire:18,roll:20,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,dragon:40,fire:14,roll:16,drop:20};
 export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={bug:40,bat:55,crab:95};
-export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
-export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon','roll','fly'];
+export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_MIN=2,BOSS_MAX=6,MAX_BUGS=8,MAX_SPIKES=12;
+export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','dragon','roll'];
 /* The long stretches a PR spent waiting are not empty running: every long bar that passed gets an obstacle every few
-   hundred px, themed by what the bar was. Rollers go back and forth on the bar (jump them or stomp them), fliers cross
-   at head height (time the jump), droppers show where they will land and then fall from above (step aside). */
-export const HAZARD={ci:['roll','\u2699\uFE0F'],agent:['roll','\u{1F527}'],e2e:['fly','\u{1F680}'],rabbit:['fly','\u{1F41D}'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4DC}']};
-export const HAZ_MIN=240,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,FLY_SPAN=110,FLY_SPEED=150,FLY_EVERY=3.2,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
+   hundred px, from the work the bar stands for. On CI and repair bars, code that goes wrong rolls back and forth (null,
+   NaN, TODO...): jump it or stomp it. On E2E bars a computer mouse scurries about for the cat to catch. Review comments
+   drop on the PR Advisor and CodeRabbit bars and container images on the Images bars: each shows where it will land,
+   then falls (step aside). Nothing flies in on its own; what flies comes from the dragon. */
+export const HAZARD={ci:['roll',['null','NaN','undefined','404']],agent:['roll',['TODO','FIXME']],e2e:['roll','\u{1F5B1}\uFE0F'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4AC}'],rabbit:['drop','\u{1F4AC}']};
+export const HAZ_MIN=240,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
 export function placeHazards(c){
  const out=[],start=c.path[0];
- for(const b of c.bars){const [kind,icon]=HAZARD[b.kind]||['roll','\u26BD'];if(b.tone==='fail'||b===c.goal||b.r-b.l<HAZ_MIN)continue;
+ for(const b of c.bars){const [kind,look]=HAZARD[b.kind]||HAZARD.ci;if(b.tone==='fail'||b===c.goal||b.r-b.l<HAZ_MIN)continue;
   for(let x=b.l+(b===start?HAZ_EDGE+80:HAZ_EDGE),i=0;x<=b.r-HAZ_EDGE;i++){
-   out.push({id:`${kind}:${b.key}:${i}`,kind,icon,bar:b,x0:x,x,y:kind==='fly'?b.y-22:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
+   const word=Array.isArray(look)?look[(i+Math.round(b.l/97))%look.length]:null;
+   out.push({id:`${kind}:${b.key}:${i}`,kind,icon:word||look,word:Boolean(word),bar:b,x0:x,x,y:b.y,dir:i%2?-1:1,t:(i*.83+b.l*.001)%3,on:kind==='roll',alive:true});
    x+=HAZ_GAP+(i*37+Math.round(b.l))%3*40;}}
  // Past MAX_HAZ, an even pick along the whole course, so the far end is not left empty.
  return out.length<=MAX_HAZ?out:Array.from({length:MAX_HAZ},(_,k)=>out[Math.floor((k+.5)*out.length/MAX_HAZ)]);
@@ -179,12 +182,12 @@ export function keepFoes(next,prev=[]){
 }
 const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b:f.y});
 const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}};
-// One step of every foe; a dragon's new fireballs are added to the list, aimed at the cat's height.
-export function stepFoes(foes,dt,p){
+// One step of every foe; a dragon's new fireballs are added to the list, aimed at the cat's height. Near it, it breathes
+// them from its mouth; from far away (view: how wide the view is) they fly in from the right edge, at head height.
+export function stepFoes(foes,dt,p,{view=0}={}){
  for(const f of [...foes]){if(!f.alive)continue;
   if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
   else if(f.kind==='roll'){f.x+=f.dir*ROLL_SPEED*dt;const lo=Math.max(f.bar.l+10,f.x0-ROLL_SPAN),hi=Math.min(f.bar.r-10,f.x0+ROLL_SPAN);if(f.x>hi){f.x=hi;f.dir=-1;}else if(f.x<lo){f.x=lo;f.dir=1;}}
-  else if(f.kind==='fly'){f.t=(f.t+dt)%FLY_EVERY;const k=f.t*FLY_SPEED/(2*FLY_SPAN);f.on=k<1;f.dir=-1;f.x=f.x0+FLY_SPAN-k*2*FLY_SPAN;}
   else if(f.kind==='drop'){f.t=(f.t+dt)%DROP_EVERY;const top=Math.max(18,f.bar.y-DROP_H),fall=f.t-DROP_WARN;f.warn=fall<0;f.on=fall>=0&&fall<DROP_FALL+DROP_REST;
    f.y=f.warn?top:Math.min(f.bar.y,top+(f.bar.y-top)*Math.min(1,fall/DROP_FALL)**2);}
   else if(f.kind==='bat'){pace(f,SPEED.bat,dt);f.t+=dt;f.y=f.bar.y-BAT_SWOOP+Math.sin(f.t*2.4)*BAT_SWOOP*.9;}
@@ -193,8 +196,10 @@ export function stepFoes(foes,dt,p){
    if(k<.45)f.x=Math.max(f.bar.l+10,Math.min(f.bar.r-10,f.x+f.dir*60*dt));else if(k>.95&&(f.x<=f.bar.l+10||f.x>=f.bar.r-10||Math.random()<.3))f.dir=-f.dir;
    f.y=f.bar.y-hop*RABBIT_HOP;}
   else if(f.kind==='dragon'){f.hurt=Math.max(0,f.hurt-dt);f.phase=(f.phase||0)+dt;f.x=f.home+Math.sin(f.phase*.9)*40;f.y=f.bar.y-52+Math.sin(f.phase*2.1)*6;
-   f.cool-=dt;if(f.cool<=0&&p&&Math.abs(p.x-f.x)<520){f.cool=FIRE_EVERY;const dir=p.x<f.x?-1:1,title=f.titles[f.fired++%f.titles.length];
-    foes.push({id:`fire:${f.fired}`,kind:'fire',x:f.x+dir*FOE_W.dragon/2,y:Math.max(f.y-6,Math.min(f.bar.y-4,p.y-6)),vx:dir*FIRE_SPEED,life:4,title,alive:true});}}
+   f.cool-=dt;if(f.cool<=0&&p){const near=Math.abs(p.x-f.x)<NEAR,edge=p.x+view*.6+30;
+    if(near||view&&edge<f.x){const dir=p.x<f.x?-1:1,title=f.titles[f.fired++%f.titles.length];f.cool=near?FIRE_EVERY:FAR_EVERY;
+     foes.push(near?{id:`fire:${f.fired}`,kind:'fire',x:f.x+dir*FOE_W.dragon/2,y:Math.max(f.y-6,Math.min(f.bar.y-4,p.y-6)),vx:dir*FIRE_SPEED,life:4,title,alive:true}
+      :{id:`fire:${f.fired}`,kind:'fire',x:edge,y:p.y-22,vx:-FAR_SPEED,life:(view+60)/FAR_SPEED,title,alive:true});}}}
   else if(f.kind==='fire'){f.x+=f.vx*dt;f.life-=dt;if(f.life<=0)f.alive=false;}
  }
  for(let i=foes.length-1;i>=0;i--)if(!foes[i].alive&&foes[i].kind==='fire')foes.splice(i,1);

@@ -835,7 +835,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   const extra=f.kind==='dragon'?`<b class="tl-boss-hp" aria-label="${f.hp} of ${f.max}">${'\u2665'.repeat(f.hp)}</b><small>${esc(f.name)}</small>`:f.kind==='fire'?`<small>${esc(String(f.title||'').slice(0,42))}</small>`:'';
-  return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span>${f.icon||FOE_FACE[f.kind]}</span>${extra}</i>`;}
+  return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${f.icon||FOE_FACE[f.kind]}</span>`}${extra}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
@@ -854,9 +854,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
  const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',dragon:'\u{1F409}'};
  function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='dragon'),obs=new Map();
-  for(const f of foes)if(f.icon)obs.set(f.icon,(obs.get(f.icon)||0)+1);
+  for(const f of foes)if(f.icon){const k=f.word?'<code>null</code>':f.icon;obs.set(k,(obs.get(k)||0)+1);}
   const fails=Object.keys(FOE_ICON).filter(k=>k!=='dragon'&&n(k)).map(k=>`<span>${FOE_ICON[k]}<b>\u00D7${n(k)}</b></span>`);
   return [...fails,...[...obs].map(([i,c])=>`<span>${i}<b>\u00D7${c}</b></span>`),d?`<span>${FOE_ICON.dragon}<b>${'\u2665'.repeat(d.max)}</b></span>`:''].join('');}
+ const beatSay=f=>f.word?`Fixed ${f.icon}!`:f.bar?.kind==='e2e'&&f.icon?'Caught the mouse!':f.kind==='rabbit'?'Got the rabbit!':'Squashed!';
  const kbd=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join('');
  function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span>${g.foes?.some(f=>f.kind==='dragon')?`<span>${kbd('X')}yarn</span>`:''}</div><p class="gc-go">Press Space</p>`);}
  function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}
@@ -899,10 +900,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
     else if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
    if(keys.throw){keys.throw=false;if(g.yarn>0&&throwYarn){g.yarn--;g.balls.push(throwYarn(g.p,++g.thrown));voice.call('chirp');}else caption(bossLeft?.(g.foes||[])?'No yarn yet. Find the pile!':'No yarn',900);}
    if(g.balls.length&&stepYarn)for(const h of stepYarn(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
-    caption(f.kind==='dragon'?f.alive?`${f.hp} to go!`:'Dragon defeated!':f.kind==='fire'?'Put it out!':'Got it!',f.kind==='dragon'&&!f.alive?2200:800);}
-   if(g.foes?.length||g.balls.length){stepFoes(g.foes,dt,g.p);const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
+    caption(f.kind==='dragon'?f.alive?`${f.hp} to go!`:'Dragon defeated!':f.kind==='fire'?'Put it out!':beatSay(f),f.kind==='dragon'&&!f.alive?2200:800);}
+   if(g.foes?.length||g.balls.length){stepFoes(g.foes,dt,g.p,{view:view.clientWidth-lw});const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
     if(hit?.hit==='stomp'){const f=hit.foe;g.score+=stomp(g.p,f);voice.call('chirp');
-     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(f.kind==='rabbit'?'Got the rabbit!':'Squashed!',800);}
+     if(f.kind==='dragon')caption(f.alive?`${f.hp} to go!`:'Dragon defeated!',f.alive?900:2200);else caption(beatSay(f),800);}
     else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='fire'?String(hit.foe.title||'Ouch!').slice(0,60):hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'?'Too hot!':'Ouch!',1400);loseLife();}
     paintFoes();}
    if(g.respawn||g.card){}

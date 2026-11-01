@@ -2268,13 +2268,16 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-food.heart::before{content:'\2665';color:#e0457b;font-size:20px;filter:drop-shadow(0 0 4px rgb(224 69 123/.6))}
 .tl-food.yarn.got,.tl-food.heart.got{transform:translateY(-18px) scale(.3);opacity:0}
 .tl-foe.off{opacity:0}
-.tl-foe.roll>span{font-size:19px;animation:tl-roll .6s linear infinite}.tl-foe.roll.left>span{animation-direction:reverse}
-@keyframes tl-roll{to{rotate:360deg}}
-.tl-foe.fly>span{font-size:19px}.tl-foe.fly.i-e2e>span{rotate:-135deg}
-.tl-foe.drop>span{font-size:19px}
+.tl-foe.roll>span{font-size:19px}
+.tl-foe.roll>code{animation:tl-wobble .5s ease-in-out infinite alternate}
+@keyframes tl-wobble{from{rotate:-6deg}to{rotate:6deg}}
+.tl-foe>code{display:block;padding:1px 5px;border-radius:5px;background:#1e1b4b;color:#fda4af;font:800 10.5px/1.4 ui-monospace,Menlo,monospace;box-shadow:0 2px 0 #0f0c2e;white-space:nowrap}
+.tl-foe.roll.i-e2e>span{scale:-1 1}.tl-foe.roll.i-e2e.left>span{scale:1 1}
+.tl-game-card .gc-foes code{padding:1px 4px;border-radius:4px;background:#0f0c2e;color:#fda4af;font-size:11px;text-shadow:none}
+.tl-foe.drop>span{font-size:19px;filter:drop-shadow(0 0 1px #334155) drop-shadow(0 1px 1px rgb(30 20 50/.4))}
 .tl-foe.drop.warn>span{opacity:.5;animation:gc-blink .3s steps(2,jump-none) infinite}
 .tl-foe.drop.warn::after{content:'';position:absolute;left:50%;top:calc(100% + var(--drop,90px) - 3px);width:20px;height:5px;margin-left:-10px;border-radius:50%;background:rgb(30 20 50/.35)}
-@media (prefers-reduced-motion:reduce){.tl-foe.roll>span{animation:none}}
+@media (prefers-reduced-motion:reduce){.tl-foe.roll>code{animation:none}}
 .tl-foe.dragon>span{font-size:44px;scale:-1 1;animation:tl-dragon-bob 1.2s ease-in-out infinite alternate}
 .tl-foe.dragon.hurt>span{animation:tl-dragon-hurt .15s steps(2) infinite}
 .tl-foe.dragon small,.tl-foe.fire small{order:-1;margin-bottom:2px;padding:1px 6px;border-radius:999px;font:600 10px/1.3 var(--font,system-ui);white-space:nowrap;color:#fff;background:rgb(30 20 50/.78)}

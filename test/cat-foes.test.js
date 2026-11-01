@@ -123,13 +123,24 @@ test('as the live timeline grows the dragon moves with the bowl, keeping its liv
 test('long waits are not empty running: long passed bars get obstacles themed by what they were, spread over the course', ()=>{
  const kinds=['ci','images','agent','advisor','rabbit','e2e'];
  const c=course(kinds.map((k,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:k}))),hz=placeHazards(c);
- for(const k of kinds.filter(k=>c.bars.find(b=>b.kind===k)!==c.goal))assert.ok(hz.some(f=>f.bar.kind===k&&f.kind===HAZARD[k][0]&&f.icon===HAZARD[k][1]),k);
+ for(const k of kinds.filter(k=>c.bars.find(b=>b.kind===k)!==c.goal))assert.ok(hz.some(f=>f.bar.kind===k&&f.kind===HAZARD[k][0]&&[HAZARD[k][1]].flat().includes(f.icon)),k);
  assert.ok(!hz.some(f=>f.bar===c.goal),'the dragon\'s bar is left to the dragon');assert.ok(hz.every(f=>f.x0>=f.bar.l+100&&f.x0<=f.bar.r-100),'never at a bar\'s ends');
  assert.deepEqual(placeHazards(course(segs)),[],'short bars stay clear');
  const huge=course(Array.from({length:80},(_,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:'ci'}))),many=placeHazards(huge);
  assert.equal(many.length,MAX_HAZ);assert.ok(many.at(-1).x>huge.bars.at(-1).l*.9,'capped, but still reaching the far end');
- const fly=hz.find(f=>f.kind==='fly'),drop=hz.find(f=>f.kind==='drop'),seenF=new Set(),seenD=new Set();
- for(let i=0;i<60;i++){stepFoes([fly,drop],.1,null);seenF.add(fly.on);seenD.add(drop.warn?'warn':drop.on?'on':'off');}
- assert.deepEqual([...seenF].sort(),[false,true],'a flier comes across, then a pause');assert.deepEqual([...seenD].sort(),['off','on','warn'],'a dropper warns, falls, then goes');
+ assert.ok(!hz.some(f=>f.kind==='fly'),'nothing flies in on its own');
+ assert.ok(hz.filter(f=>f.bar.kind==='ci').every(f=>f.word&&HAZARD.ci[1].includes(f.icon)),'CI bars roll code that goes wrong');
+ const drop=hz.find(f=>f.kind==='drop'),seenD=new Set();
+ for(let i=0;i<60;i++){stepFoes([drop],.1,null);seenD.add(drop.warn?'warn':drop.on?'on':'off');}
+ assert.deepEqual([...seenD].sort(),['off','on','warn'],'a dropper warns, falls, then goes');
  assert.equal(touchFoes({x:drop.x,y:drop.bar.y,vx:0,vy:0},[{...drop,warn:true,on:false}]),null,'its warning does not hurt');
+});
+
+test('far from the dragon its fire flies in from the right edge of the view at head height, named after a finding', ()=>{
+ const c=course(segs),d=placeFoes(c,{boss:{name:'CI',titles:['Missing test']}}).find(f=>f.kind==='dragon'),cat={x:d.x-2000,y:111,vx:0,vy:0};
+ const foes=[d];for(let i=0;i<40;i++)stepFoes(foes,.1,cat,{view:900});
+ const fire=foes.find(f=>f.kind==='fire');assert.ok(fire,'it fires from afar');assert.equal(fire.title,'Missing test');
+ assert.ok(fire.vx<0&&fire.y===cat.y-22);
+ const none=[placeFoes(c,{boss:{name:'CI',titles:['a']}}).find(f=>f.kind==='dragon')];for(let i=0;i<40;i++)stepFoes(none,.1,{...cat,x:none[0].x-2000});
+ assert.equal(none.length,1,'without the view size it only breathes fire up close');
 });
