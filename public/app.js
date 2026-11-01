@@ -4655,7 +4655,8 @@ function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):headLap(pr,lapsFor(pr));if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  // A landed PR's timeline ends where it landed: nothing runs on past it and the view stops following the clock.
  const endAt=!pr.issue&&landed(pr)?Date.parse(landedAt(pr)):NaN,done=Number.isFinite(endAt);
- const now=done?endAt:Date.now(),laps=d.laps.map(l=>tlHeadRabbit(pr,l)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
+ // A push GitHub delivered late ran its checks after newer pushes, on a head already replaced: they belong to no round.
+ const now=done?endAt:Date.now(),laps=d.laps.map(l=>l.late?{...l,stations:{},spans:{}}:tlHeadRabbit(pr,l)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
  const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...(/^https:\/\/github\.com\//.test(s.url||'')&&{url:s.url}),...extra}:null;};
  // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.

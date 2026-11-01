@@ -343,7 +343,7 @@ test('CodeRabbit reads the same on its station and the timeline: shown once it r
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\[JS\.e2e,JS\.rabbit\]\.includes\(i\)/,'the station shows what CodeRabbit finished on this head before the orb gets there');
   assert.match(app,/const TL_RABBIT=\{fail:'failed',warn:'partial',pass:'passed'\}/);
-  assert.match(app,/laps=d\.laps\.map\(l=>tlHeadRabbit\(pr,l\)\)/,'the head takes CodeRabbit\'s result from its station lanes');
+  assert.match(app,/laps=d\.laps\.map\(l=>l\.late\?\{\.\.\.l,stations:\{\},spans:\{\}\}:tlHeadRabbit\(pr,l\)\)/,'the head takes CodeRabbit\'s result from its station lanes');
   assert.match(app,/k==='rabbit'\?\(l\?\.stations\?\.rabbit==='partial'\?0:l\?\.findings\)/,'a round does not count advice as a CodeRabbit failure');
 });
 

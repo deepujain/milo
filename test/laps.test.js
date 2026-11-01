@@ -143,6 +143,19 @@ test('each push names the author of the commit it ends at, for the yours, teamma
   assert.match(app,/<small>\$\{churnSplit\(d\.laps,connections\.github\?\.login\|\|pr\.author\?\.login\)\}<\/small>/,'the card says whose pushes moved the branch');
 });
 
+test('a push GitHub delivered late keeps its place before the newer pushes, and its late checks are marked', () => {
+  const suite=(c,at)=>({commit:{...c.commit,checkSuites:{nodes:[{createdAt:at}]}}});
+  const node={headRefOid:'h4',commits:{nodes:[
+    suite(commit('h1','2026-10-13T01:00:00Z',{ci:'SUCCESS'}),'2026-10-13T01:05:00Z'),
+    suite(commit('h2','2026-10-13T02:00:00Z',{ci:'SUCCESS'}),'2026-10-13T04:20:00Z'),
+    suite(commit('h3','2026-10-13T03:00:00Z',{ci:'SUCCESS'}),'2026-10-13T04:10:00Z'),
+    suite(commit('h4','2026-10-13T04:30:00Z',{ci:'PENDING'}),'2026-10-13T04:35:00Z')]}};
+  assert.deepEqual(parseLaps(node,since).laps.map(l=>[l.oid,l.at,Boolean(l.late)]),[
+    ['h1','2026-10-13T01:05:00Z',false],['h2','2026-10-13T02:00:00Z',true],['h3','2026-10-13T04:10:00Z',false],['h4','2026-10-13T04:35:00Z',false]]);
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/d\.laps\.map\(l=>l\.late\?\{\.\.\.l,stations:\{\},spans:\{\}\}/,'the timeline draws no checks for a late push');
+});
+
 test('a push has the CodeRabbit findings it started threads for, not the replies its reviews carried', () => {
   const rabbit={login:'coderabbitai'};
   const node={headRefOid:'h2',commits:{nodes:[commit('h1','2026-10-13T01:00:00Z',{ci:'SUCCESS'}),commit('h2','2026-10-13T02:00:00Z',{ci:'SUCCESS'}),commit('h3','2026-10-13T03:00:00Z',{ci:'SUCCESS'})]},
