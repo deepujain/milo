@@ -2683,24 +2683,29 @@ html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 .fr-detail p{margin:6px 0 0;font-size:12px;color:var(--muted)}
 @keyframes fr-in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.fr-stack,.fr-col,.fr-detail{transition:none;animation:none}}
-/* Testing: the window fits the screen without scrolling and is as wide as its pictures. The problem and the comment
-   read down the left; the pictures stack on the right, each as tall as its share of the screen. Open one for full size. */
-dialog.testing-dialog{width:auto;max-width:calc(100vw - 48px)}
-dialog.testing-dialog .modal-body{max-height:calc(100vh - 48px);overflow:hidden;display:flex;flex-direction:column;padding:20px 24px}
+/* Testing: the window fits the screen without scrolling and is exactly as wide as its content. The problem and the
+   comment read down the left; the pictures stack on the right at one shared width, the widest that lets them all fit
+   the screen's height together (--k is the sum of their height-to-width ratios). Open one for full size. */
+dialog.testing-dialog{width:fit-content;max-width:calc(100vw - 48px)}
+dialog.testing-dialog .modal-body{max-height:calc(100vh - 48px);overflow:hidden;display:flex;flex-direction:column;gap:16px;padding:20px 24px}
+dialog.testing-dialog .dialog-head{margin:0;contain:inline-size}
 dialog.testing-dialog .dialog-head,dialog.testing-dialog .dialog-actions{flex:none}
-.testing{min-height:0;display:grid;grid-template-columns:380px auto;gap:20px;align-items:start}
-.testing.no-shots{grid-template-columns:min(640px,calc(100vw - 96px))}
-.testing-text{display:flex;flex-direction:column;gap:14px;min-width:0}
+dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px solid var(--line)}
+.testing{flex:0 1 auto;min-height:0;display:flex;gap:24px;align-items:flex-start}
+.testing-text{flex:none;width:clamp(340px,26vw,500px);display:flex;flex-direction:column;gap:14px;min-height:0;max-height:100%;align-self:stretch}
+/* On a screen too short for the whole comment, only the comment box scrolls; Copy still copies all of it. */
+.testing-comment{flex:0 1 auto;min-height:96px;display:flex;flex-direction:column}
+.testing.no-shots .testing-text{width:min(640px,calc(100vw - 96px))}
 .testing-text>*{margin:0}
-.testing-problem{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
-.testing-problem h3{margin:0 0 4px;font-size:13px;color:var(--muted)}
-.testing-problem p{margin:0;font-size:15px;line-height:1.5;white-space:pre-line}
-.testing-shots{display:grid;gap:12px;min-width:0;justify-items:start}
-.testing-shot{margin:0;display:grid;gap:6px;min-width:0;max-width:100%}
-.testing-shot figcaption{display:flex;align-items:center;gap:10px}
+.testing-problem{border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
+.testing-problem h3{margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.testing-problem p{margin:0;font-size:14px;line-height:1.5;white-space:pre-line}
+.testing-shots{--w:min(calc(100vw - clamp(340px,26vw,500px) - 140px),900px,calc((100vh - 250px - var(--shots,2) * 40px) / var(--k,1.2)));flex:none;width:var(--w);display:flex;flex-direction:column;gap:12px}
+.testing-shot{margin:0;display:flex;flex-direction:column;gap:6px}
+.testing-shot figcaption{display:flex;align-items:center;gap:10px;height:28px}
 .testing-shot figcaption code{color:var(--muted);font-size:12px;margin-right:auto}
 .testing-shot>a{display:block}
-.testing-shot img{display:block;width:auto;max-width:min(100%,calc(100vw - 560px));height:auto;max-height:calc((100vh - 230px) / var(--shots,2) - 40px);border:1px solid var(--line);border-radius:8px}
+.testing-shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 .testing-comment header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.testing-comment h3{margin:0}
-.testing-comment pre{margin:0;white-space:pre-wrap;font:12.5px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.testing-comment h3{margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.testing-comment pre{flex:0 1 auto;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}

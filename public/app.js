@@ -4139,7 +4139,7 @@ function testingLane(pr){
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
 function testingDialog(pr){
  const t=testingCache.get(pr.id)?.data||{images:[],comment:''};
- const fig=f=>`<figure class="testing-shot"><figcaption><b>${esc(f.side?f.side.replace(/^./,c=>c.toUpperCase()):f.name)}</b><code>${esc(f.name)}</code><a class="button ghost small" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}">${icon('download')}Download</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}" loading="lazy"></a></figure>`;
+ const fig=f=>`<figure class="testing-shot"><figcaption><b>${esc(f.side?f.side.replace(/^./,c=>c.toUpperCase()):f.name)}</b><code>${esc(f.name)}</code><a class="button ghost small" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}">${icon('download')}Download</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}"${f.width&&f.height?` style="aspect-ratio:${f.width}/${f.height}"`:''}></a></figure>`;
  return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
  <div class="testing${t.images.length?'':' no-shots'}">
   <div class="testing-text">
@@ -4147,7 +4147,7 @@ function testingDialog(pr){
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
    <p class="hint">Kokoro posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
   </div>
-  ${t.images.length?`<div class="testing-shots" style="--shots:${t.images.length}">${t.images.map(fig).join('')}</div>`:''}
+  ${t.images.length?`<div class="testing-shots" style="--shots:${t.images.length};--k:${t.images.reduce((n,f)=>n+(f.width&&f.height?f.height/f.width:.6),0).toFixed(4)}">${t.images.map(fig).join('')}</div>`:''}
  </div>
  <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
 }
