@@ -2017,7 +2017,8 @@ a.dock-action{text-decoration:none}
 .publish-saved p{margin:4px 0}
 .publish-diff{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .publish-diff code{flex:1 1 260px;overflow-wrap:anywhere;font-size:12px}
-#issue-publish-form .check-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
+#issue-publish-form .check-row,#issue-commit-form .check-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
+#issue-commit-form textarea.field{min-height:180px;resize:vertical;font-family:var(--mono)}
 #issue-publish-form textarea.field{min-height:150px;resize:vertical}
 textarea.direction-box{min-height:220px;resize:vertical}
 .tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}

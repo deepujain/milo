@@ -38,6 +38,12 @@ Do not infer Gateway API's separate AI policy applies here.
 - `AGENTS.md` and the PR template require honest YES/NO AI disclosure and a brief
   description of assistance. Remind the human author that they are responsible
   for all submitted changes and must read `CONTRIBUTING.md`.
+- The community [AI guidance](https://github.com/kubernetes/community/blob/main/contributors/guide/pull-requests.md#ai-guidance)
+  says AI generated commit messages are not allowed. Build and validate the
+  change, leave it uncommitted in its issue worktree, and end the launch with
+  the commit-message handover: report the issue as blocked with the handover
+  field naming that worktree. Commit only with the message the human writes,
+  exactly as written; never draft, suggest or reword one.
 - Commit messages must contain no `@mentions`, `fixes #...` keywords, or
   `Co-authored-by:` trailers. Squash review fixes into the commits they repair;
   do not publish known-incorrect commits followed by fixups. Any future history

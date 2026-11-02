@@ -53,6 +53,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { policyLabels } from './lib/policy.js';
+import {commitMessageProblems} from './public/commit-message.js';
 import { projectSkillPath } from './lib/issue-skills.js';
 import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
 import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlink } from 'node:fs/promises';
@@ -76,13 +77,29 @@ const catVoice = catSpeech({dir:resolve(process.env.KOKORO_VOICE_DIR||join(dataD
 if(stopQueue(store.state.prQueue,'Kokoro restarted before it started.'))store.save();
 // A Launch that committed but did not publish leaves its work in a worktree; the UI hands it to Review & publish.
 async function noteSavedWork(run){
- const claim=savedWorkClaim(run.output);if(!claim)return false;
+ // A commit made with the user's own message is found in the worktree the handover named, whatever the report says.
+ const claim=savedWorkClaim(run.output)||(run.userCommitMessage&&run.commitPath?{commit:'',path:run.commitPath}:null);if(!claim)return false;
  try{
   const head=(await exec('git',['-C',claim.path,'rev-parse','HEAD'],{timeout:10000})).stdout.trim();
-  if(!head.startsWith(claim.commit))return false;
+  if(claim.commit&&!head.startsWith(claim.commit))return false;
+  if(!claim.commit&&(await exec('git',['-C',claim.path,'log','-1','--format=%s'],{timeout:10000})).stdout.trim()!==run.userCommitMessage.split('\n')[0].trim())return false;
   const branch=(await exec('git',['-C',claim.path,'branch','--show-current'],{timeout:10000})).stdout.trim();
   run.savedWork={commit:head.slice(0,12),path:claim.path,branch};return true;
  }catch{return false;}
+}
+/* A launch for a project that forbids AI-written commit messages ends with its validated change uncommitted, waiting
+   for the user to write the message. Reports from before the handover field name it only in the blocked reason. */
+async function noteHandover(run){
+ if(run.issueTask!=='implement'||run.savedWork||run.handover)return false;
+ const repo=String(run.scope?.[0]||''),project=store.state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&!p.branchOf);
+ if(!(project?.policy||[]).some(x=>x.id==='ai-own-commit'))return false;
+ const issues=(run.issueShortlist?.issues||[]).filter(i=>run.issueUrls?.includes(i.url)),asks=i=>i.status==='blocked'&&/commit (?:subject|message)/i.test(i.reason);
+ const issue=issues.find(i=>i.handover)||(issues.length&&issues.every(i=>i.status==='blocked')?issues.find(asks):null);if(!issue)return false;
+ const planned=join(worktreeHome(worktreeBase(),repo),`issue-${issue.number}`),path=issue.handover?.path||(existsSync(planned)?planned:'');
+ const handover={kind:'commit-message',issueUrl:issue.url};
+ if(path)try{const status=(await exec('git',['-C',path,'status','--porcelain'],{timeout:10000})).stdout;
+  Object.assign(handover,{path,branch:(await exec('git',['-C',path,'branch','--show-current'],{timeout:10000})).stdout.trim()||undefined,files:status.split('\n').filter(Boolean).map(l=>l.slice(3)).slice(0,40)});}catch{}
+ run.handover=handover;return true;
 }
 // A saved worktree that moved (git worktree move) is found again by its branch in the project's checkout.
 async function relocateSavedWork(run){
@@ -401,6 +418,8 @@ async function discover() {
     const found = store.state.setup?.needed?[]:(await discoverProjects(kokoroRoot)).filter(p=>!skip.has(p.id));
     store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project}));
     for(const p of store.state.projects)if(!p.branchOf&&p.observedAt)splitCounts(p);
+    // Project policy is known only from here on, so finished launches are checked for a commit-message handover now.
+    for(const r of store.state.runs)if(r.status==='completed'&&!r.abandonedAt)await noteHandover(r);
     store.state.catalog = { root: kokoroRoot, observedAt: new Date().toISOString(), error: null };
   } catch { store.state.catalog = { root: kokoroRoot, error:'Could not read the Kokoro skill library.' }; }
   store.save(); broadcast();
@@ -744,7 +763,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
   if(await relocateSavedWork(previous))store.save();
   const prBody=typeof data.prBody==='string'?data.prBody.trim():'';
   if(prBody.length>8000)throw new Error('Keep the PR description under 8000 characters.');
-  data={...data,command:'launch',issueTask:'implement',issueUrls:previous.issueUrls,prIds:[],publish:true,merge:false,prBody:prBody||undefined};
+  // The user's commit message reaches git exactly as typed, so it is checked here but never changed.
+  const commitMessage=typeof data.commitMessage==='string'?data.commitMessage.replace(/\r\n/g,'\n').replace(/\s+$/,''):'';
+  if(commitMessage){if(previous.handover?.kind!=='commit-message')throw new Error('This launch is not waiting for a commit message.');const problems=commitMessageProblems(commitMessage);if(problems.length)throw new Error(problems.join(' '));}
+  data={...data,command:'launch',issueTask:'implement',issueUrls:previous.issueUrls,prIds:[],publish:commitMessage?data.publish===true:true,merge:false,prBody:prBody||undefined,commitMessage:commitMessage||undefined};
  }
  // Resume continues the stopped launch's own agent conversation, so it keeps what the agent already read and built.
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
@@ -761,7 +783,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Kokoro owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Kokoro work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Kokoro is shutting down.':agentLimitMessage());
- const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitPath:previous&&data.commitMessage&&previous.handover?.path||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
@@ -832,6 +854,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
    }
    if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
+   if(run.userCommitMessage)prompt+=commitMessageBrief(run,spec.publish);
    if(data.continuationMessage)prompt+='\nKOKORO CONTINUATION: '+data.continuationMessage;
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
@@ -899,13 +922,13 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
-   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed)}):cmd;
+   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
    const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement')await noteSavedWork(run);}
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){await noteSavedWork(run);await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(()=>null);
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
@@ -950,8 +973,14 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    pick up from the work on disk and on GitHub rather than from what it remembers having done. */
 function resumeLaunchPrompt(previous){
  const issues=(previous.issueUrls||[]).join(', ');
- return `KOKORO RESUME. Your previous turn on this launch stopped before it finished: ${String(previous.error||'it was stopped').replace(/\s+/g,' ').slice(0,300)}
+ return `KOKORO RESUME. Your previous turn on this launch stopped before it finished: ${String(previous.error||(previous.handover?'it waited for the user to write the commit message':'it was stopped')).replace(/\s+/g,' ').slice(0,300)}
 Continue the same launch for ${issues} with the same permissions and instructions as the first turn. Check the current state first: the worktrees and branches for these issues, git status and commits, and whether a PR for them already exists on GitHub. Do not repeat a step that already completed and do not open a duplicate PR. Then finish the launch as the first turn asked, with the same [KOKORO_STAGE:...] markers, ending with the same report and kokoro-issues and kokoro-prs blocks.`;
+}
+/* The user wrote the commit message a project forbids the agent to write. The agent commits the change it validated
+   with exactly that text, then either publishes or stops with the commit saved, as the user chose. */
+function commitMessageBrief(run,publish){
+ const where=run.commitPath?` in ${run.commitPath}`:'';
+ return `\nUSER-WRITTEN COMMIT MESSAGE: the project forbids AI-written commit messages, and the user wrote the one between the markers below for the change this launch prepared${where}. First confirm the prepared change is still the one you validated; if it is missing or differs, stop and report that instead of committing. Write the message to a file outside the worktree and commit with git commit --cleanup=verbatim -F <file>, adding -s only if the project requires a Signed-off-by line. Do not rewrite, reflow, extend, translate or summarize the message, and add no other trailer. Then check that git log -1 --format=%B is the message, plus that sign-off if added. ${publish?'Then continue the launch as the first turn asked: push the branch and open the PR.':`Do not push or open a PR: the user publishes separately. Report it as "Committed as <sha> in <worktree path>".`}\n<<<\n${run.userCommitMessage}\n>>>`;
 }
 /* Review activity by others since a Goal round ended: reviews that ask for something, inline comments, and comments
    from people. Your own comments and approvals are not work for the agent. */
@@ -1897,7 +1926,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/timeline-cat.js':'timeline-cat.js','/cat-physics.js':'cat-physics.js','/cat-game.js':'cat-game.js','/cat-voice.js':'cat-voice.js','/cat-3d.js':'cat-3d.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/sounds/meow.m4a':'sounds/meow.m4a' };
+    const files = { '/':'index.html','/app.js':'app.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/timeline-cat.js':'timeline-cat.js','/cat-physics.js':'cat-physics.js','/cat-game.js':'cat-game.js','/cat-voice.js':'cat-voice.js','/cat-3d.js':'cat-3d.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf','/sounds/meow.m4a':'sounds/meow.m4a' };
     if(!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
     // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
     const path=join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
