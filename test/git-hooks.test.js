@@ -193,14 +193,17 @@ test('the Rounds view puts Repair in the middle row and branches each check from
 });
 test('a Launch stage bar ends when the agent pauses after its push and the next round opens a new one', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const pause=/const TURN_PAUSE=[^\n]*\n/.exec(app)[0],fn=/function tlStages\(run,now\)\{[\s\S]*?\n return out;\n\}\n/.exec(app)[0];
-  const tlStages=new Function('ISSUE_STAGE',pause+fn+'return tlStages;')({review:['i','reading the issue'],repair:['c','implementing'],checks:['l','testing locally']});
+  const pause=/const TURN_PAUSE=[^\n]*\n/.exec(app)[0],work=/function noCodeWork\(ps\)\{[\s\S]*?\n/.exec(app)[0]+/ return t\.some[^\n]*\n/.exec(app)[0],fn=/function tlStages\(run,now\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+  const tlStages=new Function('ISSUE_STAGE','JS',pause+work+fn+'return tlStages;')({review:['i','reading the issue'],repair:['c','implementing'],checks:['l','testing locally']},{e2e:'e',ci:'ci'});
   const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
   const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; Kokoro checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
   const segs=tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]);
   assert.deepEqual(segs.slice(-2),[['checks',30,40],['wait',40,100]],'testing locally stops at the pause');
   run.progress.push(p(60,'review','Round 6 of 12: resumed'),p(70,'repair','Fixing again'));
   assert.deepEqual(tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]).slice(-3),[['wait',40,60],['review',60,70],['repair',70,null]]);
+  run.progress.splice(-2,2,p(60,'review','Round 6 of 12: resumed'),p(65,'checks','Reran failed jobs once.'),p(70,'checks','Waiting for the dispatched E2E. The agent is paused; Kokoro checks GitHub'));
+  const last=tlStages(run,100).filter(s=>!s.wait).at(-1);
+  assert.deepEqual([last.a,last.b,last.label,last.station,last.noCode],[60,70,'rerun E2E','e',true],'a turn after the push that only reran E2E is one E2E bar, not repair stages');
 });
 test('when a PR left draft on another day, the marker gives the date', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -213,13 +216,14 @@ test('when a PR left draft on another day, the marker gives the date', () => {
 });
 test('an agent turn that changed no code is named for what it did, and a dispatched E2E keeps its own bar', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /if\(ps\.length&&ps\.every\(p=>p\.stage&&p\.stage!=='repair'\)\)Object\.assign\(s,ps\.some\(p=>\/\^Dispatched \\\[\?E2E\/\.test\(String\(p\.text\|\|''\)\)\)\?\{label:'dispatch E2E',station:JS\.e2e\}:\{label:'checks',station:JS\.ci\}\);/);
-  assert.match(app, /const tip=\(k,r,s\)=>k==='agent'&&s\.label==='hooks'\?[^\n]*?:k==='agent'&&\['dispatch E2E','checks'\]\.includes\(s\.label\)\?`[^`]*no code change/);
+  assert.match(app, /if\(ps\.length&&ps\.every\(p=>p\.stage&&p\.stage!=='repair'\)\)Object\.assign\(s,noCodeWork\(ps\)\);/);
+  assert.match(app, /const row=s\.noCode&&TL_ROWS\.find\(\(\[i\]\)=>i===s\.station\)\?\.\[1\];/,'a turn that changed no code is drawn in the row it worked on, not Repair');
+  assert.match(app, /const tip=\(k,r,s\)=>k==='agent'&&s\.label==='hooks'\?[^\n]*?:s\.noCode\?`[^`]*no code change/);
   const laps = readFileSync(new URL('../lib/laps.js', import.meta.url), 'utf8');
   assert.match(laps, /const e2e=\[\.\.\.\(l\.spans\?\.e2e\|\|\[\]\),\.\.\.\(l\.e2eSpan\|\|\[\]\)\]\.sort/, 'dispatched E2E is not merged into the PR\'s own E2E checks');
   assert.match(app, /const state=\(GATE_STATE\[m\.state\]\|\|'run'\)==='run'&&fail>0\?'fail':GATE_STATE\[m\.state\]\|\|'run';/, 'a failed job fails a run that is still running, on the chip as in the round');
   assert.match(app, /\.map\(s=>s&&s\.open&&e2eOf\(l\)==='failed'\?\{\.\.\.s,tone:'fail'\}:s\)/, 'and on its bar');
-  assert.match(app, /seg\(s,s\.to!=null&&'fail' in s\?s\.fail\?'fail':'pass':TL_TONE\[e2eOf\(l\)\]\|\|'none',\{k:'e2e',oid:l\.oid,label:s\.suite\?'E2E suite':'E2E checks',fill:fillOf\(l,'e2e',s\)\}\)/, 'each E2E bar has its own result and says whether it is the PR\'s checks or the dispatched suite');
+  assert.match(app, /seg\(s,s\.to!=null&&'fail' in s\?s\.fail\?'fail':'pass':TL_TONE\[e2eOf\(l\)\]\|\|'none',\{k:'e2e',oid:l\.oid,label:s\.suite\?s\.attempt>1\?`E2E attempt \$\{s\.attempt\}`:'E2E suite':'E2E checks',\.\.\.\(s\.tests&&\{tests:s\.tests\}\),fill:fillOf\(l,'e2e',s\)\}\)/, 'each E2E bar has its own result and says whether it is the PR\'s checks or the dispatched suite');
 });
 test('a PR whose same failure came back three rounds running is shown as looping, with a way to stop its Goal', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');

@@ -4584,6 +4584,9 @@ const tlClock=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute
 // A moment on another day carries its date, so a PR running past a day does not read yesterday's time as today's.
 const tlWhen=t=>new Date(t).toDateString()===new Date().toDateString()?tlClock(t):`${new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}, ${tlClock(t)}`;
 function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0]-y[0])){const c=out.at(-1);if(c&&a<=c[1])c[1]=Math.max(c[1],b);else out.push([a,b]);}return out;}
+// What a turn that changed no code did, from its messages: it dispatched E2E, reran failed jobs, or only read the checks.
+function noCodeWork(ps){const t=ps.map(p=>String(p.text||''));
+ return t.some(x=>/^Dispatched \[?E2E/.test(x))?{label:'dispatch E2E',station:JS.e2e,noCode:true}:t.some(x=>/\bRer[au]n (?:the )?failed jobs\b/i.test(x))?{label:'rerun E2E',station:JS.e2e,noCode:true}:{label:'read checks',station:JS.ci,noCode:true};}
 // A Goal's agent works, then pauses while Kokoro waits on GitHub at no model cost, then resumes for the next round.
 function tlAgent(pr,now){
  return state.runs.filter(r=>r.kind==='command'&&r.startedAt&&runCoversPR(r,pr)).flatMap(r=>{
@@ -4597,7 +4600,7 @@ function tlAgent(pr,now){
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   // A turn whose stage markers never reached repair changed no code, so it is named for what it did.
   for(const s of out.filter(s=>!s.wait)){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=s.a&&t<(s.b??end);});
-   if(ps.length&&ps.every(p=>p.stage&&p.stage!=='repair'))Object.assign(s,ps.some(p=>/^Dispatched \[?E2E/.test(String(p.text||'')))?{label:'dispatch E2E',station:JS.e2e}:{label:'checks',station:JS.ci});}
+   if(ps.length&&ps.every(p=>p.stage&&p.stage!=='repair'))Object.assign(s,noCodeWork(ps));}
   return out;});
 }
 // A launched issue's agent works locally, one stage after another, before its PR exists; the PR's timeline keeps that start.
@@ -4676,7 +4679,12 @@ function tlStages(run,now){
   if(last?.wait){if(!/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text))continue;last.b=t;}
   if(p.stage)add(p.stage,t);}
  if(out.length&&out.at(-1).b==null)out.at(-1).b=out.at(-1).wait||run.status!=='running'?end:null;
- return out;
+ // A turn after a wait that never reached repair changed no code: one bar named for what it did, not stage bars of a repair.
+ const turns=[[]];for(const s of out){if(s.wait){if(turns.at(-1).length)turns.push([]);}else turns.at(-1).push(s);}
+ return turns.filter(t=>t.length).flatMap((segs,i)=>{
+  if(!i||segs.some(s=>s.stage==='repair'))return segs;
+  const a=segs[0].a,b=segs.at(-1).b,ps=(run.progress||[]).filter(p=>{const x=Date.parse(p.at);return x>=a&&x<(b??end);});
+  return [{a,b,wait:false,r:run,...noCodeWork(ps)}];}).concat(out.filter(s=>s.wait)).sort((x,y)=>x.a-y.a);
 }
 // No purple: the timeline itself sits on a purple wash.
 const TL_AGENT_HUES=[208,184,28,330,46,196];
@@ -4771,7 +4779,7 @@ function jlTimeline(pr,run=null){
   if(!mine||!now&&(k==='e2e'?e2eOf(l):l.stations?.[k])!=='failed'&&!(head&&failing.has(k)))return 0;
   const [n,t]=now||[l.fails?.[k],l.totals?.[k]];
   return n>0&&t>0?Math.min(100,n/t*100):1;};
- const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid,fill:fillOf(l,k,s)})).map(s=>s&&s.open&&l.oid===pr.headRefOid&&failing.has(k)?{...s,tone:'fail'}:s)),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?'E2E suite':'E2E checks',fill:fillOf(l,'e2e',s)})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
+ const hostedOf=l=>[...['ci','images','advisor','rabbit'].flatMap(k=>(l.spans?.[k]||[]).map(s=>seg(s,TL_TONE[l.stations?.[k]]||'none',{k,oid:l.oid,fill:fillOf(l,k,s)})).map(s=>s&&s.open&&l.oid===pr.headRefOid&&failing.has(k)?{...s,tone:'fail'}:s)),...(l.spans?.e2e||[]).map(s=>seg(s,s.to!=null&&'fail' in s?s.fail?'fail':'pass':TL_TONE[e2eOf(l)]||'none',{k:'e2e',oid:l.oid,label:s.suite?s.attempt>1?`E2E attempt ${s.attempt}`:'E2E suite':'E2E checks',...(s.tests&&{tests:s.tests}),fill:fillOf(l,'e2e',s)})).map(s=>s&&s.open&&e2eOf(l)==='failed'?{...s,tone:'fail'}:s)].filter(s=>s&&!(done&&s.a>=endAt)).map(s=>done&&s.b>endAt?{...s,b:endAt}:s);
  const stopOf=(l,segs)=>{const k=['ci','images','advisor','rabbit','e2e'].find(k=>(k==='e2e'?e2eOf(l):l.stations?.[k])==='failed'),at=k&&Math.max(...segs.filter(s=>s.k===k&&!s.open).map(s=>s.b));return k&&Number.isFinite(at)?{k,at,oid:l.oid,label:`${name(k)} failed`}:null;};
 /* One row per repair round: a round starts when an agent starts or resumes on the PR and lasts until the next one. A run
     that ended before any agent started (a wait cut short, a Goal that only stopped) did no work and gets no row. Pushes
@@ -4816,8 +4824,8 @@ function jlTimeline(pr,run=null){
   // A run that ended before its agent started (GitHub unreachable, nothing to screen) did nothing to the PR.
   const none=!s.wait&&!s.r.agentStartedAt&&s.r.status!=='running'&&s.r.issueTask!=='implement';
   // A turn that pushed changed code, whatever its stage markers said.
-  if(['checks','dispatch E2E'].includes(s.label)&&pushTimes.some(t=>t>s.a&&t<=b))s={...s,label:undefined,station:undefined};
-  const tone=s.wait?'wait':none?'warn':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(none?{label:'not started'}:s.label?{label:s.label,station:s.station}:{})};
+  if(s.noCode&&pushTimes.some(t=>t>s.a&&t<=b))s={...s,label:undefined,station:undefined,noCode:false};
+  const tone=s.wait?'wait':none?'warn':s.r.status==='failed'&&!hk?.why?'fail':'agent',seg={a:s.a,b,open,tone,run:s.r,...(none?{label:'not started'}:s.label?{label:s.label,station:s.station,noCode:s.noCode}:{})};
   // Commit and push hooks belong to the commit, not the repair: the repair bar stops where they start, and they run on to the push diamond.
   if(hk&&hk.a-s.a>=30000){const done=hk.b<b||!open;r.cells.agent.push({...seg,b:hk.a,open:false},{a:hk.a,b:hk.b,open:open&&!done,tone:hk.why?'fail':'hooks',run:s.r,label:'hooks',station:JS.commit,why:hk.why});
    if(hk.review){const live=open&&hk.review.b>=b;r.cells.agent.push({a:hk.review.a,b:hk.review.b,open:live,tone:'hooks',run:s.r,label:'local review',station:JS.commit});
@@ -4825,7 +4833,7 @@ function jlTimeline(pr,run=null){
    if(hk.why)r.hookFail={at:hk.b,why:hk.why};if(b-hk.b>=30000)r.cells.agent.push({a:hk.b,b,open,tone:'wrap',run:s.r,label:'wrap-up'});continue;}
   const last=tone==='agent'&&!s.label?Math.max(...pushTimes.filter(t=>t>s.a&&t<b)):-Infinity;
   if(b-last>=30000&&last-s.a>=30000)r.cells.agent.push({...seg,b:last,open:false},{a:last,b,open,tone:'wrap',run:s.r,label:'wrap-up'});
-  else r.cells.agent.push(seg);}
+  else{const row=s.noCode&&TL_ROWS.find(([i])=>i===s.station)?.[1];(row&&r.cells[row]?r.cells[row]:r.cells.agent).push(seg);}}
  // Draft until the PR leaves draft, ready after, and back to draft if it is converted again.
  const ev=[...(d.draft?.events||[])].sort((a,b)=>a.at.localeCompare(b.at));let draft=ev.length?!ev[0].draft:Boolean(d.draft?.isDraft);
  const draftAt=t=>{let v=draft;for(const e of ev)if(Date.parse(e.at)<=t)v=e.draft;return v;};
@@ -4861,7 +4869,7 @@ function jlTimeline(pr,run=null){
  const reported=(r,s)=>{if(!s.run?.report||rows.filter(x=>x.round?.run===s.run).at(-1)!==r||s.open)return '';
   return String(s.run.report).split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/`/g,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').replace(/\s+/g,' ').trim().slice(0,260);};
  const repairTip=(r,s)=>{const why=fixing(r),did=reported(r,s);return `Repair${s.open?' (still running)':s.tone==='fail'?' (failed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${why?`\nFixing: ${why}`:''}${did?`\nDone: ${did}`:''}`;};
- const tip=(k,r,s)=>k==='agent'&&s.label==='hooks'?`Commit and push hooks${s.open?' (still running)':s.why?' (failed, nothing pushed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${s.why?`\n${s.why}`:''}`:k==='agent'&&['dispatch E2E','checks'].includes(s.label)?`${s.label[0].toUpperCase()+s.label.slice(1)} (agent, no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`:k==='agent'&&s.label==='not started'?`Repair did not start, nothing on the PR changed\n${tlClock(s.a)} to ${tlClock(s.b)}${s.run?.error?`\n${s.run.error}`:''}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.run?`\n${s.run.command||''}`:''}`;
+ const tip=(k,r,s)=>k==='agent'&&s.label==='hooks'?`Commit and push hooks${s.open?' (still running)':s.why?' (failed, nothing pushed)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${s.why?`\n${s.why}`:''}`:s.noCode?`Agent: ${s.label} (no code change)${s.open?' (still running)':''}\n${tlClock(s.a)} to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}${k==='e2e'?'\nThe E2E run it started is its own bar in this row.':''}`:k==='agent'&&s.label==='not started'?`Repair did not start, nothing on the PR changed\n${tlClock(s.a)} to ${tlClock(s.b)}${s.run?.error?`\n${s.run.error}`:''}`:k==='agent'&&s.tone!=='wait'?repairTip(r,s):`${k!=='agent'&&s.label||name(k)}${s.oid?` on ${s.oid.slice(0,7)}`:''}: ${s.point?'left draft':TL_WORD[s.tone]||s.tone}${s.open?' (still running)':''}\n${tlClock(s.a)}${s.point?'':` to ${s.open?'now':tlClock(s.b)}, ${tlDur(s.b-s.a)}`}${s.tests?`\n${[s.tests.passed&&`${s.tests.passed} passed`,s.tests.failed&&`${s.tests.failed} failed`,s.tests.running&&`${s.tests.running} running`].filter(Boolean).join(', ')||'no E2E test jobs ran'}${s.tests.failedNames?.length?`\nFailed: ${s.tests.failedNames.join(', ')}`:''}`:''}${s.run?`\n${s.run.command||''}`:''}`;
  // One color per agent, a lighter shade for each later round it ran, so an agent's rounds read as one group.
  const agents=[...new Set(rows.map(r=>r.round?.run).filter(Boolean))],agentNo=run=>agents.indexOf(run)+1;
  const shade=r=>{const run=r.round?.run;return run?rows.filter(x=>x.round?.run===run).indexOf(r):0;};
