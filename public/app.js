@@ -4137,7 +4137,7 @@ function testingFor(pr){
 }
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
- if(!n&&!t?.comment&&!t?.problem)return [];
+ if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once they are, this opens them to view, download or copy.`),info:true}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
