@@ -109,6 +109,28 @@ async function noteHandover(run){
  if(!found.length&&!legacy.length)return false;
  run.handovers=[...legacy,...found].sort((a,b)=>run.issueUrls.indexOf(a.issueUrl)-run.issueUrls.indexOf(b.issueUrl));delete run.handover;return true;
 }
+/* The whole uncommitted change of one waiting handover, so the user writes its commit message from the diff itself.
+   Only a path the run handed over and inside the worktree folder is read; new files count as additions. */
+const DIFF_CAP=400*1024,issueSummaries=new Map();
+async function handoverDiff(run,h){
+ const home=resolve(worktreeBase()),path=resolve(h.path);
+ if(!path.startsWith(home+'/')||!existsSync(path))throw Object.assign(new Error('The worktree for this change is not where the launch left it.'),{status:404});
+ const git=(...a)=>exec('git',['-C',path,'--no-pager',...a],{timeout:20000,maxBuffer:DIFF_CAP*4}).then(x=>x.stdout,e=>{if(typeof e.stdout==='string'&&(e.code===1||e.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER'))return e.stdout;throw e;});
+ let diff=await git('diff','HEAD','--no-color','--no-ext-diff','-M');
+ for(const f of (await git('ls-files','--others','--exclude-standard','-z')).split('\0').filter(Boolean)){if(diff.length>DIFF_CAP)break;diff+=await git('diff','--no-color','--no-ext-diff','--no-index','--','/dev/null',f);}
+ const truncated=diff.length>DIFF_CAP;if(truncated)diff=diff.slice(0,diff.lastIndexOf('\n',DIFF_CAP)+1);
+ const [head,branch]=await Promise.all([git('rev-parse','--short','HEAD'),git('branch','--show-current')]).catch(()=>['','']);
+ return {diff,truncated,head:head.trim(),branch:branch.trim()||h.branch||'',path,summary:await issueSummary(run.scope?.[0],h.issueUrl)};
+}
+// The opening lines of the issue, as plain text: template headings, code, links and markup are left out.
+async function issueSummary(repo,url){
+ const n=Number(String(url).split('/').pop());if(!repo||!n)return '';
+ const hit=issueSummaries.get(url);if(hit&&Date.now()-hit.at<36e5)return hit.text;
+ const raw=await gh(['api',`repos/${repo}/issues/${n}`,'--jq','.body // ""']).catch(()=>null);if(raw===null)return '';
+ const text=String(raw).replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?```/g,'').split('\n').filter(l=>l.trim()&&!/^\s*(#{1,6}\s|[-*]\s*\[[ x]\]|\|)/i.test(l)).join(' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[`*_>]+/g,'').replace(/\s+/g,' ').trim();
+ const two=(text.match(/[^.!?]+[.!?]+(?=\s|$)/g)||[text]).slice(0,2).join(' ').trim(),out=two.length>320?`${two.slice(0,319).trimEnd()}…`:two;
+ issueSummaries.set(url,{at:Date.now(),text:out});return out;
+}
 // A saved worktree that moved (git worktree move) is found again by its branch in the project's checkout.
 async function relocateSavedWork(run){
  const w=run.savedWork;if(!w?.branch)return false;
@@ -1850,6 +1872,11 @@ const server = http.createServer(async(req,res)=>{
         for(const n of part)if(n in read){out[n]=read[n];issueQaCache.set(`${p.repo}#${n}`,{at:Date.now(),qa:read[n]});}
       }
       return json(res,200,out);
+    }
+    if(url.pathname==='/api/handover/diff'&&req.method==='POST'){
+      const data=await body(req),run=store.state.runs.find(r=>r.id===data.run&&r.issueTask==='implement'),h=run&&handoversOf(run).find(x=>x.issueUrl===data.issue&&x.path);
+      if(!h)return json(res,404,{error:'This launch has no change waiting for that issue.'});
+      try{return json(res,200,await handoverDiff(run,h));}catch(e){return json(res,e.status||502,{error:e.status?e.message:`Kokoro could not read the diff. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
     }
     if(url.pathname==='/api/issues/lookup'&&req.method==='POST'){
       const data=await body(req),p=store.state.projects.find(x=>x.id===data.project&&x.provider==='github');

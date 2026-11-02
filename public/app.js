@@ -6,7 +6,7 @@ import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,reques
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
 import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E} from './readiness.js';
 import {publicOnly} from './public-text.js';
-import {commitMessageProblems} from './commit-message.js';
+import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
@@ -1502,11 +1502,12 @@ function issueWorkspace(p){
  const runs=issueRuns(p),work=runs.filter(r=>r.issueTask!=='discover'),busy=issueBlocker(p.repo,'','assess'),block=issueLaunchBlock(p),pickOpen=issuePickOpen(p);
  return `<div class="review-top issue-top ${pickOpen?'':'solo'}"><section class="issue-hero panel">
   <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief and you move forward. Launch then builds and tests it and opens the PR, which continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
+  ${launchTally(work,p)}
  </section>
  ${pickOpen?issuePickPanel(p,busy,block):''}</div>
  ${!work.length&&!pickableIssues(p).length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and research or start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
  ${issueJourney(runs,p)}
- ${issueRunTable(work,p,{key:`${p.id}:launch`,title:'Research and launches',first:false})}
+ ${launchBoard(work,p,{key:`${p.id}:launch`})}
  ${issueDock(p)}`;
 }
 /* ── Issue journey: one issue from triage to its PR, built from the triage, research and launch runs that touched it ── */
@@ -1723,36 +1724,43 @@ function issueRunResult(run){
 // The PRs a launch opened or continued: named by it or linked to its issues, and never one that predates it.
 const launchPRs=(run,p)=>{const told=launchPRNumbers(run);return state.prs.filter(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(told.includes(x.number)||(run.issueUrls||[]).some(u=>issueLink(x,u,p.repo)))&&launchOwnsPR(run,x));};
 const launchPRFor=(run,url,p)=>launchPRs(run,p).find(x=>issueLink(x,url,p.repo)||run.issueUrls?.length===1);
-const issueRef=(run,p)=>(run.issueUrls||[]).map(u=>{const n=u.split('/').pop(),t=state.runs.flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===u)?.title||'';return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${qaTag(p.repo,n)}${t?` <span class="issue-ref-title" title="${esc(t)}">${esc(t)}</span>`:''}`;}).join('<br>');
-const prBadge=pr=>`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${badge(`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,'green')}</a>`;
-/* A launch that handed commit messages to the user lists each of its issues with its own state, so every button names
-   its issue. A launch commits one issue at a time, because each commit continues the same agent conversation. */
-function commitResults(run,p){
- const urls=run.issueUrls||[],issues=run.issueShortlist?.issues||[],waiting=urls.filter(u=>commitHandover(run,u)),num=u=>`#${String(u).split('/').pop()}`;
- const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),busyIssue=busy?.commitIssueUrl?num(busy.commitIssueUrl):'an issue';
- const off=busy?`disabled title="${esc(`Kokoro is committing ${busyIssue}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
- const committed=`<span title="Committed. Publish it from the launch row that holds the commit.">${badge('Committed','green')}</span>`;
- const line=u=>{const i=issues.find(x=>x.url===u),done=commitRunFor(run,u),pr=launchPRFor(run,u,p)||(done&&launchPRFor(done,u,p)),saved=handoversOf(run).some(h=>h.issueUrl===u&&run.savedWork&&run.savedWork.path===h.path);
-  const now=pr?prBadge(pr):commitHandover(run,u)?`<button type="button" class="button small primary" data-do="issueCommit" data-id="${esc(run.id)}" data-issue="${esc(u)}" ${off}>${icon('message')}<span>Write commit message for ${esc(num(u))}</span></button>`
-   :done?done.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>Committing</span>':done.savedWork?committed:`<span title="${esc(done.error||'The commit run ended without a commit.')}">${badge('Not committed','amber')}</span>`
-   :saved?committed
-   :i?.status==='blocked'?`<span title="${esc(i.reason||'')}">${badge('Blocked','amber')}</span>`:badge(i?.status==='ready'?'Ready':'Not checked','muted');
-  return `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(num(u))}</a>${now}</li>`;};
- const head=waiting.length?`${badge('Your turn','blue')}<small class="run-why">Built and checked locally. ${waiting.length>1?`${waiting.length} issues need`:`${esc(num(waiting[0]))} needs`} your commit message. ${esc(p?.name||'This project')} asks for it in your own words.</small>`:'';
- return `${head}<ul class="commit-issues">${urls.map(line).join('')}</ul>${busy&&waiting.length?`<small class="run-why">Kokoro is committing ${esc(busyIssue)} now. The next one can start when it finishes.</small>`:''}`;
+/* Where one issue of a research or launch run stands: a label and tone, a short why, its one next step and how the tab
+   tallies it (you, running, done or blocked). A launch commits one issue at a time, because each commit continues the
+   same agent conversation. */
+function issueLine(run,u,p){
+ const i=(run.issueShortlist?.issues||[]).find(x=>x.url===u),n=String(u).split('/').pop(),why=i?.status==='blocked'?blockedWhy(i,p.repo).why:'';
+ if(run.status==='running')return {label:run.issueTask==='assess'?'Researching':run.userCommitMessage?'Committing':'Launching',running:true,cat:'running'};
+ if(run.issueTask==='assess')return i?.brief&&i.status==='ready'?{label:'Brief ready',tone:'green',note:i.brief.explain,cat:'you'}:i?.status==='blocked'?{label:'Blocked',tone:'amber',note:why,cat:'blocked'}:run.status==='failed'?{label:'Failed',tone:'red',note:run.error,cat:'blocked'}:{label:i?'No brief':'Not checked',tone:'muted',cat:'blocked'};
+ const done=commitRunFor(run,u),pr=launchPRFor(run,u,p)||(done&&launchPRFor(done,u,p));
+ if(pr)return {label:`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,tone:'green',href:pr.url,cat:'done'};
+ if(commitHandover(run,u)){const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),off=busy?`disabled title="${esc(`Kokoro is committing ${busy.commitIssueUrl?'#'+busy.commitIssueUrl.split('/').pop():'another issue'}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
+  return {label:'Your turn',tone:'blue',note:busy?'Waits until the other commit finishes.':'Built and checked. Write the commit message in your own words.',cat:'you',action:`<button type="button" class="button small primary" data-do="issueCommit" data-id="${esc(run.id)}" data-issue="${esc(u)}" aria-label="Write commit message for #${esc(n)}" ${off}>${icon('message')}<span>Write commit message</span></button>`};}
+ if(done)return done.status==='running'?{label:'Committing',running:true,cat:'running'}:done.savedWork?{label:'Committed',tone:'green',note:'Committed with your message. Publish it from its own row.',cat:'done'}:{label:'Not committed',tone:'amber',note:done.error||'The commit run ended without a commit.',cat:'blocked'};
+ const saved=run.savedWork&&!run.abandonedAt&&(run.issueUrls?.length===1||handoversOf(run).some(h=>h.issueUrl===u&&h.path===run.savedWork.path)||String(run.savedWork.path||'').endsWith(`issue-${n}`));
+ if(saved)return {label:'Built',tone:'green',note:'Built and checked locally. Publishing continues in Live.',cat:'you',action:`<button type="button" class="button small" data-do="followLive" data-id="${esc(`issue:${u}`)}">${icon('activity')}<span>Follow in Live</span></button>`};
+ if(run.status==='stopped'||run.status==='interrupted')return {label:'Stopped',tone:'muted',note:run.error,cat:'blocked'};
+ if(run.status==='failed')return {label:'Failed',tone:'red',note:run.error,cat:'blocked'};
+ return i?.status==='blocked'?{label:'Blocked',tone:'amber',note:why,cat:'blocked'}:{label:i?.status==='ready'?'Ready':'Not checked',tone:'muted',note:i?.reason,cat:i?.status==='ready'?'done':'blocked'};
 }
-function launchResult(run,p){
- const prs=launchPRs(run,p);
- if(handoversOf(run).length&&run.status==='completed'&&!run.abandonedAt&&!(run.issueUrls?.length===1&&prs.length))return commitResults(run,p);
- if(prs.length)return prs.map(prBadge).join(' ');
- if(run.status==='running')return '<span class="run-status-running" role="status"><i aria-hidden="true"></i>Launched</span>';
- if(run.savedWork&&!run.abandonedAt)return `<span title="Built and checked locally. Publishing needs your PR description.">${badge('Succeeded','green')}</span>`;
- if(run.status==='stopped'||run.status==='interrupted')return badge('Stopped','muted');
- const checked=run.issueShortlist?.issues||[],why=checked.map(i=>i.reason).filter(Boolean).join('\n')||run.error||'';
- // A launch that finished and judged every issue blocked made a decision; only one that ended on an error failed.
- const blocked=run.status==='completed'&&checked.length&&checked.every(i=>i.status==='blocked'),news=launchNews.get(run.id)?.data;
- const fresh=news?.comments?`<small class="run-why run-news">${icon('message')}${plural(news.comments,'new comment')} from ${news.by.map(l=>'@'+esc(l)).join(', ')} since. Worth a retry.</small>`:'';
- return `${badge(blocked?'Blocked':'Failed',blocked?'amber':'red')}${why?`<small class="run-why" title="${esc(why)}">${esc(clipText(why,170))}</small>`:''}${fresh}`;
+/* A unified diff split by file, each line numbered from its hunk header. Tests and generated files start folded, so the
+   change itself reads first. */
+const DIFF_GENERATED=/(^|\/)(zz_generated[^/]*|[^/]*\.pb(\.gw)?\.go|[^/]*_generated\.\w+|mocks?\.go|mock_[^/]+|go\.sum|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock)$|(^|\/)(vendor|generated|__generated__)\//i;
+const DIFF_TEST=/(^|\/)(tests?|testing|testdata|__tests__|e2e)\/|_test\.\w+$|\.(test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
+function diffFiles(text){
+ return String(text||'').split(/^(?=diff --git )/m).filter(s=>s.startsWith('diff --git ')).map(s=>{
+  const name=(/^\+\+\+ b\/(.+)$/m.exec(s)||/^--- a\/(.+)$/m.exec(s)||/^diff --git a\/.+? b\/(.+)$/m.exec(s)||[])[1]||'file',rows=[];let o=0,n=0,add=0,del=0;
+  for(const t of s.slice(s.search(/^@@/m)<0?s.length:s.search(/^@@/m)).split('\n')){
+   const hunk=/^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(t);
+   if(hunk){o=Number(hunk[1]);n=Number(hunk[2]);rows.push({k:'hunk',t});}else if(t[0]==='+'){add++;rows.push({k:'add',n:n++,t});}else if(t[0]==='-'){del++;rows.push({k:'del',o:o++,t});}else if(t[0]==='\\')rows.push({k:'note',t});else if(t[0]===' ')rows.push({k:'ctx',o:o++,n:n++,t});
+  }
+  const status=/^new file mode/m.test(s)?'New':/^deleted file mode/m.test(s)?'Deleted':/^rename from/m.test(s)?'Renamed':/^Binary files/m.test(s)?'Binary':'';
+  return {name,rows,add,del,status,kind:DIFF_GENERATED.test(name)?'Generated':DIFF_TEST.test(name)?'Test':''};});
+}
+function diffView(d){
+ const files=diffFiles(d.diff);if(!files.length)return '<p class="hint">This worktree has no uncommitted changes.</p>';
+ const count=(a,b)=>`<span class="diff-count"><span class="add">+${a}</span><span class="del">-${b}</span></span>`,all=k=>files.reduce((a,f)=>a+f[k],0);
+ const file=f=>{const cut=f.name.lastIndexOf('/')+1;return `<details class="diff-file" ${f.kind?'':'open'}><summary>${icon('right')}<span class="diff-name" title="${esc(f.name)}"><span class="muted">${esc(f.name.slice(0,cut))}</span>${esc(f.name.slice(cut))}</span>${[f.status,f.kind].filter(Boolean).map(k=>`<span class="diff-tag">${k}</span>`).join('')}${count(f.add,f.del)}</summary><div class="diff-body" tabindex="0" role="region" aria-label="Changes in ${esc(f.name)}"><div class="diff-lines">${f.rows.map(r=>`<div class="dl ${r.k}"><span class="ln">${r.o??''}</span><span class="ln">${r.n??''}</span><code>${esc(r.t)||' '}</code></div>`).join('')}</div></div></details>`;};
+ return `<div class="diff-head"><span>${plural(files.length,'file')} changed ${count(all('add'),all('del'))}</span><span class="toolbar-spacer"></span><button type="button" class="link-button" data-do="diffAll" data-open="1">Expand all</button><button type="button" class="link-button" data-do="diffAll" data-open="0">Collapse all</button></div>${d.truncated?`<p class="diff-cut">${icon('alert')}<span>The diff is longer than 400 KB, so it stops here. Open the worktree in Cursor to read the rest.</span></p>`:''}${files.map(file).join('')}`;
 }
 const clipText=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?`${t.slice(0,n-1)}…`:t;};
 /* A blocked launch is worth retrying once someone has said something new on its issue; a launch that errored or was
@@ -1792,26 +1800,45 @@ function loadQa(){
   api('/api/issues/qa',{project,numbers:[...nums]}).then(put)
    .catch(async()=>{const out={};for(const n of nums)out[n]=await qaOne(project,n);put(out);});}
 }
-/* Triage runs list in the Triage tab; research and launch runs in the Research tab, one row per issue with its PR. */
+/* Triage runs list in the Triage tab, newest first and open. Research and launch runs have their own board below. */
 function issueRunTable(runs,p,{key,title,first}){
  if(!runs.length)return '';
- const launch=key.endsWith(':launch'),showOlder=olderIssueRuns.has(key),keep=launch?Math.max(4,runs.filter(r=>r.status==='running').length):1;
- const shown=showOlder?runs:runs.slice(0,keep),older=runs.length-shown.length;
+ const showOlder=olderIssueRuns.has(key),shown=showOlder?runs:runs.slice(0,1),older=runs.length-shown.length;
+ const canDelete=r=>r.status!=='running'&&r.issueTask==='discover',deletable=runs.filter(canDelete).map(r=>r.id);
+ const step=r=>r.issueTask==='discover'?'Triage issues':esc(ACTIONS[r.action]?.label||r.action);
+ const result=r=>r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r));
+ const menu=(r,i,expanded)=>{const items=[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide details':'Details'}</button>`];
+  if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
+  if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
+  return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));
+  return `<tr class="${expanded?'open':''}"><td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td><td>${result(r)}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="5"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+}
+/* Research and launch runs in the Research tab. Each run is a group with its date, agent and overall state, and each of
+   its issues a line with its own state, checks and next step, so an action always sits beside the issue it is for. */
+const LINE_TALLY=[['you','Need you','blue'],['running','Running','purple'],['done','Done','green'],['blocked','Blocked','amber']];
+// The tab's tally counts each issue once, by its latest run.
+function launchTally(runs,p){
+ const seen=new Set(),count={you:0,running:0,done:0,blocked:0};
+ for(const r of runs)for(const u of r.issueUrls||[])if(!seen.has(u)){seen.add(u);count[issueLine(r,u,p).cat]++;}
+ return seen.size?`<ul class="launch-tally" aria-label="Issues at a glance">${LINE_TALLY.map(([k,label,tone])=>`<li class="tone-${TONES[tone]}${count[k]?'':' is-zero'}"><strong>${count[k]}</strong><span>${label}</span></li>`).join('')}</ul>`:'';
+}
+const gateSum=i=>{if(!i?.gates)return '';const v=Object.values(i.gates),c=k=>v.filter(x=>x===k).length,parts=[['pass','✓','green'],['fail','✕','red'],['unsure','?','amber']].filter(([k])=>c(k));
+ return `<span class="gate-sum" title="${esc(`${c('pass')} of ${v.length} checks pass`)}">${parts.map(([k,m,tone])=>`<b class="tone-${TONES[tone]}"><i aria-hidden="true">${m}</i>${c(k)}</b>`).join('')}<span class="sr-only">${c('pass')} of ${v.length} checks pass</span></span>`;};
+function launchBoard(runs,p,{key}){
+ if(!runs.length)return '';
+ const showOlder=olderIssueRuns.has(key),keep=Math.max(4,runs.filter(r=>r.status==='running').length),shown=showOlder?runs:runs.slice(0,keep),older=runs.length-shown.length;
+ const titles=new Map(state.runs.flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.title).map(i=>[i.url,i.title]));
  // Finished triage and research runs can be deleted; a launch only while no PR or kept work in Live depends on it.
  const canDelete=r=>r.status!=='running'&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt)&&!launchPRs(r,p).length);
  // A finished Research run can be run again on the same issues, one row at a time or every ticked row at once.
  const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=issueBlocker(p.repo,'','assess')||issueLaunchBlock(p);
  const canRelaunch=r=>r.issueTask==='implement'&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
- if(launch)loadLaunchNews(p,shown);
- const tickable=r=>launch&&(canRetry(r)||canDelete(r)),picked=shown.filter(r=>tickable(r)&&retryPicks.has(r.id)),retry=picked.filter(canRetry),drop=picked.filter(canDelete);
- const deletable=launch?[]:runs.filter(canDelete).map(r=>r.id),retryOff=hold?`disabled title="${esc(hold)}"`:'',allOn=shown.filter(tickable);
- const head=launch?`<th class="issue-tick">${allOn.length?`<input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" aria-label="Select every run shown" ${picked.length&&picked.length===allOn.length?'checked':''}>`:''}</th><th>Issue</th><th>Checks</th><th>Result</th><th><span class="sr-only">Actions</span></th>`:'<th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th>',cols=5;
- // Each issue's readiness checks from the run itself; a run still going has none yet.
- const checks=r=>{const own=(r.issueShortlist?.issues||[]).filter(i=>r.issueUrls?.includes(i.url));return own.length?own.map(i=>gateChecks(i,p.repo)).join(''):`<span class="muted gate-none">${r.status==='running'?'Checking…':'Not recorded'}</span>`;};
+ loadLaunchNews(p,shown);
+ const tickable=r=>canRetry(r)||canDelete(r),picked=shown.filter(r=>tickable(r)&&retryPicks.has(r.id)),retry=picked.filter(canRetry),drop=picked.filter(canDelete);
+ const retryOff=hold?`disabled title="${esc(hold)}"`:'',allOn=shown.filter(tickable);
  const bulk=picked.length?`<div class="run-bulk" role="toolbar" aria-label="Selected runs"><span>${plural(picked.length,'run')} selected</span>${retry.length?`<button class="button small" data-do="retryResearch" data-ids="${esc(retry.map(r=>r.id).join(' '))}" ${retryOff}>${icon('refresh')}Retry research on ${plural(new Set(retry.flatMap(r=>r.issueUrls)).size,'issue')}</button>`:''}${drop.length?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(drop.map(r=>r.id).join(' '))}">${icon('trash')}Delete ${plural(drop.length,'run')}</button>`:''}<button class="link-button" data-do="clearRetryPicks">Clear</button></div>`:'';
- const step=r=>r.issueTask==='discover'?'Triage issues':r.issueTask==='assess'?'Research':r.issueTask==='implement'?'Launch':esc(ACTIONS[r.action]?.label||r.action);
- const result=r=>launch&&r.issueTask==='implement'?launchResult(r,p):r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'In progress'}</span>`:launch?(t=>badge(t,/blocked|could not|stopped/i.test(t)?'amber':/ready/i.test(t)?'green':'muted'))(issueRunResult(r)):esc(issueRunResult(r));
- const menu=(r,i,expanded)=>{const items=launch?[]:[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide details':'Details'}</button>`];
+ const menu=(r,expanded)=>{const items=[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide report and log':'Report and log'}</button>`];
   if(canRetry(r))items.push(`<button type="button" role="menuitem" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry research</button>`);
   if(canRelaunch(r)&&canResumeLaunch(r))items.push(`<button type="button" role="menuitem" data-do="resumeLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('play')}Resume launch</button>`);
   if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="retryLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('rocket')}Restart launch</button>`);
@@ -1819,9 +1846,17 @@ function issueRunTable(runs,p,{key,title,first}){
   if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
   if(!items.length)return '';
   return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
- return `<section class="panel issue-run-history ${launch?'issue-launches':''}"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${bulk?`<span class="toolbar-spacer"></span>${bulk}`:''}${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table${launch?' run-table':''}"><thead><tr>${head}</tr></thead><tbody>${shown.map((r,i)=>{const expanded=!launch&&(r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id))),on=tickable(r)&&retryPicks.has(r.id);
-  const lead=launch?`<td class="issue-tick">${tickable(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this run" ${on?'checked':''}>`:''}</td><td class="run-issue"><div class="issue-ref">${issueRef(r,p)}</div><small><span class="run-step step-${esc(r.issueTask)}">${step(r)}</span>${esc(exactTime(r.startedAt))}</small></td><td class="run-checks">${checks(r)}</td>`:`<td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td>`;
-  return `<tr class="${on?'selected':''}${expanded?' open':''}">${lead}<td>${result(r)}${launch&&canRelaunch(r)&&!hold?`<div class="run-recover">${launchRecovery(r.id,canResumeLaunch(r),'button small')}</div>`:''}</td>${launch?'':`<td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td>`}<td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,launch?'older launch':'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ // An issue line: what it is, its checks, where it stands and its one next step. The reasoning opens on request.
+ const line=(r,u,s)=>{const n=u.split('/').pop(),i=(r.issueShortlist?.issues||[]).find(x=>x.url===u),title=titles.get(u)||`Issue #${n}`,k=`lrow-${r.id}-${n}`,open=isOpen(k),more=Boolean(i&&(i.reason||i.brief||i.gates||i.prior?.length));
+  const chip=s.running?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${esc(s.label)}</span>`:s.href?`<a href="${esc(s.href)}" target="_blank" rel="noopener noreferrer">${badge(s.label,s.tone)}</a>`:badge(s.label,s.tone);
+  const detail=open&&more?`<div class="li-more">${i.reason?`<p>${esc(i.reason)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>`:''}${i.gates?`<h5>Checks</h5>${gateChecks(i,p.repo)}`:''}${i.prior?.length?`<h5>Earlier PRs</h5><ul>${i.prior.map(x=>`<li>#${esc(x.number)} ${esc(x.state)}: ${esc(x.fixed||'')}</li>`).join('')}</ul>`:''}</div>`:'';
+  return `<li class="li-line${s.cat==='you'?' needs-you':''}${detail?' open':''}"><div class="li-issue"><span class="li-ref"><a class="li-num" href="${esc(u)}" target="_blank" rel="noopener noreferrer">#${esc(n)}</a>${qaTag(p.repo,n)}</span><span class="li-title" title="${esc(title)}">${esc(title)}</span></div><div class="li-checks">${gateSum(i)}</div><div class="li-state">${chip}${s.note?`<p class="li-note" title="${esc(s.note)}">${esc(s.note)}</p>`:''}</div><div class="li-act">${s.action||''}${more?`<button type="button" class="icon-button small li-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for #${esc(n)}" title="${open?'Hide details':'Details'}">${icon(open?'up':'down')}</button>`:''}</div>${detail}</li>`;};
+ const group=r=>{const urls=r.issueUrls||[],lines=urls.map(u=>issueLine(r,u,p)),c=k=>lines.filter(l=>l.cat===k).length,expanded=expandedIssueRuns.has(r.id),on=tickable(r)&&retryPicks.has(r.id),news=launchNews.get(r.id)?.data,ended=r.status==='failed'?['Failed','red']:['stopped','interrupted'].includes(r.status)?['Stopped','muted']:['Blocked','amber'];
+  const overall=r.status==='running'?`<span class="run-status-running" role="status"><i aria-hidden="true"></i>${r.issueTask==='assess'?'Researching':'Working'}</span>`:c('you')?badge(`${c('you')} ${c('you')===1?'needs':'need'} you`,'blue'):c('done')===lines.length?badge('Done','green'):c('blocked')===lines.length?badge(...ended):badge(`${c('done')} done · ${c('blocked')} blocked`,'muted');
+  const agent=[AGENT_NAMES[r.agent]||r.agent,r.agentModel].filter(Boolean).join(' · ');
+  const fresh=news?.comments?`<p class="lg-news">${icon('message')}${plural(news.comments,'new comment')} from ${news.by.map(l=>'@'+esc(l)).join(', ')} since. Worth a retry.</p>`:'';
+  return `<article class="launch-group${on?' selected':''}"><header class="lg-head"><span class="lg-tick">${tickable(r)?`<input type="checkbox" data-change="pickRetry" value="${esc(r.id)}" aria-label="Select this run" ${on?'checked':''}>`:''}</span><span class="run-step step-${esc(r.issueTask)}">${r.issueTask==='assess'?'Research':r.userCommitMessage?'Commit':'Launch'}</span><span class="lg-meta"><time datetime="${esc(r.startedAt||'')}">${esc(exactTime(r.startedAt))}</time>${agent?`<span>${esc(agent)}</span>`:''}<span>${plural(urls.length,'issue')}</span></span>${overall}<span class="toolbar-spacer"></span>${canRelaunch(r)&&!hold?`<div class="run-recover">${launchRecovery(r.id,canResumeLaunch(r),'button small')}</div>`:''}${menu(r,expanded)}</header>${fresh}<ol class="lg-lines">${urls.map((u,j)=>line(r,u,lines[j])).join('')}</ol>${expanded?`<div class="issue-run-detail lg-detail" id="issue-run-${esc(r.id)}">${issueRunDetails(r,p)}</div>`:''}</article>`;};
+ return `<section class="panel launch-board"><header class="panel-head"><h3>Research and launches</h3><span class="count">${runs.length}</span>${allOn.length?`<label class="lb-all"><input type="checkbox" data-change="pickRetryAll" data-ids="${esc(allOn.map(r=>r.id).join(' '))}" ${picked.length&&picked.length===allOn.length?'checked':''}><span>Select all</span></label>`:''}${bulk?`<span class="toolbar-spacer"></span>${bulk}`:''}</header><div class="launch-groups">${shown.map(group).join('')}</div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older launch')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Where a researched issue stands after the brief: its PR once one exists, otherwise its latest Launch. The row shows the
    badge only; the next step comes from the issue journey's action bar. */
@@ -6214,21 +6249,38 @@ const actions={
  issueCommit:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=(run&&runProjects(run)[0])||project(),waits=run?handoversOf(run):[],h=waits.find(x=>x.issueUrl===t.dataset.issue)||(!t.dataset.issue&&waits[0])||{};
   const issue=(run?.issueShortlist?.issues||[]).find(i=>i.url===h.issueUrl),number=String(h.issueUrl||'').split('/').pop();
-  const diff=h.path?`git -C "${h.path}" diff`:'';
-  // Context for the user's own words: what the launch reported and the line counts, never a drafted message.
-  const brief=issue?.brief||state.runs.find(x=>x.id===run?.planRunId)?.issueShortlist?.issues?.find(i=>i.url===h.issueUrl)?.brief;
+  const diff=h.path?`git -C "${h.path}" diff HEAD`:'',url=h.issueUrl||'';
+  // Context for the user's own words: the issue, what the launch reported and ran, and the diff. Never a drafted message.
+  const brief=issue?.brief||state.runs.find(x=>x.id===run?.planRunId)?.issueShortlist?.issues?.find(i=>i.url===url)?.brief;
   const stat=h.stat||(h.files||[]).map(file=>({file})),counted=stat.filter(s=>s.add!=null),sum=k=>counted.reduce((a,s)=>a+s[k],0);
   const told=[issue?.reason&&['Launch report',issue.reason],brief?.explain&&['Research brief',brief.explain]].filter(Boolean);
-  const files=stat.length?`<ul class="picked-list">${stat.map(s=>`<li class="commit-file"><code>${esc(s.file)}</code>${s.new?'<span class="commit-stat">new file</span>':s.add!=null?`<span class="commit-stat"><span class="add">+${s.add}</span><span class="del">-${s.del}</span></span>`:''}</li>`).join('')}</ul>`:'';
-  const rules=['A subject line of 72 characters or fewer, with no period at the end','One blank line, then a body that says what changed and why','Body lines wrapped at 72 characters','No "Fixes #123" keywords, @mentions, or co-author and assisted-by lines'];
-  openModal(`<form id="issue-commit-form" class="dialog-form" data-run="${esc(t.dataset.id)}" data-issue="${esc(h.issueUrl||'')}" data-resume="${canResumeLaunch(run)}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">Your commit message</h2><p>${esc(p?.name||'This project')} does not allow AI-written commit messages. Kokoro built and checked the change for #${esc(number)}. Write the commit message in your own words; Kokoro commits it exactly as you wrote it.</p></div></header>
-   <section class="dialog-section"><h3>The change</h3><p><a href="${esc(h.issueUrl||'')}" target="_blank" rel="noopener noreferrer">#${esc(number)}</a> ${esc(issue?.title||'')}</p>${h.path?`<div class="publish-saved"><small>Uncommitted work${h.branch?` on <code>${esc(h.branch)}</code>`:''}</small><p class="hint">${esc(h.path)}</p><div class="publish-diff"><code>${esc(diff)}</code><button type="button" class="button ghost small" data-do="copy" data-text="${esc(diff)}">${icon('copy')}Copy</button><a class="button ghost small" href="cursor://file${encodeURI(h.path)}">${icon('external')}Open in Cursor</a></div></div>`:'<p class="hint">The launch report says where the work is; the agent finds it again when you commit.</p>'}</section>
-   ${told.length||files?`<section class="dialog-section"><h3>What Kokoro changed</h3>${counted.length?`<p>${plural(stat.length,'file')}, <span class="commit-stat inline"><span class="add">+${sum('add')}</span><span class="del">-${sum('del')}</span></span> lines</p>`:''}${told.map(([from,text])=>`<p><small class="muted">${from}</small><br>${esc(text)}</p>`).join('')}${files}<p class="hint">This is what Kokoro reported. Read the diff before you write.</p></section>`:''}
-   <section class="dialog-section"><h3>${esc(p?.name||'Project')} commit rules</h3><ul>${rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></section>
-   <label class="field-label" for="commit-message">Commit message, in your own words</label><textarea id="commit-message" name="commitMessage" class="field" rows="9" maxlength="5000" required spellcheck="true" placeholder="Subject line&#10;&#10;What changed and why."></textarea>
-   <label class="check-row"><input type="checkbox" name="publish" value="1"><span>Push and open the PR right after the commit</span></label><p class="hint">Leave it off to look at the commit first. Publishing is then one more click.</p>
-   <p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>${icon('check')}Commit with my message</button></footer></form>`,{label:'dialog-title'});
+  const notes=String(run?.output||'').split(/\n(?=\[KOKORO_STAGE:)/).filter(b=>/^\[KOKORO_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[KOKORO_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+  const shared=(run?.issueUrls||[]).length>1;
+  openModal(`<form id="issue-commit-form" class="commit-sheet" data-run="${esc(t.dataset.id)}" data-issue="${esc(url)}" data-resume="${canResumeLaunch(run)}">
+   <div class="commit-context" tabindex="-1">
+    <header class="commit-title"><p class="commit-eyebrow">${esc(p?.name||'This project')} · Commit message by you</p><h2 id="dialog-title"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">#${esc(number)}</a> ${esc(issue?.title||'')}</h2><p class="commit-summary" data-issue-summary>${icon('book')}<span class="muted">Reading the issue…</span></p></header>
+    <dl class="commit-facts"><div><dt>Branch</dt><dd><code>${esc(h.branch||'unknown')}</code></dd></div><div><dt>Change</dt><dd data-diff-total>${counted.length?`${plural(stat.length,'file')} <span class="diff-count"><span class="add">+${sum('add')}</span><span class="del">-${sum('del')}</span></span>`:plural(stat.length,'file')}</dd></div>${h.path?`<div class="commit-where"><dt>Worktree</dt><dd><code title="${esc(h.path)}">${esc(h.path)}</code><span class="commit-where-do"><button type="button" class="button ghost small" data-do="copy" data-text="${esc(diff)}">${icon('copy')}Copy diff command</button><a class="button ghost small" href="cursor://file${encodeURI(h.path)}">${icon('external')}Open in Cursor</a></span></dd></div>`:''}</dl>
+    ${told.length||issue?.prior?.length?`<section class="commit-block"><h3>What Kokoro changed</h3>${told.map(([from,text])=>`<p><span class="commit-from">${from}</span>${esc(text)}</p>`).join('')}${brief?.checklist?.length?`<ol class="commit-list">${brief.checklist.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`:''}${issue?.prior?.length?`<p><span class="commit-from">Earlier PRs</span>${issue.prior.map(x=>`#${esc(x.number)} ${esc(x.state)}: ${esc(x.fixed||'')}`).join(' · ')}</p>`:''}</section>`:''}
+    ${issue?.gates||notes.length?`<section class="commit-block"><h3>Checks and tests</h3>${issue?.gates?gateChecks(issue,p?.repo||''):''}${notes.length?`<details class="commit-notes"><summary>What the agent recorded while it built and tested · ${notes.length}</summary>${shared?'<p class="hint">These notes cover every issue in this launch.</p>':''}${notes.map(n=>`<p>${esc(n)}</p>`).join('')}</details>`:''}</section>`:''}
+    <section class="commit-block"><h3>Diff</h3><div data-diff>${h.path?'<p class="diff-loading"><span class="spinner tiny" aria-hidden="true"></span> Reading the diff…</p>':'<p class="hint">The launch did not say where the work is, so there is no diff to show.</p>'}</div></section>
+   </div>
+   <aside class="commit-composer">
+    <h3 class="commit-composer-title">Your commit message</h3><p class="hint">${esc(p?.name||'This project')} does not allow AI-written commit messages. Kokoro commits your words exactly as you write them.</p>
+    <label class="sr-only" for="commit-message">Commit message, in your own words</label><textarea id="commit-message" name="commitMessage" class="field commit-text" maxlength="5000" required spellcheck="true" placeholder="Subject line&#10;&#10;What changed and why."></textarea>
+    <p class="commit-meter"><span data-subject-count>Subject 0/72</span></p><ul class="commit-rules" data-rules aria-live="polite"></ul>
+    <label class="check-row"><input type="checkbox" name="publish" value="1"><span>Push and open the PR right after the commit</span></label><p class="hint">Leave it off to look at the commit first. Publishing is then one more click.</p>
+    <p class="error-text" role="alert" data-form-error></p><footer class="commit-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>${icon('check')}Commit with my message</button></footer>
+   </aside></form>`,{kind:'commit-dialog',label:'dialog-title'});
+  const form=document.getElementById('issue-commit-form'),text=form.querySelector('#commit-message');
+  const paint=()=>{const subject=text.value.split('\n')[0]||'',meter=form.querySelector('[data-subject-count]');meter.textContent=`Subject ${subject.length}/72`;meter.classList.toggle('over',subject.length>72);
+   form.querySelector('[data-rules]').innerHTML=commitMessageChecks(text.value).map(c=>`<li class="rule is-${c.state}"><i aria-hidden="true">${c.state==='ok'?'✓':c.state==='bad'?'✕':''}</i><span>${esc(c.label)}</span><span class="sr-only">${c.state==='ok'?'passes':c.state==='bad'?'needs a fix':'not checked yet'}</span></li>`).join('');};
+  text.addEventListener('input',paint);paint();text.focus();
+  if(h.path)api('/api/handover/diff',{run:run.id,issue:url}).then(d=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=diffView(d);
+   const s=form.querySelector('[data-issue-summary]');if(d.summary)s.innerHTML=`${icon('book')}<span>${esc(d.summary)}</span>`;else s.remove();})
+   .catch(e=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=`<p class="error-text">${esc(e.message)}</p>`;form.querySelector('[data-issue-summary]')?.remove();});
+  else form.querySelector('[data-issue-summary]').remove();
  },
+ diffAll:t=>{for(const d of modal.querySelectorAll('.diff-file'))d.open=t.dataset.open==='1';},
  tidyDraft:async t=>{
   const box=document.getElementById('publish-body'),note=t.closest('.tidy-row').querySelector('[data-tidy-note]'),undo=t.closest('.tidy-row').querySelector('[data-do="undoTidy"]'),text=box.value.trim();
   if(!text){note.textContent='Write a few rough lines first.';box.focus();return;}

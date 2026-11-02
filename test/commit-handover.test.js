@@ -8,7 +8,7 @@ import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import net from 'node:net';
-import {commitMessageProblems} from '../public/commit-message.js';
+import {commitMessageProblems,commitMessageChecks} from '../public/commit-message.js';
 import {policyLabels} from '../lib/policy.js';
 import {parseShortlist} from '../lib/issue-shortlist.js';
 
@@ -74,21 +74,51 @@ test('a run from before per-issue handovers still offers its one handover',()=>{
 });
 
 test('the dashboard lists every issue with its own state and button',()=>{
- const list=/function commitResults[\s\S]*?\n}\n/.exec(app)[0];
- assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}"[^`]*Write commit message for \$\{esc\(num\(u\)\)\}/);
- assert.match(list,/issues need`:`\$\{esc\(num\(waiting\[0\]\)\)\} needs`\} your commit message/);
- assert.match(list,/Kokoro is committing \$\{busyIssue\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
- assert.match(app,/if\(handoversOf\(run\)\.length&&run\.status==='completed'&&!run\.abandonedAt&&!\(run\.issueUrls\?\.length===1&&prs\.length\)\)return commitResults\(run,p\);\n if\(prs\.length\)/,'one published issue does not hide the others');
+ const list=/function issueLine[\s\S]*?\n}\n/.exec(app)[0],board=/function launchBoard[\s\S]*?\n}\n/.exec(app)[0];
+ assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}" aria-label="Write commit message for #\$\{esc\(n\)\}"/);
+ assert.match(list,/Kokoro is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
+ assert.ok(list.indexOf('if(pr)return')<list.indexOf('if(commitHandover(run,u))'),'a published issue shows its PR while the others still wait');
+ assert.match(board,/const line=\(r,u,s\)=>[\s\S]*?<div class="li-act">\$\{s\.action\|\|''\}/,'each issue line carries its own action');
+ assert.match(board,/lines=urls\.map\(u=>issueLine\(r,u,p\)\)/);
+ assert.match(board,/<span class="li-title" title="\$\{esc\(title\)\}">/,'a clamped title keeps the full text on hover');
+ assert.doesNotMatch(board,/Not recorded/,'an empty value stays quiet');
  assert.doesNotMatch(app,/data-do="issueCommit" data-id="\$\{esc\(r\.id\)\}"/,'no single button for the whole launch');
+ assert.match(app,/function launchTally[\s\S]*?count\[issueLine\(r,u,p\)\.cat\]\+\+/,'the tally counts each issue by its latest run');
  assert.match(app,/'issue-commit-form':form=>submitForm\(form,async\(\)=>\{[^\n]*commitMessageProblems\(commitMessage\);if\(problems\.length\)throw new Error/);
  assert.match(app,/resumeConversation:form\.dataset\.resume==='true',commitMessage,commitIssueUrl:form\.dataset\.issue\|\|undefined,publish:d\.has\('publish'\)/);
  const dialog=/ issueCommit:t=>\{[\s\S]*? \},\n/.exec(app)[0];
  assert.match(dialog,/h=waits\.find\(x=>x\.issueUrl===t\.dataset\.issue\)/,'the dialog opens for the clicked issue');
- assert.match(dialog,/data-issue="\$\{esc\(h\.issueUrl\|\|''\)\}"/);
+ assert.match(dialog,/data-issue="\$\{esc\(url\)\}"/);
  assert.match(dialog,/What Kokoro changed/);
  assert.match(dialog,/\['Launch report',issue\.reason\]/);
+ assert.match(dialog,/api\('\/api\/handover\/diff',\{run:run\.id,issue:url\}\)/,'the dialog shows the diff of that issue');
+ assert.match(dialog,/aside class="commit-composer"/);
  assert.doesNotMatch(dialog,/tidyDraft|suggest/i,'no AI rewrite or suggestion of the commit message is offered');
- assert.doesNotMatch(list+dialog,/\u2014/);
+ assert.doesNotMatch(list+board+dialog,/\u2014/);
+});
+
+test('the rule list turns green one rule at a time as the user writes',()=>{
+ const state=m=>Object.fromEntries(commitMessageChecks(m).map(c=>[c.id,c.state]));
+ assert.deepEqual(Object.values(state('')),['todo','todo','todo','todo','todo'],'nothing is red before the user writes');
+ assert.deepEqual(state('Skip merges\n\nWhy.'),{subject:'ok',period:'ok',blank:'ok',wrap:'ok',clean:'ok'});
+ assert.equal(state('Skip merges.').period,'bad');
+ assert.equal(state('x'.repeat(73)).subject,'bad');
+ assert.equal(state('Skip merges\nbody').blank,'bad');
+ assert.equal(state(`Skip merges\n\n${'y'.repeat(73)}`).wrap,'bad');
+ assert.equal(state('Skip merges\n\nFixes #1').clean,'bad');
+ assert.equal(state('Skip merges\n\nFixes #1').subject,'ok','one broken rule leaves the others green');
+});
+
+test('the diff reads by file, numbered from its hunks, with tests and generated files folded',()=>{
+ const src=/const DIFF_GENERATED=[^\n]*\nconst DIFF_TEST=[^\n]*\nfunction diffFiles[\s\S]*?\n}\n/.exec(app)[0];
+ const files=new Function(src+';return diffFiles;')()([
+  'diff --git a/pkg/a.go b/pkg/a.go','index 1..2 100644','--- a/pkg/a.go','+++ b/pkg/a.go','@@ -10,3 +10,3 @@ func A() {',' keep','-old','+new',' end',
+  'diff --git a/pkg/a_test.go b/pkg/a_test.go','new file mode 100644','--- /dev/null','+++ b/pkg/a_test.go','@@ -0,0 +1,2 @@','+one','+two',
+  'diff --git a/pkg/zz_generated.deepcopy.go b/pkg/zz_generated.deepcopy.go','--- a/pkg/zz_generated.deepcopy.go','+++ b/pkg/zz_generated.deepcopy.go','@@ -1 +1 @@','-x','+y',
+  'diff --git a/pkg/mocks.go b/pkg/mocks.go','--- a/pkg/mocks.go','+++ b/pkg/mocks.go','@@ -5 +5 @@','-m','+n',''].join('\n'));
+ assert.deepEqual(files.map(f=>[f.name,f.add,f.del,f.status,f.kind]),[['pkg/a.go',1,1,'',''],['pkg/a_test.go',2,0,'New','Test'],['pkg/zz_generated.deepcopy.go',1,1,'','Generated'],['pkg/mocks.go',1,1,'','Generated']]);
+ assert.deepEqual(files[0].rows.map(r=>[r.k,r.o??null,r.n??null]),[['hunk',null,null],['ctx',10,10],['del',11,null],['add',null,11],['ctx',12,12]]);
+ assert.match(app,/<details class="diff-file" \$\{f\.kind\?'':'open'\}>/,'only the change itself starts open');
 });
 
 test('the server rechecks the message and hands it to git exactly as written',()=>{
@@ -149,5 +179,12 @@ test('a real server finds one handover per waiting worktree and refuses a commit
   await ask({commitMessage:good,commitIssueUrl:k(4)},/not waiting for a commit message for #4/);
   await ask({commitMessage:good,commitIssueUrl:k(2)},/#2 already has its commit message/);
   assert.equal((await fetch(base+'/api/state').then(r=>r.json())).runs.length,before,'no refused message starts a run');
+  const diff=await post('/api/handover/diff',{run:'multi',issue:k(1)});
+  assert.equal(diff.status,200,JSON.stringify(diff));
+  assert.match(diff.data.diff,/^diff --git a\/a\.go b\/a\.go[\s\S]*^-two$[\s\S]*^\+three$/m);
+  assert.match(diff.data.diff,/^diff --git a\/b_test\.go b\/b_test\.go\nnew file mode[\s\S]*^\+new$/m,'an untracked file shows as added');
+  assert.equal(diff.data.branch,'fix-1');assert.equal(diff.data.truncated,false);
+  assert.equal((await post('/api/handover/diff',{run:'multi',issue:k(2)})).data.branch,'fix-2','each issue reads its own worktree');
+  for(const body of [{run:'multi',issue:k(4)},{run:'took',issue:k(2)},{run:'nope',issue:k(1)},{run:'multi',issue:'/etc'}])assert.equal((await post('/api/handover/diff',body)).status,404,JSON.stringify(body));
  }finally{child.kill();await rm(temp,{recursive:true,force:true});}
 });

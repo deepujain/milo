@@ -16,3 +16,9 @@ export function commitMessageProblems(text){
  if(message.length>5000)out.push('Keep the commit message under 5000 characters.');
  return out;
 }
+// The same rules as a checklist the composer ticks off while the user types: todo before any text, then ok or bad.
+const RULES=[['subject','Subject of 72 characters or fewer',/subject on the first line|subject to 72/],['period','No period at the end of the subject',/without a period/],['blank','One blank line after the subject',/one blank line/],['wrap','Body lines of 72 characters or fewer',/Wrap the body/],['clean','No "Fixes #123", @mentions or co-author lines',/GitHub keywords|@mentions|trailers/]];
+export function commitMessageChecks(text){
+ const empty=!String(text||'').trim(),problems=empty?[]:commitMessageProblems(text);
+ return RULES.map(([id,label,re])=>({id,label,state:empty?'todo':problems.some(p=>re.test(p))?'bad':'ok'}));
+}
