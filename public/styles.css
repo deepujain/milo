@@ -2839,10 +2839,11 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 }
 
 /* Commit message sheet: the change on the left, the user's own words on the right. */
-dialog.commit-dialog{width:min(1200px,94vw);height:88vh;max-height:88vh}
-dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:hidden}
-.commit-sheet{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,31%,390px);height:100%}
-.commit-context{overflow:auto;padding:30px 34px 40px;min-width:0;outline:0}
+dialog.commit-dialog{width:min(1100px,94vw);height:fit-content;max-height:88vh}
+dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
+.commit-sheet{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,34%,390px)}
+.commit-context,.commit-composer{max-height:88vh}
+.commit-context{overflow:auto;padding:30px 34px 30px;min-width:0;outline:0}
 .commit-eyebrow{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
 .commit-title h2{font-size:21px;line-height:1.3;letter-spacing:-.01em;margin-top:6px;overflow-wrap:anywhere}
 .commit-title h2 a{color:var(--amethyst-ink);text-decoration:none}
@@ -2858,7 +2859,10 @@ dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:
 .commit-where code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
 .commit-where-do{display:inline-flex;gap:6px;margin-left:auto}
 .commit-block{margin-top:26px}
-.commit-more{margin-top:18px}
+.commit-rules-block{margin-top:22px}
+.commit-rules-block>.hint{font-size:13px;margin:0 0 12px}
+.commit-rules-block .commit-rules{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 20px}
+.commit-more{margin-top:18px;padding-top:8px;border-top:1px solid var(--line)}
 .commit-more>summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;cursor:pointer;list-style:none;padding:10px 12px;margin:0 -12px;border-radius:10px;font-size:14px;font-weight:600;color:var(--amethyst-ink)}
 .commit-more>summary::-webkit-details-marker{display:none}
 .commit-more>summary:hover{background:var(--surface-2)}
@@ -2908,7 +2912,7 @@ dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:
 .commit-composer{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding:46px 24px 20px;border-left:1px solid var(--line);background:var(--surface-2)}
 .commit-composer>*{flex-shrink:0}
 .commit-composer>.hint{display:block;line-height:1.5}
-.commit-text{flex:1 1 auto;height:auto;min-height:120px;padding:12px 14px;font:13px/1.6 var(--mono);resize:none;background:var(--surface)}
+.commit-text{flex:1 1 200px;height:auto;min-height:120px;padding:12px 14px;font:13px/1.6 var(--mono);resize:none;background:var(--surface)}
 .commit-meter{display:flex;justify-content:flex-end;margin-top:-2px;font:12px var(--mono);color:var(--muted)}
 .commit-meter .over{color:var(--ruby-ink);font-weight:600}
 .commit-rules{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px}
@@ -2921,9 +2925,10 @@ dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:
 .commit-actions .button.primary{flex:1 1 auto;justify-content:center}
 @media (max-width:1300px) and (min-width:861px){.commit-actions{flex-direction:column-reverse;align-items:stretch}.commit-actions .button{justify-content:center}}
 @media (max-width:860px){
- dialog.commit-dialog{height:auto;max-height:calc(100vh - 24px)}
+ dialog.commit-dialog{max-height:calc(100vh - 24px)}
  dialog.commit-dialog .modal-body{overflow:auto;max-height:calc(100vh - 24px)}
  .commit-sheet{grid-template-columns:minmax(0,1fr);height:auto}
+ .commit-context,.commit-composer{max-height:none}
  .commit-context{overflow:visible;padding:24px 20px 8px}
  .commit-composer{overflow:visible;padding:20px;border-left:0;border-top:1px solid var(--line)}
  .commit-text{min-height:200px}
