@@ -2016,7 +2016,7 @@ a.dock-action{text-decoration:none}
 .publish-diff{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .publish-diff code{flex:1 1 260px;overflow-wrap:anywhere;font-size:12px}
 #issue-publish-form .check-row,#issue-commit-form .check-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
-#issue-commit-form textarea.field{min-height:180px;resize:none;font-family:var(--mono)}
+#issue-commit-form textarea.field{min-height:120px;resize:none;font-family:var(--mono)}
 #issue-publish-form textarea.field{min-height:150px;resize:vertical}
 textarea.direction-box{min-height:220px;resize:vertical}
 .tidy-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
@@ -2858,6 +2858,15 @@ dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:
 .commit-where code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
 .commit-where-do{display:inline-flex;gap:6px;margin-left:auto}
 .commit-block{margin-top:26px}
+.commit-more{margin-top:18px}
+.commit-more>summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;cursor:pointer;list-style:none;padding:10px 12px;margin:0 -12px;border-radius:10px;font-size:14px;font-weight:600;color:var(--amethyst-ink)}
+.commit-more>summary::-webkit-details-marker{display:none}
+.commit-more>summary:hover{background:var(--surface-2)}
+.commit-more>summary:focus-visible{outline:0;box-shadow:var(--focus)}
+.commit-more>summary>.icon{width:14px;height:14px;align-self:center;transition:transform .15s var(--ease)}
+.commit-more[open]>summary>.icon{transform:rotate(90deg)}
+.commit-more>summary>.muted{flex-basis:100%;padding-left:24px;font-size:13px;font-weight:400}
+.commit-more[open]>summary>.muted{display:none}
 .commit-last{border:1px solid color-mix(in srgb,var(--topaz) 35%,transparent);background:var(--topaz-soft);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.45}
 .commit-last strong{display:block;color:var(--topaz-ink);margin-bottom:2px}.commit-last p{margin:0}.commit-last .hint{margin-top:6px}
 .commit-block>h3,.commit-composer-title{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
@@ -2896,10 +2905,10 @@ dialog.commit-dialog .modal-body{padding:0;height:100%;max-height:none;overflow:
 .dl.del{background:var(--ruby-soft)}.dl.del code{color:var(--ink)}
 .dl.hunk{background:var(--sapphire-soft)}.dl.hunk code{color:var(--sapphire-ink)}
 .dl.note code{color:var(--muted);font-style:italic}
-.commit-composer{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding:58px 24px 22px;border-left:1px solid var(--line);background:var(--surface-2)}
+.commit-composer{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding:46px 24px 20px;border-left:1px solid var(--line);background:var(--surface-2)}
 .commit-composer>*{flex-shrink:0}
 .commit-composer>.hint{display:block;line-height:1.5}
-.commit-text{flex:1 1 auto;height:auto;min-height:220px;padding:12px 14px;font:13px/1.6 var(--mono);resize:none;background:var(--surface)}
+.commit-text{flex:1 1 auto;height:auto;min-height:120px;padding:12px 14px;font:13px/1.6 var(--mono);resize:none;background:var(--surface)}
 .commit-meter{display:flex;justify-content:flex-end;margin-top:-2px;font:12px var(--mono);color:var(--muted)}
 .commit-meter .over{color:var(--ruby-ink);font-weight:600}
 .commit-rules{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px}

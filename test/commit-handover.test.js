@@ -84,6 +84,10 @@ test('the dashboard lists every issue with its own state and button',()=>{
  const list=/function issueLine[\s\S]*?\n}\n/.exec(app)[0],board=/function launchBoard[\s\S]*?\n}\n/.exec(app)[0];
  assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}" aria-label="\$\{last\?'Review your commit message again':'Write commit message'\} for #\$\{esc\(n\)\}"/);
  assert.match(list,/Not committed: \$\{last\.why\} Your message is kept\./,'a stopped commit says why and keeps the message');
+ const sheet=app.slice(app.indexOf(' issueCommit:t=>{'),app.indexOf(' diffAll:t=>'));
+ assert.match(sheet,/<details class="commit-more"><summary>/,'the long context starts folded');
+ assert.ok(sheet.indexOf('<details class="commit-more">')<sheet.indexOf('<h3>What Kokoro changed</h3>')&&sheet.indexOf('<h3>Diff</h3>')<sheet.indexOf('</details>\n   </div>'),'changes, checks and the diff sit inside the fold');
+ assert.match(sheet,/querySelectorAll\('\.gate-list li'\)/,'the copy still reads the folded checks');
  assert.match(app,/placeholder="Subject line&#10;&#10;What changed and why\.">\$\{last\?esc\(last\.run\.userCommitMessage\):''\}<\/textarea>/,'the retry starts from the message the user wrote');
  assert.match(list,/Kokoro is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
  assert.ok(list.indexOf('if(pr)return')<list.indexOf('if(commitHandover(run,u))'),'a published issue shows its PR while the others still wait');
