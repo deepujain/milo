@@ -127,8 +127,8 @@ async function issueSummary(repo,url){
  const n=Number(String(url).split('/').pop());if(!repo||!n)return '';
  const hit=issueSummaries.get(url);if(hit&&Date.now()-hit.at<36e5)return hit.text;
  const raw=await gh(['api',`repos/${repo}/issues/${n}`,'--jq','.body // ""']).catch(()=>null);if(raw===null)return '';
- const text=String(raw).replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?```/g,'').split('\n').filter(l=>l.trim()&&!/^\s*(#{1,6}\s|[-*]\s*\[[ x]\]|\|)/i.test(l)).join(' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[`*_>]+/g,'').replace(/\s+/g,' ').trim();
- const two=(text.match(/[^.!?]+[.!?]+(?=\s|$)/g)||[text]).slice(0,2).join(' ').trim(),out=two.length>320?`${two.slice(0,319).trimEnd()}…`:two;
+ const text=String(raw).replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?```/g,'').split('\n').filter(l=>l.trim()&&!/^\s*(#{1,6}\s|[-*]\s*\[[ x]\]|\||\/[a-z])/i.test(l)).join(' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/<?https?:\/\/\S+/g,'').replace(/[`*>]+|\b_+|_+\b/g,'').replace(/\s+/g,' ').trim();
+ const two=(text.match(/(?:[^.!?:]|[.:](?=\S))+[.!?:]+(?=\s|$)/g)||[text]).slice(0,2).map(s=>s.trim()).join(' '),out=two.length>320?`${two.slice(0,319).trimEnd()}…`:two;
  issueSummaries.set(url,{at:Date.now(),text:out});return out;
 }
 // A saved worktree that moved (git worktree move) is found again by its branch in the project's checkout.

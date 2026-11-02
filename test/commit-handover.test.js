@@ -83,7 +83,6 @@ test('the dashboard lists every issue with its own state and button',()=>{
  assert.match(board,/<span class="li-title" title="\$\{esc\(title\)\}">/,'a clamped title keeps the full text on hover');
  assert.doesNotMatch(board,/Not recorded/,'an empty value stays quiet');
  assert.doesNotMatch(app,/data-do="issueCommit" data-id="\$\{esc\(r\.id\)\}"/,'no single button for the whole launch');
- assert.match(app,/function launchTally[\s\S]*?count\[issueLine\(r,u,p\)\.cat\]\+\+/,'the tally counts each issue by its latest run');
  assert.match(app,/'issue-commit-form':form=>submitForm\(form,async\(\)=>\{[^\n]*commitMessageProblems\(commitMessage\);if\(problems\.length\)throw new Error/);
  assert.match(app,/resumeConversation:form\.dataset\.resume==='true',commitMessage,commitIssueUrl:form\.dataset\.issue\|\|undefined,publish:d\.has\('publish'\)/);
  const dialog=/ issueCommit:t=>\{[\s\S]*? \},\n/.exec(app)[0];
@@ -119,6 +118,38 @@ test('the diff reads by file, numbered from its hunks, with tests and generated 
  assert.deepEqual(files.map(f=>[f.name,f.add,f.del,f.status,f.kind]),[['pkg/a.go',1,1,'',''],['pkg/a_test.go',2,0,'New','Test'],['pkg/zz_generated.deepcopy.go',1,1,'','Generated'],['pkg/mocks.go',1,1,'','Generated']]);
  assert.deepEqual(files[0].rows.map(r=>[r.k,r.o??null,r.n??null]),[['hunk',null,null],['ctx',10,10],['del',11,null],['add',null,11],['ctx',12,12]]);
  assert.match(app,/<details class="diff-file" \$\{f\.kind\?'':'open'\}>/,'only the change itself starts open');
+});
+
+test('one copy holds every fact the dialog shows, in order, with the diff verbatim and no wording',()=>{
+ const src=/const DIFF_GENERATED=[^\n]*\nconst DIFF_TEST=[^\n]*\nfunction diffFiles[\s\S]*?\n}\n/.exec(app)[0]+/function commitBundle[\s\S]*?\n}\n/.exec(app)[0];
+ const bundle=new Function(src+';return commitBundle;')();
+ const diff='diff --git a/m.go b/m.go\n--- a/m.go\n+++ b/m.go\n@@ -1,2 +1,1 @@\n-x := "```"\n keep\ndiff --git a/m_test.go b/m_test.go\nnew file mode 100644\n--- /dev/null\n+++ b/m_test.go\n@@ -0,0 +1 @@\n+t\n';
+ const base={number:'7',title:'Bound the metric',url:u(7),summary:'Labels are unbounded.',branch:'fix-7',path:'/w/issue-7',told:[['Launch report','Tests pass.'],['Research brief','Drop two labels.']],checklist:['Add a test'],prior:[{number:5,state:'closed',fixed:'Same idea'}],gates:['✓ Not claimed'],notes:['Ran go test ./pkg/... ok'],shared:true,policy:'Kubernetes does not allow AI-written commit messages.',rules:commitMessageChecks('').map(c=>c.label)};
+ const text=bundle({...base,diff:{diff,truncated:false}});
+ assert.deepEqual(text.split('\n').filter(l=>/^## /.test(l)),['## Issue','## Branch and worktree','## What Kokoro changed','## Checks and tests','## Changed files','## Diff','## Commit rules']);
+ assert.ok(text.includes(`#7 Bound the metric\n${u(7)}\n\nLabels are unbounded.`));
+ assert.ok(text.includes('Branch: fix-7\nWorktree: /w/issue-7'));
+ assert.ok(text.includes('Launch report:\nTests pass.\n\nResearch brief:\nDrop two labels.\n\nChecklist:\n1. Add a test\n\nEarlier PRs:\n- #5 closed: Same idea'));
+ assert.ok(text.includes('Checks:\n- ✓ Not claimed\n\nWhat the agent recorded while it built and tested (these notes cover every issue in this launch):\n\nRan go test ./pkg/... ok'));
+ assert.ok(text.includes('- m.go +0 -1\n- m_test.go +1 -0 [New] [Test]'));
+ assert.ok(text.includes(`\`\`\`\`diff\n${diff}\`\`\`\``),'the diff is verbatim, fenced longer than any backticks inside it');
+ assert.ok(text.endsWith('- No "Fixes #123", @mentions or co-author lines\n'));
+ assert.doesNotMatch(text,/<[a-z]|&amp;|&lt;/,'plain text, no HTML');
+ assert.doesNotMatch(text,/write (a|the|your) commit message|suggest|draft|\u2014/i,'facts and rules only');
+ const cut=bundle({...base,gates:[],notes:[],told:[],checklist:[],prior:[],diff:{diff,truncated:true}});
+ assert.match(cut,/## Diff\nThe diff is longer than 400 KB/);
+ assert.doesNotMatch(cut,/## What Kokoro changed|## Checks and tests|^0$/m,'empty parts stay out');
+ assert.match(bundle({...base,diff:null,diffError:'gone'}),/## Changed files\nThe diff could not be read: gone\n\n## Commit rules/);
+ const dialog=/ issueCommit:t=>\{[\s\S]*? \},\n/.exec(app)[0];
+ assert.match(dialog,/data-copy-facts[^>]*>\$\{icon\('copy'\)\}<span>Copy everything for the commit message<\/span>/);
+ assert.match(dialog,/if\(!loaded\)\{label\.textContent='Reading the diff…';await load\.catch/,'a click before the diff arrives waits for it');
+});
+
+test('the issue summary keeps its first two sentences and drops links, commands and markup',async()=>{
+ const src=/async function issueSummary[\s\S]*?\n}\n/.exec(server)[0];
+ const body='The `apiserver_request_terminations_total` metric has _unbounded_ labels:\n\nhttps://github.com/k/k/blob/x/metrics.go#L195-L202\n\nThe **RequestInfo** in metrics.go is not validated. Third sentence.\n\n/sig api-machinery\n';
+ const summary=new Function('gh','issueSummaries',src+';return issueSummary;')(async()=>body,new Map());
+ assert.equal(await summary('k/k',u(1)),'The apiserver_request_terminations_total metric has unbounded labels: The RequestInfo in metrics.go is not validated.');
 });
 
 test('the server rechecks the message and hands it to git exactly as written',()=>{

@@ -1500,11 +1500,7 @@ function triageJourney(triage,p){
    Pull requests. */
 function issueWorkspace(p){
  const runs=issueRuns(p),work=runs.filter(r=>r.issueTask!=='discover'),busy=issueBlocker(p.repo,'','assess'),block=issueLaunchBlock(p),pickOpen=issuePickOpen(p);
- return `<div class="review-top issue-top ${pickOpen?'':'solo'}"><section class="issue-hero panel">
-  <header class="issue-hero-head"><p class="issue-hero-line">Candidates you start from Triage, or issues you pick yourself. Research writes a brief and you move forward. Launch then builds and tests it and opens the PR, which continues in Live and Pull requests.</p>${pickOpen?'':`<button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button>`}</header>
-  ${launchTally(work,p)}
- </section>
- ${pickOpen?issuePickPanel(p,busy,block):''}</div>
+ return `${pickOpen?`<div class="review-top issue-top solo">${issuePickPanel(p,busy,block)}</div>`:`<div class="issue-top-bar"><button type="button" class="button ghost compact issue-pick-open" data-do="toggleIssuePick" aria-expanded="false" title="Look up any issue in ${esc(p.repo)} by number or link">${icon('search')}Pick an issue</button></div>`}
  ${!work.length&&!pickableIssues(p).length?emptyState('rocket','Nothing launched yet','Select candidates in <strong>Triage</strong> and research or start them, or <strong>Pick an issue</strong> to name one yourself.',`<button class="button ghost" data-do="tab" data-value="triage">${icon('search')}Go to Triage</button>`):''}
  ${issueJourney(runs,p)}
  ${launchBoard(work,p,{key:`${p.id}:launch`})}
@@ -1762,6 +1758,19 @@ function diffView(d){
  const file=f=>{const cut=f.name.lastIndexOf('/')+1;return `<details class="diff-file" ${f.kind?'':'open'}><summary>${icon('right')}<span class="diff-name" title="${esc(f.name)}"><span class="muted">${esc(f.name.slice(0,cut))}</span>${esc(f.name.slice(cut))}</span>${[f.status,f.kind].filter(Boolean).map(k=>`<span class="diff-tag">${k}</span>`).join('')}${count(f.add,f.del)}</summary><div class="diff-body" tabindex="0" role="region" aria-label="Changes in ${esc(f.name)}"><div class="diff-lines">${f.rows.map(r=>`<div class="dl ${r.k}"><span class="ln">${r.o??''}</span><span class="ln">${r.n??''}</span><code>${esc(r.t)||' '}</code></div>`).join('')}</div></div></details>`;};
  return `<div class="diff-head"><span>${plural(files.length,'file')} changed ${count(all('add'),all('del'))}</span><span class="toolbar-spacer"></span><button type="button" class="link-button" data-do="diffAll" data-open="1">Expand all</button><button type="button" class="link-button" data-do="diffAll" data-open="0">Collapse all</button></div>${d.truncated?`<p class="diff-cut">${icon('alert')}<span>The diff is longer than 400 KB, so it stops here. Open the worktree in Cursor to read the rest.</span></p>`:''}${files.map(file).join('')}`;
 }
+// Every fact the dialog shows, as one plain text for the user's own notes or editor. Facts and rules only, no wording.
+function commitBundle(c){
+ const files=diffFiles(c.diff?.diff),fence='`'.repeat(Math.max(3,...(String(c.diff?.diff||'').match(/`+/g)||[]).map(x=>x.length+1)));
+ const part=(title,lines,sep='\n')=>{const body=lines.flat().filter(x=>typeof x==='string'&&x).join(sep);return body?`## ${title}\n${body}`:'';};
+ return [`# Commit message facts for #${c.number}`,
+  part('Issue',[`#${c.number} ${c.title||''}`.trim(),c.url,c.summary&&`\n${c.summary}`]),
+  part('Branch and worktree',[`Branch: ${c.branch||'unknown'}`,c.path&&`Worktree: ${c.path}`]),
+  part('What Kokoro changed',[c.told.map(([from,text])=>`${from}:\n${text}`),c.checklist?.length&&['Checklist:',...c.checklist.map((x,i)=>`${i+1}. ${x}`)].join('\n'),c.prior?.length&&['Earlier PRs:',...c.prior.map(x=>`- #${x.number} ${x.state}: ${x.fixed||''}`.trimEnd())].join('\n')],'\n\n'),
+  part('Checks and tests',[c.gates?.length&&['Checks:',...c.gates.map(g=>`- ${g}`)].join('\n'),c.notes.length&&`What the agent recorded while it built and tested${c.shared?' (these notes cover every issue in this launch)':''}:\n\n${c.notes.join('\n\n')}`],'\n\n'),
+  part('Changed files',c.diff?files.map(f=>`- ${f.name} +${f.add} -${f.del}${[f.status,f.kind].filter(Boolean).map(k=>` [${k}]`).join('')}`):[c.diffError?`The diff could not be read: ${c.diffError}`:'No diff to show.']),
+  part('Diff',c.diff?[c.diff.truncated?'The diff is longer than 400 KB, so it stops here. Open the worktree to read the rest.':'',`${fence}diff\n${String(c.diff.diff).replace(/\n$/,'')}\n${fence}`]:[]),
+  part('Commit rules',[c.policy,...c.rules.map(r=>`- ${r}`)])].filter(Boolean).join('\n\n')+'\n';
+}
 const clipText=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?`${t.slice(0,n-1)}…`:t;};
 /* A blocked launch is worth retrying once someone has said something new on its issue; a launch that errored or was
    stopped always is. New comments are read from GitHub once per run every ten minutes. */
@@ -1816,13 +1825,6 @@ function issueRunTable(runs,p,{key,title,first}){
 }
 /* Research and launch runs in the Research tab. Each run is a group with its date, agent and overall state, and each of
    its issues a line with its own state, checks and next step, so an action always sits beside the issue it is for. */
-const LINE_TALLY=[['you','Need you','blue'],['running','Running','purple'],['done','Done','green'],['blocked','Blocked','amber']];
-// The tab's tally counts each issue once, by its latest run.
-function launchTally(runs,p){
- const seen=new Set(),count={you:0,running:0,done:0,blocked:0};
- for(const r of runs)for(const u of r.issueUrls||[])if(!seen.has(u)){seen.add(u);count[issueLine(r,u,p).cat]++;}
- return seen.size?`<ul class="launch-tally" aria-label="Issues at a glance">${LINE_TALLY.map(([k,label,tone])=>`<li class="tone-${TONES[tone]}${count[k]?'':' is-zero'}"><strong>${count[k]}</strong><span>${label}</span></li>`).join('')}</ul>`:'';
-}
 const gateSum=i=>{if(!i?.gates)return '';const v=Object.values(i.gates),c=k=>v.filter(x=>x===k).length,parts=[['pass','✓','green'],['fail','✕','red'],['unsure','?','amber']].filter(([k])=>c(k));
  return `<span class="gate-sum" title="${esc(`${c('pass')} of ${v.length} checks pass`)}">${parts.map(([k,m,tone])=>`<b class="tone-${TONES[tone]}"><i aria-hidden="true">${m}</i>${c(k)}</b>`).join('')}<span class="sr-only">${c('pass')} of ${v.length} checks pass</span></span>`;};
 function launchBoard(runs,p,{key}){
@@ -6266,6 +6268,7 @@ const actions={
    </div>
    <aside class="commit-composer">
     <h3 class="commit-composer-title">Your commit message</h3><p class="hint">${esc(p?.name||'This project')} does not allow AI-written commit messages. Kokoro commits your words exactly as you write them.</p>
+    <button type="button" class="button small commit-copy" data-copy-facts title="Copies the issue, branch, what changed, checks, files, the full diff and the rules as plain text">${icon('copy')}<span>Copy everything for the commit message</span></button>
     <label class="sr-only" for="commit-message">Commit message, in your own words</label><textarea id="commit-message" name="commitMessage" class="field commit-text" maxlength="5000" required spellcheck="true" placeholder="Subject line&#10;&#10;What changed and why."></textarea>
     <p class="commit-meter"><span data-subject-count>Subject 0/72</span></p><ul class="commit-rules" data-rules aria-live="polite"></ul>
     <label class="check-row"><input type="checkbox" name="publish" value="1"><span>Push and open the PR right after the commit</span></label><p class="hint">Leave it off to look at the commit first. Publishing is then one more click.</p>
@@ -6275,7 +6278,14 @@ const actions={
   const paint=()=>{const subject=text.value.split('\n')[0]||'',meter=form.querySelector('[data-subject-count]');meter.textContent=`Subject ${subject.length}/72`;meter.classList.toggle('over',subject.length>72);
    form.querySelector('[data-rules]').innerHTML=commitMessageChecks(text.value).map(c=>`<li class="rule is-${c.state}"><i aria-hidden="true">${c.state==='ok'?'✓':c.state==='bad'?'✕':''}</i><span>${esc(c.label)}</span><span class="sr-only">${c.state==='ok'?'passes':c.state==='bad'?'needs a fix':'not checked yet'}</span></li>`).join('');};
   text.addEventListener('input',paint);paint();text.focus();
-  if(h.path)api('/api/handover/diff',{run:run.id,issue:url}).then(d=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=diffView(d);
+  const load=h.path?api('/api/handover/diff',{run:run.id,issue:url}):null;let loaded=load?null:{};load?.then(d=>loaded=d,e=>loaded={error:e.message});
+  form.querySelector('[data-copy-facts]').addEventListener('click',async e=>{const b=e.currentTarget,label=b.querySelector('span'),idle='Copy everything for the commit message';
+   b.disabled=true;if(!loaded){label.textContent='Reading the diff…';await load.catch(()=>{});}
+   const d=loaded.error?null:loaded.diff!=null?loaded:null,gates=[...form.querySelectorAll('.gate-list li')].map(li=>li.textContent.replace(/\s+/g,' ').trim());
+   const bundle=commitBundle({number,title:issue?.title,url,summary:d?.summary,branch:d?.branch||h.branch,path:h.path,told,checklist:brief?.checklist,prior:issue?.prior,gates,notes,shared,diff:d,diffError:loaded.error,policy:`${p?.name||'This project'} does not allow AI-written commit messages.`,rules:commitMessageChecks('').map(c=>c.label)});
+   try{await navigator.clipboard.writeText(bundle);label.textContent='Copied';toast('Copied everything for the commit message.');}catch{label.textContent=idle;toast('Kokoro could not reach the clipboard. Try again.');}
+   b.disabled=false;setTimeout(()=>{if(b.isConnected)label.textContent=idle;},1800);});
+  if(load)load.then(d=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=diffView(d);
    const s=form.querySelector('[data-issue-summary]');if(d.summary)s.innerHTML=`${icon('book')}<span>${esc(d.summary)}</span>`;else s.remove();})
    .catch(e=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=`<p class="error-text">${esc(e.message)}</p>`;form.querySelector('[data-issue-summary]')?.remove();});
   else form.querySelector('[data-issue-summary]').remove();
