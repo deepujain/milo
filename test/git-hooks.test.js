@@ -150,7 +150,7 @@ test('the timeline switches between rounds as rows on one clock and rounds as co
   const grid = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(grid, /\.jl-rg\{display:grid;grid-template-columns:104px repeat\(var\(--cols\),max\(64px,calc\(\(100cqw - 104px\) \/ var\(--vis,1\)\)\)\)/, 'earlier rounds sit to the left, a scroll away');
   assert.match(app, /document\.addEventListener\('pointerdown',e=>\{const v=e\.target\.closest\?\.\('\.jl-rg-scroll\[data-rg\]'\)/, 'the grid can be dragged');
-  assert.match(app, /<b class="jl-rg-bar">\$\{icon\(JOURNEY_STATIONS\[st\]\[0\]\)\}<span>/, 'every bar carries its icon and label');
+  assert.match(app, /<b class="jl-rg-bar">\$\{icon\(s\.icon\|\|JOURNEY_STATIONS\[st\]\[0\]\)\}<span>/, 'every bar carries its icon and label, an agent turn its own');
   const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.jl-rg \.jl-tl-seg\{[^}]*container-type:inline-size/, 'a bar sizes its own label');
   assert.match(css, /@container \(max-width:\d+px\)\{\.jl-rg-bar span\{display:none\}\}/, 'a narrow bar shows only its icon');
