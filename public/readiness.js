@@ -3,11 +3,11 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition,realDate} from './pr-status.js';
+import {latestChecks,reviewDisposition,realDate,prowTide,okToTest} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 const CATEGORIES=[
- ['governance','Governance and DCO',/\bdco\b|sign-?off|\bcla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|maintainer edits/i],
+ ['governance','Governance and DCO',/\bdco\b|sign-?off|\b(?:easy-?)?cla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|maintainer edits/i],
  ['automation','Automation and routing',/^automation\b|dispatch|(^|\s)changes$|paths?-filter/i],
  ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
  ['security','Security scanning',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|shellcheck|\bhash(es)?\b|dependency review/i],
@@ -50,7 +50,8 @@ const short=s=>String(s||'').slice(0,7);
 
 // Every logical check on the head once, with earlier attempts of the same check kept as history.
 function checkMembers(pr,required){
- const all=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug));
+ // Prow's merge pool is read by the review and branch protection rows, not as a test.
+ const all=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)&&!prowTide(c));
  const key=c=>`${c.workflowName||''}\u0000${c.name||c.context||''}`;
  return latestChecks(all).map(c=>({
   name:c.name||c.context||'check',workflow:c.workflowName||'',state:checkState(c),url:c.detailsUrl||c.targetUrl||'',at:c.completedAt||c.startedAt||'',
@@ -91,6 +92,12 @@ function checkRows(pr,facts){
  }).filter(Boolean);
 }
 
+// Prow starts no tests on a PR from outside the org until a member comments /ok-to-test, so none report.
+function okToTestRow(pr){
+ if(!okToTest(pr))return null;
+ return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',
+  reason:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',at:pr.observedAt||''};
+}
 function mergeRow(pr,facts){
  // CI checks out refs/pull/N; when GitHub fails to move it, every run tests an older commit than the PR shows.
  if(facts.pullRef&&pr.headRefOid&&facts.pullRef!==pr.headRefOid)return {id:'pull-ref',name:'Mergeability and base',kind:'merge',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'GitHub',
@@ -294,7 +301,7 @@ function facets(pr,rows){
   m?m.state==='passed'?['Mergeable','green']:m.state==='failed'?['Conflicts','red']:['Merge blocked','amber']:['Merge state unknown','amber']].map(([label,tone])=>({label,tone}));
 }
 export function readiness(pr,facts={}){
- const rows=[mergeRow(pr,facts),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),dispatchRow(pr,facts),humanRow(pr,facts),protectionRow(pr)].filter(Boolean);
+ const rows=[mergeRow(pr,facts),okToTestRow(pr),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),dispatchRow(pr,facts),humanRow(pr,facts),protectionRow(pr)].filter(Boolean);
  const applicable=rows.filter(r=>r.applicability!=='n/a');
  const gating=k=>applicable.filter(r=>['required','assumed','qualification'].includes(r[k]));
  const draftGate=gating('draft'),afterGate=gating('after');

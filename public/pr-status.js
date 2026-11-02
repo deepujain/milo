@@ -10,12 +10,15 @@ export const realDate=s=>s&&!/^0001-/.test(String(s))?s:'';
    it leaves draft, a status asking for workflow approval waits on a maintainer, and an app check from outside GitHub
    still running a day later has stopped reporting. They read as neutral: no Goal waits on them and no station runs. */
 const STUCK_MS=24*36e5;
+// Prow's tide status is its merge pool: it stays pending until the PR has the labels and approvals it merges on.
+export const prowTide=c=>(c?.__typename==='StatusContext'||c?.context&&!c?.name)&&/^tide$/i.test(String(c.context||c.name||''));
 export function idleCheck(c,now=Date.now()){
  const status=c.__typename==='StatusContext'||c.context&&!c.name,name=String(c.name||c.context||''),url=String(c.detailsUrl||c.targetUrl||'');
  if(status?!['PENDING','EXPECTED'].includes(String(c.state||'').toUpperCase()):!c.status||String(c.status).toUpperCase()==='COMPLETED')return '';
  if(c.workflowName||rabbitName(name)||/^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:actions\/)?runs\//.test(url))return '';
  if(!status&&/^https:\/\/github\.com\/marketplace\/wip\b/.test(url))return 'Held in progress by the WIP app until the PR leaves draft.';
  if(status&&/\bapproval\b/i.test(name))return 'Waits for a maintainer to approve the workflows.';
+ if(prowTide(c))return 'Prow merges the PR once it has its labels and approvals. It waits on people, not tests.';
  const at=Date.parse(c.startedAt||'');
  return url&&at&&now-at>STUCK_MS?`Still in progress after ${Math.floor((now-at)/36e5)} hours; it has stopped reporting.`:'';
 }
@@ -37,6 +40,7 @@ export function checkSummary(checks){
  return {...counts,total:checks.length,label,tone:counts.failed?'amber':counts.pending?'purple':label==='Passed'?'green':'muted'};
 }
 const isRabbit=c=>rabbitName(c.name||c.context)||rabbitName(c.app?.slug);
+export const okToTest=pr=>(pr?.labels||[]).some(l=>(typeof l==='string'?l:l?.name)==='needs-ok-to-test');
 // The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
 export const ownChecks=pr=>latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
 /* The jobs CI ran on the PR's last head where every check finished, so on a new head the jobs not reported yet still
@@ -74,6 +78,7 @@ export function prSignals(pr){
   ci.linkedFailed=linked.filter(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)).map(w=>w.name);
   if(!ci.approvalRequired){const s=checkSummary([]);Object.assign(ci,{label:ci.failed?'Failed':ci.pending?'Running':ci.other?'Unknown':ci.passed?'Passed':ci.total?'Skipped':s.label});ci.tone=ci.failed?'amber':ci.pending?'purple':ci.label==='Passed'?'green':'muted';}
  }
+ if(okToTest(pr)&&!ci.failed){ci.label='Not started';ci.tone='amber';ci.awaitingOkToTest=true;}
  const check=checkSummary(rabbit),reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||''))),review=reviews[0];
  const current=review?.commit?.oid===pr.headRefOid;
  if(evidence?.rabbit){Object.assign(check,checkSummary([{conclusion:evidence.rabbit.state.toUpperCase(),status:['queued','in_progress','pending'].includes(evidence.rabbit.state)?'IN_PROGRESS':'COMPLETED'}]));}
@@ -188,6 +193,7 @@ const READINESS_STEPS={
   if(dep&&(gate==='dispatch'||gate.startsWith('checks:'))){const refs=dep.numbers.map(n=>`#${n}`),list=refs.length>1?`${refs.slice(0,-1).join(', ')} and ${refs.at(-1)}`:refs[0],many=refs.length>1;
    return {owner:'Upstream',label:`Waiting on ${list}`,detail:`${dep.jobs?.length?dep.jobs.join(', '):'These failures'} ${dep.jobs?.length>1||!dep.jobs?.length?'fail':'fails'} outside this change. Kokoro continues the Goal when ${many?'they close':'it closes'}.`,action:null,dependsOn:dep.numbers};}
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
+  if(gate==='ok-to-test')return {owner:'Maintainer',label:'Waiting for /ok-to-test',detail:why,action:null};
   if(gate==='findings'){const t=r.rows?.find(x=>x.id==='findings')?.tally;return {owner:'You',label:t?.rabbit&&!t.others?'Resolve CodeRabbit findings':'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};}
   if(gate.startsWith('gate:')&&r.incomplete){const who=(r.gateName||'review gate').replace(/ after CI$/,'');return pr?.maintainer?{owner:'You',label:`Rerun ${who}`,detail:`${r.detail} You maintain this repository, so you can rerun its failed jobs.`,action:'rerun-gate'}:{owner:'Maintainer',label:`${who} run incomplete`,detail:`${r.detail} Only a maintainer can rerun it.`,action:null};}
   // Red only on E2E it recommends: that E2E runs, then the gate judges this head again, and only then is anything repaired.
@@ -206,7 +212,7 @@ const READINESS_STEPS={
   if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Kokoro reads them once they start.`,action:'status'};
   return null;},
 };
-export const READINESS_STATION={'pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
+export const READINESS_STATION={'ok-to-test':'ci','pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
 // A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
 // everything else is current only while CI, review and mergeability are as they were when it was read.
 const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
@@ -246,6 +252,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
  if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
+ if(ci.awaitingOkToTest)return {owner:'Maintainer',label:'Waiting for /ok-to-test',detail:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',action:null};
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
  if(ci.failed&&labelOnlyFailure(pr))return {owner:'Maintainer',label:'Add required labels',detail:'Only the label check is failing. Labels need triage access, so a code repair cannot fix it. Ask a maintainer to add the required labels, or add them yourself if you have triage access.',action:null};
  if(ci.failed&&ci.linkedFailed?.length===ci.failed){const names=[...new Set(ci.linkedFailed.map(n=>n.split(/\s+(?:PR\s+)?#\d/)[0]))].join(', ');return {owner:'You',label:'Repair review gate findings',detail:`${names} failed on this head. Its findings must be repaired before the PR is ready for review.`,action:'repair'};}

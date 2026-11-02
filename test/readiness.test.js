@@ -323,3 +323,24 @@ test('checks that never finish by themselves are neutral, so no Goal waits on th
  assert.deepEqual(pendingChecks(pr),['Tests']);
  assert.ok(latestChecks([wip]).every(c=>c.conclusion==='NEUTRAL'&&c.status==='COMPLETED'&&c.idle));
 });
+
+test('a Prow PR waiting for /ok-to-test reads as not started, not as CI running',async()=>{
+ const {prSignals,nextAction,idleCheck,READINESS_STATION}=await import('../public/pr-status.js');
+ const tide={__typename:'StatusContext',context:'tide',state:'PENDING',targetUrl:'https://prow.k8s.io/pr?query=x'};
+ const cla={__typename:'StatusContext',context:'EasyCLA',state:'SUCCESS',targetUrl:'https://easycla.lfx.linuxfoundation.org/'};
+ const pr={state:'OPEN',headRefOid:'h',mergeable:'MERGEABLE',baseRefName:'master',labels:[{name:'needs-ok-to-test'},{name:'cncf-cla: yes'}],statusCheckRollup:[tide,cla],reviewRequests:[{login:'r'}]};
+ assert.match(idleCheck(tide),/waits on people, not tests/);
+ const ci=prSignals(pr).ci;
+ assert.equal(ci.pending,0,'tide is the merge pool, not a running check');
+ assert.equal(ci.label,'Not started');
+ assert.equal(nextAction(pr).label,'Waiting for /ok-to-test');
+ const r=readiness(pr,{});
+ assert.equal(r.summary.state,'blocked');assert.equal(r.summary.gate,'ok-to-test');
+ assert.ok(!r.rows.some(x=>x.id==='checks:ci'),'neither tide nor EasyCLA is a test');
+ assert.equal(r.rows.find(x=>x.id==='checks:governance')?.state,'passed');
+ assert.equal(r.summary.owner,'Maintainer');assert.equal(READINESS_STATION['ok-to-test'],'ci','the Live orb waits at CI');
+ // Once a member comments /ok-to-test the label goes, and pending tests read as running again.
+ const tested={...pr,labels:[],statusCheckRollup:[tide,cla,{__typename:'StatusContext',context:'pull-kubernetes-unit',state:'PENDING',targetUrl:'https://prow.k8s.io/view/x'}]};
+ assert.equal(prSignals(tested).ci.label,'Running');
+ assert.ok(!readiness(tested,{}).rows.some(x=>x.id==='ok-to-test'));
+});
