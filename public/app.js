@@ -1730,8 +1730,9 @@ function issueLine(run,u,p){
  const done=commitRunFor(run,u),pr=launchPRFor(run,u,p)||(done&&launchPRFor(done,u,p));
  if(pr)return {label:`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,tone:'green',href:pr.url,cat:'done'};
  if(commitHandover(run,u)){const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),off=busy?`disabled title="${esc(`Kokoro is committing ${busy.commitIssueUrl?'#'+busy.commitIssueUrl.split('/').pop():'another issue'}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
-  return {label:'Your turn',tone:'blue',note:busy?'Waits until the other commit finishes.':'Built and checked. Write the commit message in your own words.',cat:'you',action:`<button type="button" class="button small primary" data-do="issueCommit" data-id="${esc(run.id)}" data-issue="${esc(u)}" aria-label="Write commit message for #${esc(n)}" ${off}>${icon('message')}<span>Write commit message</span></button>`};}
- if(done)return done.status==='running'?{label:'Committing',running:true,cat:'running'}:done.savedWork?{label:'Committed',tone:'green',note:'Committed with your message. Publish it from its own row.',cat:'done'}:{label:'Not committed',tone:'amber',note:done.error||'The commit run ended without a commit.',cat:'blocked'};
+  const last=lastTry(run,u);
+  return {label:last?'Not committed':'Your turn',tone:last?'amber':'blue',note:busy?'Waits until the other commit finishes.':last?`Not committed: ${last.why} Your message is kept.`:'Built and checked. Write the commit message in your own words.',cat:'you',action:`<button type="button" class="button small primary" data-do="issueCommit" data-id="${esc(run.id)}" data-issue="${esc(u)}" aria-label="${last?'Review your commit message again':'Write commit message'} for #${esc(n)}" ${off}>${icon('message')}<span>${last?'Review and retry':'Write commit message'}</span></button>`};}
+ if(done)return done.status==='running'?{label:'Committing',running:true,cat:'running'}:{label:'Committed',tone:'green',note:'Committed with your message. Publish it from its own row.',cat:'done'};
  const saved=run.savedWork&&!run.abandonedAt&&(run.issueUrls?.length===1||handoversOf(run).some(h=>h.issueUrl===u&&h.path===run.savedWork.path)||String(run.savedWork.path||'').endsWith(`issue-${n}`));
  if(saved)return {label:'Built',tone:'green',note:'Built and checked locally. Publishing continues in Live.',cat:'you',action:`<button type="button" class="button small" data-do="followLive" data-id="${esc(`issue:${u}`)}">${icon('activity')}<span>Follow in Live</span></button>`};
  if(run.status==='stopped'||run.status==='interrupted')return {label:'Stopped',tone:'muted',note:run.error,cat:'blocked'};
@@ -1778,7 +1779,11 @@ const launchNews=new Map();
 /* A launch's issues waiting for the commit message the user writes, each until a resume carrying the message for that
    issue runs or succeeds. Older runs kept one handover, and their resumes named no issue: those took that one. */
 const handoversOf=r=>r.handovers||(r.handover?.kind==='commit-message'?[r.handover]:[]);
-const commitRunFor=(r,url)=>state.runs.find(x=>x.resumeRunId===r.id&&x.userCommitMessage&&(x.commitIssueUrl||handoversOf(r)[0]?.issueUrl)===url&&!['failed','stopped','interrupted'].includes(x.status));
+// A commit run that finished without committing (the agent stopped on a finding) leaves the issue waiting, with its reason.
+const commitTries=(r,url)=>state.runs.filter(x=>x.resumeRunId===r.id&&x.userCommitMessage&&(x.commitIssueUrl||handoversOf(r)[0]?.issueUrl)===url).sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt)));
+const uncommitted=x=>['failed','stopped','interrupted'].includes(x.status)||x.status==='completed'&&!x.savedWork&&!x.openedPRs?.length;
+const commitRunFor=(r,url)=>commitTries(r,url).find(x=>!uncommitted(x));
+const lastTry=(r,url)=>{const x=commitTries(r,url).at(-1);return x&&uncommitted(x)?{run:x,why:(x.issueShortlist?.issues||[]).find(i=>i.url===url)?.reason||x.error||'The commit run ended without a commit.'}:null;};
 const commitHandover=(r,url)=>r.status==='completed'&&!r.abandonedAt&&handoversOf(r).some(h=>h.issueUrl===url&&!(r.savedWork&&r.savedWork.path===h.path))&&!commitRunFor(r,url);
 const launchBlocked=r=>r.issueTask==='implement'&&r.status==='completed'&&(r.issueShortlist?.issues||[]).length&&r.issueShortlist.issues.every(i=>i.status==='blocked');
 function loadLaunchNews(p,runs){
@@ -6257,7 +6262,7 @@ const actions={
   const stat=h.stat||(h.files||[]).map(file=>({file})),counted=stat.filter(s=>s.add!=null),sum=k=>counted.reduce((a,s)=>a+s[k],0);
   const told=[issue?.reason&&['Launch report',issue.reason],brief?.explain&&['Research brief',brief.explain]].filter(Boolean);
   const notes=String(run?.output||'').split(/\n(?=\[KOKORO_STAGE:)/).filter(b=>/^\[KOKORO_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[KOKORO_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
-  const shared=(run?.issueUrls||[]).length>1;
+  const shared=(run?.issueUrls||[]).length>1,last=run&&url?lastTry(run,url):null;
   openModal(`<form id="issue-commit-form" class="commit-sheet" data-run="${esc(t.dataset.id)}" data-issue="${esc(url)}" data-resume="${canResumeLaunch(run)}">
    <div class="commit-context" tabindex="-1">
     <header class="commit-title"><p class="commit-eyebrow">${esc(p?.name||'This project')} · Commit message by you</p><h2 id="dialog-title"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">#${esc(number)}</a> ${esc(issue?.title||'')}</h2><p class="commit-summary" data-issue-summary>${icon('book')}<span class="muted">Reading the issue…</span></p></header>
@@ -6268,8 +6273,9 @@ const actions={
    </div>
    <aside class="commit-composer">
     <h3 class="commit-composer-title">Your commit message</h3><p class="hint">${esc(p?.name||'This project')} does not allow AI-written commit messages. Kokoro commits your words exactly as you write them.</p>
+    ${last?`<div class="commit-last" role="status"><strong>Not committed last time</strong><p>${esc(last.why)}</p><p class="hint">Your message from ${esc(exactTime(last.run.startedAt))} is below. Committing again asks the agent to commit anyway.</p></div>`:''}
     <button type="button" class="button small commit-copy" data-copy-facts title="Copies the issue, branch, what changed, checks, files, the full diff and the rules as plain text">${icon('copy')}<span>Copy everything for the commit message</span></button>
-    <label class="sr-only" for="commit-message">Commit message, in your own words</label><textarea id="commit-message" name="commitMessage" class="field commit-text" maxlength="5000" required spellcheck="true" placeholder="Subject line&#10;&#10;What changed and why."></textarea>
+    <label class="sr-only" for="commit-message">Commit message, in your own words</label><textarea id="commit-message" name="commitMessage" class="field commit-text" maxlength="5000" required spellcheck="true" placeholder="Subject line&#10;&#10;What changed and why.">${last?esc(last.run.userCommitMessage):''}</textarea>
     <p class="commit-meter"><span data-subject-count>Subject 0/72</span></p><ul class="commit-rules" data-rules aria-live="polite"></ul>
     <label class="check-row"><input type="checkbox" name="publish" value="1"><span>Push and open the PR right after the commit</span></label><p class="hint">Leave it off to look at the commit first. Publishing is then one more click.</p>
     <p class="error-text" role="alert" data-form-error></p><footer class="commit-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>${icon('check')}Commit with my message</button></footer>

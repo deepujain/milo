@@ -50,8 +50,9 @@ test('a launch report names the worktree that waits for the commit message',()=>
  assert.equal(parseShortlist(report({handover:{kind:'pr-body',path:'/w'}}),'o/r').issues[0].handover,undefined,'only the commit-message handover exists');
 });
 
-const helpers=/const handoversOf=[^\n]*\nconst commitRunFor=[^\n]*\nconst commitHandover=[^\n]*\n/.exec(app)[0];
+const helpers=/const handoversOf=[^\n]*\n\/\/[^\n]*\nconst commitTries=[^\n]*\nconst uncommitted=[^\n]*\nconst commitRunFor=[^\n]*\nconst lastTry=[^\n]*\nconst commitHandover=[^\n]*\n/.exec(app)[0];
 const own=state=>new Function('state',helpers+';return commitHandover;')(state);
+const tried=state=>new Function('state',helpers+';return lastTry;')(state);
 const u=n=>`https://github.com/o/r/issues/${n}`;
 
 test('each issue of a launch waits for its own commit message',()=>{
@@ -61,6 +62,12 @@ test('each issue of a launch waits for its own commit message',()=>{
  assert.deepEqual(waits([{resumeRunId:'a',userCommitMessage:'m',commitIssueUrl:u(1),status:'running'}]),[2],'committing one issue leaves the other waiting');
  assert.deepEqual(waits([{resumeRunId:'a',userCommitMessage:'m',commitIssueUrl:u(1),status:'completed',savedWork:{path:'/w/issue-1'}}]),[2]);
  assert.deepEqual(waits([{resumeRunId:'a',userCommitMessage:'m',commitIssueUrl:u(2),status:'failed'}]),[1,2],'a failed commit asks again');
+ const stopped={resumeRunId:'a',userCommitMessage:'Keep me\n\nBody.',commitIssueUrl:u(2),status:'completed',startedAt:'2026-01-02',issueShortlist:{issues:[{url:u(2),status:'blocked',reason:'Overlapping open PR #9 does the same.'}]}};
+ assert.deepEqual(waits([stopped]),[1,2],'a commit turn the agent stopped without committing asks again');
+ const last=tried({runs:[run,stopped]})(run,u(2));
+ assert.equal(last.why,'Overlapping open PR #9 does the same.','the agent\'s reason is shown, not a generic line');
+ assert.equal(last.run.userCommitMessage,'Keep me\n\nBody.','the message the user wrote is kept for the retry');
+ assert.equal(tried({runs:[run,{...stopped,openedPRs:[5]}]})(run,u(2)),null,'a turn that opened a PR committed');
  assert.deepEqual([1,2].filter(n=>own({runs:[run]})({...run,savedWork:{path:'/w/issue-2'}},u(n))),[1],'saved work hides only its own issue');
  assert.deepEqual([1,2].filter(n=>own({runs:[run]})({...run,abandonedAt:'x'},u(n))),[]);
 });
@@ -69,13 +76,15 @@ test('a run from before per-issue handovers still offers its one handover',()=>{
  const run={id:'a',status:'completed',issueUrls:[u(1),u(2)],handover:{kind:'commit-message',issueUrl:u(1)}};
  assert.ok(own({runs:[run]})(run,u(1)));
  assert.ok(!own({runs:[run]})(run,u(2)));
- assert.ok(!own({runs:[run,{resumeRunId:'a',userCommitMessage:'m',status:'completed'}]})(run,u(1)),'an older resume that named no issue took the one handover');
+ assert.ok(!own({runs:[run,{resumeRunId:'a',userCommitMessage:'m',status:'completed',savedWork:{commit:'abc'}}]})(run,u(1)),'an older resume that named no issue took the one handover');
  assert.ok(!own({runs:[run]})({...run,savedWork:{commit:'abc'}},u(1)),'once committed, the run is saved work');
 });
 
 test('the dashboard lists every issue with its own state and button',()=>{
  const list=/function issueLine[\s\S]*?\n}\n/.exec(app)[0],board=/function launchBoard[\s\S]*?\n}\n/.exec(app)[0];
- assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}" aria-label="Write commit message for #\$\{esc\(n\)\}"/);
+ assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}" aria-label="\$\{last\?'Review your commit message again':'Write commit message'\} for #\$\{esc\(n\)\}"/);
+ assert.match(list,/Not committed: \$\{last\.why\} Your message is kept\./,'a stopped commit says why and keeps the message');
+ assert.match(app,/placeholder="Subject line&#10;&#10;What changed and why\.">\$\{last\?esc\(last\.run\.userCommitMessage\):''\}<\/textarea>/,'the retry starts from the message the user wrote');
  assert.match(list,/Kokoro is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
  assert.ok(list.indexOf('if(pr)return')<list.indexOf('if(commitHandover(run,u))'),'a published issue shows its PR while the others still wait');
  assert.match(board,/const line=\(r,u,s\)=>[\s\S]*?<div class="li-act">\$\{s\.action\|\|''\}/,'each issue line carries its own action');
@@ -185,7 +194,7 @@ test('a real server finds one handover per waiting worktree and refuses a commit
    issueShortlist:{issues:[issue(1,'blocked',asked),issue(2,'blocked','x',{handover:{kind:'commit-message',path:join(home,'issue-2')}}),issue(3,'blocked',asked),issue(4,'blocked','No reproducer yet.')]}},
   {id:'old',kind:'command',issueTask:'implement',status:'completed',scope:['kubernetes/kubernetes'],issueUrls:[k(5)],startedAt:'2026-01-01T00:00:00Z',output:'',
    handover:{kind:'commit-message',issueUrl:k(5),path:join(home,'issue-5')},issueShortlist:{issues:[issue(5,'blocked',asked)]}},
-  {id:'took',kind:'command',issueTask:'implement',status:'completed',scope:['kubernetes/kubernetes'],issueUrls:[k(2)],resumeRunId:'multi',userCommitMessage:'Fix two',commitIssueUrl:k(2),startedAt:'2026-01-02T00:00:00Z',output:''}];
+  {id:'took',kind:'command',issueTask:'implement',status:'completed',scope:['kubernetes/kubernetes'],issueUrls:[k(2)],resumeRunId:'multi',userCommitMessage:'Fix two',commitIssueUrl:k(2),startedAt:'2026-01-02T00:00:00Z',openedPRs:[7],output:''}];
  await mkdir(join(temp,'data'),{recursive:true});
  await writeFile(join(temp,'data','state.json'),JSON.stringify({settings:{worktreeRoot:join(temp,'wt')},runs}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
