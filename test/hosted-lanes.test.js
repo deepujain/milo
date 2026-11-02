@@ -275,7 +275,7 @@ test('a round is counted once however often the local review sends its fix back,
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/filter\(\(\[t\],i,a\)=>Number\.isFinite\(t\)&&\(!i\|\|a\[i\]\[1\]!==a\[i-1\]\[1\]\)\)/);
   assert.match(app,/fixed=r\.round\?roundAsked\(r\)\|\|roundFixed\(r\):''/);
-  assert.match(app,/<em>Goal \$\{r\.round\.goal\}\/\$\{r\.round\.of\}<\/em>/);
+  assert.match(app,/<em>Goal \$\{r\.round\.goal\}\$\{up\?`\\u2013\$\{up\}`:''\}\/\$\{r\.round\.of\}<\/em>/);assert.match(app,/let upto=goal;for\(let j=i\+1;j<turns\.length&&!kept\[j\];j\+\+\)upto=turns\[j\]\[1\];/,'Goal rounds that changed no code still count in the label');
 });
 
 test('a review gate job that starts after its verdict, such as posting its link, does not fail the gate\'s setup',async()=>{

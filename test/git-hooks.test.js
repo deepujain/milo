@@ -170,7 +170,7 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
   assert.equal(noCode(repair,10,Infinity),false);
   assert.equal(noCode({status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]},10,Infinity),false,'a turn still working keeps its round until it is clear it changed no code');
-  assert.match(app, /return turns\.filter\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
+  assert.match(app, /const kept=turns\.map\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
 });
 test('the Rounds view puts Repair in the middle row and branches each check from its push diamond', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
