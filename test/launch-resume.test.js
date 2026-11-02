@@ -33,11 +33,12 @@ test('Resume continues the stopped launch\'s own agent conversation with the sam
  assert.match(server,/const resumed=data\.resumeRunId&&data\.resumeConversation&&previous\?\.threadId&&previous\.agent\?previous:null;/);
  assert.match(server,/:resumed\?\{agent:resumed\.agent,label:agentLabels\[resumed\.agent\]/,'the conversation belongs to the agent that started it');
  assert.match(server,/if\(resumed\)\{run\.threadId=resumed\.threadId;[^\n]*run\.conversationFrom=resumed\.id;/);
- assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\}\):cmd;/);
+ assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\}\):cmd;/);
  const make=new Function(/function resumeLaunchPrompt[\s\S]*?\n}\n/.exec(server)[0]+';return resumeLaunchPrompt;')();
  const said=make({issueUrls:['https://github.com/o/r/issues/1'],error:'Run timed out after 60 minutes.'});
  assert.match(said,/stopped before it finished: Run timed out after 60 minutes\./);
  assert.match(said,/do not open a duplicate PR/);
+ assert.match(make({issueUrls:['https://github.com/o/r/issues/1','https://github.com/o/r/issues/2'],error:'x'},['https://github.com/o/r/issues/2']),/Continue the same launch for https:\/\/github\.com\/o\/r\/issues\/2 with/,'a commit turn names only its issue');
  assert.doesNotMatch(said,/\u2014/);
 });
 

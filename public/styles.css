@@ -116,6 +116,11 @@ p{margin:0}
 .issue-run-actions{white-space:nowrap;text-align:right}
 .run-recover{display:flex;gap:6px;margin-top:6px}
 .run-recover .button{display:inline-flex;align-items:center;gap:4px}
+.commit-issues{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.commit-issues li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.commit-issues .button{display:inline-flex;align-items:center;gap:4px}
+.commit-file{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.commit-file code{overflow-wrap:anywhere}
+.commit-stat{display:flex;gap:6px;flex:none;font-size:12px;font-variant-numeric:tabular-nums}.commit-stat.inline{display:inline-flex}.commit-stat .add{color:var(--emerald-ink)}.commit-stat .del{color:var(--ruby-ink)}
 .issue-run-history>.table-scroll>.data-table>thead th:last-child{text-align:right}
 .issue-run-actions .details-button{margin-left:6px}
 .delete-runs{color:var(--ruby)}.delete-runs:hover:not(:disabled){background:color-mix(in srgb,var(--ruby) 10%,transparent)}
