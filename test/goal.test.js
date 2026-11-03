@@ -222,6 +222,7 @@ test('CI failing the same way on other open PRs is tied to its fix instead of re
  const find=goalDecision({entry,pr:p,round:2,shared});
  assert.equal(find.resume,true);assert.match(find.signature,/^Shared failure on abc1234: /);
  assert.match(find.message,/fail the same way right now on other open PRs \(#13651, #13662\)/);assert.match(find.message,/name it as #N/);
+ assert.match(find.message,/merge base with the base branch\. If it passes there, this PR causes it[^.]*: fix it here/,'a shared look is checked against the base before the code is left alone');
  const found=goalDecision({entry:{outcome:'upstream',next:'wait-upstream',reason:'Fixed by open #13681.'},pr:p,round:3,rounds:[{signature:find.signature}],shared});
  assert.equal(found.stop,'blocked');assert.deepEqual(found.dependsOn,[13681]);assert.equal(found.ci,true);
  const reused=goalDecision({entry,pr:p,round:2,shared:{...shared,dep:{numbers:[13681],from:13662}}});

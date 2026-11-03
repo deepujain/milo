@@ -51,6 +51,23 @@ test('latest attempt and prerequisite results replace stale selector failures be
  assert.notEqual(failureCause('##[error] network timeout'),failureCause('##[error] permission denied'));
 });
 
+test('ref names a checkout fetches never make different failures look the same',()=>{
+ const fetch=['2026-11-03T08:13:30.9824964Z  * [new branch]            fix/11162-inference-probe-error-detail -> origin/fix/11162-inference-probe-error-detail',
+  '2026-11-03T08:13:30.9825711Z  * [new branch]            auto/fix-4792-docs-clarify-uv-prerequisite-install-order -> origin/auto/fix-4792-docs-clarify-uv-prerequisite-install-order',
+  '2026-11-03T08:13:30.9826334Z  * [new tag]               v0.0.1-failed -> v0.0.1-failed',
+  '2026-11-03T08:13:30.9826913Z    1d20fe8..9768c5a  main       -> origin/main',
+  '2026-11-03T08:13:30.9827538Z  * branch            main       -> FETCH_HEAD',
+  '2026-11-03T08:13:33.0235804Z   digest-mismatch: error',
+  '2026-11-03T08:13:33.0235804Z   lint-error: failed',
+  '2026-11-03T08:13:33.0235804Z   on-failure: fatal',
+  '2026-11-03T08:14:21.7222163Z \x1b[36;1m[ "$SHA" = "$ACTUAL" ] || { echo "::error::checksum mismatch"; exit 1; }\x1b[0m'].join('\n');
+ const stale=`${fetch}\n2026-11-03T08:14:37.0550656Z Error: reviewed runtime bundle is stale: managed-startup-direct-image-runtime.bundle\n##[error]Process completed with exit code 1.`;
+ const receipts=`${fetch}\n2026-11-03T00:51:10.1Z Error: Pi image inputs changed without refreshing both qualification receipts.\n##[error]Process completed with exit code 1.`;
+ assert.notEqual(failureCause(stale),failureCause(receipts),'two different errors behind the same fetch output');
+ assert.equal(failureCause(fetch.split('\n').slice(0,5).join('\n')),'','fetch output alone names no failure');
+ assert.equal(failureCause(stale),failureCause(stale.replace('fix/11162','fix/11163')),'the same error behind other refs is the same cause');
+});
+
 test('cause and input identity retain exhausted audit retries across unrelated heads',async()=>{
  const p=pr();await refreshFailures(p,fixture().gh);
  const d=goalDecision({pr:p,entry:ready,round:1});assert.equal(d.rerun.length,1);
