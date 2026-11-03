@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CAT_W,CAT_H,standingOn} from '../public/cat-physics.js';
-import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,stageTime,CHAIN,STAGE_MIN,STAGE_MAX,SHELL_SPEED,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,arenaPower,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,stageTime,CHAIN,STAGE_MIN,STAGE_MAX,SHELL_SPEED,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
 const kinds=f=>f.map(x=>x.kind);
 
-test('foes come from the PR\'s real trouble: a bug per failed check, a rabbit per failed CodeRabbit bar, a spike per failed Advisor bar', ()=>{
+test('foes come from the PR\'s real trouble: a glitch per failed check, a rabbit per failed CodeRabbit bar, a spike per failed Advisor bar', ()=>{
  const foes=placeFoes(course(segs));
- assert.deepEqual(kinds(foes).filter(k=>k!=='king'),['bug','rabbit','spike']);
- assert.equal(foes.find(f=>f.kind==='bug').bar.kind,'ci');
+ assert.deepEqual(kinds(foes).filter(k=>k!=='king'),['glitch','rabbit','spike']);
+ assert.equal(foes.find(f=>f.kind==='glitch').bar.kind,'ci');
  assert.equal(foes.at(-1).kind,'king','any trouble ends with a king at the last round');
 });
 
@@ -21,12 +21,12 @@ test('Advisor traps stop at a dozen however often the Advisor failed, spikes and
  assert.equal(traps.length,12);assert.deepEqual(kinds(traps.slice(0,4)),['spike','jet','spike','jet']);
 });
 
-test('a PR with many rounds meets a different foe on each failed check, not the same bug again and again', ()=>{
+test('a PR with many rounds meets a different foe on each failed check, not the same glitch again and again', ()=>{
  const rounds=Array.from({length:6},(_,i)=>({l:100+i*160,r:220+i*160,y:111,tone:'fail',kind:'ci'}));
  const foes=placeFoes(course([{l:20,r:90,y:111},...rounds])).filter(f=>f.kind!=='king');
- assert.deepEqual(kinds(foes),['bug','bat','crab','bug','bat','crab']);
- const bat=foes.find(f=>f.kind==='bat'),ys=new Set();for(let i=0;i<20;i++){stepFoes([bat],.1,null);ys.add(Math.round(bat.y));}
- assert.ok(ys.size>5&&Math.max(...ys)<=bat.bar.y,'a bat swoops up and down over its bar');
+ assert.deepEqual(kinds(foes),['glitch','drone','dillo','glitch','drone','dillo']);
+ const drone=foes.find(f=>f.kind==='drone'),ys=new Set();for(let i=0;i<20;i++){stepFoes([drone],.1,null);ys.add(Math.round(drone.y));}
+ assert.ok(ys.size>5&&Math.max(...ys)<=drone.bar.y,'a drone swoops up and down over its bar');
  const jet=placeFoes(course([{l:20,r:90,y:111},{l:100,r:220,y:111,tone:'fail',kind:'advisor'},{l:260,r:380,y:111,tone:'fail',kind:'advisor'}])).find(f=>f.kind==='jet');
  const cat={x:jet.x,y:jet.y,vx:0,vy:0},seen=new Set();for(let i=0;i<30;i++){stepFoes([jet],.1,null);seen.add(touchFoes(cat,[jet])?.hit||'safe');}
  assert.deepEqual([...seen].sort(),['hurt','safe'],'a flame jet only burns in bursts, so it can be crossed between them');
@@ -83,17 +83,16 @@ test('the king takes three hits per finding of the last round with findings, bet
  const d=n=>placeFoes(c,{boss:{name:'PR Advisor',titles:Array.from({length:n},(_,i)=>`finding ${i}`)}}).find(f=>f.kind==='king');
  assert.equal(d(1).hp,BOSS_MIN);assert.equal(d(4).hp,12);assert.equal(d(9).hp,BOSS_MAX);assert.equal(d(4).name,'PR Advisor');
  const foes=[d(3)],cat={x:foes[0].x-200,y:c.goal.y,vx:0,vy:0};
- for(let i=0;i<40;i++)stepFoes(foes,.1,cat);
- const fire=foes.filter(f=>f.kind==='fire');
+ let fire=[];for(let i=0;i<40&&!fire.length;i++){stepFoes(foes,.1,cat);fire=foes.filter(f=>f.kind==='fire');}
  assert.ok(fire.length>=1,'it breathes fire at the cat');assert.ok(fire[0].vx<0,'toward the cat');assert.equal(foes[0].dir,-1,'facing the cat');
 });
 
-test('landing on a bug squashes it; walking into one or onto spikes hurts', ()=>{
- const foes=placeFoes(course(segs)),bug=foes.find(f=>f.kind==='bug'),spike=foes.find(f=>f.kind==='spike');
- const falling={x:bug.x,y:bug.y-FOE_H.bug+6,vx:0,vy:200};
- assert.deepEqual(touchFoes(falling,[bug]),{foe:bug,hit:'stomp'});
- assert.equal(stomp(falling,bug),20);assert.equal(bug.alive,false);assert.ok(falling.vy<0,'the cat bounces off');
- const bug2={...foes.find(f=>f.kind==='bug'),alive:true};
+test('landing on a glitch squashes it; walking into one or onto spikes hurts', ()=>{
+ const foes=placeFoes(course(segs)),glitch=foes.find(f=>f.kind==='glitch'),spike=foes.find(f=>f.kind==='spike');
+ const falling={x:glitch.x,y:glitch.y-FOE_H.glitch+6,vx:0,vy:200};
+ assert.deepEqual(touchFoes(falling,[glitch]),{foe:glitch,hit:'stomp'});
+ assert.equal(stomp(falling,glitch),20);assert.equal(glitch.alive,false);assert.ok(falling.vy<0,'the cat bounces off');
+ const bug2={...foes.find(f=>f.kind==='glitch'),alive:true};
  assert.equal(touchFoes({x:bug2.x,y:bug2.y,vx:120,vy:0},[bug2]).hit,'hurt');
  assert.equal(touchFoes({x:spike.x,y:spike.y-2,vx:0,vy:200},[spike]).hit,'hurt','spikes cannot be stomped');
 });
@@ -128,11 +127,11 @@ test('checkpoint flags a third and two thirds along and before the king; out of 
 });
 
 test('as the live timeline grows the king moves with the bowl, keeping its lives, and beaten foes stay beaten', ()=>{
- const boss={name:'CI',titles:['a','b','c']},before=placeFoes(course(segs),{boss}),d=before.find(f=>f.kind==='king'),bug=before.find(f=>f.kind==='bug');
- d.hp=1;bug.alive=false;before.push({id:'fire:1',kind:'fire',x:0,y:0,vx:1,life:2,alive:true});
+ const boss={name:'CI',titles:['a','b','c']},before=placeFoes(course(segs),{boss}),d=before.find(f=>f.kind==='king'),glitch=before.find(f=>f.kind==='glitch');
+ d.hp=1;glitch.alive=false;before.push({id:'fire:1',kind:'fire',x:0,y:0,vx:1,life:2,alive:true});
  const grown=course([...segs,{l:950,r:1150,y:111,tone:'pass',kind:'agent'}]),after=keepFoes(placeFoes(grown,{boss}),before),d2=after.find(f=>f.kind==='king');
  assert.equal(d2.bar.key,grown.goal.key,'over the new bowl');assert.ok(d2.home>d.home);assert.equal(d2.hp,1);
- assert.equal(after.find(f=>f.kind==='bug').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
+ assert.equal(after.find(f=>f.kind==='glitch').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
  assert.match(readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
 });
 
@@ -152,7 +151,7 @@ test('long waits are not empty running: long passed bars get obstacles themed by
  assert.equal(touchFoes({x:drop.x,y:drop.bar.y,vx:0,vy:0},[{...drop,warn:true,on:false}]),null,'its warning does not hurt');
 });
 
-test('every fireball leaves the Goon King\'s mouth, aimed at the cat; nothing appears out of thin air', ()=>{
+test('every fireball leaves the Merge Kraken\'s mouth, aimed at the cat; nothing appears out of thin air', ()=>{
  const c=course(segs),king=()=>placeFoes(c,{boss:{name:'CI',titles:['a','b','c','d']}}).find(f=>f.kind==='king');
  for(const [gap,angry] of [[200,false],[200,true],[800,false]]){const d=king();if(angry)d.hp=1;const cat={x:d.x-gap,y:c.goal.y,vx:0,vy:0},foes=[d];
   for(let i=0;i<60&&foes.length===1;i++)stepFoes(foes,.05,cat,{view:900});
@@ -170,7 +169,7 @@ test('every fireball leaves the Goon King\'s mouth, aimed at the cat; nothing ap
 test('treat boxes: bumped from below they give a coin or the power-up for the cat\'s size, once, and are solid on top', ()=>{
  const bars=Array.from({length:9},(_,i)=>({l:100+i*260,r:320+i*260,y:200,tone:'pass',kind:'ci'})),c=buildCourse(bars,{width:2700,height:320,inset:0}),boxes=placeBoxes(c);
  assert.ok(boxes.length>=3,'boxes over the longer route bars');assert.ok(!boxes.some(b=>b.bar===c.goal),'none over the bowl');
- assert.equal(boxes.find(b=>b.bar===c.path.at(-2))?.kind,'power','the last box before the Goon King gives a power-up');
+ assert.equal(boxes.find(b=>b.bar===c.path.at(-2))?.kind,'power','the last box before the Merge Kraken gives a power-up');
  assert.equal(boxes.filter(b=>b.kind==='fish').length,1,'a long course hides one golden fish');
  const b=boxes.find(x=>x.kind==='coin'),p={x:b.x,y:b.y+CAT_H+4,vx:0,vy:-400};const y0=p.y;p.y-=10;
  assert.equal(bumpBox(p,boxes,y0),b,'the head bumps its underside');assert.equal(p.vy,0,'the jump stops');
@@ -189,14 +188,14 @@ test('power-ups: catnip makes the cat big, a laser lets it shoot, a hit shrinks 
  assert.match(cat,/keys\.fire&&shoot&&g\.power==='laser'/,'shooting takes the laser pointer');
 });
 
-test('a stomped crab is a shell: kicked it slides, bowls over what is on its bar, and falls off the end', ()=>{
- const bar={l:0,r:600,y:200,key:'b'},crab={id:'crab:b',kind:'crab',bar,x:100,y:200,dir:1,t:0,alive:true},bug={id:'bug:b',kind:'bug',bar,x:400,y:200,dir:-1,t:0,alive:true};
- const p={x:100,y:200-FOE_H.crab+2,vx:0,vy:300};assert.equal(touchFoes(p,[crab]).hit,'stomp');stomp(p,crab);
- assert.ok(crab.alive&&crab.shell&&!crab.vx,'it curls up and lies still');
- crab.safe=0;const walk={x:crab.x-CAT_W/2+8,y:200,vx:60,vy:0};assert.equal(touchFoes(walk,[crab]).hit,'kick');kick(walk,crab);assert.ok(crab.vx>0,'kicked away from the cat');
- const knocked=[];for(let i=0;i<120&&crab.alive;i++)stepFoes([crab,bug],.02,null,{knocked});
- assert.deepEqual(knocked,[bug],'it bowls over the bug');assert.equal(crab.alive,false,'and slides off the bar');
- const slid={...crab,alive:true,x:300,vx:SHELL_SPEED,safe:0};assert.equal(touchFoes({x:300-CAT_W/2+8,y:200,vx:0,vy:0},[slid]).hit,'hurt','a sliding shell hurts from the side');
+test('a stomped dillo is a shell: kicked it slides, bowls over what is on its bar, and falls off the end', ()=>{
+ const bar={l:0,r:600,y:200,key:'b'},dillo={id:'dillo:b',kind:'dillo',bar,x:100,y:200,dir:1,t:0,alive:true},glitch={id:'glitch:b',kind:'glitch',bar,x:400,y:200,dir:-1,t:0,alive:true};
+ const p={x:100,y:200-FOE_H.dillo+2,vx:0,vy:300};assert.equal(touchFoes(p,[dillo]).hit,'stomp');stomp(p,dillo);
+ assert.ok(dillo.alive&&dillo.shell&&!dillo.vx,'it curls up and lies still');
+ dillo.safe=0;const walk={x:dillo.x-CAT_W/2+8,y:200,vx:60,vy:0};assert.equal(touchFoes(walk,[dillo]).hit,'kick');kick(walk,dillo);assert.ok(dillo.vx>0,'kicked away from the cat');
+ const knocked=[];for(let i=0;i<120&&dillo.alive;i++)stepFoes([dillo,glitch],.02,null,{knocked});
+ assert.deepEqual(knocked,[glitch],'it bowls over the glitch');assert.equal(dillo.alive,false,'and slides off the bar');
+ const slid={...dillo,alive:true,x:300,vx:SHELL_SPEED,safe:0};assert.equal(touchFoes({x:300-CAT_W/2+8,y:200,vx:0,vy:0},[slid]).hit,'hurt','a sliding shell hurts from the side');
 });
 
 test('stomps in a row score more each time and end in a life; coins and the clock follow the platformer rules', ()=>{
@@ -206,5 +205,17 @@ test('stomps in a row score more each time and end in a life; coins and the cloc
  assert.match(cat,/if\(g\.p\.ground\|\|g\.p\.rope\)g\.chain=0/,'touching down ends the run of stomps');
  assert.match(cat,/Math\.floor\(g\.coins\/COINS_LIFE\)>Math\.floor\(was\/COINS_LIFE\)/,'every COINS_LIFE coins a life');
  assert.match(cat,/if\(g\.timeLeft<=0\)\{caption\('Time up!',1400\);loseLife\(\);\}/,'out of time costs a life');
- assert.doesNotMatch(cat,/<small>\$\{esc\(f\.name\)\}<\/small>/,'no name over the Goon King either');
+ assert.doesNotMatch(cat,/<small>\$\{esc\(f\.name\)\}<\/small>/,'no name over the Merge Kraken either');
+});
+
+test('the Merge Kraken can always be beaten: a laser waits on its bar, and up close it sinks onto the bar to be stomped', ()=>{
+ const c=course(segs),[laser]=arenaPower(c);assert.equal(laser.kind,'laser');assert.equal(laser.y,c.goal.y,'on its bar');assert.ok(laser.x<c.end-40,'at the start of the bar, before the bowl');
+ const d=placeFoes(c,{boss:{name:'CI',titles:['a','b']}}).find(f=>f.kind==='king'),cat={x:d.x-120,y:c.goal.y,vx:0,vy:0},foes=[d];
+ let low=0,lowest=-Infinity,firedLow=false;for(let i=0;i<400;i++){const n=foes.length;stepFoes(foes,.02,cat);if(d.low){low++;lowest=Math.max(lowest,d.y);if(foes.length>n)firedLow=true;}}
+ assert.ok(low>0,'it sinks');assert.ok(lowest>c.goal.y-3,'right onto its bar');assert.equal(firedLow,false,'and holds its fire meanwhile');
+ d.low=true;d.y=c.goal.y;const top={x:d.x,y:d.y-FOE_H.king+6,vx:0,vy:300};assert.equal(touchFoes(top,[d])?.hit,'stomp','a jump lands on it');
+ const far=placeFoes(c,{boss:{name:'CI',titles:['a']}}).find(f=>f.kind==='king');for(let i=0;i<400;i++)stepFoes([far],.02,{...cat,x:far.x-2000});assert.equal(far.low,false,'far away it never sinks');
+ const cat2=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+ assert.match(cat2,/pows:arenaPower\?arenaPower\(rc\.course\):\[\]/,'every stage starts with that laser');
+ assert.doesNotMatch(cat2,/\\u\{1F41B\}|\\u\{1F987\}|\\u\{1F980\}|\\u\{1F407\}/,'no worm, bat, crab or rabbit emoji: the cast is drawn');
 });

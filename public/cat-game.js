@@ -59,7 +59,7 @@ export function placePickups(c){
  return out;
 }
 
-// Checkpoint flags along the route, a third and two thirds of the way, and on the bar before the Goon King: losing every
+// Checkpoint flags along the route, a third and two thirds of the way, and on the bar before the Merge Kraken: losing every
 // life starts the cat again at the last flag it reached, with all its lives back, not at the start of the course.
 export function placeFlags(c,foes=[]){
  const n=c.path.length,at=[];if(n>=4)at.push(c.path[Math.floor(n/3)],c.path[Math.floor(2*n/3)]);
@@ -144,25 +144,26 @@ export const AGENT_WOES=['stale','flaky','leaked','drifted','looping','orphan','
 export function goonName(words,i){const w=words.length?words:AGENT_NOUNS,noun=w[(i*3)%w.length],adj=AGENT_WOES[i%AGENT_WOES.length];
  return `${adj} ${noun}`.length<=16?`${adj} ${noun}`:noun;}
 /* Foes, from the PR's real trouble, so a PR that struggled is a harder stage, and a different foe on each failure so a
-   PR with many rounds does not repeat itself. The failed checks' bars take turns: a bug walks one, a bat swoops over the
-   next, a crab scuttles fast along the one after. A rabbit hops on each CodeRabbit bar that failed. Land on any of them
+   PR with many rounds does not repeat itself. The failed checks' bars take turns: a glitch walks one, a drone swoops over the
+   next, a dillo scuttles fast along the one after. A rabbit hops on each CodeRabbit bar that failed. Land on any of them
    to squash it or shoot it; touch it any other way and it costs a life. The failed PR Advisor bars take turns too,
    a dozen at most: spikes, then a flame jet that burns in bursts; neither can be squashed. Every stage ends
-   with the Goon King, a giant goon in a crown, hovering over the bowl at its last repair round and breathing fire; it
+   with the Merge Kraken, a crowned purple kraken, hovering over the bowl at its last repair round and breathing fire; it
    takes BOSS_PER shots per finding of that round, between BOSS_MIN and BOSS_MAX (a stomp counts two); at half its life it gets angry,
    moves faster and breathes a fan of three; the bowl only counts once it is beaten. */
-export const FOE_W={bug:22,bat:22,crab:22,rabbit:22,spike:12,jet:14,king:54,fire:18,roll:22,drop:20},FOE_H={bug:14,bat:16,crab:14,rabbit:20,spike:10,jet:30,king:40,fire:14,roll:18,drop:20};
-export const FAIL_FOES=['bug','bat','crab'],ADVISOR_FOES=['spike','jet'],SPEED={bug:40,bat:55,crab:95};
-export const BUG_SPEED=SPEED.bug,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_PER=3,BOSS_MIN=6,BOSS_MAX=18,ANGRY_EVERY=1.3,MAX_BUGS=8,MAX_SPIKES=12;
-export const BAT_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['bug','bat','crab','rabbit','king','roll'],AIM_VY=140;
-// Where the Goon King's mouth is: low on its face, turned toward the way it faces (styles.css draws it there).
-export const mouth=f=>({x:f.x+(f.dir||-1)*FOE_W.king*.22,y:f.y-FOE_H.king*.3});
+export const FOE_W={glitch:28,drone:32,dillo:32,rabbit:24,spike:12,jet:14,king:54,fire:18,roll:22,drop:20},FOE_H={glitch:24,drone:22,dillo:22,rabbit:30,spike:10,jet:30,king:48,fire:14,roll:18,drop:20};
+export const FAIL_FOES=['glitch','drone','dillo'],ADVISOR_FOES=['spike','jet'],SPEED={glitch:40,drone:55,dillo:95};
+export const GLITCH_SPEED=SPEED.glitch,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_PER=3,BOSS_MIN=6,BOSS_MAX=18,ANGRY_EVERY=1.3,MAX_BUGS=8,MAX_SPIKES=12;
+export const DRONE_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['glitch','drone','dillo','rabbit','king','roll'],AIM_VY=140;
+// Where the Merge Kraken's mouth is: low on its face, turned toward the way it faces (the kraken drawing in timeline-cat.js puts it there).
+export const mouth=f=>({x:f.x+(f.dir||-1)*14,y:f.y-21});
+export const HOVER=56,SLAM_EVERY=5.5,SLAM_REST=1.6;
 /* The long stretches a PR spent waiting are not empty running: every long bar that passed gets something every few
    hundred px and a shorter one gets one in its middle, from the work the bar stands for. On CI and repair bars little creatures waddle back and forth, named after
    the project's own trouble the way an agent gets it wrong (stale CA, flaky sandbox...): stomp them or shoot them. On
    E2E bars a computer mouse scurries about for the cat to catch. Review comments drop on the PR Advisor and CodeRabbit
    bars and container images on the Images bars: each shows where it will land, then falls (step aside). Nothing flies
-   in on its own; what flies comes from the Goon King's mouth. */
+   in on its own; what flies comes from the Merge Kraken's mouth. */
 export const HAZARD={ci:['roll','goon'],agent:['roll','goon'],e2e:['roll','\u{1F5B1}\uFE0F'],images:['drop','\u{1F4E6}'],advisor:['drop','\u{1F4AC}'],rabbit:['drop','\u{1F4AC}']};
 export const HAZ_MIN=240,HAZ_SHORT=90,HAZ_GAP=250,HAZ_EDGE=110,MAX_HAZ=60,ROLL_SPAN=70,ROLL_SPEED=75,DROP_EVERY=2.8,DROP_WARN=.8,DROP_FALL=.35,DROP_REST=.4,DROP_H=110;
 export function placeHazards(c,{words=[]}={}){
@@ -178,14 +179,14 @@ export function placeHazards(c,{words=[]}={}){
 export function placeFoes(c,{boss=null}={}){
  const out=[],fails=c.bars.filter(b=>b.tone==='fail'&&b.r-b.l>=48&&b!==c.path[0]);
  fails.filter(b=>b.kind!=='advisor'&&b.kind!=='rabbit').slice(0,MAX_BUGS).forEach((b,i)=>{const kind=FAIL_FOES[i%FAIL_FOES.length];
-  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:(b.l+b.r)/2,y:kind==='bat'?b.y-BAT_SWOOP:b.y,dir:i%2?-1:1,t:i*.7,alive:true});});
+  out.push({id:`${kind}:${b.key}`,kind,bar:b,x:(b.l+b.r)/2,y:kind==='drone'?b.y-DRONE_SWOOP:b.y,dir:i%2?-1:1,t:i*.7,alive:true});});
  for(const b of fails.filter(b=>b.kind==='rabbit'))out.push({id:`rabbit:${b.key}`,kind:'rabbit',bar:b,x:(b.l+b.r)/2,y:b.y,dir:-1,t:0,alive:true});
  fails.filter(b=>b.kind==='advisor').slice(0,MAX_SPIKES).forEach((b,i)=>{const kind=ADVISOR_FOES[i%ADVISOR_FOES.length];
   out.push({id:`${kind}:${b.key}`,kind,bar:b,x:b.l+(b.r-b.l)*.7,y:b.y,t:i*.9,on:kind==='spike',alive:true});});
  out.push(...placeHazards(c,{words:pickWords(boss?.all||boss?.titles||[])}));
  if(c.goal){const fail=c.bars.some(b=>b.tone==='fail'),titles=boss?.titles?.length?boss.titles:[fail?'Failing check':'Final review'],hp=Math.max(BOSS_MIN,Math.min(BOSS_MAX,titles.length*BOSS_PER));
   const home=Math.max(c.goal.l+FOE_W.king/2,c.end-70);
-  out.push({id:'king',kind:'king',bar:c.goal,home,x:home,y:c.goal.y-52,hp,max:hp,name:boss?.name||(fail?'the last failure':'Final review'),titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
+  out.push({id:'king',kind:'king',bar:c.goal,home,x:home,y:c.goal.y-HOVER,hp,max:hp,name:boss?.name||(fail?'the last failure':'Final review'),titles,fired:0,cool:FIRE_EVERY*.6,hurt:0,alive:true});}
  return out;
 }
 // The foes for a course read again as the live timeline grows: placed on the new bars, with the king over the new bowl,
@@ -196,29 +197,32 @@ export function keepFoes(next,prev=[]){
 }
 const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b:f.y});
 const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}};
-// One step of every foe; the Goon King's new fireballs are added to the list. It turns to face the cat and breathes
+// One step of every foe; the Merge Kraken's new fireballs are added to the list. It turns to face the cat and breathes
 // them from its mouth, aimed at the cat, once the cat is NEAR or within a view's width (view) of it.
 // A sliding shell knocks out what it runs into on its bar; those are added to knocked.
 export function stepFoes(foes,dt,p,{view=0,knocked=[]}={}){
  for(const f of [...foes]){if(!f.alive)continue;
   if(f.shell){f.safe=Math.max(0,(f.safe||0)-dt);if(!f.vx)continue;f.x+=f.vx*dt;
    if(f.x<f.bar.l-4||f.x>f.bar.r+4){f.alive=false;continue;}
-   for(const o of foes)if(o!==f&&o.alive&&o.bar===f.bar&&SQUASH.includes(o.kind)&&o.kind!=='king'&&Math.abs(o.x-f.x)<(FOE_W[o.kind]+FOE_W.crab)/2){o.alive=false;knocked.push(o);}}
-  else if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
+   for(const o of foes)if(o!==f&&o.alive&&o.bar===f.bar&&SQUASH.includes(o.kind)&&o.kind!=='king'&&Math.abs(o.x-f.x)<(FOE_W[o.kind]+FOE_W.dillo)/2){o.alive=false;knocked.push(o);}}
+  else if(f.kind==='glitch'||f.kind==='dillo')pace(f,SPEED[f.kind],dt);
   else if(f.kind==='roll'){f.x+=f.dir*ROLL_SPEED*dt;const lo=Math.max(f.bar.l+10,f.x0-ROLL_SPAN),hi=Math.min(f.bar.r-10,f.x0+ROLL_SPAN);if(f.x>hi){f.x=hi;f.dir=-1;}else if(f.x<lo){f.x=lo;f.dir=1;}}
   else if(f.kind==='drop'){f.t=(f.t+dt)%DROP_EVERY;const top=Math.max(18,f.bar.y-DROP_H),fall=f.t-DROP_WARN;f.warn=fall<0;f.on=fall>=0&&fall<DROP_FALL+DROP_REST;
    f.y=f.warn?top:Math.min(f.bar.y,top+(f.bar.y-top)*Math.min(1,fall/DROP_FALL)**2);}
-  else if(f.kind==='bat'){pace(f,SPEED.bat,dt);f.t+=dt;f.y=f.bar.y-BAT_SWOOP+Math.sin(f.t*2.4)*BAT_SWOOP*.9;}
+  else if(f.kind==='drone'){pace(f,SPEED.drone,dt);f.t+=dt;f.y=f.bar.y-DRONE_SWOOP+Math.sin(f.t*2.4)*DRONE_SWOOP*.9;}
   else if(f.kind==='jet'){f.t=(f.t+dt)%JET_EVERY;f.on=f.t<JET_ON;}
   else if(f.kind==='rabbit'){f.t=(f.t+dt)%RABBIT_EVERY;const k=f.t/RABBIT_EVERY,hop=k<.45?Math.sin(k/.45*Math.PI):0;
    if(k<.45)f.x=Math.max(f.bar.l+10,Math.min(f.bar.r-10,f.x+f.dir*60*dt));else if(k>.95&&(f.x<=f.bar.l+10||f.x>=f.bar.r-10||Math.random()<.3))f.dir=-f.dir;
    f.y=f.bar.y-hop*RABBIT_HOP;}
-  else if(f.kind==='king'){f.hurt=Math.max(0,f.hurt-dt);f.phase=(f.phase||0)+dt;f.angry=f.hp<=f.max/2;const k=f.angry?1.6:1;
-   f.x=f.home+Math.sin(f.phase*.9*k)*(f.angry?70:45);f.y=f.bar.y-56+Math.sin(f.phase*1.7*k)*(f.angry?26:14);
-   if(p)f.dir=p.x<f.x?-1:1;
-   f.cool-=dt;if(f.cool<=0&&p){const dx=Math.abs(p.x-f.x),near=dx<NEAR;
+  else if(f.kind==='king'){f.hurt=Math.max(0,f.hurt-dt);f.breath=Math.max(0,(f.breath||0)-dt);f.angry=f.hp<=f.max/2;const k=f.angry?1.6:1;
+   // With the cat close, every SLAM_EVERY s it sinks onto its bar, worn out, for SLAM_REST s: the time to stomp it.
+   const T=f.angry?SLAM_EVERY*.75:SLAM_EVERY;if(p&&Math.abs(p.x-f.x)<NEAR)f.cycle=(f.cycle||0)+dt;f.low=(f.cycle||0)%T>T-SLAM_REST;
+   if(!f.low){f.phase=(f.phase||0)+dt;f.x=f.home+Math.sin(f.phase*.9*k)*(f.angry?70:45);}
+   const want=f.low?f.bar.y:f.bar.y-HOVER+Math.sin((f.phase||0)*1.7*k)*(f.angry?26:14);f.y+=(want-f.y)*Math.min(1,dt*(f.low?14:6));
+   if(p&&!f.low)f.dir=p.x<f.x?-1:1;
+   if(!f.low)f.cool-=dt;if(f.cool<=0&&p){const dx=Math.abs(p.x-f.x),near=dx<NEAR;
     if(near||dx<view){const at=mouth(f),speed=near?FIRE_SPEED:FAR_SPEED,t=Math.max(.2,Math.abs(p.x-at.x)/speed),aim=Math.max(-AIM_VY,Math.min(AIM_VY,(p.y-CAT_H*.5-at.y)/t));
-     f.cool=near?f.angry?ANGRY_EVERY:FIRE_EVERY:FAR_EVERY;f.fired++;
+     f.cool=near?f.angry?ANGRY_EVERY:FIRE_EVERY:FAR_EVERY;f.fired++;f.breath=.45;
      // Angry and close, it breathes a fan of three.
      for(const vy of near&&f.angry?[-70,0,70]:[0])foes.push({id:`fire:${f.fired}:${vy}`,kind:'fire',x:at.x,y:at.y+FOE_H.fire/2,dir:f.dir,vx:f.dir*speed,vy:aim+vy,life:t+1,alive:true});}}}
   else if(f.kind==='fire'){f.x+=f.vx*dt;f.y+=(f.vy||0)*dt;f.life-=dt;if(f.life<=0)f.alive=false;}
@@ -242,12 +246,12 @@ export function hitFoe(f,{dmg=1,stun=.12}={}){
  if(f.kind==='king'){f.hp=Math.max(0,f.hp-dmg);f.hurt=stun;if(f.hp<=0)f.alive=false;return f.alive?5:200;}
  f.alive=false;return f.kind==='fire'?5:20;
 }
-// A stomp: the foe takes a hit, two off the king, and the cat bounces off. A crab curls up into its shell instead; a
-// shell lying still is kicked away from the cat, and a sliding one stops.
+// A stomp: the foe takes a hit, two off the king, and the cat bounces off. A dillo rolls up into a ball instead; a
+// ball lying still is kicked away from the cat, and a rolling one stops.
 export const SHELL_SPEED=330;
 export function kick(p,f){f.vx=(f.x>=p.x?1:-1)*SHELL_SPEED;f.safe=.25;return 10;}
 export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;
- if(f.kind==='crab'){if(!f.shell){f.shell=true;f.vx=0;f.safe=.2;return 20;}if(f.vx){f.vx=0;f.safe=.2;return 10;}return kick(p,f);}
+ if(f.kind==='dillo'){if(!f.shell){f.shell=true;f.vx=0;f.safe=.2;return 20;}if(f.vx){f.vx=0;f.safe=.2;return 10;}return kick(p,f);}
  return hitFoe(f,f.kind==='king'?{dmg:2,stun:1}:{});}
 export const bossLeft=foes=>foes.some(f=>f.kind==='king'&&f.alive);
 
@@ -270,21 +274,23 @@ export function stepShots(shots,dt,foes){
 
 /* The rest of the platformer rules, with this game's own cast. Treat boxes float over the longer bars on the route, a
    jump's height up: bump one from below and it gives a coin, or on every BOX_POWER'th box and the last box before the
-   Goon King a power-up, which is catnip when the cat is small (it grows big, and a hit then shrinks it instead of
+   Merge Kraken a power-up, which is catnip when the cat is small (it grows big, and a hit then shrinks it instead of
    costing a life) and a laser pointer when it is already big (it can shoot). On a long course one box holds a golden
    fish: STAR s of being untouchable, knocking out whatever it runs into. Boxes are solid on top. Every COINS_LIFE
    coins give a life back; stomps in a row before touching down score more each time, the last ones a life; and
    each stage runs on a clock. */
-export const BOX=20,BOX_UP=CAT_H+28,BOX_MIN_W=110,BOX_EVERY=2,BOX_POWER=3,FISH_PATH=8,STAR=8,COINS_LIFE=25,CHAIN=[20,40,80,100,160,200,400,800];
+export const BOX_TOP=40,BOX=20,BOX_UP=CAT_H+28,BOX_MIN_W=110,BOX_EVERY=2,BOX_POWER=3,FISH_PATH=8,STAR=8,COINS_LIFE=25,CHAIN=[20,40,80,100,160,200,400,800];
 export function placeBoxes(c){
  const out=[],path=c.path.filter(b=>b!==c.goal),near=c.path.at(-2),ok=b=>{const x=(b.l+b.r)/2,top=b.y-BOX_UP-BOX;
-  return b.r-b.l>=BOX_MIN_W&&top>=4&&!c.bars.some(o=>o!==b&&o.l<x+BOX/2+CAT_W&&o.r>x-BOX/2-CAT_W&&o.y<b.y&&o.y>top-CAT_H*1.5);};
+  return b.r-b.l>=BOX_MIN_W&&top>=BOX_TOP&&!c.bars.some(o=>o!==b&&o.l<x+BOX/2+CAT_W&&o.r>x-BOX/2-CAT_W&&o.y<b.y&&o.y>top-CAT_H*1.5);};
  const pick=path.filter(ok).filter((b,i)=>i%BOX_EVERY===0||b===near);
  const fish=path.length>=FISH_PATH?pick[Math.floor(pick.length/2)]:null;
  pick.forEach((b,i)=>{const x=(b.l+b.r)/2,bottom=b.y-BOX_UP,id=`box:${b.key}`;
   out.push({id,x,y:bottom,top:bottom-BOX,bar:b,kind:b===fish?'fish':b===near||i%BOX_POWER===BOX_POWER-1?'power':'coin',used:false,surf:{l:x-BOX/2,r:x+BOX/2,y:bottom-BOX,key:id,box:true}});});
  return out;
 }
+// A laser pointer that always waits at the start of the Merge Kraken's bar, so the fight can always be won.
+export const arenaPower=c=>c.goal&&c.path.length>1?[{id:'pow:arena',kind:'laser',x:c.goal.l+24,y:c.goal.y,alive:true}]:[];
 // The boxes for a course read again as the live timeline grows, keeping the ones already bumped.
 export const keepBoxes=(next,prev=[])=>{const used=new Set(prev.filter(b=>b.used).map(b=>b.id));for(const b of next)b.used=used.has(b.id);return next;};
 // The box the cat's head bumps this step (y0: where its feet were before the step): rising into its underside from

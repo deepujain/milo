@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,shoot,stepShots,SHOT_COOL,placeFlags,flagReached,keepFoes,HAZARD,FOOD,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,hitFoe,stageTime,STAR,COINS_LIFE}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,shoot,stepShots,SHOT_COOL,placeFlags,flagReached,keepFoes,HAZARD,FOOD,placeBoxes,keepBoxes,arenaPower,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,hitFoe,stageTime,STAR,COINS_LIFE}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -840,19 +840,35 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function hurt(say){const next=hurtPower?hurtPower(g.power):null;if(!next){caption(say,1400);loseLife();return;}
   g.power=next;g.safeUntil=now()+1500;caption('Shrunk!',1000);voice.call('protest');}
  const foodOf=(c,foes)=>[...placeFood(c),...(placePickups?placePickups(c,foes):[])];
- const FOE_FACE={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',fire:'\u{1F525}'};
+/* The cast, drawn facing right (a foe going left is flipped): a Glitch, a pixel block whose colours tear apart, walks
+    the failed checks; a camera Drone on two rotors swoops over them; an Armadillo trots along and, stomped, rolls into
+    a ball to kick; a spring-legged robot Bunny hops on CodeRabbit's; and the Merge Kraken, crowned, waits at the bowl. */
+ const CAST={
+  glitch:'<svg viewBox="0 0 24 20"><g class="gl-tear"><rect x="2" y="2" width="18" height="13" rx="2" fill="#22d3ee"/><rect x="4" y="3" width="18" height="13" rx="2" fill="#f472b6"/></g><rect x="3" y="2.5" width="18" height="13" rx="2" fill="#4338ca"/><rect x="5" y="4.5" width="5" height="2" fill="#818cf8"/><rect x="6.5" y="7.5" width="4" height="4" fill="#fff"/><rect x="13.5" y="7.5" width="4" height="4" fill="#fff"/><rect class="gl-eye" x="8.5" y="8.5" width="2" height="2.5" fill="#0f172a"/><rect class="gl-eye" x="15.5" y="8.5" width="2" height="2.5" fill="#0f172a"/><path d="M7 13.4h1.6v-1h1.6v1h1.6v-1h1.6v1h1.6v-1h1.6v1" stroke="#c7d2fe" fill="none" stroke-width=".9"/><rect class="ft-a" x="5.5" y="15.5" width="4" height="3.5" rx="1" fill="#1e1b4b"/><rect class="ft-b" x="14.5" y="15.5" width="4" height="3.5" rx="1" fill="#1e1b4b"/></svg>',
+  drone:'<svg viewBox="0 0 30 20"><path d="M3 5h24" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/><ellipse class="dr-rotor" cx="4.5" cy="3" rx="4.5" ry="1.1" fill="#cbd5e1"/><ellipse class="dr-rotor" cx="25.5" cy="3" rx="4.5" ry="1.1" fill="#cbd5e1"/><rect x="8" y="5" width="14" height="10" rx="5" fill="#334155"/><rect x="9.5" y="6" width="6" height="2" rx="1" fill="#475569"/><circle cx="17" cy="10" r="3.8" fill="#0f172a"/><circle class="dr-eye" cx="17.6" cy="10" r="2.3" fill="#ef4444"/><circle cx="16.9" cy="9.2" r=".8" fill="#fff"/><path d="M11 15l-2 3.4M19 15l2 3.4" stroke="#64748b" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  dillo:'<svg class="dl-walk" viewBox="0 0 28 18"><path d="M4 9.5 1 12.5" stroke="#a16207" stroke-width="1.6" stroke-linecap="round"/><path d="M3 14C3 5.5 8.5 2 13.5 2S22.5 5.5 22.5 11v3Z" fill="#b45309"/><path d="M8 3.6V14M11.8 2.3V14M15.6 2.4V14M19.3 4.4V14" stroke="#78350f" stroke-width="1.3"/><path d="M5 12.5h17" stroke="#fbbf24" stroke-width="1" opacity=".5"/><path d="M21 8.5c3.4 0 6.2 2.2 6.4 4.4.1.8-.5 1.1-1.2 1.1H21Z" fill="#e7b47a"/><path d="M21.4 8.8 22.6 5.8 23.8 8.9Z" fill="#e7b47a"/><circle cx="23.4" cy="10.6" r="1" fill="#111"/><circle cx="27.2" cy="12.9" r=".7" fill="#7c2d12"/><rect class="ft-a" x="6" y="13.5" width="3.2" height="4" rx="1.2" fill="#78350f"/><rect class="ft-b" x="16" y="13.5" width="3.2" height="4" rx="1.2" fill="#78350f"/></svg><svg class="dl-ball" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8.4" fill="#b45309"/><path d="M2.4 5.6Q9 3 15.6 5.6M1 9.4Q9 6.6 17 9.4M2.4 13Q9 10.4 15.6 13" stroke="#78350f" stroke-width="1.3" fill="none"/><circle cx="6" cy="5" r="1.6" fill="#fbbf24" opacity=".45"/></svg>',
+  rabbit:'<svg viewBox="0 0 22 26"><g class="hp-ears"><rect x="5" y="0" width="3.4" height="10" rx="1.7" fill="#fb923c"/><rect x="11.5" y="-.5" width="3.4" height="10" rx="1.7" fill="#fb923c" transform="rotate(12 13 9)"/><rect x="6" y="1.5" width="1.4" height="6" rx=".7" fill="#fed7aa"/></g><rect x="2" y="7" width="17" height="12" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/><rect x="6" y="10" width="11" height="4.4" rx="2.2" fill="#0f172a"/><circle class="hp-eye" cx="14" cy="12.2" r="1.4" fill="#22d3ee"/><circle cx="18.6" cy="15" r="1.1" fill="#f472b6"/><path class="hp-spring" d="M7 19l7 1.4-7 1.4 7 1.4-7 1.4" stroke="#64748b" stroke-width="1.2" fill="none"/></svg>',
+ };
+ const KRAKEN='<svg viewBox="0 -8 64 60"><defs><radialGradient id="kr-skin" cx="38%" cy="28%" r="75%"><stop offset="0" stop-color="#d8b4fe"/><stop offset=".55" stop-color="#9333ea"/><stop offset="1" stop-color="#581c87"/></radialGradient></defs>'
+  +'<g class="kr-arms" fill="#7e22ce">'+[8,17,26,35,44,53].map((x,i)=>`<path class="kr-arm kr-a${i%3}" d="M${x} 32c-4 6-5 11-2 16 1.4 2.2 4 1.6 3.4-.8-1-3.6.4-8 3.6-12Z"/>`).join('')+'</g>'
+  +'<path d="M7 34C2 14 15 3 32 3s30 11 25 31c-6 7-44 7-50 0Z" fill="url(#kr-skin)"/><circle cx="15" cy="15" r="2.6" fill="#c084fc"/><circle cx="21" cy="9" r="1.7" fill="#c084fc"/><circle cx="12" cy="24" r="1.5" fill="#c084fc"/>'
+  +'<path d="M21 6 23 -4l5 6 4-8 4 8 5-6 2 10Z" fill="#facc15" stroke="#a16207" stroke-width="1"/><circle cx="32" cy="-1" r="1.6" fill="#ef4444"/>'
+  +'<circle cx="36" cy="19" r="6.4" fill="#fff"/><circle cx="50" cy="19" r="6.4" fill="#fff"/><circle class="kr-eye" cx="38.4" cy="20" r="3.2" fill="#111"/><circle class="kr-eye" cx="52.4" cy="20" r="3.2" fill="#111"/><circle cx="37.2" cy="18.6" r="1" fill="#fff"/><circle cx="51.2" cy="18.6" r="1" fill="#fff"/>'
+  +'<path class="kr-brow" d="M29.5 10.5 41 15M57 10.5 45.5 15" stroke="#3b0764" stroke-width="3.2" stroke-linecap="round"/>'
+  +'<g class="kr-mouth"><ellipse cx="46" cy="31" rx="6.5" ry="3.6" fill="#1c1917"/><ellipse cx="46.5" cy="32" rx="3.6" ry="1.8" fill="#f97316"/><path d="M40.5 28.6l1.8 2.6 1.8-2.6M47.5 28.6l1.8 2.6 1.8-2.6" fill="#fff"/></g></svg>';
+ const FOE_FACE={fire:'\u{1F525}'};
  function foeMarkup(f){
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.goon)return `<i class="tl-foe roll goon g-${f.bar.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span class="goon"><b></b></span></i>`;
-  if(f.kind==='king')return `<i class="tl-foe king${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><b class="tl-boss-bar" aria-label="${f.hp} of ${f.max}"><i style="width:${(100*f.hp/f.max).toFixed(0)}%"></i></b><span class="goon"><em></em><b></b><u></u></span></i>`;
-  return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${f.icon||FOE_FACE[f.kind]}</span>`}</i>`;}
+  if(f.kind==='king')return `<i class="tl-foe king${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><b class="tl-boss-bar" aria-label="${f.hp} of ${f.max}"><i style="width:${(100*f.hp/f.max).toFixed(0)}%"></i></b><span class="kraken">${KRAKEN}</span></i>`;
+  return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${CAST[f.kind]||f.icon||FOE_FACE[f.kind]}</span>`}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
    e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
-   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.shell)e.classList.add('shell');if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
-   if(f.kind==='king'){e.classList.toggle('hurt',f.hurt>0);e.classList.toggle('angry',Boolean(f.angry));const hp=e.querySelector('.tl-boss-bar i');if(hp)hp.style.width=`${(100*Math.max(0,f.hp)/f.max).toFixed(0)}%`;}}
+   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.shell){e.classList.add('shell');e.classList.toggle('rolling',Boolean(f.vx));}if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
+   if(f.kind==='king'){e.classList.toggle('hurt',f.hurt>0);e.classList.toggle('low',Boolean(f.low));e.classList.toggle('breath',f.breath>0);e.classList.toggle('angry',Boolean(f.angry));const hp=e.querySelector('.tl-boss-bar i');if(hp)hp.style.width=`${(100*Math.max(0,f.hp)/f.max).toFixed(0)}%`;}}
   for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();
   for(const y of g.balls){let e=track.querySelector(`[data-shot="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-shot${y.vx<0?' left':''}" data-shot="${esc(y.id)}" aria-hidden="true">\u2713</i>`);e=track.lastElementChild;}
    e.style.left=`${y.x.toFixed(1)}px`;e.style.top=`${y.y.toFixed(1)}px`;}
@@ -861,10 +877,10 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
   const foes=placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[];
   Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:foodOf(rc.course,foes),foes,flags:placeFlags?placeFlags(rc.course,foes):[],flagsSeen:new Set(),check:null,balls:[],thrown:0,coolUntil:0,got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
-   boxes:placeBoxes?placeBoxes(rc.course):[],pows:[],chain:0,starUntil:0,clock:stageTime?stageTime(rc.course):0,
+   boxes:placeBoxes?placeBoxes(rc.course):[],pows:arenaPower?arenaPower(rc.course):[],chain:0,starUntil:0,clock:stageTime?stageTime(rc.course):0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
   g.timeLeft=g.clock;g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
- const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',king:'<i class="gc-goon gc-king"></i>'};
+ const cast=k=>`<i class="gc-cast">${CAST[k]}</i>`,FOE_ICON={glitch:cast('glitch'),drone:cast('drone'),dillo:cast('dillo'),rabbit:cast('rabbit'),spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',king:`<i class="gc-cast gc-kraken">${KRAKEN}</i>`};
  function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='king'),obs=new Map();
   for(const f of foes)if(f.icon||f.goon){const k=f.goon?'<i class="gc-goon"></i>':f.icon;obs.set(k,(obs.get(k)||0)+1);}
   const fails=Object.keys(FOE_ICON).filter(k=>k!=='king'&&n(k)).map(k=>`<span>${FOE_ICON[k]}<b>\u00D7${n(k)}</b></span>`);
@@ -918,20 +934,20 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
     else if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
    if(keys.fire&&shoot&&g.power==='laser'&&t>=g.coolUntil&&!g.p.rope){g.coolUntil=t+SHOT_COOL*1000;g.balls.push(shoot(g.p,++g.thrown));}
    if(g.balls.length&&stepShots)for(const h of stepShots(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
-    if(f.kind==='king'){if(!f.alive){caption('Goon King defeated!',2400);voice.call('trill');}else if(f.angry&&!g.toldAngry){g.toldAngry=true;caption('It is angry!',1200);}}
+    if(f.kind==='king'){if(!f.alive){caption('Kraken defeated!',2400);voice.call('trill');}else if(f.angry&&!g.toldAngry){g.toldAngry=true;caption('It is angry!',1200);}}
     else caption(f.kind==='fire'?'Put it out!':beatSay(f),800);}
    if(g.foes?.length||g.balls.length){const knocked=[];stepFoes(g.foes,dt,g.p,{view:view.clientWidth-lw,knocked});for(const k of knocked){g.score+=20;caption('Bowled over!',700);}
     const star=t<g.starUntil,hit=!star&&t<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
-    // With the golden fish, whatever the cat runs into is knocked out, all but the Goon King, which it just passes.
+    // With the golden fish, whatever the cat runs into is knocked out, all but the Merge Kraken, which it just passes.
     if(hit&&star){const f=hit.foe;if(f.kind!=='king'&&f.kind!=='spike'&&f.kind!=='jet'){g.score+=hitFoe(f);caption('Knocked out!',700);voice.call('chirp');}}
     else if(hit?.hit==='stomp'){const f=hit.foe,pts=stomp(g.p,f);voice.call('chirp');
-     if(f.kind==='king'){g.score+=pts;caption(f.alive?'Ouch, Goon King!':'Goon King defeated!',f.alive?900:2400);}
+     if(f.kind==='king'){g.score+=pts;caption(f.alive?'Ouch, Kraken!':'Kraken defeated!',f.alive?900:2400);}
      else{const ch=chainPoints?chainPoints(g.chain++):{points:pts,life:false};if(ch.life){g.lives=Math.min(LIVES,g.lives+1);caption('Extra life!',1200);}else{g.score+=ch.points;caption(f.shell?'Shell!':`${beatSay(f)} +${ch.points}`,800);}}}
     else if(hit?.hit==='kick'){g.score+=kick(g.p,hit.foe);voice.call('chirp');caption('Kick!',600);}
     else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;hurt(hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'||hit.foe.kind==='fire'?'Too hot!':'Ouch!');}
     paintFoes();}
    if(g.respawn||g.card){}
-   else if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c)){if(bossLeft?.(g.foes||[])){if(!g.toldBoss||now()-g.toldBoss>3000){g.toldBoss=now();caption('Beat the Goon King first!',1600);}}else clearStage();}}
+   else if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c)){if(bossLeft?.(g.foes||[])){if(!g.toldBoss||now()-g.toldBoss>3000){g.toldBoss=now();caption('Beat the Kraken first!',1600);}}else clearStage();}}
   const sl=camera(g.p.x,view.clientWidth,view.scrollWidth,lw);if(Math.abs(view.scrollLeft-sl)>.5)view.scrollLeft=sl;
   const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
   layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;
