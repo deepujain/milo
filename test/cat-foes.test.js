@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CAT_W} from '../public/cat-physics.js';
-import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {CAT_W,CAT_H} from '../public/cat-physics.js';
+import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -10,9 +10,9 @@ const kinds=f=>f.map(x=>x.kind);
 
 test('foes come from the PR\'s real trouble: a bug per failed check, a rabbit per failed CodeRabbit bar, a spike per failed Advisor bar', ()=>{
  const foes=placeFoes(course(segs));
- assert.deepEqual(kinds(foes).filter(k=>k!=='dragon'),['bug','rabbit','spike']);
+ assert.deepEqual(kinds(foes).filter(k=>k!=='king'),['bug','rabbit','spike']);
  assert.equal(foes.find(f=>f.kind==='bug').bar.kind,'ci');
- assert.equal(foes.at(-1).kind,'dragon','any trouble ends with a dragon at the last round');
+ assert.equal(foes.at(-1).kind,'king','any trouble ends with a king at the last round');
 });
 
 test('Advisor traps stop at a dozen however often the Advisor failed, spikes and flame jets in turn', ()=>{
@@ -23,7 +23,7 @@ test('Advisor traps stop at a dozen however often the Advisor failed, spikes and
 
 test('a PR with many rounds meets a different foe on each failed check, not the same bug again and again', ()=>{
  const rounds=Array.from({length:6},(_,i)=>({l:100+i*160,r:220+i*160,y:111,tone:'fail',kind:'ci'}));
- const foes=placeFoes(course([{l:20,r:90,y:111},...rounds])).filter(f=>f.kind!=='dragon');
+ const foes=placeFoes(course([{l:20,r:90,y:111},...rounds])).filter(f=>f.kind!=='king');
  assert.deepEqual(kinds(foes),['bug','bat','crab','bug','bat','crab']);
  const bat=foes.find(f=>f.kind==='bat'),ys=new Set();for(let i=0;i<20;i++){stepFoes([bat],.1,null);ys.add(Math.round(bat.y));}
  assert.ok(ys.size>5&&Math.max(...ys)<=bat.bar.y,'a bat swoops up and down over its bar');
@@ -45,8 +45,8 @@ test('a long course has one extra life halfway and a short one has none', ()=>{
  const long=course(Array.from({length:8},(_,i)=>({l:100+i*120,r:200+i*120,y:111})));assert.deepEqual(placePickups(long).map(f=>f.kind),['heart']);
 });
 
-test('the cat shoots fixes the way it faces: they chip the dragon, put out fire and knock out a goon', ()=>{
- const c=course(segs),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b']}}),d=foes.find(f=>f.kind==='dragon');
+test('the cat shoots fixes the way it faces: they chip the king, put out fire and knock out a goon', ()=>{
+ const c=course(segs),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b']}}),d=foes.find(f=>f.kind==='king');
  const cat={x:d.x-150,y:d.y+18,vx:0,vy:0,face:1},shot=shoot(cat,1);assert.ok(shot.vx>0,'shot forward');
  const shots=[shot];let hits=[];for(let i=0;i<40&&!hits.length;i++)hits=stepShots(shots,.02,[d]);
  assert.equal(hits[0]?.foe,d);assert.equal(d.hp,d.max-1);assert.equal(shots.length,0,'the shot is used up');
@@ -72,20 +72,20 @@ test('a last bar running to the course\'s right edge still has a bowl the cat ca
  const p={x:c.end,y:111,ground:c.goal};assert.ok(cleared(p,c));
 });
 
-test('a PR with no trouble is an easy stage: one goon a bar and a small dragon for the final review', ()=>{
- const foes=placeFoes(course(segs.map(s=>({...s,tone:'pass'})))),d=foes.find(f=>f.kind==='dragon');
- assert.ok(foes.every(f=>f.kind==='dragon'||f.goon||f.kind==='drop'),'no failure foes');assert.equal(foes.filter(f=>f.bar===foes[1]?.bar).length,1,'a short bar gets one in its middle');
+test('a PR with no trouble is an easy stage: one goon a bar and a small king for the final review', ()=>{
+ const foes=placeFoes(course(segs.map(s=>({...s,tone:'pass'})))),d=foes.find(f=>f.kind==='king');
+ assert.ok(foes.every(f=>f.kind==='king'||f.goon||f.kind==='drop'),'no failure foes');assert.equal(foes.filter(f=>f.bar===foes[1]?.bar).length,1,'a short bar gets one in its middle');
  assert.equal(d.hp,BOSS_MIN);assert.equal(d.name,'Final review');
 });
 
-test('the dragon takes three hits per finding of the last round with findings, between the bounds, and breathes them', ()=>{
+test('the king takes three hits per finding of the last round with findings, between the bounds, and breathes them', ()=>{
  const c=course(segs);
- const d=n=>placeFoes(c,{boss:{name:'PR Advisor',titles:Array.from({length:n},(_,i)=>`finding ${i}`)}}).find(f=>f.kind==='dragon');
+ const d=n=>placeFoes(c,{boss:{name:'PR Advisor',titles:Array.from({length:n},(_,i)=>`finding ${i}`)}}).find(f=>f.kind==='king');
  assert.equal(d(1).hp,BOSS_MIN);assert.equal(d(4).hp,12);assert.equal(d(9).hp,BOSS_MAX);assert.equal(d(4).name,'PR Advisor');
  const foes=[d(3)],cat={x:foes[0].x-200,y:c.goal.y,vx:0,vy:0};
  for(let i=0;i<40;i++)stepFoes(foes,.1,cat);
  const fire=foes.filter(f=>f.kind==='fire');
- assert.ok(fire.length>=1,'it breathes fire at the cat');assert.equal(fire[0].title,'finding 0');assert.ok(fire[0].vx<0,'toward the cat');
+ assert.ok(fire.length>=1,'it breathes fire at the cat');assert.ok(fire[0].vx<0,'toward the cat');assert.equal(foes[0].dir,-1,'facing the cat');
 });
 
 test('landing on a bug squashes it; walking into one or onto spikes hurts', ()=>{
@@ -98,26 +98,26 @@ test('landing on a bug squashes it; walking into one or onto spikes hurts', ()=>
  assert.equal(touchFoes({x:spike.x,y:spike.y-2,vx:0,vy:200},[spike]).hit,'hurt','spikes cannot be stomped');
 });
 
-test('the bowl does not count while the dragon lives, and a stomped dragon is safe for a moment', ()=>{
- const foes=placeFoes(course(segs),{boss:{name:'CI',titles:['a','b']}}),d=foes.find(f=>f.kind==='dragon');
+test('the bowl does not count while the king lives, and a stomped king is safe for a moment', ()=>{
+ const foes=placeFoes(course(segs),{boss:{name:'CI',titles:['a','b']}}),d=foes.find(f=>f.kind==='king');
  assert.ok(bossLeft(foes));
- const cat={x:d.x,y:d.y-FOE_H.dragon+4,vx:0,vy:300};
+ const cat={x:d.x,y:d.y-FOE_H.king+4,vx:0,vy:300};
  assert.equal(touchFoes(cat,[d]).hit,'stomp');stomp(cat,d);
  assert.equal(touchFoes({...cat,vy:300},[d]),null,'just hit, it cannot be hit again at once');
  assert.equal(d.hp,d.max-2,'a stomp counts double');for(let i=0;i<9&&d.alive;i++){d.hurt=0;stomp(cat,d);}assert.equal(d.alive,false);assert.equal(bossLeft(foes),false);
 });
 
-test('the game reads each bar\'s kind and asks Kokoro for the dragon from the last round\'s findings', ()=>{
+test('the game reads each bar\'s kind and asks Kokoro for the king from the last round\'s findings', ()=>{
  const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(cat,/kind:\(e\.className\.match\(\/\\bk-\(\\w\+\)\/\)\|\|\[\]\)\[1\]\|\|''/);
  assert.match(cat,/const foes=placeFoes\?placeFoes\(rc\.course,\{boss:boss\(tl\.dataset\.tlId\)\}\):\[\];/);
  assert.match(cat,/food:foodOf\(rc\.course,foes\)/);assert.match(cat,/x:'fire',X:'fire'/);assert.match(cat,/g\.balls\.push\(shoot\(g\.p,\+\+g\.thrown\)\)/);
  assert.match(cat,/if\(heart\)g\.lives=Math\.min\(LIVES,g\.lives\+1\)/);
- assert.match(cat,/else if\(cleared\(g\.p,c\)\)\{if\(bossLeft\?\.\(g\.foes\|\|\[\]\)\)/,'the bowl waits for the dragon');
+ assert.match(cat,/else if\(cleared\(g\.p,c\)\)\{if\(bossLeft\?\.\(g\.foes\|\|\[\]\)\)/,'the bowl waits for the king');
  assert.match(app,/boss:id=>\{const rounds=findingsCache\.get\(id\)\?\.data\?\.rounds\|\|\[\],r=\[\.\.\.rounds\]\.reverse\(\)\.find\(r=>r\.findings\?\.length\)/);assert.match(app,/all:rounds\.flatMap\(/,'goons are named from every round');
 });
 
-test('checkpoint flags a third and two thirds along and before the dragon; out of lives it goes on from the last one', ()=>{
+test('checkpoint flags a third and two thirds along and before the king; out of lives it goes on from the last one', ()=>{
  const bars=Array.from({length:9},(_,i)=>({l:100+i*120,r:200+i*120,y:111,tone:i===4?'fail':'pass',kind:'ci'})),c=course(bars),foes=placeFoes(c,{boss:{name:'CI',titles:['a','b']}});
  const flags=placeFlags(c,foes);assert.deepEqual(flags.map(f=>f.bar.key),[c.path[3].key,c.path[6].key,c.path[7].key]);
  assert.deepEqual(placeFlags(course(bars.slice(0,3)),[]),[],'a short course has none');
@@ -127,10 +127,10 @@ test('checkpoint flags a third and two thirds along and before the dragon; out o
  assert.match(cat,/else if\(k==='over'\)continueGame\(\);/);assert.match(cat,/function continueGame\(\)\{const at=g\.check\|\|\{\.\.\.g\.course\.start,score:g\.base\};\n  Object\.assign\(g,\{lives:LIVES,/);
 });
 
-test('as the live timeline grows the dragon moves with the bowl, keeping its lives, and beaten foes stay beaten', ()=>{
- const boss={name:'CI',titles:['a','b','c']},before=placeFoes(course(segs),{boss}),d=before.find(f=>f.kind==='dragon'),bug=before.find(f=>f.kind==='bug');
+test('as the live timeline grows the king moves with the bowl, keeping its lives, and beaten foes stay beaten', ()=>{
+ const boss={name:'CI',titles:['a','b','c']},before=placeFoes(course(segs),{boss}),d=before.find(f=>f.kind==='king'),bug=before.find(f=>f.kind==='bug');
  d.hp=1;bug.alive=false;before.push({id:'fire:1',kind:'fire',x:0,y:0,vx:1,life:2,alive:true});
- const grown=course([...segs,{l:950,r:1150,y:111,tone:'pass',kind:'agent'}]),after=keepFoes(placeFoes(grown,{boss}),before),d2=after.find(f=>f.kind==='dragon');
+ const grown=course([...segs,{l:950,r:1150,y:111,tone:'pass',kind:'agent'}]),after=keepFoes(placeFoes(grown,{boss}),before),d2=after.find(f=>f.kind==='king');
  assert.equal(d2.bar.key,grown.goal.key,'over the new bowl');assert.ok(d2.home>d.home);assert.equal(d2.hp,1);
  assert.equal(after.find(f=>f.kind==='bug').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
  assert.match(readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
@@ -140,7 +140,7 @@ test('long waits are not empty running: long passed bars get obstacles themed by
  const kinds=['ci','images','agent','advisor','rabbit','e2e'];
  const c=course(kinds.map((k,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:k}))),hz=placeHazards(c);
  for(const k of kinds.filter(k=>c.bars.find(b=>b.kind===k)!==c.goal))assert.ok(hz.some(f=>f.bar.kind===k&&f.kind===HAZARD[k][0]&&(HAZARD[k][1]==='goon'?f.goon&&f.name:f.icon===HAZARD[k][1])),k);
- assert.ok(!hz.some(f=>f.bar===c.goal),'the dragon\'s bar is left to the dragon');assert.ok(hz.every(f=>f.x0>=f.bar.l+100&&f.x0<=f.bar.r-100),'never at a bar\'s ends');
+ assert.ok(!hz.some(f=>f.bar===c.goal),'the king\'s bar is left to the king');assert.ok(hz.every(f=>f.x0>=f.bar.l+100&&f.x0<=f.bar.r-100),'never at a bar\'s ends');
  assert.deepEqual(placeHazards(course(segs)),[],'short bars stay clear');
  const huge=course(Array.from({length:80},(_,i)=>({l:100+i*700,r:700+i*700,y:111,tone:'pass',kind:'ci'}))),many=placeHazards(huge);
  assert.equal(many.length,MAX_HAZ);assert.ok(many.at(-1).x>huge.bars.at(-1).l*.9,'capped, but still reaching the far end');
@@ -152,11 +152,16 @@ test('long waits are not empty running: long passed bars get obstacles themed by
  assert.equal(touchFoes({x:drop.x,y:drop.bar.y,vx:0,vy:0},[{...drop,warn:true,on:false}]),null,'its warning does not hurt');
 });
 
-test('far from the dragon its fire flies in from the right edge of the view at head height, named after a finding', ()=>{
- const c=course(segs),d=placeFoes(c,{boss:{name:'CI',titles:['Missing test']}}).find(f=>f.kind==='dragon'),cat={x:d.x-2000,y:111,vx:0,vy:0};
- const foes=[d];for(let i=0;i<40;i++)stepFoes(foes,.1,cat,{view:900});
- const fire=foes.find(f=>f.kind==='fire');assert.ok(fire,'it fires from afar');assert.equal(fire.title,'Missing test');
- assert.ok(fire.vx<0&&fire.y===cat.y-22);
- const none=[placeFoes(c,{boss:{name:'CI',titles:['a']}}).find(f=>f.kind==='dragon')];for(let i=0;i<40;i++)stepFoes(none,.1,{...cat,x:none[0].x-2000});
- assert.equal(none.length,1,'without the view size it only breathes fire up close');
+test('every fireball leaves the Goon King\'s mouth, aimed at the cat; nothing appears out of thin air', ()=>{
+ const c=course(segs),king=()=>placeFoes(c,{boss:{name:'CI',titles:['a','b','c','d']}}).find(f=>f.kind==='king');
+ for(const [gap,angry] of [[200,false],[200,true],[800,false]]){const d=king();if(angry)d.hp=1;const cat={x:d.x-gap,y:c.goal.y,vx:0,vy:0},foes=[d];
+  for(let i=0;i<60&&foes.length===1;i++)stepFoes(foes,.05,cat,{view:900});
+  const fire=foes.filter(f=>f.kind==='fire'),at=mouth(d);assert.ok(fire.length>=1,`it breathes at ${gap}px`);assert.equal(fire.length,angry?3:1);
+  assert.equal(new Set(fire.map(f=>f.id)).size,fire.length,'each fireball its own');
+  for(const f of fire){assert.equal(f.x,at.x,'from its mouth');assert.equal(f.y-FOE_H.fire/2,at.y);assert.ok(f.vx<0&&f.x<d.x,'out of the side facing the cat');}
+  const t=(at.x-cat.x)/Math.abs(fire[0].vx),mid=fire[Math.floor(fire.length/2)];assert.ok(Math.abs(at.y+mid.vy*t-(cat.y-CAT_H*.5))<2,'aimed at the cat');}
+ const far=[king()];for(let i=0;i<60;i++)stepFoes(far,.1,{x:far[0].x-2000,y:111,vx:0,vy:0},{view:900});
+ assert.equal(far.length,1,'past a view\'s width it holds its fire');
+ const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+ assert.doesNotMatch(cat,/fireWord|tl-foe roll goon[^\n]*<small>/,'no words over goons or fireballs');
 });

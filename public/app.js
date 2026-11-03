@@ -100,7 +100,7 @@ startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
- // The game's dragon: the newest repair round that had findings, named after what found most of them.
+ // The game's Goon King: the newest repair round that had findings, named after what found most of them.
  boss:id=>{const rounds=findingsCache.get(id)?.data?.rounds||[],r=[...rounds].reverse().find(r=>r.findings?.length);if(!r)return null;
   const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];
   return {name:{advisor:'PR Advisor',rabbit:'CodeRabbit',ci:'CI',images:'Images',e2e:'E2E'}[top]||top,titles:r.findings.map(f=>f.title).filter(Boolean),all:rounds.flatMap(x=>(x.findings||[]).map(f=>f.title)).filter(Boolean)};},
