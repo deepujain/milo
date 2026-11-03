@@ -234,7 +234,13 @@ export function dispatchMembers(pr){
  // One member per selected E2E: its newest run, with older runs as history. One whose newest run predates this head has
  // not qualified it, whatever that run concluded.
  const all=(ev.dispatched||[]).map(w=>dispatchMember(w)),seen=new Map();
- for(const m of all){const o=seen.get(m.name);if(!o)seen.set(m.name,m);else o.history.push({state:m.state,url:m.url,at:m.at,note:m.earlier?'earlier head':''});}
+ // A finished run that never printed its selection and ran no tests matches no set. The next run on this head that names
+ // its set superseded it, so it joins that lane's history; with no such run it stays a lane of its own.
+ const at=m=>Date.parse(m.startedAt)||0,named=all.filter(m=>!m.unmatched&&!m.earlier);
+ const successor=m=>m.unmatched?named.filter(n=>at(n)>at(m)).sort((a,b)=>at(a)-at(b))[0]:null;
+ const past=m=>({state:m.state,url:m.url,at:m.at,note:m.earlier?'earlier head':''});
+ for(const m of all){if(successor(m))continue;const o=seen.get(m.name);if(!o)seen.set(m.name,m);else o.history.push(past(m));}
+ for(const m of all){const s=successor(m);if(s)seen.get(s.name)?.history.push(past(m));}
  // Earlier-head results are the last batch dispatched before this head; older selections were replaced by it.
  const lastOld=Math.max(0,...all.filter(m=>m.earlier).map(m=>Date.parse(m.startedAt)||0));
  return [...seen.values()].filter(m=>!m.earlier||(Date.parse(m.startedAt)||0)>=lastOld-864e5).map(m=>m.earlier?{...m,ranState:m.state,state:'stale',note:`Not rerun on this head. Its last run, on an earlier head, ${m.state==='passed'?'passed':m.state==='failed'?'failed':`was ${m.state}`}: ${m.note}`}:m);
@@ -253,7 +259,8 @@ function dispatchMember(w){
    .map(([rt,l])=>{const k=st=>l.filter(x=>x.state===st).length;return {runtime:rt,passed:k('passed'),failed:k('failed'),running:k('running')+k('pending'),total:l.length};});
   const byRuntime=runtimes.length?` ${runtimes.map(r=>`${r.runtime}: ${[[r.passed,'passed'],[r.failed,'failed'],[r.running,'running']].filter(([n])=>n).map(([n,w])=>`${n} ${w}`).join(', ')}.`).join(' ')}`:'';
   const where=w.bound==='time'?` Ran from ${w.ref||'the default branch'}; matched to this head by PR number and start time.`:'';
-  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,attempt:w.attempt||1,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
+  const unmatched=!sel&&!['running','pending'].includes(state)&&!(j.tests?.total)&&!list.some(x=>x.test);
+  return {id:w.id,name:w.label||w.name,workflow:w.workflow||'',state,earlier:Boolean(w.earlier),setup:Boolean(w.setup),...(unmatched?{unmatched:true}:{}),bound:w.bound||'',url:w.url||'',at:w.updatedAt||w.startedAt||'',note:`${what}${cover}${byRuntime}${where}`.trim(),jobs:j,list,phases:ph,runtimes,attempt:w.attempt||1,startedAt:w.startedAt,updatedAt:w.updatedAt,history:[]};
 }
 export function dispatchRow(pr,facts={}){
  if(pr.evidence?.head!==pr.headRefOid)return null;

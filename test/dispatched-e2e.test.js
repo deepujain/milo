@@ -202,6 +202,25 @@ test('a run whose setup failed is named by what its dispatch selected, read from
  assert.match(m.note,/^Setup failed \(generate-matrix at "Stage immutable native Podman E2E toolchains"\), so its tests did not run\. Selected 3 jobs \(cloud-onboard, full-e2e, hermes-e2e\) and 2 targets \(sandbox-survival, ubuntu-repo\)\./);
 });
 
+test('a run that failed before printing its selection is superseded by the next run that names its set',()=>{
+ const t=s=>`2026-11-03T${s}:00Z`,sel={jobs:[],targets:['balanced-egress']},plumb=s=>[job('package-openshell-sdk','passed'),job('generate-matrix',s)];
+ const out=dispatchJobs([
+  {id:5,name:'E2E PR #7 (e)',status:'completed',conclusion:'success',startedAt:t('18:48'),selection:sel,jobList:[...plumb('passed'),job('base-image-publication','passed'),job('Networking: balanced egress (docker) / key','passed'),job('Relevant E2E','passed')]},
+  {id:4,name:'E2E PR #7 (d)',status:'completed',conclusion:'failure',startedAt:t('18:00'),selection:sel,jobList:[...plumb('passed'),job('base-image-publication','failed'),job('Relevant E2E','failed')]},
+  {id:3,name:'E2E PR #7 (c)',status:'completed',conclusion:'failure',startedAt:t('17:28'),jobList:[...plumb('failed'),job('Relevant E2E','failed')]},
+  {id:2,name:'E2E PR #7 ()',status:'completed',conclusion:'cancelled',startedAt:t('17:24'),earlier:true,jobList:[]},
+  {id:1,name:'E2E PR #7 (a)',status:'completed',conclusion:'cancelled',startedAt:t('16:52'),earlier:true,jobList:[...plumb('cancelled')]}]);
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[],workflows:[],dispatched:out}};
+ const members=dispatchMembers(pr);
+ assert.deepEqual(members.map(m=>[m.name,m.state]),[['Networking: balanced egress','passed']],'one lane: no red setup lane and no grey earlier-head lane');
+ assert.equal(members[0].history.length,4,'the superseded runs stay in that lane\'s history');
+ assert.equal(readiness(pr,facts).rows.find(r=>r.id==='dispatch').state,'passed');
+ const before=dispatchJobs([
+  {id:3,name:'E2E PR #7 (c)',status:'completed',conclusion:'failure',startedAt:t('17:28'),jobList:[...plumb('failed'),job('Relevant E2E','failed')]},
+  {id:0,name:'E2E PR #7 (z)',status:'completed',conclusion:'success',startedAt:t('16:00'),selection:sel,jobList:[...plumb('passed'),job('Networking: balanced egress (docker) / key','passed')]}]);
+ assert.deepEqual(dispatchMembers({...pr,evidence:{...pr.evidence,dispatched:before}}).map(m=>m.state),['failed','passed'],'a set named only before the failure does not supersede it');
+});
+
 test('when only dispatched E2E is still running, the next step counts the runs',()=>{
  const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],
   evidence:{head:H,dispatched:[{id:1,status:'in_progress'},{id:2,status:'completed',conclusion:'success'},{id:3,status:'in_progress',earlier:true}]}};
