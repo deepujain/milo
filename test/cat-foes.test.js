@@ -164,4 +164,5 @@ test('every fireball leaves the Goon King\'s mouth, aimed at the cat; nothing ap
  assert.equal(far.length,1,'past a view\'s width it holds its fire');
  const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
  assert.doesNotMatch(cat,/fireWord|tl-foe roll goon[^\n]*<small>/,'no words over goons or fireballs');
+ assert.doesNotMatch(cat,/foe\.title/,'a fireball that hits the cat never shows its finding text, which can be raw markup or a link');
 });
