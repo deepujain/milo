@@ -39,6 +39,15 @@ test('a new review comment resumes the agent with that comment',()=>{
  assert.equal(d.resume,true);assert.match(d.message,/Comment from @reviewer1 on src\/a.ts:12: Please add a test/);
 });
 
+test('a minor-only CodeRabbit review on a green head starts no round; it rides along with a round that is needed',()=>{
+ const minor={kind:'review',state:'COMMENTED',author:'coderabbitai[bot]',body:'Outside diff range comments (1) _🟡 Minor_ | _⚡ Quick win_ **Name the env file.**',url:'https://gh/r1'};
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:1,activity:[minor]}).stop,'rfr');
+ const major={...minor,body:'_🟠 Major_ **Recovery command drops the key.**'};
+ assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:1,activity:[major]}).resume,true);
+ const d=goalDecision({entry:ready,pr:pr([run('unit','FAILURE')]),round:1,activity:[minor]});
+ assert.equal(d.resume,true);assert.doesNotMatch(d.signature,/coderabbit/);assert.match(d.message,/Minor only, so it rides along and starts nothing.*Name the env file/);
+});
+
 test('a contributor-owned fix resumes right away, even while CI runs',()=>{
  const d=goalDecision({entry:{next:'retry-repair',owner:'you',reason:'lint fails on the new file'},pr:pr([run('e2e',null,'IN_PROGRESS')]),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);
