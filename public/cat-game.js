@@ -198,9 +198,13 @@ const box=f=>({l:f.x-FOE_W[f.kind]/2,r:f.x+FOE_W[f.kind]/2,t:f.y-FOE_H[f.kind],b
 const pace=(f,v,dt)=>{f.x+=f.dir*v*dt;if(f.x>f.bar.r-10){f.x=f.bar.r-10;f.dir=-1;}else if(f.x<f.bar.l+10){f.x=f.bar.l+10;f.dir=1;}};
 // One step of every foe; the Goon King's new fireballs are added to the list. It turns to face the cat and breathes
 // them from its mouth, aimed at the cat, once the cat is NEAR or within a view's width (view) of it.
-export function stepFoes(foes,dt,p,{view=0}={}){
+// A sliding shell knocks out what it runs into on its bar; those are added to knocked.
+export function stepFoes(foes,dt,p,{view=0,knocked=[]}={}){
  for(const f of [...foes]){if(!f.alive)continue;
-  if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
+  if(f.shell){f.safe=Math.max(0,(f.safe||0)-dt);if(!f.vx)continue;f.x+=f.vx*dt;
+   if(f.x<f.bar.l-4||f.x>f.bar.r+4){f.alive=false;continue;}
+   for(const o of foes)if(o!==f&&o.alive&&o.bar===f.bar&&SQUASH.includes(o.kind)&&o.kind!=='king'&&Math.abs(o.x-f.x)<(FOE_W[o.kind]+FOE_W.crab)/2){o.alive=false;knocked.push(o);}}
+  else if(f.kind==='bug'||f.kind==='crab')pace(f,SPEED[f.kind],dt);
   else if(f.kind==='roll'){f.x+=f.dir*ROLL_SPEED*dt;const lo=Math.max(f.bar.l+10,f.x0-ROLL_SPAN),hi=Math.min(f.bar.r-10,f.x0+ROLL_SPAN);if(f.x>hi){f.x=hi;f.dir=-1;}else if(f.x<lo){f.x=lo;f.dir=1;}}
   else if(f.kind==='drop'){f.t=(f.t+dt)%DROP_EVERY;const top=Math.max(18,f.bar.y-DROP_H),fall=f.t-DROP_WARN;f.warn=fall<0;f.on=fall>=0&&fall<DROP_FALL+DROP_REST;
    f.y=f.warn?top:Math.min(f.bar.y,top+(f.bar.y-top)*Math.min(1,fall/DROP_FALL)**2);}
@@ -222,14 +226,14 @@ export function stepFoes(foes,dt,p,{view=0}={}){
  for(let i=foes.length-1;i>=0;i--)if(!foes[i].alive&&foes[i].kind==='fire')foes.splice(i,1);
  return foes;
 }
-// What the cat's body touching a foe does: 'stomp' when it comes down on top of one that can be stomped, else 'hurt'.
-// A flame jet between bursts is safe to cross.
+// What the cat's body touching a foe does: 'stomp' when it comes down on top of one that can be stomped, 'kick' when
+// it walks into a shell lying still, else 'hurt'. A flame jet between bursts, and a shell just kicked, are safe.
 export function touchFoes(p,foes){
  const cat={l:p.x-CAT_W/2+4,r:p.x+CAT_W/2-4,t:p.y-CAT_H+4,b:p.y};
- for(const f of foes){if(!f.alive||f.kind==='king'&&f.hurt>0||f.on===false)continue;const o=box(f);
+ for(const f of foes){if(!f.alive||f.kind==='king'&&f.hurt>0||f.on===false||f.safe>0)continue;const o=box(f);
   if(cat.r<o.l||cat.l>o.r||cat.b<o.t||cat.t>o.b)continue;
   const top=p.vy>0&&cat.b-o.t<=STOMP&&SQUASH.includes(f.kind);
-  return {foe:f,hit:top?'stomp':'hurt'};}
+  return {foe:f,hit:top?'stomp':f.shell&&!f.vx?'kick':'hurt'};}
  return null;
 }
 // One hit on a foe, from a stomp or a shot: the king loses dmg of its life and flinches for stun s, anything else is
@@ -238,8 +242,13 @@ export function hitFoe(f,{dmg=1,stun=.12}={}){
  if(f.kind==='king'){f.hp=Math.max(0,f.hp-dmg);f.hurt=stun;if(f.hp<=0)f.alive=false;return f.alive?5:200;}
  f.alive=false;return f.kind==='fire'?5:20;
 }
-// A stomp: the foe takes a hit, two off the king, and the cat bounces off.
-export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;return hitFoe(f,f.kind==='king'?{dmg:2,stun:1}:{});}
+// A stomp: the foe takes a hit, two off the king, and the cat bounces off. A crab curls up into its shell instead; a
+// shell lying still is kicked away from the cat, and a sliding one stops.
+export const SHELL_SPEED=330;
+export function kick(p,f){f.vx=(f.x>=p.x?1:-1)*SHELL_SPEED;f.safe=.25;return 10;}
+export function stomp(p,f){p.vy=-JUMP_V*.75;p.ground=null;p.cut=false;
+ if(f.kind==='crab'){if(!f.shell){f.shell=true;f.vx=0;f.safe=.2;return 20;}if(f.vx){f.vx=0;f.safe=.2;return 10;}return kick(p,f);}
+ return hitFoe(f,f.kind==='king'?{dmg:2,stun:1}:{});}
 export const bossLeft=foes=>foes.some(f=>f.kind==='king'&&f.alive);
 
 // Shots: the cat fires a green check the way it faces, straight and fast, as often as SHOT_COOL allows; it beats
@@ -258,3 +267,44 @@ export function stepShots(shots,dt,foes){
  for(let i=shots.length-1;i>=0;i--)if(!shots[i].alive)shots.splice(i,1);
  return hits;
 }
+
+/* The rest of the platformer rules, with this game's own cast. Treat boxes float over the longer bars on the route, a
+   jump's height up: bump one from below and it gives a coin, or on every BOX_POWER'th box and the last box before the
+   Goon King a power-up, which is catnip when the cat is small (it grows big, and a hit then shrinks it instead of
+   costing a life) and a laser pointer when it is already big (it can shoot). On a long course one box holds a golden
+   fish: STAR s of being untouchable, knocking out whatever it runs into. Boxes are solid on top. Every COINS_LIFE
+   coins give a life back; stomps in a row before touching down score more each time, the last ones a life; and
+   each stage runs on a clock. */
+export const BOX=20,BOX_UP=CAT_H+28,BOX_MIN_W=110,BOX_EVERY=2,BOX_POWER=3,FISH_PATH=8,STAR=8,COINS_LIFE=25,CHAIN=[20,40,80,100,160,200,400,800];
+export function placeBoxes(c){
+ const out=[],path=c.path.filter(b=>b!==c.goal),near=c.path.at(-2),ok=b=>{const x=(b.l+b.r)/2,top=b.y-BOX_UP-BOX;
+  return b.r-b.l>=BOX_MIN_W&&top>=4&&!c.bars.some(o=>o!==b&&o.l<x+BOX/2+CAT_W&&o.r>x-BOX/2-CAT_W&&o.y<b.y&&o.y>top-CAT_H*1.5);};
+ const pick=path.filter(ok).filter((b,i)=>i%BOX_EVERY===0||b===near);
+ const fish=path.length>=FISH_PATH?pick[Math.floor(pick.length/2)]:null;
+ pick.forEach((b,i)=>{const x=(b.l+b.r)/2,bottom=b.y-BOX_UP,id=`box:${b.key}`;
+  out.push({id,x,y:bottom,top:bottom-BOX,bar:b,kind:b===fish?'fish':b===near||i%BOX_POWER===BOX_POWER-1?'power':'coin',used:false,surf:{l:x-BOX/2,r:x+BOX/2,y:bottom-BOX,key:id,box:true}});});
+ return out;
+}
+// The boxes for a course read again as the live timeline grows, keeping the ones already bumped.
+export const keepBoxes=(next,prev=[])=>{const used=new Set(prev.filter(b=>b.used).map(b=>b.id));for(const b of next)b.used=used.has(b.id);return next;};
+// The box the cat's head bumps this step (y0: where its feet were before the step): rising into its underside from
+// below. The jump stops there.
+export function bumpBox(p,boxes,y0){
+ if(p.vy>=0)return null;const head=p.y-CAT_H,was=y0-CAT_H;
+ const b=boxes.find(b=>head<=b.y&&was>=b.y-2&&Math.abs(p.x-b.x)<BOX/2+CAT_W*.22);if(!b)return null;
+ p.y=b.y+CAT_H;p.vy=0;p.cut=true;return b;
+}
+// What a bumped box gives: a coin, or the power-up for how big the cat is, or the fish. The box is used up.
+export function openBox(b,power){if(b.used)return null;b.used=true;
+ if(b.kind==='coin')return {kind:'coin'};
+ return {id:`pow:${b.id}`,kind:b.kind==='fish'?'fish':power==='small'?'catnip':'laser',x:b.x,y:b.top,alive:true};}
+// A power-up the cat touches; what it then is. A fish leaves its size as it is.
+export const grabPower=(p,items)=>items.find(i=>i.alive&&Math.abs(i.x-p.x)<CAT_W/2&&i.y>p.y-CAT_H-10&&i.y<p.y+8)||null;
+export const powerAfter=(power,item)=>item==='catnip'?(power==='small'?'big':power):item==='laser'?'laser':power;
+// A hit: a big or laser cat shrinks and keeps its life, a small one loses it.
+export const hurtPower=power=>power==='small'?null:'small';
+// The points for the n-th stomp in a row, and whether it is worth a life instead.
+export const chainPoints=n=>n<CHAIN.length?{points:CHAIN[n],life:false}:{points:0,life:true};
+// The stage's clock: longer courses get longer, between STAGE_MIN and STAGE_MAX s.
+export const STAGE_MIN=100,STAGE_MAX=400;
+export const stageTime=c=>Math.max(STAGE_MIN,Math.min(STAGE_MAX,Math.round(c.width/RUN*4)));

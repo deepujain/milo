@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CAT_W,CAT_H} from '../public/cat-physics.js';
-import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
+import {CAT_W,CAT_H,standingOn} from '../public/cat-physics.js';
+import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,stageTime,CHAIN,STAGE_MIN,STAGE_MAX,SHELL_SPEED,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
 const course=s=>buildCourse(s,{width:1200,height:300,inset:0});
@@ -165,4 +165,46 @@ test('every fireball leaves the Goon King\'s mouth, aimed at the cat; nothing ap
  const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
  assert.doesNotMatch(cat,/fireWord|tl-foe roll goon[^\n]*<small>/,'no words over goons or fireballs');
  assert.doesNotMatch(cat,/foe\.title/,'a fireball that hits the cat never shows its finding text, which can be raw markup or a link');
+});
+
+test('treat boxes: bumped from below they give a coin or the power-up for the cat\'s size, once, and are solid on top', ()=>{
+ const bars=Array.from({length:9},(_,i)=>({l:100+i*260,r:320+i*260,y:200,tone:'pass',kind:'ci'})),c=buildCourse(bars,{width:2700,height:320,inset:0}),boxes=placeBoxes(c);
+ assert.ok(boxes.length>=3,'boxes over the longer route bars');assert.ok(!boxes.some(b=>b.bar===c.goal),'none over the bowl');
+ assert.equal(boxes.find(b=>b.bar===c.path.at(-2))?.kind,'power','the last box before the Goon King gives a power-up');
+ assert.equal(boxes.filter(b=>b.kind==='fish').length,1,'a long course hides one golden fish');
+ const b=boxes.find(x=>x.kind==='coin'),p={x:b.x,y:b.y+CAT_H+4,vx:0,vy:-400};const y0=p.y;p.y-=10;
+ assert.equal(bumpBox(p,boxes,y0),b,'the head bumps its underside');assert.equal(p.vy,0,'the jump stops');
+ assert.deepEqual(openBox(b,'small'),{kind:'coin'});assert.equal(openBox(b,'small'),null,'a used box gives nothing');
+ assert.equal(bumpBox({x:b.x,y:b.y+CAT_H-12,vx:0,vy:300},boxes,b.y+CAT_H-20),null,'falling past it is no bump');
+ const pw=boxes.find(x=>x.kind==='power');assert.equal(openBox({...pw,used:false},'small').kind,'catnip');assert.equal(openBox({...pw,used:false},'big').kind,'laser');
+ assert.equal(standingOn(boxes.map(x=>x.surf),b.x,b.top,3)?.box,true,'it can be stood on');
+ const again=keepBoxes(placeBoxes(c),boxes);assert.equal(again.find(x=>x.id===b.id).used,true,'a re-read course keeps used boxes used');
+});
+
+test('power-ups: catnip makes the cat big, a laser lets it shoot, a hit shrinks it before it costs a life', ()=>{
+ assert.equal(powerAfter('small','catnip'),'big');assert.equal(powerAfter('big','laser'),'laser');assert.equal(powerAfter('laser','catnip'),'laser');assert.equal(powerAfter('big','fish'),'big');
+ assert.equal(hurtPower('laser'),'small');assert.equal(hurtPower('big'),'small');assert.equal(hurtPower('small'),null);
+ const p={x:100,y:200},items=[{id:'pow:1',kind:'catnip',x:110,y:190,alive:true}];assert.equal(grabPower(p,items),items[0]);assert.equal(grabPower({x:300,y:200},items),null);
+ const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+ assert.match(cat,/keys\.fire&&shoot&&g\.power==='laser'/,'shooting takes the laser pointer');
+});
+
+test('a stomped crab is a shell: kicked it slides, bowls over what is on its bar, and falls off the end', ()=>{
+ const bar={l:0,r:600,y:200,key:'b'},crab={id:'crab:b',kind:'crab',bar,x:100,y:200,dir:1,t:0,alive:true},bug={id:'bug:b',kind:'bug',bar,x:400,y:200,dir:-1,t:0,alive:true};
+ const p={x:100,y:200-FOE_H.crab+2,vx:0,vy:300};assert.equal(touchFoes(p,[crab]).hit,'stomp');stomp(p,crab);
+ assert.ok(crab.alive&&crab.shell&&!crab.vx,'it curls up and lies still');
+ crab.safe=0;const walk={x:crab.x-CAT_W/2+8,y:200,vx:60,vy:0};assert.equal(touchFoes(walk,[crab]).hit,'kick');kick(walk,crab);assert.ok(crab.vx>0,'kicked away from the cat');
+ const knocked=[];for(let i=0;i<120&&crab.alive;i++)stepFoes([crab,bug],.02,null,{knocked});
+ assert.deepEqual(knocked,[bug],'it bowls over the bug');assert.equal(crab.alive,false,'and slides off the bar');
+ const slid={...crab,alive:true,x:300,vx:SHELL_SPEED,safe:0};assert.equal(touchFoes({x:300-CAT_W/2+8,y:200,vx:0,vy:0},[slid]).hit,'hurt','a sliding shell hurts from the side');
+});
+
+test('stomps in a row score more each time and end in a life; coins and the clock follow the platformer rules', ()=>{
+ const pts=Array.from({length:CHAIN.length},(_,i)=>chainPoints(i).points);assert.deepEqual(pts,[...pts].sort((a,b)=>a-b),'rising');assert.equal(chainPoints(CHAIN.length).life,true);
+ assert.equal(stageTime({width:10}),STAGE_MIN);assert.equal(stageTime({width:1e7}),STAGE_MAX);
+ const cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+ assert.match(cat,/if\(g\.p\.ground\|\|g\.p\.rope\)g\.chain=0/,'touching down ends the run of stomps');
+ assert.match(cat,/Math\.floor\(g\.coins\/COINS_LIFE\)>Math\.floor\(was\/COINS_LIFE\)/,'every COINS_LIFE coins a life');
+ assert.match(cat,/if\(g\.timeLeft<=0\)\{caption\('Time up!',1400\);loseLife\(\);\}/,'out of time costs a life');
+ assert.doesNotMatch(cat,/<small>\$\{esc\(f\.name\)\}<\/small>/,'no name over the Goon King either');
 });

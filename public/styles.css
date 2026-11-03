@@ -2290,6 +2290,30 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-shot.left::after{right:auto;left:60%;background:linear-gradient(90deg,rgb(34 197 94/.6),transparent)}
 .tl-boss-bar{display:block;width:64px;height:7px;margin-bottom:3px;border-radius:4px;border:1.5px solid #fff;background:rgb(30 20 50/.7);overflow:hidden;box-shadow:0 1px 2px rgb(0 0 0/.3)}
 .tl-boss-bar i{display:block;height:100%;background:linear-gradient(90deg,#ef4444,#f97316);transition:width .15s}
+/* Treat boxes over the bars: bumped from below they jump, give what is inside and go plain. */
+.tl-box{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:4px;background:linear-gradient(#fbbf24,#d97706);box-shadow:inset 0 0 0 2px #92400e,inset 2px 2px 0 3px rgb(255 255 255/.35);pointer-events:none}
+.tl-box::after{content:'?';position:absolute;inset:0;display:grid;place-items:center;font:900 13px/1 system-ui;color:#fff;text-shadow:0 1px 0 #92400e}
+.tl-box.used{background:#a8a29e;box-shadow:inset 0 0 0 2px #57534e}.tl-box.used::after{content:''}
+.tl-box.bump{animation:tl-box-bump .18s ease-out}
+@keyframes tl-box-bump{50%{translate:0 -7px}}
+.tl-coin-pop{position:absolute;left:4px;top:-4px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fef08a,#eab308);box-shadow:0 0 0 1.5px #a16207;animation:tl-coin-pop .55s ease-out forwards}
+@keyframes tl-coin-pop{60%{translate:0 -34px;opacity:1}to{translate:0 -26px;opacity:0}}
+.tl-pow{position:absolute;translate:-50% -100%;font-size:18px;font-style:normal;line-height:1;pointer-events:none;animation:tl-pow-rise .35s ease-out}
+.tl-pow.fish{animation:tl-pow-rise .35s ease-out,tl-pow-bob .6s .35s ease-in-out infinite alternate;filter:drop-shadow(0 0 4px #facc15)}
+@keyframes tl-pow-rise{from{translate:-50% 0;opacity:.3}}
+@keyframes tl-pow-bob{to{translate:-50% calc(-100% - 4px)}}
+.gc-laser{display:inline-block;width:16px;height:6px;border-radius:3px;background:linear-gradient(90deg,#475569 70%,#ef4444 70%);box-shadow:4px 0 6px #ef4444}
+/* A stomped crab is a shell, lying still to be kicked or sliding along its bar. */
+.tl-foe.crab.shell>span{font-size:0;width:20px;height:13px;border-radius:50% 50% 30% 30%/80% 80% 20% 20%;background:radial-gradient(circle at 40% 30%,#fb923c,#c2410c 70%);box-shadow:inset 0 -3px 0 #7c2d12}
+/* The cat with a power-up: catnip makes it big, a laser pointer gives it a red glow, the golden fish a rainbow, and
+   right after a hit it blinks. */
+.tl-cat.big{scale:1.3;transform-origin:50% 100%}
+.tl-cat.laser{filter:drop-shadow(0 0 4px #ef4444)}
+.tl-cat.star{animation:tl-cat-star .4s linear infinite}
+@keyframes tl-cat-star{to{filter:hue-rotate(360deg) drop-shadow(0 0 6px #facc15)}}
+.tl-cat.blink{animation:tl-cat-blink .12s steps(2) infinite}
+@keyframes tl-cat-blink{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.tl-cat.star,.tl-cat.blink,.tl-box.bump,.tl-pow,.tl-coin-pop{animation:none}}
 /* The Goon King: a giant goon in a crown, drawn facing right (flipped when it faces left), its mouth low on the side it
    faces, where mouth() in cat-game.js lets its fire out. */
 .tl-foe.king{--goon:#9a3412;--goon-hi:#ea580c;--goon-ink:#7c2d12}
@@ -2304,8 +2328,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-foe.king.angry .goon>u{background:radial-gradient(circle at 60% 60%,#fde047,#f97316 40%,#7f1d1d 75%)}
 .tl-foe.king.hurt .goon{animation:tl-king-hurt .15s steps(2) infinite}
 .tl-foe.king.gone{opacity:0;rotate:200deg;translate:-50% 60px;transition:opacity .9s .3s,rotate .9s,translate .9s ease-in}
-.tl-foe.king small{order:-1;margin-bottom:12px;padding:1px 6px;border-radius:999px;font:600 10px/1.3 var(--font,system-ui);white-space:nowrap;color:#fff;background:rgb(30 20 50/.78)}
-.tl-foe.king .tl-boss-bar{order:-2}
+.tl-foe.king .tl-boss-bar{margin-bottom:12px}
 .tl-game-card .gc-goon.gc-king{width:22px;height:16px;background:radial-gradient(circle at 50% 60%,#111 1px,#fff 1.4px,#fff 2.4px,transparent 2.8px),radial-gradient(circle at 80% 60%,#111 1px,#fff 1.4px,#fff 2.4px,transparent 2.8px),radial-gradient(circle at 38% 28%,#ea580c,#9a3412 62%);box-shadow:0 -4px 0 -1px #eab308}
 .tl-foe.fire{display:flex;align-items:center;gap:0}
 .tl-foe.fire>span{position:relative;font-size:18px;filter:drop-shadow(0 0 4px rgb(249 115 22/.8))}
@@ -2317,6 +2340,9 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-bowl::before{content:'';position:absolute;left:5px;right:5px;top:-5px;height:8px;border-radius:50%;background:radial-gradient(circle,#c98a3e 30%,#a8662a 70%)}
 .tl-game-hud{position:absolute;top:6px;right:8px;display:flex;align-items:center;gap:12px;padding:4px 12px;border-radius:8px;border:2px solid #fde047;background:#1e1b4b;box-shadow:0 3px 0 #0f0c2e,0 6px 16px rgb(15 12 46/.35);font:800 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;text-shadow:1px 1px 0 #000;letter-spacing:.04em}
 .tl-game-hud .food::before{content:'';display:inline-block;width:10px;height:8px;margin-right:5px;border-radius:50%;background:#fbbf24;vertical-align:0}
+.tl-game-hud .coins::before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fef08a,#eab308);box-shadow:0 0 0 1.5px #a16207;vertical-align:0}
+.tl-game-hud .clock::before{content:'\23F1\FE0E';margin-right:4px}
+.tl-game-hud .clock.low{color:#f87171}
 .tl-game-hud .lives{color:#fb7185;letter-spacing:1px}
 .tl-game-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:10px;min-width:280px;padding:18px 28px 16px;border-radius:14px;border:3px solid #fde047;
  background:radial-gradient(120% 90% at 50% 0,#4c1d95,#1e1b4b 70%);box-shadow:0 0 0 3px #1e1b4b,0 6px 0 3px #0f0c2e,0 18px 44px rgb(15 12 46/.5);

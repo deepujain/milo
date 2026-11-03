@@ -14,7 +14,7 @@ import {catVoice} from './cat-voice.js'
 import {cat3d} from './cat-3d.js';
 // Imported softly: a local server started before cat-game.js existed answers 404, and the cat must still come out.
 const GAME=await import('./cat-game.js').catch(()=>null);
-const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,shoot,stepShots,SHOT_COOL,placeFlags,flagReached,keepFoes,HAZARD}=GAME||{};
+const {LIVES,CLEAR_BONUS,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut:outOfCourse,cleared,safeSpot,nextStage,recordBest,camera,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,shoot,stepShots,SHOT_COOL,placeFlags,flagReached,keepFoes,HAZARD,FOOD,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,hitFoe,stageTime,STAR,COINS_LIFE}=GAME||{};
 
 // What real cats do: a burst of zoomies, a long stretch, a wash, claws on the scratching spot, a swat, and the one
 // trick people teach them, a high five.
@@ -827,21 +827,31 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   track.innerHTML=c.ropes.map(r=>`<b class="tl-rope" data-rope="${esc(r.key)}" data-len="${r.len.toFixed(1)}" style="animation-delay:${(-(r.x%3.2)).toFixed(2)}s;left:${r.x.toFixed(1)}px;top:${r.top.toFixed(1)}px;height:${r.len.toFixed(1)}px"></b>`).join('')
    +g.food.map(f=>`<i class="tl-food ${f.kind}${g.got.has(f.id)?' got':''}" data-food="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px"></i>`).join('')
    +(g.flags||[]).map(f=>`<b class="tl-flag${g.flagsSeen?.has(f.id)?' up':''}" data-flag="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"></b>`).join('')
+   +(g.boxes||[]).map(b=>`<b class="tl-box${b.used?' used':''}" data-box="${esc(b.id)}" style="left:${b.x.toFixed(1)}px;top:${b.top.toFixed(1)}px" aria-hidden="true"></b>`).join('')
+   +(g.pows||[]).filter(i=>i.alive).map(powMarkup).join('')
    +`<span class="tl-bowl" style="left:${c.end.toFixed(1)}px;top:${c.goal.y.toFixed(1)}px" aria-hidden="true"></span>`
    +(g.foes||[]).map(foeMarkup).join('');}
+ const POW_FACE={catnip:'\u{1F33F}',laser:'<i class="gc-laser"></i>',fish:'\u{1F420}'};
+ const powMarkup=i=>`<i class="tl-pow ${i.kind}" data-pow="${esc(i.id)}" style="left:${i.x.toFixed(1)}px;top:${i.y.toFixed(1)}px" aria-hidden="true">${POW_FACE[i.kind]}</i>`;
+ const POW_SAY={catnip:'Catnip! Big cat.',laser:'Laser pointer! X to shoot.',fish:'Golden fish!'};
+ // A coin from a box or the cat food: every COINS_LIFE of them a life back.
+ function addCoins(n){const was=g.coins||0;g.coins=was+n;if(Math.floor(g.coins/COINS_LIFE)>Math.floor(was/COINS_LIFE)){g.lives=Math.min(LIVES,g.lives+1);caption('Extra life!',1200);voice.call('trill');}}
+ // A hit that is not a stomp: a big cat shrinks and blinks for a moment, a small one loses a life.
+ function hurt(say){const next=hurtPower?hurtPower(g.power):null;if(!next){caption(say,1400);loseLife();return;}
+  g.power=next;g.safeUntil=now()+1500;caption('Shrunk!',1000);voice.call('protest');}
  const foodOf=(c,foes)=>[...placeFood(c),...(placePickups?placePickups(c,foes):[])];
  const FOE_FACE={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',fire:'\u{1F525}'};
  function foeMarkup(f){
   if(f.kind==='jet')return `<i class="tl-foe jet" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.kind==='spike')return `<i class="tl-foe spike" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" title="PR Advisor finding" aria-hidden="true"></i>`;
   if(f.goon)return `<i class="tl-foe roll goon g-${f.bar.kind}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><span class="goon"><b></b></span></i>`;
-  if(f.kind==='king')return `<i class="tl-foe king${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><b class="tl-boss-bar" aria-label="${f.hp} of ${f.max}"><i style="width:${(100*f.hp/f.max).toFixed(0)}%"></i></b><small>${esc(f.name)}</small><span class="goon"><em></em><b></b><u></u></span></i>`;
+  if(f.kind==='king')return `<i class="tl-foe king${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true"><b class="tl-boss-bar" aria-label="${f.hp} of ${f.max}"><i style="width:${(100*f.hp/f.max).toFixed(0)}%"></i></b><span class="goon"><em></em><b></b><u></u></span></i>`;
   return `<i class="tl-foe ${f.kind}${f.icon?` i-${f.bar.kind||'ball'}`:''}${f.alive?'':' gone'}" data-foe="${esc(f.id)}" style="left:${f.x.toFixed(1)}px;top:${f.y.toFixed(1)}px" aria-hidden="true">${f.word?`<code>${esc(f.icon)}</code>`:`<span>${f.icon||FOE_FACE[f.kind]}</span>`}</i>`;}
  function paintFoes(){
   for(const f of g.foes){let e=track.querySelector(`[data-foe="${CSS.escape(f.id)}"]`);
    if(!e&&f.alive){track.insertAdjacentHTML('beforeend',foeMarkup(f));e=track.lastElementChild;}if(!e)continue;
    e.style.left=`${f.x.toFixed(1)}px`;e.style.top=`${f.y.toFixed(1)}px`;e.classList.toggle('gone',!f.alive);
-   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
+   if(f.dir)e.classList.toggle('left',f.dir<0);if(f.shell)e.classList.add('shell');if(f.kind==='jet')e.classList.toggle('on',f.on);if(f.icon){e.classList.toggle('off',f.on===false&&!f.warn);e.classList.toggle('warn',Boolean(f.warn));if(f.warn)e.style.setProperty('--drop',`${(f.bar.y-f.y).toFixed(0)}px`);}
    if(f.kind==='king'){e.classList.toggle('hurt',f.hurt>0);e.classList.toggle('angry',Boolean(f.angry));const hp=e.querySelector('.tl-boss-bar i');if(hp)hp.style.width=`${(100*Math.max(0,f.hp)/f.max).toFixed(0)}%`;}}
   for(const e of track.querySelectorAll('.tl-foe.fire'))if(!g.foes.some(f=>f.id===e.dataset.foe))e.remove();
   for(const y of g.balls){let e=track.querySelector(`[data-shot="${CSS.escape(y.id)}"]`);if(!e){track.insertAdjacentHTML('beforeend',`<i class="tl-shot${y.vx<0?' left':''}" data-shot="${esc(y.id)}" aria-hidden="true">\u2713</i>`);e=track.lastElementChild;}
@@ -851,8 +861,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  function startStage(tl){const rc=readCourse(tl);if(!rc||!rc.course.bars.length)return false;const ids=pills().map(e=>e.dataset.id);
   const foes=placeFoes?placeFoes(rc.course,{boss:boss(tl.dataset.tlId)}):[];
   Object.assign(g,{id:tl.dataset.tlId,sig:rc.sig,course:rc.course,food:foodOf(rc.course,foes),foes,flags:placeFlags?placeFlags(rc.course,foes):[],flagsSeen:new Set(),check:null,balls:[],thrown:0,coolUntil:0,got:new Set(),base:g.score,p:player(rc.course),t0:now(),pending:null,card:null,respawn:0,
+   boxes:placeBoxes?placeBoxes(rc.course):[],pows:[],chain:0,starUntil:0,clock:stageTime?stageTime(rc.course):0,
    n:Math.max(1,ids.indexOf(tl.dataset.tlId)+1),of:Math.max(1,ids.length)});
-  g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
+  g.timeLeft=g.clock;g.safe={...rc.course.start};card.hidden=true;hide();el.hidden=false;layer.hidden=false;pose('jump');paintFood();caption(`Stage ${g.n} · ${prNum(g.id)}`,1600);return true;}
  const FOE_ICON={bug:'\u{1F41B}',bat:'\u{1F987}',crab:'\u{1F980}',rabbit:'\u{1F407}',spike:'<i class="gc-spike"></i>',jet:'\u{1F525}',king:'<i class="gc-goon gc-king"></i>'};
  function foeIcons(foes){const n=k=>foes.filter(f=>f.kind===k).length,d=foes.find(f=>f.kind==='king'),obs=new Map();
   for(const f of foes)if(f.icon||f.goon){const k=f.goon?'<i class="gc-goon"></i>':f.icon;obs.set(k,(obs.get(k)||0)+1);}
@@ -860,8 +871,8 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return [...fails,...[...obs].map(([i,c])=>`<span>${i}<b>\u00D7${c}</b></span>`),d?`<span>${FOE_ICON.king}<b>HP ${d.max}</b></span>`:''].join('');}
  const beatSay=f=>f.goon?'Squashed!':f.bar?.kind==='e2e'&&f.icon?'Caught the mouse!':f.kind==='rabbit'?'Got the rabbit!':'Squashed!';
  const kbd=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join('');
- function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span><span>${kbd('X')}shoot</span></div><p class="gc-go">Press Space</p>`);}
- function newGame(tl){g={lives:LIVES,score:0};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}
+ function stageCard(){showCard('ready',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage ${g.n}<small>/${g.of}</small></strong>${(g.foes||[]).length?`<div class="gc-foes">${foeIcons(g.foes)}</div>`:''}<div class="gc-keys"><span>${kbd('Space')}jump</span><span>${kbd('\u2190','\u2192')}run</span><span>${kbd('\u2193')}drop</span><span>${kbd('X')}shoot, with a laser</span></div><p class="gc-go">Press Space</p>`);}
+ function newGame(tl){g={lives:LIVES,score:0,coins:0,power:'small'};doc.activeElement?.blur?.();if(tl&&startStage(tl))stageCard();}
  // Out of lives: all nine back, at the last flag reached on this stage, or its start, with the score it had there.
  function continueGame(){const at=g.check||{...g.course.start,score:g.base};
   Object.assign(g,{lives:LIVES,score:at.score,safe:{x:at.x,y:at.y,on:at.on},respawn:now()+300});el.hidden=true;}
@@ -869,12 +880,12 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!next){finish();return;}g.pending=next;g.waitUntil=now()+4000;card.hidden=true;g.card=null;pills().find(e=>e.dataset.id===next)?.click();}
  function finish(){const best=recordBest(loadBest(),{total:g.score});saveBest(best);
   showCard('done',`<strong>You win!</strong><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Best</dt><dd>${best.total}</dd></div></dl><p class="gc-go">Space to play again</p>`);caption('All done!',2400);}
- function clearStage(){const stage=g.score-g.base+CLEAR_BONUS;g.score+=CLEAR_BONUS;saveBest(recordBest(loadBest(),{id:g.id,stage,total:g.score}));voice.call('trill');
+ function clearStage(){const bonus=CLEAR_BONUS+Math.ceil(g.timeLeft||0),stage=g.score-g.base+bonus;g.score+=bonus;saveBest(recordBest(loadBest(),{id:g.id,stage,total:g.score}));voice.call('trill');
   showCard('clear',`<em class="gc-tag">${esc(prNum(g.id))}</em><strong>Stage clear!</strong><dl><div><dt>Lives</dt><dd>${g.lives}</dd></div><div><dt>Time</dt><dd>${clock(now()-g.t0)}</dd></div><div><dt>Score</dt><dd>${g.score}</dd></div></dl><p class="gc-go">${nextStage(pills().map(e=>e.dataset.id),g.id)?'Next stage':'Space'}</p>`,2800);caption('Stage clear!',2400);}
- function loseLife(){g.lives--;voice.call('protest');
+ function loseLife(){g.lives--;g.power='small';g.starUntil=0;g.chain=0;g.timeLeft=g.clock;voice.call('protest');
   if(g.lives<=0){saveBest(recordBest(loadBest(),{total:g.score}));showCard('over',`<strong>Game over</strong><dl><div><dt>Score</dt><dd>${g.score}</dd></div><div><dt>Best</dt><dd>${loadBest()?.total||g.score}</dd></div></dl><p class="gc-go">Space: continue from ${g.check?'\u{1F6A9}':'stage start'}</p>`);return;}
   g.respawn=now()+900;el.hidden=true;}
- function endGame(){g=null;layer.hidden=true;card.hidden=true;for(const k in keys)keys[k]=false;el.hidden=true;hide();awayUntil=0;}
+ function endGame(){g=null;el.classList.remove('big','laser','star','blink');layer.hidden=true;card.hidden=true;for(const k in keys)keys[k]=false;el.hidden=true;hide();awayUntil=0;}
  // One frame of the game; false when the game has nothing to show yet.
  function gameFrame(dt,tl){
   if(!g){if(!tl)return false;newGame(tl);return true;}
@@ -882,31 +893,42 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!tl)return true;
   if(tl.dataset.tlId!==g.id||g.pending){if(!startStage(tl)){if(now()>(g.waitUntil||0)){g.id=tl.dataset.tlId;advance();}return true;}}
   const gv=gameView(tl);if(!gv)return true;const {view,lw}=gv;
-  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;if(placeFoes&&keepFoes)g.foes=keepFoes(placeFoes(r.course,{boss:boss(g.id)}),g.foes);g.food=foodOf(r.course,g.foes);g.flags=placeFlags?placeFlags(r.course,g.foes):[];paintFood();}}
+  if(`${view.querySelectorAll('.jl-tl-seg').length}:${view.scrollWidth}`!==g.sig){const r=readCourse(tl);if(r?.course.bars.length){g.sig=r.sig;g.course=r.course;if(placeFoes&&keepFoes)g.foes=keepFoes(placeFoes(r.course,{boss:boss(g.id)}),g.foes);g.food=foodOf(r.course,g.foes);g.flags=placeFlags?placeFlags(r.course,g.foes):[];if(placeBoxes)g.boxes=keepBoxes(placeBoxes(r.course),g.boxes);paintFood();}}
   const c=g.course,t=now();
   if(g.card){if(keys.pressed||t>=g.card.until){keys.pressed=false;const k=g.card.kind;card.hidden=true;g.card=null;if(k==='ready')g.t0=t;else if(k==='clear')advance();else if(k==='over')continueGame();else newGame(tl);}}
   else if(g.respawn){if(t>=g.respawn){g.respawn=0;g.safeUntil=now()+1500;Object.assign(g.p,{x:g.safe.x,y:g.safe.y,vx:0,vy:0,ground:g.safe.on||null,rope:null});el.hidden=false;
    say(g.lives===8?'Cats have nine lives. I have eight left.':g.lives===1?'Last life. Careful now.':`${g.lives} lives left.`,2200);}}
-  else{const surf=surfacesOf(c);acc+=dt;
-   while(acc>=STEP){const r=stepPlayer(g.p,keys,STEP,surf,{left:c.inset+CAT_W/2,right:c.width-CAT_W/2,ropes:c.ropes});keys.pressed=false;acc-=STEP;if(r.landed)landT=t;}
+  else{const live=(g.boxes||[]),surf=[...surfacesOf(c),...live.map(b=>b.surf)];acc+=dt;
+   while(acc>=STEP){const y0=g.p.y,r=stepPlayer(g.p,keys,STEP,surf,{left:c.inset+CAT_W/2,right:c.width-CAT_W/2,ropes:c.ropes});keys.pressed=false;acc-=STEP;if(r.landed)landT=t;if(g.p.ground||g.p.rope)g.chain=0;
+    const hitBox=bumpBox?.(g.p,live,y0);if(hitBox){const e=track.querySelector(`[data-box="${CSS.escape(hitBox.id)}"]`);e?.classList.remove('bump');void e?.offsetWidth;e?.classList.add('bump');
+     const out=openBox(hitBox,g.power);if(out){e?.classList.add('used');voice.call('chirp');
+      if(out.kind==='coin'){g.score+=FOOD.kibble;addCoins(1);e?.insertAdjacentHTML('beforeend','<i class="tl-coin-pop"></i>');}else{g.pows.push(out);track.insertAdjacentHTML('beforeend',powMarkup(out));}}}}
+   if(!g.card&&!g.respawn&&g.clock){g.timeLeft-=dt;if(g.timeLeft<=0){caption('Time up!',1400);loseLife();}}
+   const pow=grabPower?.(g.p,g.pows);if(pow){pow.alive=false;track.querySelector(`[data-pow="${CSS.escape(pow.id)}"]`)?.remove();g.score+=100;voice.call('trill');caption(POW_SAY[pow.kind],1400);
+    if(pow.kind==='fish')g.starUntil=t+STAR*1000;else g.power=powerAfter(g.power,pow.kind);}
    const held=g.p.rope?.key||null,ropeEl=k=>track.querySelector(`[data-rope="${CSS.escape(k)}"]`);
    if(held!==g.held){const was=g.held&&ropeEl(g.held);if(was){was.classList.remove('held');was.style.removeProperty('transform');was.style.height=`${was.dataset.len}px`;}g.held=held;}
    if(held){const el=ropeEl(held);if(el){el.classList.add('held');el.style.height=`${g.p.ropeLen.toFixed(1)}px`;el.style.transform=`rotate(${(-g.p.th).toFixed(3)}rad)`;}}
    if(g.p.ground)g.safe={...safeSpot(g.p,g.p.ground),on:g.p.ground};
    const flag=flagReached?.(g.p,g.flags||[],g.flagsSeen);if(flag){g.flagsSeen.add(flag.id);g.check={x:flag.x+16,y:flag.y,on:g.p.ground,score:g.score};
     track.querySelector(`[data-flag="${CSS.escape(flag.id)}"]`)?.classList.add('up');caption('Checkpoint!',1200);voice.call('chirp');}
-   const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
+   const got=collect(g.p,g.food,g.got);if(got.length){g.score+=points(got);addCoins(got.filter(f=>f.kind==='kibble').length+5*got.filter(f=>f.kind==='gold').length);for(const f of got)track.querySelector(`[data-food="${CSS.escape(f.id)}"]`)?.classList.add('got');
     const heart=got.some(f=>f.kind==='heart');if(heart)g.lives=Math.min(LIVES,g.lives+1);
     if(heart){caption('Extra life!',1200);voice.call('trill');}
     else if(got.some(f=>f.kind==='gold')){caption('Gold!',900);voice.call('chirp');}else if(Math.random()<.18)caption(['Yum!','Crunch','Nom'][Math.floor(Math.random()*3)],700);}
-   if(keys.fire&&shoot&&t>=g.coolUntil&&!g.p.rope){g.coolUntil=t+SHOT_COOL*1000;g.balls.push(shoot(g.p,++g.thrown));}
+   if(keys.fire&&shoot&&g.power==='laser'&&t>=g.coolUntil&&!g.p.rope){g.coolUntil=t+SHOT_COOL*1000;g.balls.push(shoot(g.p,++g.thrown));}
    if(g.balls.length&&stepShots)for(const h of stepShots(g.balls,dt,g.foes||[])){g.score+=h.points;const f=h.foe;
     if(f.kind==='king'){if(!f.alive){caption('Goon King defeated!',2400);voice.call('trill');}else if(f.angry&&!g.toldAngry){g.toldAngry=true;caption('It is angry!',1200);}}
     else caption(f.kind==='fire'?'Put it out!':beatSay(f),800);}
-   if(g.foes?.length||g.balls.length){stepFoes(g.foes,dt,g.p,{view:view.clientWidth-lw});const hit=now()<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
-    if(hit?.hit==='stomp'){const f=hit.foe;g.score+=stomp(g.p,f);voice.call('chirp');
-     if(f.kind==='king')caption(f.alive?'Ouch, Goon King!':'Goon King defeated!',f.alive?900:2400);else caption(beatSay(f),800);}
-    else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;caption(hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'||hit.foe.kind==='fire'?'Too hot!':'Ouch!',1400);loseLife();}
+   if(g.foes?.length||g.balls.length){const knocked=[];stepFoes(g.foes,dt,g.p,{view:view.clientWidth-lw,knocked});for(const k of knocked){g.score+=20;caption('Bowled over!',700);}
+    const star=t<g.starUntil,hit=!star&&t<(g.safeUntil||0)?null:touchFoes(g.p,g.foes);
+    // With the golden fish, whatever the cat runs into is knocked out, all but the Goon King, which it just passes.
+    if(hit&&star){const f=hit.foe;if(f.kind!=='king'&&f.kind!=='spike'&&f.kind!=='jet'){g.score+=hitFoe(f);caption('Knocked out!',700);voice.call('chirp');}}
+    else if(hit?.hit==='stomp'){const f=hit.foe,pts=stomp(g.p,f);voice.call('chirp');
+     if(f.kind==='king'){g.score+=pts;caption(f.alive?'Ouch, Goon King!':'Goon King defeated!',f.alive?900:2400);}
+     else{const ch=chainPoints?chainPoints(g.chain++):{points:pts,life:false};if(ch.life){g.lives=Math.min(LIVES,g.lives+1);caption('Extra life!',1200);}else{g.score+=ch.points;caption(f.shell?'Shell!':`${beatSay(f)} +${ch.points}`,800);}}}
+    else if(hit?.hit==='kick'){g.score+=kick(g.p,hit.foe);voice.call('chirp');caption('Kick!',600);}
+    else if(hit){if(hit.foe.kind==='fire')hit.foe.alive=false;hurt(hit.foe.kind==='spike'?'Spikes!':hit.foe.kind==='jet'||hit.foe.kind==='fire'?'Too hot!':'Ouch!');}
     paintFoes();}
    if(g.respawn||g.card){}
    else if(outOfCourse(g.p,c))loseLife();else if(cleared(g.p,c)){if(bossLeft?.(g.foes||[])){if(!g.toldBoss||now()-g.toldBoss>3000){g.toldBoss=now();caption('Beat the Goon King first!',1600);}}else clearStage();}}
@@ -914,7 +936,9 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   const vr=view.getBoundingClientRect(),box=tl.getBoundingClientRect();sc={id:g.id,view,box,plats:[],floor:vr.bottom-box.top,left:vr.left-box.left+lw,right:vr.right-box.left};
   layer.style.transform=`translate(${vr.left.toFixed(1)}px,${vr.top.toFixed(1)}px)`;layer.style.width=`${vr.width}px`;layer.style.height=`${vr.height}px`;layer.style.clipPath=`inset(0 0 0 ${lw}px)`;
   track.style.transform=`translateX(${(-view.scrollLeft).toFixed(1)}px)`;
-  hud.innerHTML=`<span class="food">${g.score}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span><span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
+  el.classList.toggle('big',g.power!=='small');el.classList.toggle('laser',g.power==='laser');el.classList.toggle('star',t<g.starUntil);el.classList.toggle('blink',t<(g.safeUntil||0));
+  const left=Math.max(0,Math.ceil(g.timeLeft||0));
+  hud.innerHTML=`<span class="food">${g.score}</span><span class="coins" title="Coins">${g.coins||0}</span><span class="lives" title="Lives">${'\u2665'.repeat(Math.max(0,g.lives))}</span>${g.clock?`<span class="clock${left<=30?' low':''}" title="Time left">${left}</span>`:''}<span>Stage ${g.n}/${g.of} · ${esc(prNum(g.id))}</span>`;
   if(el.hidden)return true;
   const p=g.p;b.x=vr.left-box.left+p.x-view.scrollLeft;b.y=vr.top-box.top+p.y;
   // On a rope it turns to face the rope, its back to the page; off it, the way it runs.
