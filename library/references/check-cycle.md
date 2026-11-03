@@ -151,6 +151,34 @@ in the handoff and ask whether it belongs in a separate issue instead of
 growing the PR. A merge from the base that drags in unrelated adaptation work
 counts toward this check.
 
+## 15. Weigh a review-bot finding against the round it costs
+
+Review bots such as CodeRabbit can be challenged. A bot finding is a claim to
+judge, not an order. Before acting on one, decide two things: does it show a
+real defect on the changed path, and is fixing it worth a full round of checks?
+
+- **A green head stays green.** When every gate is green on the head and the
+  only new item is a minor, nitpick, optional or "quick win" bot finding, do
+  not start a round for it. Reply once on its thread with the code path and the
+  test that covers it, and ask for a concrete failing input if the bot
+  disagrees. Record an improvement worth keeping as a follow-up in the handoff,
+  not as a push.
+- **Ride along, or leave it.** Fix a minor bot finding in code only when a push
+  is already needed for another reason, the fix stays inside lines the PR
+  already changes, and it does not touch a security, recovery or other
+  sensitive path that a reviewer gate judges closely. Run the local gates and
+  the reviewer prompts against it before that push, like any other fix.
+- **A round of its own needs a defect.** Fix a bot finding as its own round
+  only when it is a demonstrated defect: a failing input, a broken caller, or a
+  security or data-loss risk. The bot's severity label helps, but the evidence
+  decides.
+- **Outside the diff is out of scope.** A finding on lines the PR did not change
+  is answered, not fixed. Open a follow-up only when it is a real defect.
+- **Count the cost.** Every push restarts the checks, image builds, review bots
+  and reviewer gates, and a small change on sensitive code can draw new
+  findings that cost several more rounds. When unsure, answer the bot and keep
+  the green head.
+
 ## Adapter fields
 
 A project adapter for an expensive check cycle declares:

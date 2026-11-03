@@ -380,7 +380,9 @@ before any code changes for it: reply once with the exact code path, the tests
 that cover it and runtime evidence, and ask it to separate a demonstrated defect
 from an optional improvement. Code changes for it only when CodeRabbit's answer
 shows a defect. A round never exists only to satisfy CodeRabbit; CI, images, the
-PR Review Advisor and E2E are repaired in code as usual.
+PR Review Advisor and E2E are repaired in code as usual. A minor or quick-win
+finding on a head where every gate is green never starts a round; see
+[check-cycle §15](../../references/check-cycle.md#15-weigh-a-review-bot-finding-against-the-round-it-costs).
 
 Draft exit: eligible for opt-in automation after a clean repair. When the run's
 "Mark clean drafts ready for review" switch is on, Kokoro leaves draft once Gate A
@@ -543,7 +545,7 @@ does not prevent independent contributor work.
    If `gh` is unavailable or unauthenticated, fall back to web fetch on the PR page.
    Look for **all** items in the [investigate checklist](references/repair.md#investigate-checklist).
    Never skip these:
-   - **CodeRabbit review comments and nitpicks.** Address every nitpick (even optional ones) unless the user says to skip; read pause notices, not only the status.
+   - **CodeRabbit review comments and nitpicks.** Read every finding, including nitpicks and comments outside the diff, and read pause notices, not only the status. Weigh each finding against the round it costs ([check-cycle §15](../../references/check-cycle.md#15-weigh-a-review-bot-finding-against-the-round-it-costs)); on a green head, challenge a minor or quick-win finding instead of pushing a fix.
    - **PR Review Advisor discovery is mandatory and separate from normal checks.** Find the latest `<!-- nemoclaw-pr-review-advisor -->` comment, compare its evaluated commit with `headRefOid`, and read `Require no Advisor blockers`; green `gh pr checks` does not prove the Advisor passed.
    - **Review bodies even when checks are green.** Inspect `gh pr view <pr> --json reviews,comments`, and read the latest comment of every thread rather than trusting `is_resolved`.
    - **CI/CD failures.** Classify scope before editing, and check for `conclusion: action_required` workflows that never created check runs.
