@@ -4,6 +4,8 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
+import {prSpend,spendFor} from './lib/cost.js';
+import {loadFactory} from './lib/factory.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
@@ -1606,6 +1608,17 @@ const server = http.createServer(async(req,res)=>{
       try{const key=`${pr.id}:${pr.headRefOid}:${pr.state}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh));
         return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps)));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s review findings.'});}
+    }
+    const costMatch=/^\/api\/prs\/([\w-]+)\/cost$/.exec(url.pathname);
+    if(costMatch && req.method==='GET'){
+      const pr=store.state.prs.find(p=>p.id===costMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      const f=await loadFactory(root,prProject(pr)?.id);
+      return json(res,200,{...await prSpend(pr,store.state.runs,f.config.prices),prices:f.config.prices,factoryErrors:f.errors});
+    }
+    if(url.pathname==='/api/factory' && req.method==='GET'){
+      const f=await loadFactory(root,url.searchParams.get('project')||'');
+      return json(res,200,{...f,sources:f.sources.map(s=>s.slice(root.length+1))});
     }
     const testingMatch=/^\/api\/prs\/([\w-]+)\/testing(?:\/([^/]+))?$/.exec(url.pathname);
     if(testingMatch && req.method==='GET'){
