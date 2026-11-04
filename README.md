@@ -169,7 +169,7 @@ Kokoro writes the project's adapter; it does not start a contribution.
 - Every action opens a dialog that lists the PRs and permissions first; nothing starts from selection alone.
 - Reload and Explain are read-only. Other actions prepare work locally and push only when you allow it for that run.
 - Repairs run in isolated worktrees, so your local changes are safe.
-- Up to three agents run at once. Stop interrupts a run.
+- Two agents run at once by default; the [factory file](docs/factory.md) sets this and the rest of how a project's PRs run. Stop interrupts a run.
 - Kokoro never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
 ## Chat commands

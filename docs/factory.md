@@ -1,0 +1,75 @@
+# The factory file
+
+The factory file says how Kokoro runs a project's PRs: how many rounds a Goal
+gets, which model and effort each kind of round uses, where agents run, how
+runs are scored and priced, and what self-improvement and benchmarks do.
+
+- `factory/default.json` holds the shared settings.
+- `factory/<project id>.json` overrides any of them for one project, for
+  example `factory/nvidia--nemoclaw.json`.
+
+Objects merge key by key, and any other value replaces the one below it. Every
+key is checked. A file that does not parse, or that has an unknown key or a bad
+value, is left out and its error is shown on the Factory page, so Kokoro keeps
+running on the last good layer. Changes are read on the next use; no restart is
+needed.
+
+```json
+{
+ "version": 1,
+ "rounds": {"max": 12, "perDay": 40},
+ "prices": {"*": {"input": 1.25, "cachedInput": 0.125, "output": 10}},
+ "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}},
+ "compute": {"priority": "low", "maxAgents": 2, "remote": null},
+ "scorers": {"rules": ["minor-bot-round", "cost-heavy"], "judge": {"enabled": false}},
+ "improve": {"afterLand": true, "weekly": true},
+ "benchmark": {"configs": [{"name": "high", "effort": "high"}]}
+}
+```
+
+## Keys
+
+| Key | Meaning |
+| --- | --- |
+| `version` | Always `1`. |
+| `rounds.max` | Most rounds one Goal may run, 1 to 50. |
+| `rounds.perDay` | Most agent rounds one PR may use in a day, 1 to 200. Rounds that only rerun jobs or dispatch E2E do not count. |
+| `prices.<model>` | US dollars per million `input`, `cachedInput` and `output` tokens. `*` applies to any model without its own entry. |
+| `routing.<kind>` | `model` and `effort` for one kind of round. Kinds are `conflict`, `ci`, `review`, `e2e`, `local` and `default`; a kind's route sits on top of `default`. A model applies to Codex rounds only. |
+| `compute.priority` | `normal`, `low` or `background`. Low and background run agents at a lower CPU priority so the laptop stays usable. |
+| `compute.maxAgents` | Agents that may run at once, 1 to 16. |
+| `compute.remote` | `null`, or `{"host": "...", "root": "...", "enabled": true}` to run Goal rounds over SSH on another machine. `host` is an SSH host name and `root` is a folder on that machine. |
+| `scorers.rules` | Which free rule scorers run over stored runs. |
+| `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
+| `improve.afterLand` | After a Kokoro PR merges or closes, learn from it and commit the clear fixes locally. |
+| `improve.weekly` | Once a week, look for problems that recur across PRs. |
+| `benchmark.configs` | Model and effort pairs that a benchmark replays stored rounds with. Each needs a `name`. |
+
+## Scorers
+
+| Scorer | Flags a run that |
+| --- | --- |
+| `minor-bot-round` | started a round on CodeRabbit activity alone |
+| `rerun-repeat` | reran what an earlier round already reran on the same commit |
+| `silent-wait` | had two hours or more between rounds with nothing in between |
+| `outside-claim` | ended by blaming something outside the PR for a job an earlier round found failing only on this PR |
+| `ceremony` | started a round on approval or preview checks that no code change can pass |
+| `round-cap` | ran out of rounds |
+| `cost-heavy` | cost at least $15 and at least three times the median run |
+
+## Remote compute
+
+A remote round pushes the worktree's commit and uncommitted changes to the
+remote machine, runs the agent there, and brings its commits and changes back.
+The remote machine needs `git`, `rsync`, the agent CLI and the agent's own
+sign-in. Use **Check** on the Factory page before you enable it.
+
+## Self-improvement and benchmarks
+
+Self-improvement only makes local signed commits to Kokoro's own library. It
+never pushes.
+
+A benchmark replays a stored round from its starting commit in a scratch
+checkout, then compares the result with what was actually merged. The score is
+0.4 × the file overlap plus 0.6 × the added-line overlap. Each replay is a real
+agent run, so it costs tokens.
