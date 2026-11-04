@@ -2,7 +2,6 @@
 // is about (an h1 or h3 on the page) or a target selector; Record scrolls to it, rings it and speaks the line. press is
 // a control to click before the line, pressed back at the end. The local voice reads at most 240 characters a line.
 // Every script opens with the same two lines about Warp Speed, then its own first step introduces the page at its h1.
-import {withIntro,scriptWords} from './playskin/record.js';
 export const INTRO=[
  {target:'.brand',say:'Warp Speed runs AI coding agents on your pull requests, round by round, until each is ready for review. A person still decides what merges.'},
  {target:'.brand',say:'It records every run: what started it, what changed, which gates passed and what it cost. Every page reads those records.'}
@@ -23,5 +22,5 @@ export const PAGE_SCRIPTS={
  ]}
 };
 
-export const scriptFor=page=>withIntro(PAGE_SCRIPTS[page]||null,INTRO);
-export {scriptWords};
+export const scriptFor=page=>PAGE_SCRIPTS[page]?{...PAGE_SCRIPTS[page],steps:[...INTRO,...PAGE_SCRIPTS[page].steps]}:null;
+export const scriptWords=script=>(script?.steps||[]).reduce((n,s)=>n+s.say.split(/\s+/).filter(Boolean).length,0);

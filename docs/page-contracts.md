@@ -18,9 +18,9 @@ Halloween's palette, jack-o'-lantern and bat live in `public/halloween.css` and
 paper plane live in `public/crayon.css` and `public/crayon.js`. Record keeps
 Normal's look and music and adds a Record button to every page with a narration
 script in `public/page-scripts.js`. A step names a heading on the page and the
-line to say. The recorder is playskin's Record (`public/playskin/`, a pinned copy
-named in `SOURCE.json`; change it in playskin and run
-`node scripts/sync-playskin.mjs <playskin checkout>`). It speaks each line with
+line to say. The recorder is playskin's Record, from the `playskin` package pinned in
+`package.json` and served under `/playskin/`; to change it, change playskin and
+move the pin. It speaks each line with
 the local voice (`/api/cat/say`), records the tab with that voice mixed in,
 scrolls to and rings each section, shows the line as a caption, and downloads
 the file at the end.

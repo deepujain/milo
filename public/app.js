@@ -11,7 +11,6 @@ import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveA
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
-import {startRecord} from './playskin/record.js';
 import {PAGE_SCRIPTS,INTRO} from './page-scripts.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
@@ -102,10 +101,12 @@ const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-redu
 const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
 // The Record style is playskin's Record: each page's script comes from page-scripts.js and its voice from the local one.
-const pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,show:()=>pageStyle()==='record',
+// Loaded softly, so a checkout without npm install still opens, with Record off.
+let pageRecord=null;
+import('/playskin/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,show:()=>pageStyle()==='record',
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
- onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});
+ onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
@@ -491,7 +492,7 @@ function render(){
  app.innerHTML=shell();
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
- receiptUI?.mounted();styleMenu.mounted();pageRecord.refresh();
+ receiptUI?.mounted();styleMenu.mounted();pageRecord?.refresh();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();rjMount();codemapMount();factoryMount();placeRowMenus();

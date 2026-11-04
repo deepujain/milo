@@ -149,12 +149,14 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 
 ```sh
 git clone https://github.com/deepujain/warpspeed.git
-cd Warp Speed
+cd warpspeed
+npm install
 npm start
 ```
 
-Open [localhost:4317](http://localhost:4317). There are no npm dependencies or
-build steps.
+Open [localhost:4317](http://localhost:4317). There is no build step. The one
+dependency is [playskin](https://github.com/deepujain/playskin), the page
+skins, pinned to a commit; without it Warp Speed still runs with the skins off.
 
 A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
 folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`

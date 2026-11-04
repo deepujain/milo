@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-import {restoreOf} from '../public/playskin/record.js';
+import {restoreOf} from 'playskin/record';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords} from '../public/page-scripts.js';
 import {cleanLine} from '../lib/cat-speech.js';
 
@@ -53,18 +52,16 @@ test('the page is called Performance, keeps its factory URL, and shows the setti
   assert.match(SERVER,/scorerNames:Object\.fromEntries\(Object\.entries\(SCORERS\)/,'scorers are named, not shown as ids');
 });
 
-test('the Record style is playskin Record, pinned to a playskin commit, with the local voice',()=>{
-  assert.match(APP,/import \{startRecord\} from '\.\/playskin\/record\.js';/);
-  assert.match(APP,/startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
+test('the Record style is playskin Record from the playskin package, with the local voice',()=>{
+  assert.match(APP,/import\('\/playskin\/src\/record\.js'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
+  assert.match(APP,/\}\)\.catch\(\(\)=>\{\}\);/,'a checkout without npm install still opens');
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
-  assert.match(APP,/styleMenu\.mounted\(\);pageRecord\.refresh\(\);/,'every render refreshes the button');
-  const src=JSON.parse(read('public/playskin/SOURCE.json'));
-  assert.match(src.commit,/^[0-9a-f]{40}$/);
-  for(const [name,hash] of Object.entries(src.files)){
-    assert.equal(createHash('sha256').update(readFileSync(new URL(`../public/playskin/${name}`,import.meta.url))).digest('hex'),hash,`${name} is playskin's copy, not edited here; change playskin and run scripts/sync-playskin.mjs`);
-    assert.ok(SERVER.includes(`'/playskin/${name}':'playskin/${name}'`),`${name} is served`);
-  }
-  assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/playskin\/record\.css">/);
+  assert.match(APP,/styleMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');
+  const pkg=JSON.parse(read('package.json'));
+  assert.match(pkg.dependencies.playskin,/^github:deepujain\/playskin#[0-9a-f]{40}$/,'pinned to a playskin commit');
+  assert.match(read('package-lock.json'),/"resolved": "git\+https:\/\/github\.com\/deepujain\/playskin\.git#/,'fetched over HTTPS, so no SSH key is needed');
+  assert.ok(SERVER.includes(String.raw`const skin=/^\/playskin\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
+  assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/playskin\/themes\/record\.css">/);
   assert.match(read('public/styles.css'),/--playskin-record-accent:var\(--accent\)/,'in Warp Speed colours');
   assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
