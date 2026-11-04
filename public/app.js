@@ -4442,7 +4442,12 @@ function testingLane(pr){
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
 function testingDialog(pr){
  const t=testingCache.get(pr.id)?.data||{images:[],comment:''};
- const fig=f=>`<figure class="testing-shot"><figcaption><b>${esc(f.side?f.side.replace(/^./,c=>c.toUpperCase()):f.name)}</b><code>${esc(f.name)}</code><a class="button ghost small" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}">${icon('download')}Download</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}"${f.width&&f.height?` style="aspect-ratio:${f.width}/${f.height}"`:''}></a></figure>`;
+ const fig=f=>f?`<figure class="testing-shot"><figcaption><code title="${esc(f.name)}">${esc(f.name)}</code><a class="icon-button" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}"${f.width&&f.height?` style="aspect-ratio:${f.width}/${f.height}"`:''}></a></figure>`:'<span class="testing-gap"></span>';
+ // Pictures pair by name, 14127-before-2.png with 14127-after-2.png, so each row shows one scenario before and after.
+ const ratio=f=>f?.width&&f?.height?f.height/f.width:.6,rows=[],key=f=>f.name.replace(/-(before|after)(?=[-.])/,'');
+ for(const f of t.images){let r=rows.find(r=>r.key===key(f)&&f.side&&!r[f.side]);if(!r||!f.side){r={key:f.side?key(f):f.name};rows.push(r);}r[f.side||'before']=f;}
+ rows.sort((x,y)=>x.key.replace(/\.\w+$/,'').localeCompare(y.key.replace(/\.\w+$/,''),undefined,{numeric:true}));
+ const k=rows.reduce((n,r)=>n+Math.max(ratio(r.before),ratio(r.after)),0).toFixed(4);
  return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
  <div class="testing${t.images.length?'':' no-shots'}">
   <div class="testing-text">
@@ -4450,7 +4455,7 @@ function testingDialog(pr){
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
    <p class="hint">Warp Speed posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
   </div>
-  ${t.images.length?`<div class="testing-shots" style="--shots:${t.images.length};--k:${t.images.reduce((n,f)=>n+(f.width&&f.height?f.height/f.width:.6),0).toFixed(4)}">${t.images.map(fig).join('')}</div>`:''}
+  ${t.images.length?`<div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>`:''}
  </div>
  <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
 }
