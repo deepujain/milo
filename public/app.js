@@ -106,10 +106,10 @@ import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()
  boss:id=>{const rounds=findingsCache.get(id)?.data?.rounds||[],r=[...rounds].reverse().find(r=>r.findings?.length);if(!r)return null;
   const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];
   return {name:{advisor:'PR Advisor',rabbit:'CodeRabbit',ci:'CI',images:'Images',e2e:'E2E'}[top]||top,titles:r.findings.map(f=>f.title).filter(Boolean),all:rounds.flatMap(x=>(x.findings||[]).map(f=>f.title)).filter(Boolean)};},
- home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
- line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
+ home:id=>{if(String(id).startsWith('rj:'))return null;const p=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(id))?.phase||'';return /E2E/.test(p)?JS.e2e:JS.ci;},
+ line:id=>{if(String(id).startsWith('rj:')){const u=rjEntry(id.slice(3))?.url,r=u&&state.runs.find(r=>r.status==='running'&&r.kind==='review'&&(r.reviewUrls||[]).includes(u));return r?.phase?{phase:r.phase}:null;}const r=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(id));return r&&/^Waiting for /.test(r.phase||'')?{phase:r.phase,round:r.goal?.round,max:r.goal?.max}:null;},
  // The line the PR reads in Live: what its running agent is doing, else the PR row's status.
- read:id=>{if(String(id).startsWith('rj:')){const e=rjEntry(id.slice(3));return e?`${e.badge||`#${e.num}`} ${document.querySelector(`[data-rj="${CSS.escape(id.slice(3))}"] .jl-caption h3`)?.textContent||''}`.trim():'';}const r=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
+ read:id=>{if(String(id).startsWith('rj:')){const e=rjEntry(id.slice(3));return e?`${e.badge||`#${e.num}`} ${document.querySelector(`[data-rj="${CSS.escape(id.slice(3))}"] .jl-caption h3`)?.textContent||''}`.trim():'';}const r=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(id)),pr=state.prs.find(p=>p.id===id);return r?.phase||(pr?statusLine(pr):'');}}),()=>{});
 // Background music for the page style (music.js). Made once here, outside render(): shell() only draws its button
 // from the engine's state, and the engine repaints that button in place. The receipt machine shares its AudioContext.
 const audioContext=sharedContext(window);
@@ -336,6 +336,8 @@ const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())return null;
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
  return {long:`${maxAgents()} agents are running (${what.join(', ')}), the most Warp Speed runs at once. Review unlocks when one finishes.`,short:`${maxAgents()} agents busy`};};
+// Runs that never change the PR's code: they are not repair rounds and do not move its journey.
+const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
 function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
@@ -1626,7 +1628,7 @@ function liveAct(entry){
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
- if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
+ if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
@@ -1635,7 +1637,7 @@ function liveDock(entry,a){
   :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>Repair</span></button>`
-  :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>`
+  :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>${state.capabilities?.beforeAfter?(t=>`<button class="dock-action" data-do="runEvidence" data-id="${id}" ${t?'disabled':''} title="Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted.">${icon('camera')}<span>${t?'Testing…':'Start testing'}</span></button>`)(evidenceRun(entry.pr)):''}`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Repair reruns the crashed gate's failed jobs without an agent round, then carries the PR on from its result">${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
@@ -2823,7 +2825,7 @@ function repairInProgress(pr){
  return {run,no:prStarts(pr).length||1};
 }
 // The Repair, or the launch that opened it, working on a PR right now.
-const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&runCoversPR(r,pr));
+const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&!sideRun(r)&&runCoversPR(r,pr));
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
@@ -3733,7 +3735,7 @@ const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Warp Speed run, or a local worktree on the PR branch with recent git activity. With all, every
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
-function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!r.readOnly&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT)&&runCoversPR(r,pr));}
+function prRun(pr){return state.runs.find(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT)&&runCoversPR(r,pr));}
 // PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
 // PRs closed without merging follow those, over the same week.
 function closedThisWeek(pr){
@@ -4385,7 +4387,7 @@ function handoffLane(pr,islands,own){
  if(threads)add(threads.state==='passed'||threads.state==='advisory'?'pass':READY_BAD.includes(threads.state)?'fail':'warn',threads.state==='passed'?'No review threads are open.':`Threads: ${threads.reason||threads.state}`);
  if(pr.mergeable==='CONFLICTING'||pr.mergeStateStatus==='DIRTY')add('fail','Conflicts with the base branch.');
  else if(pr.mergeable==='MERGEABLE')add('pass',`No conflicts with ${pr.baseRefName||'the base branch'}.`);
- const busy=state.runs.find(r=>r.status==='running'&&!r.readOnly&&r.prIds?.includes(pr.id));
+ const busy=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id));
  if(busy)add('run',`Warp Speed is still working on it: ${busy.phase||'a run is in progress'}.`);
  const end=tlHeads.get(pr.id);
  if(end?.kind==='fail'&&!end.outside)add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
@@ -4426,12 +4428,10 @@ const evidenceRun=pr=>state.runs.find(r=>r.intent==='testing'&&['running','queue
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
  if(evidenceRun(pr))return [{...plainLane('q-testing','Testing','camera','run','testing',`Testing #${pr.number} before and after its change. The pictures and comment land here when it is done; nothing is posted.`),info:true}];
- /* Once the PR is ready for review, one tap runs the before and after test. It only saves: the pictures and comment
-    are yours to download, copy and post. */
- const ready=pr.state==='OPEN'&&!pr.watch&&nextAction(pr).action==='request-review',rfr=ready&&Boolean(state.capabilities?.beforeAfter);
- if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait',rfr?'tap to run':ready?'restart to run':'none yet',rfr?`#${pr.number} is ready for review. Tap to test it before and after its change and save the pictures and a comment here to download and post. Nothing is posted.`:ready?`#${pr.number} is ready for review. Restart Warp Speed when no Goals run to test it before and after from here.`:`No before and after pictures or comment saved for #${pr.number} yet. Testing opens once it is ready for review.`),info:true,...(rfr&&{act:'runEvidence',prId:pr.id})}];
+ // The lane only reports; the test starts from Start testing in the ready-for-review action bar.
+ if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once it is ready for review, Start testing in the action bar saves them here.`),info:true}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
- if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures or comment: ${t.problem}${rfr?' Tap to run it again.':''}`),info:true,...(rfr&&{act:'runEvidence',prId:pr.id})}];
+ if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures or comment: ${t.problem}`),info:true}];
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
@@ -4520,7 +4520,7 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 }
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
- const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!r.readOnly&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
+ const pushed=pushedTag(pr),last=run||state.runs.find(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&runCoversPR(r,pr))||state.runs.find(r=>r.issueTask==='implement'&&r.agentStartedAt&&runCoversPR(r,pr));
  // A run speaks for the head it started on or pushed. A head pushed after it, outside Warp Speed, has none of its trouble or checks.
  const onHead=r=>{const heads=[r?.prHeads?.[pr.id],r?.prResults?.find(x=>x.prId===pr.id)?.headAfter].filter(Boolean);return !r||r.status==='running'||!heads.length||heads.includes(pr.headRefOid);};
  const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
@@ -5019,7 +5019,7 @@ const STOP_OWNER={you:'Next: you',maintainer:'Next: a maintainer',reviewer:'Next
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 // Self-improve and its apply runs study a landed PR and change Warp Speed, not the PR, so they are not its rounds.
-const prWork=r=>!r.readOnly&&!['self-improve','self-apply'].includes(r.intent);
+const prWork=r=>!sideRun(r)&&!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
 /* A round is a repair attempt. A finished turn whose stage markers never reached repair (dispatching E2E, reading checks)
    changed no code, so it stays in the round it served instead of opening one. */
