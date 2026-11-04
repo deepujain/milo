@@ -187,6 +187,7 @@ const ACTIONS={
  review:{label:'Review PRs',icon:'eye',desc:'Review pasted PRs with the project’s own review skills. Drafts only unless posting is allowed.',readOnly:true},
  decide:{label:'Decide',icon:'compass',desc:'For a PR that has stopped making progress: read its whole history, name what holds it, and choose one next move with the findings a reviewer needs. Read-only.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
+ testing:{label:'Before and after',icon:'camera',desc:'Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted and the PR’s code is not changed.'},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
  topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
  learn:{label:'Learn',icon:'bulb',desc:'Improve project guidance from PR outcomes. The PRs themselves are not changed.',readOnly:true},
@@ -335,7 +336,7 @@ const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())return null;
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
  return {long:`${maxAgents()} agents are running (${what.join(', ')}), the most Warp Speed runs at once. Review unlocks when one finishes.`,short:`${maxAgents()} agents busy`};};
-function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
+function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
  if(run.prId)return [projectOf(state.prs.find(p=>p.id===run.prId))].filter(Boolean);
@@ -355,7 +356,7 @@ const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScope
 /* ───────────────────────── Data ───────────────────────── */
 
 async function api(path,data){
- if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
+ if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
  const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
  if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json});
@@ -4414,16 +4415,23 @@ function proofLanes(run,pr){
 const testingCache=new Map();
 function testingFor(pr){
  const c=testingCache.get(pr.id);
- if(!c?.loading&&(!c||Date.now()-c.at>60000)){
+ const ran=state.runs.some(r=>r.intent==='testing'&&r.prIds?.includes(pr.id)&&Date.parse(r.finishedAt||0)>(c?.at||0));
+ if(!c?.loading&&(!c||ran||Date.now()-c.at>60000)){
   testingCache.set(pr.id,{...c,loading:true});
   api(`/api/prs/${pr.id}/testing`).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)render();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
  }
  return c?.data||null;
 }
+const evidenceRun=pr=>state.runs.find(r=>r.intent==='testing'&&['running','queued'].includes(r.status)&&r.prIds?.includes(pr.id));
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
- if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once they are, this opens them to view, download or copy.`),info:true}];
+ if(evidenceRun(pr))return [{...plainLane('q-testing','Testing','camera','run','testing',`Testing #${pr.number} before and after its change. The pictures and comment land here when it is done; nothing is posted.`),info:true}];
+ /* Once the PR is ready for review, one tap runs the before and after test. It only saves: the pictures and comment
+    are yours to download, copy and post. */
+ const ready=pr.state==='OPEN'&&!pr.watch&&nextAction(pr).action==='request-review',rfr=ready&&Boolean(state.capabilities?.beforeAfter);
+ if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait',rfr?'tap to run':ready?'restart to run':'none yet',rfr?`#${pr.number} is ready for review. Tap to test it before and after its change and save the pictures and a comment here to download and post. Nothing is posted.`:ready?`#${pr.number} is ready for review. Restart Warp Speed when no Goals run to test it before and after from here.`:`No before and after pictures or comment saved for #${pr.number} yet. Testing opens once it is ready for review.`),info:true,...(rfr&&{act:'runEvidence',prId:pr.id})}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
+ if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures or comment: ${t.problem}${rfr?' Tap to run it again.':''}`),info:true,...(rfr&&{act:'runEvidence',prId:pr.id})}];
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
@@ -6393,6 +6401,8 @@ const actions={
  loadHistory:()=>project()?loadClosedWeeks(true):loadHistory(true),
  clearSelection:()=>{ui.selectedPRs=[];render();},
  openAction:t=>actionDialog(t.dataset.action),
+ runEvidence:async t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
+  try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:''});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}},
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
  prDetail:t=>prDetail(t.dataset.id),
  reloadReadiness:t=>loadReadiness(t.dataset.id),

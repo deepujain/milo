@@ -117,6 +117,19 @@ test('gather evidence takes one open PR, never merges or marks ready, and never 
   assert.doesNotMatch(commandPrompt(spec,'/lib',{author:'me'}),/dispatch that workflow once/,'only maintainers dispatch');
 });
 
+test('before and after testing takes one open PR, never posts, merges or marks ready, and saves into the PR testing folder',()=>{
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
+  assert.throws(()=>commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1','p2']},projects,'',known),/one open PR/);
+  const spec=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true,fullAccess:true},projects,'',known);
+  assert.equal(spec.testing,true);assert.equal(spec.publish,false,'it never posts, even when asked');assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Warp Speed testing /);
+  const p=commandPrompt(spec,'/lib',{testingDir:'/data/archive/a/7/testing'});
+  assert.match(p,/save the result in \/data\/archive\/a\/7\/testing/);assert.match(p,/7-before\.png and 7-after\.png/);assert.match(p,/problem\.md/);assert.match(p,/comment\.md/);
+  assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/nextAction\(pr\)\.action==='request-review'/,'the Testing lane offers the run once the PR is ready for review');
+  assert.match(app,/intent:'testing',target:p\.id,prIds:\[pr\.id\],prUrls:'',publish:false/,'one tap starts it with posting off');
+});
+
 test('user direction reaches the prompt for PR runs and is refused for read-only ones',()=>{
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
   const spec=commandSpec({command:'goal',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
