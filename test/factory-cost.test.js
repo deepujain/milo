@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {checkFactory,loadFactory,mergeFactory,routeFor} from '../lib/factory.js';
+import {checkFactory,loadFactory,mergeFactory,routeFor,roundKind,routedWorker} from '../lib/factory.js';
 import {sessionUsage,usageBetween,dollars,priceFor,runSpend} from '../lib/cost.js';
 
 test('the shipped default factory checks clean',async()=>{
@@ -13,14 +13,32 @@ test('the shipped default factory checks clean',async()=>{
 
 test('a project file overrides the default key by key, and a bad layer is reported and left out',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'factory-'));await mkdir(join(dir,'factory'));
- await writeFile(join(dir,'factory','default.json'),JSON.stringify({version:1,rounds:{max:12},routing:{default:{effort:'xhigh'},rerun:{effort:'high'}}}));
- await writeFile(join(dir,'factory','a--b.json'),JSON.stringify({routing:{rerun:{model:'cheap'}}}));
+ await writeFile(join(dir,'factory','default.json'),JSON.stringify({version:1,rounds:{max:12},routing:{default:{effort:'xhigh'},conflict:{effort:'high'}}}));
+ await writeFile(join(dir,'factory','a--b.json'),JSON.stringify({routing:{conflict:{model:'cheap'}}}));
  await writeFile(join(dir,'factory','c--d.json'),JSON.stringify({rounds:{max:500},routng:{}}));
  const a=await loadFactory(dir,'a--b');
- assert.deepEqual(routeFor(a.config,'rerun'),{effort:'high',model:'cheap'});assert.deepEqual(routeFor(a.config,'ci'),{effort:'xhigh'});
+ assert.deepEqual(routeFor(a.config,'conflict'),{effort:'high',model:'cheap'});assert.deepEqual(routeFor(a.config,'ci'),{effort:'xhigh'});
  const c=await loadFactory(dir,'c--d');
  assert.equal(c.config.rounds.max,12);assert.equal(c.sources.length,1);
  assert.ok(c.errors.some(e=>/rounds\.max/.test(e))&&c.errors.some(e=>/routng: unknown key/.test(e)));
+});
+
+test('a round is routed by what started it',()=>{
+ assert.equal(roundKind('merge conflict with the base'),'conflict');
+ assert.equal(roundKind('Advisor after CI, merge conflict with the base'),'conflict');
+ assert.equal(roundKind('local tests of abc1234'),'local');
+ assert.equal(roundKind('anything',{local:true}),'local');
+ assert.equal(roundKind('E2E fails only on this PR: Hermes (Podman 5.7, NVIDIA GPU)'),'e2e');
+ assert.equal(roundKind('Advisor after CI still red on abc1234: E2E for delivery-flow'),'e2e');
+ assert.equal(roundKind('Advisor after CI, coderabbitai[bot]:comment'),'review');
+ assert.equal(roundKind('Advisor after CI, checks, cli-tests'),'ci');
+ assert.equal(roundKind(''),'default');
+ const f={routing:{default:{effort:'xhigh'},conflict:{effort:'high',model:'gpt-fast'}}};
+ const codex={agent:'codex',label:'Codex',model:'gpt-big',effort:'max'};
+ assert.deepEqual(routedWorker(codex,f,'conflict'),{...codex,model:'gpt-fast',effort:'high',route:{kind:'conflict',model:'gpt-fast',effort:'high'}});
+ assert.equal(routedWorker(codex,f,'ci').effort,'xhigh');
+ assert.equal(routedWorker({agent:'cursor',model:'composer',effort:''},f,'conflict').model,'composer','a Codex model id never routes a Cursor round');
+ assert.equal(routedWorker(codex,{},'ci').effort,'max','with no route the run keeps its own effort');
 });
 
 test('checkFactory rejects unknown scorers, bad prices and a malformed remote host',()=>{

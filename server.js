@@ -5,7 +5,7 @@ import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
-import {loadFactory} from './lib/factory.js';
+import {loadFactory,roundsMax,roundKind,routedWorker} from './lib/factory.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
@@ -921,14 +921,14 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
        writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!saved.includes(w)&&!dirs.some(x=>w===x||w.startsWith(x+'/'))){saved.push(w);try{gitDirs.push((await exec('git',['-C',w,'rev-parse','--absolute-git-dir'],{timeout:10000})).stdout.trim());}catch{}}}catch{}
    }
-   const command=prompt=>scratch?agentCommand({agent:worker.agent,readOnly:false,cwd:scratch,model:worker.model,effort:worker.effort,prompt}):agentCommand({agent:worker.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt});
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt});
    const cmd=command(prompt);
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[r.retryKeys.join(','),{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at}])).values()];}
    const carried=!waited&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
    if(carried){run.threadId=carried.threadId;run.stageManifest=carried.stageManifest;run.guidanceStage=carried.guidanceStage;run.conversationFrom=carried.id;store.save();}
    if(resumed){run.threadId=resumed.threadId;run.stageManifest=resumed.stageManifest;run.guidanceStage=resumed.guidanceStage;run.conversationFrom=resumed.id;if(resumed.openedPRs?.length)run.openedPRs=[...new Set([...(run.openedPRs||[]),...resumed.openedPRs])];store.save();}
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
-   const fresh=message=>command(`${stall?prompt.replace(stall,''):prompt}\n\nKOKORO GOAL: ${message}`);
+   const fresh=(message,w)=>command(`${stall?prompt.replace(stall,''):prompt}\n\nKOKORO GOAL: ${message}`,w);
    /* One agent turn. A Goal calls it again to resume the same conversation for the next round. A turn the model's
       service cut off (capacity, overload, a dropped stream) is tried again after a wait, resuming the conversation, so
       one outage does not end the work. */
@@ -1307,7 +1307,9 @@ async function lastTouched(run,pr,gates){
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
- run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:GOAL_MAX_ROUNDS,state:'working',rounds:[]};run.goalStage='rounds';
+ const factory=(await loadFactory(root,prProject(pr)?.id||'')).config;
+ run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:roundsMax(factory,GOAL_MAX_ROUNDS),state:'working',rounds:[]};run.goalStage='rounds';
+ const cap=run.goal.max||GOAL_MAX_ROUNDS;
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
  const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
@@ -1327,12 +1329,12 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(stopped())return;
   if(local?.findings||local?.tests||local?.pushFailed){
    if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
-   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:`local ${local.pushFailed?'push':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`,local:true,at:new Date().toISOString()});
+   const lw=routedWorker(worker,factory,'local');run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:`local ${local.pushFailed?'push':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`,local:true,route:lw.route,at:new Date().toISOString()});
    run.goal.state='working';store.save();broadcast();
-   const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,message,local:true});
+   const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message,local:true});
    appendRunLog(dataDir,run.id,'prompt',prompt);
    const release=await agentSlot(run,stopped);if(!release)return;
-   let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${worker.label} fixes what ${local.pushFailed?'stopped Kokoro\'s push of':`the local ${local.tests?'test run':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
+   let code;try{code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} fixes what ${local.pushFailed?'stopped Kokoro\'s push of':`the local ${local.tests?'test run':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
    if(stopped())return;
    run.exitCode=code;
    if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
@@ -1342,7 +1344,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=goalDecision({rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=goalDecision({rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
@@ -1377,12 +1379,13 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    return;
   }
   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
-  run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),at:new Date().toISOString()});
+  const rw=routedWorker(worker,factory,roundKind(d.signature));
+  run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),route:rw.route,at:new Date().toISOString()});
   run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
-  const prompt=resumePrompt({round:run.goal.round,message:d.message,local:Boolean((rules||tests)&&run.permissions?.publish)});
+  const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message,local:Boolean((rules||tests)&&run.permissions?.publish)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   const release=await agentSlot(run,stopped);if(!release)return;
-  let code;try{code=await once(run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:worker.model,effort:worker.effort,prompt}):fresh(prompt),`Round ${run.goal.round} of ${GOAL_MAX_ROUNDS}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
+  let code;try{code=await once(run.threadId?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw),`Round ${run.goal.round} of ${cap}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
   if(stopped())return;
   run.exitCode=code;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);

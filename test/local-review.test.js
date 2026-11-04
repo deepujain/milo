@@ -90,7 +90,7 @@ test('with a local review the agent commits and leaves the push to Kokoro, in ro
   assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
   assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
   assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
-  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,message:d\.message,local:Boolean\(\(rules\|\|tests\)&&run\.permissions\?\.publish\)\}\)/);
+  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message,local:Boolean\(\(rules\|\|tests\)&&run\.permissions\?\.publish\)\}\)/);
 });
 
 test('Kokoro reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
@@ -107,7 +107,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){')));
   assert.match(block,/local:true/);
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
-  assert.match(block,/resumePrompt\(\{round:run\.goal\.round,message,local:true\}\)/);
+  assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message,local:true\}\)/);
   assert.match(block,/continue;/);
   assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='kokoro'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
 });

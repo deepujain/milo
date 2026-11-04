@@ -470,7 +470,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
- assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr,run\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);/);
@@ -663,11 +663,13 @@ test('a PR has a daily round budget across its Goals; past it the Goal stops and
  const d=goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]});
  assert.equal(d.stop,'budget');assert.match(d.reason,/25 repair rounds today without reaching ready for review; Kokoro carries it on tomorrow/);
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-27T23:00:00Z'}]}).resume,true,'a round from yesterday does not count today');
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:4,dayStart:day,perDay:5,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]}).stop,'budget','the factory file can set a smaller daily budget');
+ assert.equal(goalDecision({entry:ready,pr:failing,round:3,max:2,rounds:[{round:1,head:'a',signature:'x',at:'2026-10-28T09:00:00Z'},{round:2,head:'b',signature:'y',at:'2026-10-28T10:00:00Z'}]}).stop,'cap','the factory file sets the round cap');
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40}).stop,'rfr','the budget never blocks a PR that is ready');
  const green=goalDecision({entry:ready,pr:pr([run('unit','SUCCESS')]),round:2,earlier:40,dayStart:day,canDispatch:true,e2e:{state:'pending',members:[]},markReady:false});
  if(green.resume)assert.match(green.signature,/^dispatch E2E on /,'dispatching E2E is not held back by the day\'s budget');
- assert.doesNotMatch(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8').match(/if\(used>=PR_ROUND_BUDGET[^)]*\)/)[0],/^if\(used>=PR_ROUND_BUDGET\)$/);
- assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/if\(used>=PR_ROUND_BUDGET&&!dispatch\(d\.signature\)\)return/);
+ assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/perDay=PR_ROUND_BUDGET\}=args/);
+ assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/if\(used>=perDay&&!dispatch\(d\.signature\)\)return/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/earlier:earlierRounds\(run,pr\),dayStart:dayStart\(\)/);
  assert.match(server,/const from=runs\.findLastIndex\(r=>r\.goal\.end\?\.kind==='rfr'\);/,'counted from the last time it was ready for review');
