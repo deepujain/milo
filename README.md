@@ -1,7 +1,6 @@
 # Warp Speed
 
-**Warp Speed**: pull requests from first commit to ready for review, at the speed of the agents.<br>
-It was called Kokoro before. Old `.kokoro` state folders and `KOKORO_*` settings still work.
+**Warp Speed**: pull requests from first commit to ready for review, at the speed of the agents.
 
 ![Warp Speed](docs/screenshots/warpspeed.png)
 

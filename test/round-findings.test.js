@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classifyRounds,rabbitTitle} from '../lib/round-findings.js';
+import {classifyRounds,rabbitTitle,rabbitBlocks} from '../lib/round-findings.js';
 import {lapFailed} from '../lib/laps.js';
 
 const f=(interest,title,line=10,path='docs/ca.mdx')=>({interest,title,path,line,severity:'P1'});
@@ -30,6 +30,11 @@ test('a round lists failed checks by name, and a check failing again comes back 
  assert.deepEqual(rounds[1].findings.map(x=>x.kind),['again','new']);
 });
 
-test('a CodeRabbit thread is named by its bold first line', () => {
- assert.equal(rabbitTitle('_⚠️ Potential issue_ | _🟠 Major_\n\n**Guard the `null` profile before reading it.**\n\nMore text'),'Guard the null profile before reading it.');
+test('a CodeRabbit thread is named and judged as its station reads it, in the old and the new comment format', () => {
+ const old='_⚠️ Potential issue_ | _🟠 Major_\n\n**Guard the `null` profile before reading it.**\n\nMore text';
+ assert.equal(rabbitTitle(old),'Guard the `null` profile before reading it');assert.equal(rabbitBlocks(old),true);
+ assert.equal(rabbitBlocks('_🧹 Nitpick_ | _🔵 Trivial_\n\n**Rename x.**'),false);
+ const now='<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img src="https://x/amber-16.svg" alt=""></picture> Minor** · **Functional Correctness** · **Quick win**\n\n**Remove the stale instruction.**\n\nWhy';
+ assert.equal(rabbitTitle(now),'Remove the stale instruction');assert.equal(rabbitBlocks(now),false,'a minor thread is advice, never a round failure');
+ assert.equal(rabbitBlocks(now.replace('amber-16.svg','red-16.svg').replace(' Minor**',' Major**')),true);
 });

@@ -5061,7 +5061,7 @@ function headLap(pr,d){
 const TL_RABBIT={fail:'failed',warn:'partial',pass:'passed'};
 function tlHeadRabbit(pr,l){
  const lanes=!pr.issue&&l.oid===pr.headRefOid&&l.stations?.rabbit?gateLanes(pr,JS.rabbit):[],t=lanes.length?TL_RABBIT[laneTone(lanes)]:null;
- return t?{...l,stations:{...l.stations,rabbit:t}}:l;
+ return t?{...l,stations:{...l.stations,rabbit:t},...(t==='partial'&&{advice:lanes.filter(c=>c.finding).length})}:l;
 }
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):headLap(pr,lapsFor(pr));if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
@@ -5285,12 +5285,15 @@ function jlTimeline(pr,run=null){
   /* A round's failures are its last push's at each station: failed checks for CI and Images, CodeRabbit's findings, failed
      E2E jobs, failed PR Advisor runs. Each is set beside the round before's, so a glance says whether the fixes cut them. */
   const lapOf=new Map(laps.map(l=>[l.oid,l]));
+  // Open minor CodeRabbit threads are advice: not a failure, and not a pass either. The station shows the same count.
+  const minorOpen=l=>l?.stations?.rabbit==='partial'?Number(l.advice??l.open??l.findings)||0:0;
   const tally=r=>{const out=new Map();for(const [k,c] of Object.entries(r.cells)){if(['agent','ready'].includes(k))continue;const segs=c.filter(s=>!s.open&&!s.point&&s.oid).sort((p,q)=>p.a-q.a),oid=segs.at(-1)?.oid;if(!oid)continue;
     const l=lapOf.get(oid),mine=segs.filter(s=>s.oid===oid),failed=mine.filter(s=>s.tone==='fail').length;
+    if(k==='rabbit')r.advice=minorOpen(l);
     const n=k==='rabbit'?(l?.stations?.rabbit==='partial'?0:l?.findings):k==='e2e'?l?.e2e?.failed:k==='advisor'?failed:l?.fails?.[k];out.set(k,Math.max(failed?1:0,Number.isFinite(n)?n:failed));
     (r.units||={})[k]=!Number.isFinite(n)||k==='advisor'?'runs':k==='rabbit'?'findings':k==='e2e'?'jobs':'checks';}
    const pushed=Object.values(r.cells).flat().filter(s=>s.oid&&!s.open).sort((p,q)=>p.a-q.a).at(-1)?.oid,l=lapOf.get(pushed);
-   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
+   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){r.advice=minorOpen(l);out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
    else if(!out.has('rabbit')&&l&&l.findings==null)r.unreviewed=true;
    return out;};
   const tallies=new Map(rows.map(r=>[r,tally(r)]));
@@ -5304,11 +5307,11 @@ function jlTimeline(pr,run=null){
   const change=f=>{const was=f.n-f.d;return !f.d?'':was?`${f.d>0?'▲':'▼'}${Math.round(Math.abs(f.d)/was*100)}%`:'new';};
   const failList=fails=>fails.map(f=>{const c=change(f);return `<span class="${f.n?'':'ok'}">${esc(f.name)}: ${f.n}${c?` <b class="${f.d>0?'up':'down'}">(${c})</b>`:''}</span>`;}).join(', ');
   const roundClear=(r,fails)=>{const now=tallies.get(r)||new Map(),shown=new Set(fails.map(f=>f.k)),run=Object.entries(r.cells).filter(([k,c])=>!['agent','ready'].includes(k)&&c.some(s=>s.open&&!s.point)).map(([k])=>k);
-   return {passed:[...now].filter(([k,n])=>!n&&!shown.has(k)&&!run.includes(k)).map(([k])=>name(k)),running:run.map(name)};};
+   return {passed:[...now].filter(([k,n])=>!n&&!shown.has(k)&&!run.includes(k)&&!(k==='rabbit'&&r.advice)).map(([k])=>name(k)),running:run.map(name)};};
   const roundAsked=r=>{const at=r.round?.a,p=(r.round?.run?.progress||[]).find(p=>Math.abs(Date.parse(p.at)-at)<2000&&/^Round \d+ of \d+: /.test(String(p.text||'')));return /\bFixing: (.+?)\.?$/.exec(String(p?.text||''))?.[1]||'';};
   const roundHead=(r,end)=>{const st=roundStatus(r,end),fails=roundFails(r),box=head(r)&&tlHeads.get(pr.id);if(st&&box?.outside)Object.assign(box,{kind:st[0],text:st[1]});const clear=roundClear(r,fails),fixed=r.round?roundAsked(r)||roundFixed(r):'',work=roundWork(r).replace(/^Did: /,''),repair=fixed||work;
    const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
-   return `<strong>${r.round?`Repair Round: ${r.round.no}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">Repair: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
+   return `<strong>${r.round?`Repair Round: ${r.round.no}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">Repair: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.advice&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: ${r.advice} minor</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
    <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}">${roundHead(r,end)}</div>`;}).join('')}

@@ -45,6 +45,12 @@ test('E2E dispatched after the head was committed is the head E2E; CodeRabbit fa
   assert.equal(rabbitVerdict(null,0),'passed','a review with no findings passes even without a status');
   assert.equal(rabbitVerdict('running',null),'running');
   assert.equal(rabbitVerdict(null,null),null);
+  assert.equal(rabbitVerdict('success',0,0,2),'partial','open minor threads are advice, as on the station');
+  {const minor='<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img alt=""></picture> Minor** · **Docs** · **Quick win**\n\n**Fix the link.**';
+  const minorPr={headRefOid:'h1',commits:{nodes:[{commit:{oid:'h1',committedDate:'2026-10-13T01:00:00Z',statusCheckRollup:{state:'SUCCESS'}}}]},reviews:{nodes:[]},
+   reviewThreads:{nodes:[{isResolved:false,comments:{nodes:[{author:{login:'coderabbitai'},originalCommit:{oid:'h1'},body:minor}]}},{isResolved:false,comments:{nodes:[{author:{login:'coderabbitai'},originalCommit:{oid:'h1'},body:minor.replace(' Minor**',' Major**')}]}}]}};
+  const [lap]=parseLaps(minorPr,'2026-10-12T00:00:00Z').laps;
+  assert.deepEqual([lap.findings,lap.open,lap.advice],[1,1,1],'a minor thread is advice, a major one a finding');}
   assert.equal(rabbitVerdict('passed',3,0),'resolved','findings all answered and closed on GitHub are resolved, not failed');
   assert.equal(rabbitVerdict('passed',3,1),'failed','one still open fails the push');
   const closed=(open,resolved)=>({headRefOid:'h2',commits:{nodes:[commit('h2','2026-10-13T06:00:00Z',{ci:'SUCCESS'})]},reviewThreads:{nodes:[...Array(open).fill({isResolved:false}),...Array(resolved).fill({isResolved:true})].map(t=>({...t,comments:{nodes:[{author:{login:'coderabbitai'},originalCommit:{oid:'h2'}}]}}))}});
