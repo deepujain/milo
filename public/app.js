@@ -59,6 +59,7 @@ const ICONS={
  zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
  eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+ "eye-off":'<path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/>',
  bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
  message:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>',
  scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/>',
@@ -245,7 +246,7 @@ const ui={
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
- activityFilter:'all',activityLimit:25,factoryDays:28,
+ activityFilter:'all',activityLimit:25,factoryDays:28,factoryCosts:false,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
 };
@@ -443,10 +444,10 @@ function focusParam(p){
  return ui.tab==='live'?num(jl.livePr):ui.tab==='issues'?num(rj.sel[`issue-${p.id}`]):null;
 }
 function writeRoute(replace=false){
- const url=new URL(location.href);url.search='';
+ const url=new URL(location.href),named=url.searchParams.get('project');url.search='';
  if(ui.page!=='projects')url.searchParams.set('page',ui.page);
- const p=project();
- if(p&&['workspace','prs','activity','skills','settings'].includes(ui.page))url.searchParams.set('project',p.branch?`${p.repo}@${p.branch}`:p.repo);
+ const p=project(),repo=p?(p.branch?`${p.repo}@${p.branch}`:p.repo):ui.projectId!=='all'&&!state.projects.length?named:null;
+ if(repo&&['workspace','prs','activity','factory','skills','settings'].includes(ui.page))url.searchParams.set('project',repo);
  if(ui.page==='workspace'&&ui.tab!=='prs')url.searchParams.set('tab',ui.tab);
  const focus=p&&ui.page==='workspace'&&focusParam(p);if(focus)url.searchParams.set(...focus.map(String));
  if(ui.page==='workspace'&&ui.tab==='receipt'&&ui.receiptRange!=='week')url.searchParams.set('day',ui.receiptRange);
@@ -512,10 +513,13 @@ function shell(){
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
-// A Warp Speed: beams sweep like a lighthouse and the core flashes as each one passes. Header renders rebuild the svg,
-// so the negative delay keeps the spin on the wall clock instead of restarting it.
-function brandMark(live){const spin=live?1.6:4,ph=-(Date.now()%(spin*1000))/1000;
- return `<svg class="brand-mark warpspeed ${live?'is-live':''}" style="--spin:${spin}s;--ph:${ph}s" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="warpspeed-gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#34d399"/></linearGradient><radialGradient id="warpspeed-beam" cx="16" cy="16" r="16" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="var(--warpspeed-beam)" stop-opacity=".85"/><stop offset="1" stop-color="var(--warpspeed-beam)" stop-opacity="0"/></radialGradient></defs><circle class="warpspeed-ring" cx="16" cy="16" r="6"/><circle class="warpspeed-ring two" cx="16" cy="16" r="6"/><g class="warpspeed-beams"><path d="M16 16 13.4 0h5.2Z M16 16 13.4 32h5.2Z" fill="url(#warpspeed-beam)"/></g><g class="warpspeed-core"><path d="M16 2 19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z" fill="url(#warpspeed-gem)"/><circle cx="16" cy="16" r="3" fill="var(--bg)"/><circle class="warpspeed-spark" cx="16" cy="16" r="1.6"/></g></svg>`;}
+// The jump to hyperspace: star streaks fly out of a glowing centre, faster while agents run. Header renders rebuild
+// the svg, so each streak's negative delay keeps it on the wall clock instead of restarting it.
+const WARP_STREAKS=Array.from({length:44},(_,i)=>{const r=n=>((Math.sin(i*12.9898+n*78.233)*43758.5453)%1+1)%1;
+ return {a:(i*137.508+r(1)*24)%360,len:2.5+r(2)*7,w:.3+r(3)*.6,dur:.7+r(4)*1.1,seed:r(5),tone:i%3};});
+function brandMark(live){const now=Date.now()/1000,pace=live?.5:1;
+ const streaks=WARP_STREAKS.map(s=>{const d=s.dur*pace;return `<line class="warpspeed-streak t${s.tone}" x1="16" y1="16" x2="16" y2="-4" style="transform:rotate(${s.a.toFixed(1)}deg);--len:${s.len.toFixed(1)};--w:${s.w.toFixed(2)};--d:${d.toFixed(2)}s;--ph:-${((now+s.seed*d)%d).toFixed(2)}s"/>`;}).join('');
+ return `<svg class="brand-mark warpspeed ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="warpspeed-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--warpspeed-glow)"/><stop offset=".12" stop-color="var(--warpspeed-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--warpspeed-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--warpspeed-void)"/></radialGradient><clipPath id="warpspeed-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#warpspeed-void)"/><g clip-path="url(#warpspeed-clip)">${streaks}</g><circle class="warpspeed-core" cx="16" cy="16" r="1.6"/><circle class="warpspeed-rim" cx="16" cy="16" r="15"/></svg>`;}
 function pageBody(){
  switch(ui.page){
   case 'workspace':return workspacePage();
@@ -3020,18 +3024,25 @@ function fxGauge(rate,color='var(--emerald)',blocks=18){
  const arc=(a,b)=>`M ${p(a,r)} A ${r} ${r} 0 0 1 ${p(b,r)} L ${p(b,r-22)} A ${r-22} ${r-22} 0 0 0 ${p(a,r-22)} Z`;
  return `<svg class="fx-gauge" viewBox="0 0 200 104" aria-hidden="true">${Array.from({length:blocks},(_,i)=>`<path class="fx-pop" style="${fxD(i*40)};fill:${i<filled?color:'var(--muted-soft)'};opacity:${i<filled?(0.5+0.5*(i+1)/Math.max(1,filled)).toFixed(2):1}" d="${arc(i*step+gap/2,(i+1)*step-gap/2)}"/>`).join('')}</svg>`;
 }
-// Sections of ticks, one section per kind, each as wide as its share; the ticks rise from left to right.
-function fxTicks(rows,total=48){
+// One bar split by kind, each part as wide as its share and growing in turn. The labels sit in a legend below, so a
+// small share never squeezes its name.
+function fxShare(rows){
  const data=rows.filter(r=>r.value>0),sum=data.reduce((s,r)=>s+r.value,0);if(!sum)return '<p class="hint">Nothing in this window.</p>';
- let at=0;
- return `<div class="fx-ticks">${data.map((r,i)=>{const n=Math.max(2,Math.round(total*r.value/sum)),start=at;at+=n;
-  return `<div class="fx-tick-sec${r.value/sum<0.07?' is-narrow':''}" style="flex:${n} 1 0;--c:${r.color}" title="${esc(`${r.name}: ${r.value} (${Math.round(100*r.value/sum)}%)`)}"><span class="fx-tick-rule fx-grow-y" style="${fxD(i*120)}"></span><div class="fx-rise" style="${fxD(150+i*120)}"><small>${esc(r.name)}</small><strong>${fxNum(Math.round(100*r.value/sum),{suf:'%',d:150+i*120})}</strong><span>${esc(r.hint??r.value)}</span></div>
-   <div class="fx-tick-row">${Array.from({length:n},(_,k)=>`<i class="fx-grow-y" style="${fxD(200+(start+k)*12)};opacity:${k<n/3?.35:k<2*n/3?.65:1}"></i>`).join('')}</div></div>`;}).join('')}</div>`;
+ const pct=r=>Math.round(100*r.value/sum),tip=r=>esc(`${r.name}: ${r.value} (${pct(r)}%)`);
+ const bar=data.map((r,i)=>`<i class="fx-grow-x" style="${fxD(200+i*140)};flex:${r.value} 1 0;--c:${r.color}" title="${tip(r)}"></i>`).join('');
+ const legend=data.map((r,i)=>`<li class="fx-rise" style="${fxD(150+i*120)};--c:${r.color}" title="${tip(r)}"><i></i><small>${esc(r.name)}</small><strong>${fxNum(pct(r),{suf:'%',d:150+i*120})}</strong><span>${esc(r.hint??r.value)}</span></li>`).join('');
+ return `<div class="fx-share">${bar}</div><ul class="fx-share-legend">${legend}</ul>`;
 }
 // Horizontal bars, largest first.
 function fxRanked(rows,fmt){
  const max=Math.max(1e-9,...rows.map(r=>r.value));
  return `<ol class="fx-ranked">${rows.map((r,i)=>`<li class="fx-rise" style="${fxD(i*70)}"><span class="fx-rank">${i+1}</span><span class="fx-ranked-label">${r.label}</span><span class="fx-ranked-track"><i class="fx-grow-x" style="${fxD(120+i*70)};width:${(100*r.value/max).toFixed(1)}%${r.color?`;background:${r.color}`:''}"></i></span><b>${esc(fmt(r.value))}</b></li>`).join('')}</ol>`;
+}
+// One bar per row, longest first, each in its own colour with its share of the total at the end.
+function fxBars(rows){
+ const data=rows.filter(r=>r.value>0).sort((a,b)=>b.value-a.value),max=Math.max(1,...data.map(r=>r.value)),sum=data.reduce((s,r)=>s+r.value,0);
+ if(!data.length)return '<p class="hint">Nothing in this window.</p>';
+ return `<ol class="fx-bars">${data.map((r,i)=>`<li class="fx-rise" style="${fxD(i*80)};--c:${r.color}" title="${esc(`${r.name}: ${r.value}`)}"><span class="fx-bars-label">${esc(r.name)}</span><span class="fx-bars-track"><i class="fx-grow-x" style="${fxD(150+i*80)};width:${(100*r.value/max).toFixed(1)}%"></i></span><strong>${fxNum(r.value,{d:150+i*80})}</strong><small>${esc(r.hint||'')} · ${Math.round(100*r.value/sum)}%</small></li>`).join('')}</ol>`;
 }
 // Columns of stacked kinds, one per week.
 function fxStack(weeks){
@@ -3059,9 +3070,9 @@ function factoryMount(){
 }
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading the factory…');
- const p=project(),q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
- const head=pageHeader('Factory','How Warp Speed carries PRs to ready for review: speed, rounds, restarts, reverts and spend.',projectSelect('factory-project'));
- const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
+ const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
+ const head=pageHeader('Factory','How Warp Speed carries PRs to ready for review: speed, rounds, restarts, reverts'+(money?' and spend.':'.'),projectSelect('factory-project'));
+ const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}<button type="button" class="button ghost" data-do="factoryCosts" aria-pressed="${money}">${icon(money?'eye-off':'eye')}${money?'Hide costs':'Show costs'}</button></div>`;
  if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
     rounds. Runs from before Goal rounds existed measure something else, and a handful of PRs is noise. */
@@ -3086,7 +3097,7 @@ function factoryPage(){
  const roundsCard=fxCard({title:'Agent rounds',d:160,
   head:`${fxNum(t.agentRounds)}${fxDelta(t.agentRounds,prev?.agentRounds,{invert:true})}`,
   caption:`What started each round · plus ${plural(t.warpspeedSteps,'rerun or E2E dispatch','reruns and E2E dispatches')} that cost no agent turn`,
-  chart:fxTicks(kindRows),
+  chart:fxShare(kindRows),
   insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of agent rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
  const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
  const spendCard=fxCard({title:'Spend',d:240,
@@ -3103,13 +3114,13 @@ function factoryPage(){
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
  const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
  const prRows=prs.map((x,i)=>{const [label,tone]=STATE[x.state]||(x.rfrAt?['Ready','purple']:['Open','amber']);
-  return `<tr class="fx-rise" style="${fxD(Math.min(i,14)*35)}"><th scope="row">${link(x)} <span class="fx-title">${esc(x.title)}</span></th><td>${badge(x.reverted?'Reverted':label,x.reverted?'red':tone)}</td>${fxHeat(x.hoursToRfr,maxH,'var(--sapphire)',hours(x.hoursToRfr))}${fxHeat(x.agentRounds,maxR,'var(--amethyst)',`${x.agentRounds}${x.warpspeedSteps?` <small>+${x.warpspeedSteps}</small>`:''}`)}<td>${fxKindBar(x.kinds)}</td><td>${x.touches}</td>${fxHeat(x.usd,maxU,'var(--topaz)',x.usd!=null?usd(x.usd):'–')}</tr>`;}).join('');
+  return `<tr class="fx-rise" style="${fxD(Math.min(i,14)*35)}"><th scope="row">${link(x)} <span class="fx-title">${esc(x.title)}</span></th><td>${badge(x.reverted?'Reverted':label,x.reverted?'red':tone)}</td>${fxHeat(x.hoursToRfr,maxH,'var(--sapphire)',hours(x.hoursToRfr))}${fxHeat(x.agentRounds,maxR,'var(--amethyst)',`${x.agentRounds}${x.warpspeedSteps?` <small>+${x.warpspeedSteps}</small>`:''}`)}<td>${fxKindBar(x.kinds)}</td><td>${x.touches}</td>${money?fxHeat(x.usd,maxU,'var(--topaz)',x.usd!=null?usd(x.usd):'–'):''}</tr>`;}).join('');
  const sc=factoryData(`/api/factory/scores?${q}&days=${ui.factoryDays}`)?.data;
  const VERDICT={worth:'green',waste:'red',unclear:'muted'};
  const scorers=sc?`<section class="panel"><header class="panel-head"><h3>Scorers</h3><small>${sc.clean} of ${sc.scored} Goal runs clean · Model judge ${sc.judge?.enabled?`on, ${Math.round(100*sc.judge.sample)}% of Self-improve runs, at most ${sc.judge.maxRuns} a week`:'off'}</small></header>
-  <div class="fx-pad">${fxTicks(sc.byRule.map((r,i)=>({name:r.label,value:r.findings,color:['var(--amethyst)','var(--topaz)','var(--sapphire)','var(--ruby)','var(--emerald)','#ec4899','#14b8a6'][i%7],hint:`${plural(r.findings,'finding')} · ${plural(r.runs,'run')}`})),40)}</div>
+  <div class="fx-pad">${fxBars(sc.byRule.map((r,i)=>({name:r.label,value:r.findings,color:['var(--amethyst)','var(--topaz)','var(--sapphire)','var(--ruby)','var(--emerald)','#ec4899','#14b8a6'][i%7],hint:plural(r.runs,'run')})))}</div>
   ${fxInsight((()=>{const top=[...sc.byRule].sort((a,b)=>b.findings-a.findings)[0];return top?.findings?`${esc(top.label)} is the most common waste: ${plural(top.findings,'finding')} across ${plural(top.runs,'run')}. ${sc.clean} of ${sc.scored} Goal runs were clean.`:'';})())}
-  ${sc.runs.length?`<ol class="fx-scored">${sc.runs.slice(0,ui.factoryScored||12).map(s=>`<li><header><strong>${s.prs.map(n=>'#'+n).join(', ')}</strong> <small>${esc(dayLabel(s.startedAt))} · ${esc(s.end)} · ${plural(s.rounds,'round')}${s.usd!=null?` · ${usd(s.usd)}`:''}</small>${badge(`${s.points} waste`,s.points>=8?'red':s.points>=4?'amber':'muted')}</header><ul>${s.findings.map(x=>`<li>${esc(x.why)}</li>`).join('')}${(s.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}Judge, round ${j.round}: ${esc(j.verdict)}. ${esc(j.why)}</li>`).join('')}</ul></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
+  ${sc.runs.length?`<ol class="fx-scored">${sc.runs.slice(0,ui.factoryScored||12).map(s=>`<li><header><strong>${s.prs.map(n=>'#'+n).join(', ')}</strong> <small>${esc(dayLabel(s.startedAt))} · ${esc(s.end)} · ${plural(s.rounds,'round')}${money&&s.usd!=null?` · ${usd(s.usd)}`:''}</small>${badge(`${s.points} waste`,s.points>=8?'red':s.points>=4?'amber':'muted')}</header><ul>${s.findings.filter(x=>money||x.rule!=='cost-heavy').map(x=>`<li>${esc(x.why)}</li>`).join('')}${(s.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}Judge, round ${j.round}: ${esc(j.verdict)}. ${esc(j.why)}</li>`).join('')}</ul></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
  </section>`:'';
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
@@ -3125,20 +3136,20 @@ function factoryPage(){
   ${im.engine.length?`<h4>Engine fixes waiting for you</h4><p class="hint">These change how Warp Speed decides, so they are never applied on their own. Pick them from the PR's Self-improve.</p><ul class="fx-list">${im.engine.map(x=>`<li>#${x.pr} ${esc(x.problem)} <small>${esc(x.proposal.slice(0,200))}${x.savesMins?` · saves about ${x.savesMins} min`:''}</small></li>`).join('')}</ul>`:''}
  </div></section>`:'';
  const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
- const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length)return '';
+ const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
   return `<svg class="fx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score against cost per case"><line x1="24" y1="${H-20}" x2="${W-8}" y2="${H-20}"/><line x1="24" y1="8" x2="24" y2="${H-20}"/><text x="${W-8}" y="${H-6}" text-anchor="end">${esc(usd(maxUSD))} per case</text><text x="28" y="16">score 1</text>${pts.map(x=>`<circle cx="${X(x.usdPerCase||0)}" cy="${Y(x.score)}" r="5"/><text x="${X(x.usdPerCase||0)+8}" y="${Y(x.score)+4}">${esc(x.config)}</text>`).join('')}</svg>`;};
  const bench=bm?`<section class="panel"><header class="panel-head"><h3>Benchmark</h3><small>${plural(bm.available,'past round')} with a known fix · configurations ${esc(bm.configs.map(c=>c.name).join(', ')||'none')}</small></header><div class="fx-compute">
   <p>Replays recent rounds whose fix is known with each configuration in the factory file, in a scratch checkout that never pushes, and scores how much of the real fix each one reproduced against what it cost. Each replay is a real agent turn and costs about what a round does.</p>
   <p>${lastBench?.status==='running'?`<button class="button ghost" data-do="benchStop">Stop the benchmark</button>`:`<button class="button ghost" data-do="benchStart" data-cases="3"${bm.available?'':' disabled'}>Replay 3 rounds × ${plural(bm.configs.length,'configuration')}</button>${Object.entries(bm.kinds||{}).map(([k,n])=>` <button class="button ghost" data-do="benchStart" data-cases="3" data-kind="${esc(k)}" title="${esc(plural(n,`past ${k} round`))}">Only ${esc(k)} rounds</button>`).join('')}`}</p>
   ${lastBench?`<h4>${esc(dayLabel(lastBench.startedAt))} · ${esc(lastBench.status)}${lastBench.error?` · ${esc(lastBench.error)}`:''}</h4>${benchChart(lastBench)}
-   <table class="fx-table"><thead><tr><th>Configuration</th><th>Replays</th><th>Score</th><th>Per case</th><th>Minutes</th></tr></thead><tbody>${lastBench.summary.map(x=>`<tr><th scope="row">${esc(x.config)} <small class="fx-title">${esc([x.model,x.effort].filter(Boolean).join(' '))}</small></th><td>${x.done}${x.failed?` · ${x.failed} failed`:''} of ${x.n}</td><td>${x.score??'–'}</td><td>${x.usdPerCase!=null?usd(x.usdPerCase):'–'}</td><td>${x.minsPerCase??'–'}</td></tr>`).join('')}</tbody></table>
-   <ul class="fx-list">${lastBench.cases.filter(c=>c.replayed||c.error||!lastBench.want).map(c=>`<li>#${c.pr} round ${c.round} <small>${esc(c.kind)} · ${esc(c.signature.slice(0,100))}${c.error?` · ${esc(c.error)}`:''}</small>${lastBench.results.filter(r=>r.case===c.id).map(r=>` <small>${esc(r.config)}: ${r.error?esc('failed, '+r.error.slice(0,80)):r.score!=null?`${r.score} (files ${r.files}, lines ${r.lines})${r.usd!=null?' · '+usd(r.usd):''}`:'running'}</small>`).join('')}</li>`).join('')}</ul>`:''}
+   <table class="fx-table"><thead><tr><th>Configuration</th><th>Replays</th><th>Score</th>${money?'<th>Per case</th>':''}<th>Minutes</th></tr></thead><tbody>${lastBench.summary.map(x=>`<tr><th scope="row">${esc(x.config)} <small class="fx-title">${esc([x.model,x.effort].filter(Boolean).join(' '))}</small></th><td>${x.done}${x.failed?` · ${x.failed} failed`:''} of ${x.n}</td><td>${x.score??'–'}</td>${money?`<td>${x.usdPerCase!=null?usd(x.usdPerCase):'–'}</td>`:''}<td>${x.minsPerCase??'–'}</td></tr>`).join('')}</tbody></table>
+   <ul class="fx-list">${lastBench.cases.filter(c=>c.replayed||c.error||!lastBench.want).map(c=>`<li>#${c.pr} round ${c.round} <small>${esc(c.kind)} · ${esc(c.signature.slice(0,100))}${c.error?` · ${esc(c.error)}`:''}</small>${lastBench.results.filter(r=>r.case===c.id).map(r=>` <small>${esc(r.config)}: ${r.error?esc('failed, '+r.error.slice(0,80)):r.score!=null?`${r.score} (files ${r.files}, lines ${r.lines})${money&&r.usd!=null?' · '+usd(r.usd):''}`:'running'}</small>`).join('')}</li>`).join('')}</ul>`:''}
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
- return `${head}${days}<div class="fx-page${playing?' fx-play':''}" style="--el:${elapsed}ms"><div class="fx-grid">${readyCard}${timeCard}${roundsCard}${spendCard}${weeksCard}</div>
- <section class="panel fx-rise" style="${fxD(400)}"><header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more time, rounds or spend · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
+ return `${head}${days}<div class="fx-page${playing?' fx-play':''}" style="--el:${elapsed}ms"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
+ <section class="panel fx-rise" style="${fxD(400)}"><header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  ${scorers}${improve}${bench}${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
@@ -6528,6 +6539,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
+ factoryCosts:()=>{ui.factoryCosts=!ui.factoryCosts;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},

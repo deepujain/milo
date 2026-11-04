@@ -34,10 +34,7 @@
 /* Page and chrome */
 [data-style="halloween"] body{background-image:radial-gradient(1000px 460px at 8% -12%,#fdba7466,transparent 60%),radial-gradient(800px 420px at 105% 0%,#c084fc33,transparent 60%)}
 [data-style="halloween"][data-theme="dark"] body{background-image:radial-gradient(1000px 460px at 8% -12%,#7c3aed45,transparent 60%),radial-gradient(800px 420px at 105% 0%,#f9731622,transparent 60%)}
-[data-style="halloween"] .brand-mark{--warpspeed-beam:#fb923c;--warpspeed-spark:#fef3c7;filter:drop-shadow(0 2px 6px #ea580c55)}
-[data-style="halloween"] #warpspeed-gem stop:nth-child(1){stop-color:#fdba74}
-[data-style="halloween"] #warpspeed-gem stop:nth-child(2){stop-color:#f97316}
-[data-style="halloween"] #warpspeed-gem stop:nth-child(3){stop-color:#9333ea}
+[data-style="halloween"] .brand-mark{--warpspeed-beam:#fb923c;--warpspeed-spark:#fef3c7;--warpspeed-deep:#9333ea;--warpspeed-glow:#fde68a;--warpspeed-void:#1c0a02;filter:drop-shadow(0 2px 6px #ea580c55)}
 [data-style="halloween"] .nav-item.active .icon{color:var(--pumpkin)}
 [data-style="halloween"] .nav-live{background:var(--pumpkin)}
 [data-style="halloween"] .avatar{background:linear-gradient(135deg,#c2410c,#9a3412 50%,#6b21a8)}
