@@ -480,7 +480,7 @@ function render(){
  receiptUI?.mounted();styleMenu.mounted();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
- journeyMount();receiptMount();rjMount();codemapMount();placeRowMenus();
+ journeyMount();receiptMount();rjMount();codemapMount();factoryMount();placeRowMenus();
  if(state.setup?.needed&&!setupState.opened&&!modal.open)openSetup();
 }
 function isOpen(key,fallback=false){return detailsState.has(key)?detailsState.get(key):fallback;}
@@ -2992,24 +2992,123 @@ function factoryData(path){
  return factoryCache.get(path);
 }
 const hours=h=>h==null?'–':h<48?`${h}h`:`${Math.round(h/24)}d`;
-function factoryTile(label,value,note=''){return `<div class="fx-tile"><small>${esc(label)}</small><strong>${esc(value)}</strong>${note?`<span>${esc(note)}</span>`:''}</div>`;}
+/* Factory charts. Each card leads with one number, its change against the period before, one chart and one line on
+   what it means. Charts build in once when a window's data first shows; the page re-renders often, so each render
+   passes the time since then (--el) and an animation carries on from where it was instead of starting again. */
+const FX_KIND={ci:['CI','var(--sapphire)'],review:['Review','var(--amethyst)'],conflict:['Conflict','var(--ruby)'],e2e:['E2E','var(--topaz)'],local:['Local review','var(--emerald)'],default:['Other','var(--muted)']};
+const fxPlay={key:'',at:0};
+const fxD=ms=>`--d:${Math.round(ms)}ms`;
+const fxEase=x=>x>=1?1:1-Math.pow(2,-10*x);
+function fxNum(v,{dp=0,pre='',suf='',d=0}={}){
+ if(v==null||!Number.isFinite(Number(v)))return '–';
+ const n=Number(v),k=(Date.now()-fxPlay.at-d)/1400,shown=k<1&&!matchMedia('(prefers-reduced-motion: reduce)').matches?n*fxEase(Math.max(0,k)):n;
+ return `<span class="fx-num" data-to="${n}" data-dp="${dp}" data-pre="${esc(pre)}" data-suf="${esc(suf)}" data-d="${d}">${esc(pre)}${shown.toFixed(dp)}${esc(suf)}</span>`;
+}
+function fxDelta(cur,prev,{invert=false,points=false}={}){
+ if(cur==null||prev==null||!Number.isFinite(cur)||!Number.isFinite(prev))return '';
+ const v=points?cur-prev:prev?100*(cur-prev)/Math.abs(prev):null;if(v==null||Math.abs(v)<0.05)return v==null?'':'<span class="fx-delta is-flat">no change</span>';
+ const good=invert?v<0:v>0;return `<span class="fx-delta fx-pop ${good?'is-good':'is-bad'}" style="${fxD(500)}" title="Against the period before">${v>0?'▲':'▼'} ${Math.abs(v).toFixed(points?0:1)}${points?' pts':'%'}</span>`;
+}
+const fxInsight=text=>text?`<p class="fx-insight fx-rise" style="${fxD(700)}"><b>Insight</b> ${text}</p>`:'';
+function fxCard({title,head='',caption='',chart='',insight='',cls='',d=0}){
+ return `<section class="fx-card fx-rise ${cls}" style="${fxD(d)}"><header><h3>${esc(title)}</h3></header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
+}
+// A half circle of blocks for a rate from 0 to 1.
+function fxGauge(rate,color='var(--emerald)',blocks=18){
+ const r=80,cx=100,cy=96,step=180/blocks,gap=2.4,filled=Math.round(Math.max(0,Math.min(1,rate||0))*blocks);
+ const p=(a,rad)=>{const x=((180-a)*Math.PI)/180;return `${(cx+rad*Math.cos(x)).toFixed(2)} ${(cy-rad*Math.sin(x)).toFixed(2)}`;};
+ const arc=(a,b)=>`M ${p(a,r)} A ${r} ${r} 0 0 1 ${p(b,r)} L ${p(b,r-22)} A ${r-22} ${r-22} 0 0 0 ${p(a,r-22)} Z`;
+ return `<svg class="fx-gauge" viewBox="0 0 200 104" aria-hidden="true">${Array.from({length:blocks},(_,i)=>`<path class="fx-pop" style="${fxD(i*40)};fill:${i<filled?color:'var(--muted-soft)'};opacity:${i<filled?(0.5+0.5*(i+1)/Math.max(1,filled)).toFixed(2):1}" d="${arc(i*step+gap/2,(i+1)*step-gap/2)}"/>`).join('')}</svg>`;
+}
+// Sections of ticks, one section per kind, each as wide as its share; the ticks rise from left to right.
+function fxTicks(rows,total=48){
+ const data=rows.filter(r=>r.value>0),sum=data.reduce((s,r)=>s+r.value,0);if(!sum)return '<p class="hint">Nothing in this window.</p>';
+ let at=0;
+ return `<div class="fx-ticks">${data.map((r,i)=>{const n=Math.max(2,Math.round(total*r.value/sum)),start=at;at+=n;
+  return `<div class="fx-tick-sec${r.value/sum<0.07?' is-narrow':''}" style="flex:${n} 1 0;--c:${r.color}" title="${esc(`${r.name}: ${r.value} (${Math.round(100*r.value/sum)}%)`)}"><span class="fx-tick-rule fx-grow-y" style="${fxD(i*120)}"></span><div class="fx-rise" style="${fxD(150+i*120)}"><small>${esc(r.name)}</small><strong>${fxNum(Math.round(100*r.value/sum),{suf:'%',d:150+i*120})}</strong><span>${esc(r.hint??r.value)}</span></div>
+   <div class="fx-tick-row">${Array.from({length:n},(_,k)=>`<i class="fx-grow-y" style="${fxD(200+(start+k)*12)};opacity:${k<n/3?.35:k<2*n/3?.65:1}"></i>`).join('')}</div></div>`;}).join('')}</div>`;
+}
+// Horizontal bars, largest first.
+function fxRanked(rows,fmt){
+ const max=Math.max(1e-9,...rows.map(r=>r.value));
+ return `<ol class="fx-ranked">${rows.map((r,i)=>`<li class="fx-rise" style="${fxD(i*70)}"><span class="fx-rank">${i+1}</span><span class="fx-ranked-label">${r.label}</span><span class="fx-ranked-track"><i class="fx-grow-x" style="${fxD(120+i*70)};width:${(100*r.value/max).toFixed(1)}%${r.color?`;background:${r.color}`:''}"></i></span><b>${esc(fmt(r.value))}</b></li>`).join('')}</ol>`;
+}
+// Columns of stacked kinds, one per week.
+function fxStack(weeks){
+ const max=Math.max(1,...weeks.map(w=>w.rounds)),kinds=Object.keys(FX_KIND);
+ return `<div class="fx-stack">${weeks.map((w,i)=>{let below=0;const segs=kinds.filter(k=>w.kinds?.[k]).map(k=>{const h=100*w.kinds[k]/max,s=`<i class="fx-grow-y" title="${esc(`${FX_KIND[k][0]}: ${w.kinds[k]}`)}" style="${fxD(i*90+below*4)};bottom:${below.toFixed(2)}%;height:${h.toFixed(2)}%;background:${FX_KIND[k][1]}"></i>`;below+=h;return s;}).join('');
+  return `<div class="fx-col"><div class="fx-col-bar">${segs}<b class="fx-rise" style="${fxD(400+i*90)};bottom:calc(${below.toFixed(2)}% + 4px)">${w.rounds}</b></div><small>${esc(new Date(w.week+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</small><span>${w.ready} ready · ${w.merged} merged</span></div>`;}).join('')}</div>
+  <div class="fx-legend">${kinds.filter(k=>weeks.some(w=>w.kinds?.[k])).map(k=>`<span><i style="background:${FX_KIND[k][1]}"></i>${FX_KIND[k][0]}</span>`).join('')}</div>`;
+}
+// Lollipops for a value per week, the best one marked.
+function fxLolli(points,fmt,{best='min'}={}){
+ const vals=points.map(p=>p.value).filter(v=>v!=null),max=Math.max(1e-9,...vals),pick=vals.length?(best==='min'?Math.min(...vals):Math.max(...vals)):null;
+ return `<div class="fx-lolli">${points.map((p,i)=>p.value==null?`<div class="fx-lolli-col is-empty"><small>${esc(p.label)}</small></div>`:`<div class="fx-lolli-col${p.value===pick?' is-best':''}" title="${esc(`${p.label}: ${fmt(p.value)}`)}"><div class="fx-lolli-track"><i class="fx-grow-y" style="${fxD(i*80)};height:${(100*p.value/max).toFixed(1)}%"></i><b class="fx-pop" style="${fxD(300+i*80)};bottom:${(100*p.value/max).toFixed(1)}%"></b></div><span class="fx-rise" style="${fxD(400+i*80)}">${esc(fmt(p.value))}</span><small>${esc(p.label)}</small></div>`).join('')}</div>`;
+}
+// A cell tinted by where its value sits between the window's lowest and highest.
+const fxHeat=(v,max,c,text)=>v==null?'<td class="fx-heat is-empty">–</td>':`<td class="fx-heat" style="--c:${c};--a:${Math.round(8+52*Math.min(1,v/Math.max(1e-9,max)))}%">${text}</td>`;
+const fxKindBar=k=>{const sum=Object.values(k||{}).reduce((s,n)=>s+n,0);return sum?`<span class="fx-kindbar" title="${esc(Object.entries(k).map(([x,n])=>`${FX_KIND[x]?.[0]||x} ${n}`).join(', '))}">${Object.keys(FX_KIND).filter(x=>k[x]).map(x=>`<i style="flex:${k[x]};background:${FX_KIND[x][1]}"></i>`).join('')}</span>`:'';};
+let fxFrame=0;
+function factoryMount(){
+ const root=app.querySelector('.fx-page.fx-play');if(!root||fxFrame)return;
+ const step=()=>{fxFrame=0;let busy=false;
+  for(const el of app.querySelectorAll('.fx-play .fx-num')){const to=Number(el.dataset.to),dp=Number(el.dataset.dp),k=(Date.now()-fxPlay.at-Number(el.dataset.d||0))/1400;
+   if(k<1)busy=true;el.textContent=`${el.dataset.pre}${(to*fxEase(Math.max(0,k))).toFixed(dp)}${el.dataset.suf}`;}
+  if(busy)fxFrame=requestAnimationFrame(step);};
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)fxFrame=requestAnimationFrame(step);
+}
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading the factory…');
  const p=project(),q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
  const head=pageHeader('Factory','How Kokoro carries PRs to ready for review: speed, rounds, restarts, reverts and spend.',projectSelect('factory-project'));
  const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
  if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
- const {totals:t,weeks,prs}=m.data;
- const tiles=[factoryTile('PRs worked',t.prs),factoryTile('Ready for review',t.ready,t.prs?`${Math.round(100*t.ready/t.prs)}%`:''),factoryTile('Merged',t.merged),
-  factoryTile('Median time to ready',hours(t.medianHoursToRfr)),factoryTile('Median agent rounds to ready',t.medianRoundsToRfr??'–'),factoryTile('Runs started per PR',t.touchesPerPR??'–','Each one a start or restart'),
-  factoryTile('Reverted',t.revertRate==null?'–':`${t.revertRate}%`,`${t.reverted} of ${t.merged} merged`),factoryTile('Spend',usd(t.usd),t.pricedPRs?`${usd(t.usdPerPR)} per priced PR`:'Measuring runs…')].join('');
- const maxRounds=Math.max(1,...weeks.map(w=>w.rounds));
- const weekRows=weeks.map(w=>`<tr><th scope="row">${esc(w.week)}</th><td>${w.prs}</td><td>${w.ready}</td><td>${w.merged}</td><td>${hours(w.medianHoursToRfr)}</td><td><span class="fx-bar" style="--w:${Math.round(100*w.rounds/maxRounds)}%"></span>${w.rounds}</td><td>${w.usd?usd(w.usd):'–'}</td></tr>`).join('');
- const prRows=prs.map(x=>`<tr><th scope="row"><a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a> <span class="fx-title">${esc(x.title)}</span></th><td>${esc(x.state==='MERGED'?'Merged':x.state==='CLOSED'?'Closed':x.rfrAt?'Ready':'Open')}${x.reverted?' · reverted':''}</td><td>${hours(x.hoursToRfr)}</td><td>${x.roundsToRfr??'–'}</td><td>${x.agentRounds}</td><td>${x.kokoroSteps}</td><td>${x.touches}</td><td>${x.usd!=null?usd(x.usd):'–'}</td></tr>`).join('');
+ /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
+    rounds. Runs from before Goal rounds existed measure something else, and a handful of PRs is noise. */
+ const {totals:t,weeks,prs}=m.data,pv=m.data.previous,prev=pv?.prs>=5&&pv.agentRounds>0?pv:null;
+ const key=`${p?.id||''}|${ui.factoryDays}`;if(fxPlay.key!==key){fxPlay.key=key;fxPlay.at=Date.now();}
+ const elapsed=Date.now()-fxPlay.at,playing=elapsed<2600;
+ const rate=t.prs?t.ready/t.prs:null,prevRate=prev?.prs?prev.ready/prev.prs:null;
+ const link=x=>`<a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a>`;
+ const readyCard=fxCard({title:'Ready for review',d:0,
+  head:`${fxNum(rate==null?null:Math.round(100*rate),{suf:'%'})}${fxDelta(rate==null?null:100*rate,prevRate==null?null:100*prevRate,{points:true})}`,
+  caption:`${t.ready} of ${plural(t.prs,'PR')} Kokoro worked on reached ready for review`,
+  chart:`${fxGauge(rate)}<div class="fx-gauge-foot"><span><b>${t.merged}</b> merged</span><span><b>${t.reverted}</b> reverted</span><span><b>${t.prs-t.ready}</b> not ready yet</span></div>`,
+  insight:t.merged?(t.reverted?`${t.reverted} of ${t.merged} merged PRs were reverted; read them before trusting the rest.`:`None of the ${plural(t.merged,'merged PR')} has been reverted.`):''});
+ const ready=prs.filter(x=>x.hoursToRfr!=null).sort((a,b)=>a.hoursToRfr-b.hoursToRfr);
+ const timeCard=fxCard({title:'Time to ready',d:80,
+  head:`${t.medianHoursToRfr==null?'–':t.medianHoursToRfr<48?fxNum(t.medianHoursToRfr,{dp:1,suf:'h'}):fxNum(Math.round(t.medianHoursToRfr/24),{suf:'d'})}${fxDelta(t.medianHoursToRfr,prev?.medianHoursToRfr,{invert:true})}`,
+  caption:`Median from Kokoro's first run to ready for review · ${t.medianRoundsToRfr??'–'} agent rounds`,
+  chart:fxLolli(weeks.map(w=>({label:new Date(w.week+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}),value:w.medianHoursToRfr})),hours),
+  insight:ready.length>1?`Fastest ${link(ready[0])} in ${hours(ready[0].hoursToRfr)}; slowest ${link(ready.at(-1))} in ${hours(ready.at(-1).hoursToRfr)}.`:''});
+ const kinds=t.kinds||{},kindRows=Object.keys(FX_KIND).map(k=>({name:FX_KIND[k][0],color:FX_KIND[k][1],value:kinds[k]||0,hint:plural(kinds[k]||0,'round')}));
+ const topKind=[...kindRows].sort((a,b)=>b.value-a.value)[0];
+ const roundsCard=fxCard({title:'Agent rounds',d:160,
+  head:`${fxNum(t.agentRounds)}${fxDelta(t.agentRounds,prev?.agentRounds,{invert:true})}`,
+  caption:`What started each round · plus ${plural(t.kokoroSteps,'rerun or E2E dispatch','reruns and E2E dispatches')} that cost no agent turn`,
+  chart:fxTicks(kindRows),
+  insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of agent rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
+ const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
+ const spendCard=fxCard({title:'Spend',d:240,
+  head:`${t.usd==null?'–':fxNum(t.usd,{pre:'$',dp:t.usd<100?2:0})}${fxDelta(t.usd,prev?.usd,{invert:true})}`,
+  caption:t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')} · tokens priced from the factory file`:'Measuring runs…',
+  chart:costly.length?fxRanked(costly.slice(0,5).map(x=>({label:`${link(x)} <span class="fx-title">${esc(x.title)}</span>`,value:x.usd})),usd):'',
+  insight:costly.length&&t.usd?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/t.usd)}% of the spend, over ${plural(costly[0].agentRounds,'agent round')}.`:''});
+ const perPR=x=>x?.prs?x.agentRounds/x.prs:null;
+ const weeksCard=fxCard({title:'Where rounds went',cls:'is-wide',d:320,
+  head:`${fxNum(perPR(t),{dp:1})}<span class="fx-unit">agent rounds per PR</span>${fxDelta(perPR(t),perPR(prev),{invert:true})}`,
+  caption:'Agent rounds per week by what started them · a PR counts in the week Kokoro first worked on it',
+  chart:weeks.length?fxStack(weeks):'<p class="hint">No PRs in this window.</p>',
+  insight:weeks.length>1?(()=>{const a=weeks.at(-2),b=weeks.at(-1),per=w=>w.prs?w.rounds/w.prs:0;return `${per(b)<per(a)?'Fewer':'More'} rounds per PR this week than last: ${per(b).toFixed(1)} against ${per(a).toFixed(1)}.`;})():''});
+ const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
+ const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
+ const prRows=prs.map((x,i)=>{const [label,tone]=STATE[x.state]||(x.rfrAt?['Ready','purple']:['Open','amber']);
+  return `<tr class="fx-rise" style="${fxD(Math.min(i,14)*35)}"><th scope="row">${link(x)} <span class="fx-title">${esc(x.title)}</span></th><td>${badge(x.reverted?'Reverted':label,x.reverted?'red':tone)}</td>${fxHeat(x.hoursToRfr,maxH,'var(--sapphire)',hours(x.hoursToRfr))}${fxHeat(x.agentRounds,maxR,'var(--amethyst)',`${x.agentRounds}${x.kokoroSteps?` <small>+${x.kokoroSteps}</small>`:''}`)}<td>${fxKindBar(x.kinds)}</td><td>${x.touches}</td>${fxHeat(x.usd,maxU,'var(--topaz)',x.usd!=null?usd(x.usd):'–')}</tr>`;}).join('');
  const sc=factoryData(`/api/factory/scores?${q}&days=${ui.factoryDays}`)?.data;
  const VERDICT={worth:'green',waste:'red',unclear:'muted'};
  const scorers=sc?`<section class="panel"><header class="panel-head"><h3>Scorers</h3><small>${sc.clean} of ${sc.scored} Goal runs clean · Model judge ${sc.judge?.enabled?`on, ${Math.round(100*sc.judge.sample)}% of Self-improve runs, at most ${sc.judge.maxRuns} a week`:'off'}</small></header>
-  <div class="fx-rules">${sc.byRule.map(r=>`<span class="fx-rule${r.findings?'':' is-zero'}" title="${esc(plural(r.points,'point'))} each"><b>${r.findings}</b>${esc(r.label)}<small>${plural(r.runs,'run')}</small></span>`).join('')}</div>
+  <div class="fx-pad">${fxTicks(sc.byRule.map((r,i)=>({name:r.label,value:r.findings,color:['var(--amethyst)','var(--topaz)','var(--sapphire)','var(--ruby)','var(--emerald)','#ec4899','#14b8a6'][i%7],hint:`${plural(r.findings,'finding')} · ${plural(r.runs,'run')}`})),40)}</div>
+  ${fxInsight((()=>{const top=[...sc.byRule].sort((a,b)=>b.findings-a.findings)[0];return top?.findings?`${esc(top.label)} is the most common waste: ${plural(top.findings,'finding')} across ${plural(top.runs,'run')}. ${sc.clean} of ${sc.scored} Goal runs were clean.`:'';})())}
   ${sc.runs.length?`<ol class="fx-scored">${sc.runs.slice(0,ui.factoryScored||12).map(s=>`<li><header><strong>${s.prs.map(n=>'#'+n).join(', ')}</strong> <small>${esc(dayLabel(s.startedAt))} · ${esc(s.end)} · ${plural(s.rounds,'round')}${s.usd!=null?` · ${usd(s.usd)}`:''}</small>${badge(`${s.points} waste`,s.points>=8?'red':s.points>=4?'amber':'muted')}</header><ul>${s.findings.map(x=>`<li>${esc(x.why)}</li>`).join('')}${(s.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}Judge, round ${j.round}: ${esc(j.verdict)}. ${esc(j.why)}</li>`).join('')}</ul></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
  </section>`:'';
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
@@ -3038,9 +3137,8 @@ function factoryPage(){
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
- return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
- <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
+ return `${head}${days}<div class="fx-page${playing?' fx-play':''}" style="--el:${elapsed}ms"><div class="fx-grid">${readyCard}${timeCard}${roundsCard}${spendCard}${weeksCard}</div>
+ <section class="panel fx-rise" style="${fxD(400)}"><header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more time, rounds or spend · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  ${scorers}${improve}${bench}${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){

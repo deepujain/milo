@@ -5,9 +5,9 @@ import {agentRound,prMetrics,factoryMetrics,revertedFrom} from '../lib/metrics.j
 const now=Date.parse('2026-11-03T12:00:00Z'),at=h=>new Date(now-h*36e5).toISOString();
 const pr={id:'p1',number:7,repo:'Org/Repo',title:'Fix it',state:'MERGED',url:'u'};
 const runs=[
- {id:'a',prIds:['p1'],startedAt:at(30),agentStartedAt:at(30),finishedAt:at(20),status:'completed',goal:{end:{kind:'stuck'},rounds:[{round:1,at:at(29),signature:'fix CI'},{round:2,at:at(25),signature:'rerun failed jobs on abc'}]}},
- {id:'b',prIds:['p1'],startedAt:at(19),agentStartedAt:at(19),finishedAt:at(10),status:'completed',goal:{end:{kind:'rfr'},rounds:[{round:1,at:at(18),signature:'reply to review'},{round:2,at:at(15),signature:'dispatch E2E on abc'}]}},
- {id:'c',prIds:['p1'],startedAt:at(9),agentStartedAt:at(9),finishedAt:at(8),status:'completed',goal:{end:{kind:'merged'},rounds:[{round:1,at:at(8.5),signature:'conflict'}]}},
+ {id:'a',prIds:['p1'],startedAt:at(30),agentStartedAt:at(30),finishedAt:at(20),status:'completed',goal:{end:{kind:'stuck'},rounds:[{round:1,at:at(29),signature:'cli-tests'},{round:2,at:at(25),signature:'rerun failed jobs on abc'}]}},
+ {id:'b',prIds:['p1'],startedAt:at(19),agentStartedAt:at(19),finishedAt:at(10),status:'completed',goal:{end:{kind:'rfr'},rounds:[{round:1,at:at(18),signature:'coderabbitai[bot]:review'},{round:2,at:at(15),signature:'dispatch E2E on abc'}]}},
+ {id:'c',prIds:['p1'],startedAt:at(9),agentStartedAt:at(9),finishedAt:at(8),status:'completed',goal:{end:{kind:'merged'},rounds:[{round:1,at:at(8.5),signature:'merge conflict with main'}]}},
  {id:'d',prIds:['p1'],startedAt:at(40),status:'failed'}
 ];
 
@@ -39,6 +39,9 @@ test('factory totals, weeks, reverts and spend over a window and a repository',(
  assert.equal(m.weeks.length,1);
  assert.equal(m.weeks[0].ready,1);
  assert.equal(factoryMetrics({prs:[pr],runs,days:1,now}).totals.prs,0,'a PR first worked on before the window is left out');
+ assert.equal(factoryMetrics({prs:[pr],runs,days:1,now:Date.parse(at(31))}).totals.prs,0,'a PR first worked on after the window ends is left out, so an earlier now measures the period before');
+ assert.deepEqual(m.totals.kinds,{ci:1,review:1,conflict:1},'agent rounds by what started them; reruns and dispatches are not agent rounds');
+ assert.deepEqual(m.weeks[0].kinds,m.totals.kinds);
 });
 
 test('a merged revert names the reverted PR by its title or number',()=>{

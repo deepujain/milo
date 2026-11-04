@@ -1655,11 +1655,12 @@ const server = http.createServer(async(req,res)=>{
       const days=Math.min(180,Math.max(1,Number(url.searchParams.get('days'))||28));
       const repos=project?[project.repo.toLowerCase()]:null,f=await loadFactory(root,project?.id||'');
       const inWindow=store.state.prs.filter(pr=>!repos||repos.includes(pr.repo.toLowerCase()));
-      await backfillSpend(inWindow,days);
+      await backfillSpend(inWindow,2*days);
       const spend=new Map(inWindow.map(pr=>{const rs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id)&&r.agentStartedAt&&r.status!=='running');const usd=rs.map(r=>recordUSD(r.spend,f.config.prices));
         return [pr.id,{usd:usd.some(v=>v!=null)?Math.round(usd.reduce((s,v)=>s+(v||0),0)*100)/100:null,unmeasured:usd.filter(v=>v==null).length}];}));
       const reverted=new Set();for(const repo of new Set(inWindow.map(p=>p.repo)))for(const k of await repoReverts(repo,inWindow))reverted.add(k);
-      return json(res,200,factoryMetrics({prs:store.state.prs,runs:store.state.runs,repos,days,reverted,spend}));
+      const args={prs:store.state.prs,runs:store.state.runs,repos,days,reverted,spend},now=Date.now();
+      return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals});
     }
     if(url.pathname==='/api/factory/scores' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
