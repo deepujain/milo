@@ -156,6 +156,16 @@ test('a selected E2E whose last run was on an earlier head reads as not rerun, a
  assert.match(watchReport(pr).detail,/Not rerun on this head: Inference: native lifecycle, Exact staging Brev Launchable\./);
 });
 
+test('a run cancelled on an earlier head tested nothing, so once this head has a run it adds no lane to rerun',()=>{
+ const cancelled={...runs[0],id:30,status:'completed',conclusion:'cancelled',earlier:true,jobList:[job('generate-matrix','failed'),job('external-gateway-health','failed')]};
+ const now={...runs[1],id:31,status:'completed',conclusion:'success'};
+ const pr={state:'OPEN',isDraft:false,number:7,headRefOid:H,baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[check('unit')],reviews:[],evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs([now,cancelled])}};
+ const d=readiness(pr,facts).rows.find(r=>r.id==='dispatch');
+ assert.equal(d.state,'passed');assert.doesNotMatch(d.reason,/not rerun/);
+ const alone={...pr,evidence:{...pr.evidence,dispatched:dispatchJobs([cancelled])}};
+ assert.equal(readiness(alone,facts).rows.find(r=>r.id==='dispatch').state,'pending','with no run on this head it still holds the PR');
+});
+
 test('a rerun still in setup takes the name of its set, so it replaces the earlier run instead of adding a lane',()=>{
  const sdk=s=>job('package-openshell-sdk',s),native={jobs:['native-lifecycle'],targets:[]};
  const out=dispatchJobs([
