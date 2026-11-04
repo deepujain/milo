@@ -65,3 +65,12 @@ test('the Record style is playskin Record from the playskin package, with the lo
   assert.match(read('public/styles.css'),/--playskin-record-accent:var\(--accent\)/,'in Warp Speed colours');
   assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
+
+test('Performance charts build in on every view: when shown, again after leaving the screen, and when a recording starts',()=>{
+  const mount=APP.slice(APP.indexOf('function factoryMount(){'),APP.indexOf('function tween(){'));
+  assert.match(mount,/intersectionRatio>=\.15&&x\.target\.classList\.contains\('fx-wait'\)\)show\(x\.target\)/,'a waiting part plays once it is partly on screen');
+  assert.match(mount,/!x\.isIntersecting&&!x\.target\.classList\.contains\('fx-wait'\)\)hide\(x\.target\)/,'a part off the screen waits to play again');
+  assert.match(mount,/if\(!all\.length\)\{fxPlay\.key='';return;\}/,'leaving the page starts it fresh next time');
+  assert.match(mount,/attributeFilter:\['data-playskin-recording'\]/,'a recording replays what is on screen');
+  assert.doesNotMatch(mount,/unobserve/,'no part stops watching after its first play');
+});

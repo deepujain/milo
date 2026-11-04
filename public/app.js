@@ -3101,17 +3101,26 @@ function fxLolli(points,fmt,{best='min'}={}){
 const fxHeat=(v,max,c,text)=>v==null?'<td class="fx-heat is-empty">–</td>':`<td class="fx-heat" style="--c:${c};--a:${Math.round(8+52*Math.min(1,v/Math.max(1e-9,max)))}%">${text}</td>`;
 const fxKindBar=k=>{const sum=Object.values(k||{}).reduce((s,n)=>s+n,0);return sum?`<span class="fx-kindbar" title="${esc(Object.entries(k).map(([x,n])=>`${FX_KIND[x]?.[0]||x} ${n}`).join(', '))}">${Object.keys(FX_KIND).filter(x=>k[x]).map(x=>`<i style="flex:${k[x]};background:${FX_KIND[x][1]}"></i>`).join('')}</span>`:'';};
 let fxFrame=0;
-let fxSeenObs=null;
+let fxSeenObs=null,fxGoneObs=null;
+/* A card or panel builds in each time it comes into view: when the page opens, as it is scrolled to, again after it
+   has left the screen entirely, and when a recording starts, so the video shows what a person scrolling would see. */
 function factoryMount(){
- fxSeenObs?.disconnect();fxSeenObs=null;
- if(!app.querySelector('[data-fx]'))return;
+ fxSeenObs?.disconnect();fxGoneObs?.disconnect();fxSeenObs=fxGoneObs=null;
+ const all=[...app.querySelectorAll('[data-fx]')];
+ if(!all.length){fxPlay.key='';return;}
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const show=el=>{const at=Date.now();fxSeen.set(el.dataset.fx,at);el.dataset.at=at;el.style.setProperty('--el','0ms');el.classList.replace('fx-wait','fx-play');tween();};
- const wait=[...app.querySelectorAll('[data-fx].fx-wait')];
- if(still)wait.forEach(show);
- else if(wait.length){fxSeenObs=new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){fxSeenObs?.unobserve(x.target);show(x.target);}},{threshold:.15});wait.forEach(el=>fxSeenObs.observe(el));}
+ const hide=el=>{fxSeen.delete(el.dataset.fx);delete el.dataset.at;el.classList.remove('fx-play');el.classList.add('fx-wait');};
+ if(still){all.filter(el=>el.classList.contains('fx-wait')).forEach(show);tween();return;}
+ // Showing waits until a part is partly on the screen; resetting waits until it is off the screen altogether.
+ fxSeenObs=new IntersectionObserver(es=>{for(const x of es)if(x.intersectionRatio>=.15&&x.target.classList.contains('fx-wait'))show(x.target);},{threshold:.15});
+ fxGoneObs=new IntersectionObserver(es=>{for(const x of es)if(!x.isIntersecting&&!x.target.classList.contains('fx-wait'))hide(x.target);});
+ all.forEach(el=>{fxSeenObs.observe(el);fxGoneObs.observe(el);});
  tween();
 }
+new MutationObserver(()=>{if(!document.documentElement.hasAttribute('data-playskin-recording')||ui.page!=='factory')return;
+ fxSeen.clear();for(const el of app.querySelectorAll('[data-fx]')){delete el.dataset.at;el.classList.remove('fx-play');el.classList.add('fx-wait');}
+ factoryMount();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-playskin-recording']});
 function tween(){
  if(fxFrame)return;
  const step=()=>{fxFrame=0;let busy=false;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
