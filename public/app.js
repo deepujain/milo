@@ -4817,7 +4817,7 @@ function frTrend(rs){
 }
 // The repair round a push belongs to, numbered as the timeline numbers them: 0 for a push before Warp Speed's first round.
 const frRound=(pr,r)=>prStarts(pr,null).filter(x=>x.a<=Date.parse(r.at)).length;
-const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Before Warp Speed';};
+const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Outside Warp Speed';};
 function frDetail(pr,r){
  const state={passed:'nothing failed',failed:plural(r.findings.length,'failure'),incomplete:'a PR Advisor reviewer crashed',running:'checks still running'}[r.state]||r.state;
  return `<header><strong>${frName(pr,r)} · ${esc(r.oid.slice(0,7))}</strong><small>pushed ${tlClock(Date.parse(r.at))}${r.late?' (GitHub delivered it late)':''} · ${state}</small>${r.advisor?.url?`<a href="${esc(r.advisor.url)}" target="_blank" rel="noopener noreferrer">PR Advisor run${r.advisor.attempt>1?` (attempt ${r.advisor.attempt})`:''} ${icon('external')}</a>`:''}</header>
@@ -5220,7 +5220,7 @@ function jlTimeline(pr,run=null){
  // A push made outside Warp Speed after the latest round holds the head: the box says how its own checks stand, not the round.
  else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{no:starts.length,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:r.outside?'Outside Warp Speed':'Before Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Outside Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
  // open PR; a landed one opens on its last two rounds.
  const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
