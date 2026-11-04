@@ -144,15 +144,18 @@ test('the brand mark keeps the class its beams and rings spin around',()=>{
   assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
 });
 
-test('Crayon draws with playskin: the plane, sun and moon, crayon icon, ladybug and snail come from playskin/crayon',()=>{
+test('Crayon comes from playskin: Warp Speed marks its header parts and playskin draws the rest',()=>{
   const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
-  const html=read('public/index.html'),crayon=read('public/crayon.js'),css=read('public/crayon.css');
+  const html=read('public/index.html'),app=read('public/app.js'),css=read('public/crayon.css');
   assert.equal(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports['playskin/crayon'],'/playskin/src/crayon.js');
-  assert.ok(html.indexOf('/playskin/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'playskin draws first, so Warp Speed decides where and when');
-  assert.match(crayon,/^import \{SNAIL_SVG,startCrayonPlane\} from 'playskin\/crayon';$/m);
-  assert.match(read('public/app.js'),/^import \{CRAYON_TOGGLE,PLANE_SVG,LADYBUG_SVG\} from 'playskin\/crayon';$/m);
+  assert.ok(html.indexOf('/playskin/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'playskin draws first, so the pages Warp Speed styles itself win');
+  assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from 'playskin\/crayon';$/m);
+  assert.doesNotMatch(app,/from '\.\/crayon\.js'|CRAYON_TOGGLE|CRAYON_SKY/,'no Crayon parts of its own in the header');
   assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'playskin\/crayon';$/m);
-  for(const own of [/export const (PLANE_SVG|LADYBUG_SVG|SNAIL_SVG|CRAYON_TOGGLE|CRAYON_ICON)/,/function planeFrames/,/\.animate\(/])assert.doesNotMatch(crayon,own,`${own} is playskin's`);
-  for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face'])assert.ok(!css.includes(`${drawn}{`),`${drawn} is drawn by playskin`);
-  assert.match(css,/\[data-style="crayon"\] :is\(\.cr-snail,\.cr-flyer\)\{display:block\}/,'the snail and plane show in Crayon only');
+  for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="main-nav" data-nav ','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
+  assert.match(app,/if\(on&&!crayon\)crayon=startCrayon\(/);
+  assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
+  assert.match(read('public/theme.js'),/if \(style === 'crayon'\) root\.dataset\.playskin = 'crayon';\n\s*else delete root\.dataset\.playskin;/,'set before first paint');
+  for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is playskin's`);
+  assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Warp Speed accent');
 });

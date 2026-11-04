@@ -14,8 +14,10 @@ Normal (default), Halloween or Crayon. The choice is saved on the device under
 `warpspeed-style` (retired `classic` and `varsity` values read as Normal) and applied by
 `public/theme.js` before first paint as `data-style` on the root.
 Halloween's palette, jack-o'-lantern and bat live in `public/halloween.css` and
-`public/halloween.js`; Crayon's paper and chalkboard palettes, doodles, snail and
-paper plane live in `public/crayon.css` and `public/crayon.js`. Record keeps
+`public/halloween.js`. Crayon is playskin's: `theme.js` also sets `data-playskin="crayon"`, the header marks
+its parts (`data-topbar`, `data-brand`, `data-wordmark`, `data-nav`, `data-theme-toggle`) and playskin draws the
+bunting, letters, sun and moon, doodles, snail and paper plane. `public/crayon.css` keeps Warp Speed's paper,
+palettes and its own pages. Record keeps
 Normal's look and music and adds a Record button to every page with a narration
 script in `public/page-scripts.js`. A step names a heading on the page and the
 line to say. The recorder is playskin's Record, from the `playskin` package pinned in

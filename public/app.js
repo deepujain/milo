@@ -18,8 +18,7 @@ import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
-import {startCrayon,CRAYON_SKY} from './crayon.js';
-import {CRAYON_TOGGLE,PLANE_SVG,LADYBUG_SVG} from 'playskin/crayon';
+import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'playskin/crayon';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {mountCodeMap,focusCodeMap,indexMap,prView,overlapView,heatView,heatColor,chainOf,seedsOf,kindsOf,testReach,coverageView,testsFor,churnView,REACH_TEST,REACH_E2E,AREA_COLORS,PR_COLORS,HEAT,CHURN,CHURN_BADGE,CHANGED,REACHED,TESTED,E2E_ONLY,UNTESTED,TEST_FILE,RADIUS_HOPS} from './codemap.js';
@@ -110,7 +109,13 @@ import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
-startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
+// playskin dresses the marked header parts while Crayon is on and takes them away when another style is chosen.
+let crayon=null;
+const syncCrayon=()=>{const on=pageStyle()==='crayon';
+ if(on&&!crayon)crayon=startCrayon({reducedMotion,anchor:()=>document.querySelector('[data-wordmark]')});
+ else if(!on&&crayon){crayon.stop();crayon=null;}};
+window.warpspeedCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
+syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 // The cat is playskin's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
@@ -514,20 +519,20 @@ function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
  const login=connections.github?.login;
- return `<header class="topbar"><div class="topbar-inner">
-  <a class="brand" href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Agentic Engineering">${brandMark(Boolean(run||batch))}<span class="brand-text"><span class="brand-word">${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Agentic Engineering</small></span></a>
-  <nav class="main-nav" aria-label="Main">${navItems('nav-item')}</nav>
+ return `<header class="topbar" data-topbar><div class="topbar-inner">
+  <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Agentic Engineering">${brandMark(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Agentic Engineering</small></span></a>
+  <nav class="main-nav" data-nav aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
-   <button class="icon-button theme-toggle" data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}${CRAYON_TOGGLE}</button>
+   <button class="icon-button theme-toggle" data-theme-toggle data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
    <button type="button" class="icon-button style-toggle" id="style-toggle" data-do="style" aria-haspopup="menu" aria-controls="style-menu" aria-expanded="${styleMenu.isOpen()}" aria-label="${toggleLabel(pageStyle())}" title="Page style">${icon('type')}</button>
    ${musicButton(music,{still:reducedMotion()})}
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
-  </div></div>${SPIDERS}${CRAYON_SKY}</header>
+  </div></div>${SPIDERS}</header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
- <nav class="bottom-nav" aria-label="Main">${navItems('bottom-item')}</nav>`;
+ <nav class="bottom-nav" data-nav aria-label="Main">${navItems('bottom-item')}</nav>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
