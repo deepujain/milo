@@ -5,7 +5,7 @@
    from the top of the timeline to catch, swing on and let go of. Cat food sits on and above the bars and at the ropes.
    Everything is in the course's own coordinates: x from the left of the scrolled content, y from the top of the view;
    inset is the width of the sticky lane labels on the left. */
-import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from './cat-physics.js';
+import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from 'playskin/whiskers/physics';
 
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
 // The farthest and highest a plain jump is asked to go, well inside a held running jump (about 167 and 109 px).
@@ -155,7 +155,7 @@ export const FOE_W={glitch:28,drone:32,dillo:32,rabbit:24,spike:12,jet:14,king:5
 export const FAIL_FOES=['glitch','drone','dillo'],ADVISOR_FOES=['spike','jet'],SPEED={glitch:40,drone:55,dillo:95};
 export const GLITCH_SPEED=SPEED.glitch,RABBIT_HOP=46,RABBIT_EVERY=1.4,FIRE_EVERY=2.4,FIRE_SPEED=170,FAR_EVERY=3.2,FAR_SPEED=230,NEAR=520,STOMP=30,BOSS_PER=3,BOSS_MIN=6,BOSS_MAX=18,ANGRY_EVERY=1.3,MAX_BUGS=8,MAX_SPIKES=12;
 export const DRONE_SWOOP=22,JET_EVERY=2.2,JET_ON=.8,SQUASH=['glitch','drone','dillo','rabbit','king','roll'],AIM_VY=140;
-// Where the Merge Kraken's mouth is: low on its face, turned toward the way it faces (the kraken drawing in timeline-cat.js puts it there).
+// Where the Merge Kraken's mouth is: low on its face, turned toward the way it faces (where the cat draws the kraken's mouth).
 export const mouth=f=>({x:f.x+(f.dir||-1)*14,y:f.y-21});
 export const HOVER=56,SLAM_EVERY=5.5,SLAM_REST=1.6;
 /* The long stretches a PR spent waiting are not empty running: every long bar that passed gets something every few

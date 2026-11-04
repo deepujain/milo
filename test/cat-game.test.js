@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CAT_H,STEP} from '../public/cat-physics.js';
+import {CAT_H,STEP} from 'playskin/whiskers/physics';
 import {LIVES,FOOD,HOP_X,HOP_Y,HANG,hangPoint,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,GOLD_MIN_W,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
 
 // The Rounds view of a PR as the timeline draws it: station lanes about 28 px apart, a quiet stretch between rounds.
@@ -118,20 +118,20 @@ test('stages run PR by PR, best scores are kept, and the camera follows inside t
 });
 
 test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and is served with the cat', () => {
-  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),cat=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/\$\{pageStyle\(\)==='game'\?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="\$\{gameOn\(\)\}"/,'the Game button only shows in the Game style');assert.match(app,/fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play/);
-  assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/waiting:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');
+  assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/show:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');
   assert.match(app,/localStorage\.setItem\('warpspeed\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
   assert.match(server,/'\/cat-game\.js':'cat-game\.js'/);
   assert.match(cat,/fellOut:outOfCourse/,'the cat\'s own fall-out does not shadow the game\'s');
   assert.match(app,/aria-label="\$\{gameOn\(\)\?'Stop game':'Play game'\}"[^>]*>\$\{icon\('gamepad'\)\}<\/button>/,'a gamepad, lit while playing, and a label that says what it will do');
   assert.match(app,/data-do="catNap" aria-pressed="\$\{Boolean\(window\.warpspeedCat\?\.napping\?\.\(\)\)\}"/,'nap is its own button beside the game');
   assert.match(app,/tlGame:\(\)=>\{if\(!gameOn\(\)&&!window\.warpspeedCat\?\.playable\)\{toast\(/,'a server without the game says so instead of doing nothing');
-  assert.match(cat,/win\.warpspeedCat=\{playable:Boolean\(GAME\),/);
+  assert.match(cat,/win\[global\]=\{reset,playable:Boolean\(GAME\),/,'the game is playable once the host gives it one');
   assert.match(cat,/function newGame\(tl\)\{g=\{lives:LIVES,score:0,coins:0,power:'small'\};doc\.activeElement\?\.blur\?\.\(\);if\(tl&&startStage\(tl\)\)stageCard\(\);\}/,'the game starts on the PR in view, behind a ready card');
   assert.match(cat,/function stageCard\(\)\{showCard\('ready'/);
-  assert.match(cat,/const GAME=await import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\);/,'a server that cannot serve the game still shows the cat');
+  assert.match(app,/import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)/,'a server that cannot serve the game still shows the cat');
   assert.match(cat,/if\(!k\)return;e\.preventDefault\(\);/,'Space and the arrows never scroll the page while playing');
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);
   assert.match(css,/@media \(pointer:coarse\) and \(hover:none\)\{\.jl-tl-game\{display:none\}\}/,'without a keyboard there is no Game switch');

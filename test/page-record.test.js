@@ -53,7 +53,7 @@ test('the page is called Performance, keeps its factory URL, and shows the setti
 });
 
 test('the Record style is playskin Record from the playskin package, with the local voice',()=>{
-  assert.match(APP,/import\('\/playskin\/src\/record\.js'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
+  assert.match(APP,/import\('playskin\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
   assert.match(APP,/\}\)\.catch\(\(\)=>\{\}\);/,'a checkout without npm install still opens');
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
   assert.match(APP,/styleMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');

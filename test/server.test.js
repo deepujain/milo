@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
 test('local API: exact-head worker, sandbox selection, stale protection, persistence, origin boundary',async()=>{
@@ -75,6 +76,9 @@ if(name==='gh') {
  assert.equal(fallback.headers.get('X-State-Delta'),null,'another server start sends the full state');assert.ok(Array.isArray((await fallback.json()).runs));
  const script=await fetch(base+'/app.js'),stag=script.headers.get('ETag');await script.arrayBuffer();
  assert.equal((await fetch(base+'/app.js',{headers:{'If-None-Match':stag}})).status,304,'an unchanged file is not sent again');
+ const page=await fetch(base+'/'),html=await page.text(),map=/<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
+ assert.ok(page.headers.get('content-security-policy').includes(`script-src 'self' 'sha256-${createHash('sha256').update(map).digest('base64')}';`),'the page\'s import map runs, and no other inline script');
+ assert.match((await fetch(base+'/app.js')).headers.get('content-security-policy'),/script-src 'self';/,'nothing inline elsewhere');
  const done=(await request('/api/state')).data.runs[0];
  assert.ok(Array.isArray((await request(`/api/runs/${done.id}/progress`)).data.progress),'a run serves its full progress');
  assert.equal((await request('/api/runs/missing/progress')).status,404);

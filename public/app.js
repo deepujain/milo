@@ -11,6 +11,7 @@ import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveA
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
+import {CAT_OPTIONS} from './cat-scenes.js';
 import {PAGE_SCRIPTS,INTRO} from './page-scripts.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
@@ -103,14 +104,16 @@ const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(sty
 // The Record style is playskin's Record: each page's script comes from page-scripts.js and its voice from the local one.
 // Loaded softly, so a checkout without npm install still opens, with Record off.
 let pageRecord=null;
-import('/playskin/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,show:()=>pageStyle()==='record',
+import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,show:()=>pageStyle()==='record',
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
-import('./timeline-cat.js').then(m=>m.startTimelineCat({reducedMotion,waiting:()=>pageStyle()==='game',music,
+// The cat is playskin's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
+// started before cat-game.js existed still brings the cat out.
+Promise.all([import('playskin/whiskers'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
  // The game's Goon King: the newest repair round that had findings, named after what found most of them.
  boss:id=>{const rounds=findingsCache.get(id)?.data?.rounds||[],r=[...rounds].reverse().find(r=>r.findings?.length);if(!r)return null;
   const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];
@@ -659,7 +662,7 @@ function projectCard(p){
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(ui.hiddenProjects.has(p.id))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div class="project-card-wrap${picked?' selected':''}${ui.hiddenProjects.has(p.id)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${ui.hiddenProjects.has(p.id)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:''}</span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
