@@ -3,9 +3,10 @@ import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
-import {runContext} from './lib/run-context.js';
+import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker} from './lib/factory.js';
+import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
@@ -954,7 +955,15 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(worker.agent==='cursor')c.args[c.args.length-1]=c.args.at(-1).replace(duplicate,'Apply the attached stage guidance.');else c.input=c.input.replace(duplicate,'Apply the attached stage guidance.');
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-   const child=spawn(runtime.binary,c.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd?{cwd:c.cwd}:{})});processes.set(run.id,child);
+   const compute=(await loadFactory(root,spec.scope?.length===1?spec.scope[0].id:'')).config.compute||{};
+   // The PR's own worktree, once the first turn has made it; until then the turn runs here.
+   const remote=remoteFor(run,spec,worker,placed.map(x=>x.path).find(p=>existsSync(join(p,'.git'))),compute);
+   if(remote){addProgress(run,'review',`Sending the worktree to ${remote.host} for this turn.`);store.save();broadcast();
+    try{await remote.x.prepare();if(run.threadId)await remote.x.sessionTo(await findSession(run.threadId,run.startedAt),CODEX_HOME);}
+    catch(e){run.error=`Could not send the turn to ${remote.host}: ${cleanDiagnostic(e.message)}`;return 1;}}
+   const exe=remote?remote.x.command(c):{binary:runtime.binary,args:c.args,input:c.input};if(remote)c={...c,input:exe.input};
+   const launch=priorityCommand(exe.binary,exe.args,remote?'normal':compute.priority||'normal');
+   const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);
    child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    /* A turn ends when the agent goes silent, not while it is still working: a launch that builds, tests and opens PRs for
       several issues runs well past an hour. TURN_MAX_MS still bounds a turn that never stops. */
@@ -965,6 +974,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[KOKORO_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
+   if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
+    catch(e){run.error=`Could not bring the turn back from ${remote.host}: ${cleanDiagnostic(e.message)}`;processes.set(run.id,null);return 1;}}
    if(code===0){run.stageManifest=await loadedGuidance({manifest:guidance.manifest,commands:policyReads});store.save();}
    processes.set(run.id,null);return code;
    };
@@ -1285,11 +1296,25 @@ function earlierRounds(run,pr){
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
-const AGENT_SLOTS=2;let agentsBusy=0;
+let agentsBusy=0;
+const CODEX_HOME=process.env.CODEX_HOME||join(homedir(),'.codex');
+/* A run's agent turns go to the factory's remote machine when it is enabled, for a write run on one PR worktree with
+   Codex. The conversation then lives on that machine, so a run that started there stays there. */
+const remotes=new Map();
+function remoteFor(run,spec,worker,worktree,compute){
+ const r=run.remote||(compute.remote?.enabled&&worker.agent==='codex'&&!spec.readOnly&&spec.prs?.length===1&&worktree?{host:compute.remote.host,root:compute.remote.root,worktree}:null);
+ if(!r)return null;
+ if(!run.remote){run.remote=r;store.save();}
+ const key=`${r.host}\n${r.worktree}`;
+ if(!remotes.has(key))remotes.set(key,remoteExecutor({host:r.host,root:r.root},{kokoroRoot:root,worktree:r.worktree}));
+ return {host:r.host,x:remotes.get(key)};
+}
+const agentSlots=async()=>(await loadFactory(root,'')).config.compute?.maxAgents||2;
 async function agentSlot(run,stopped){
  let said=false;
- while(agentsBusy>=AGENT_SLOTS&&!stopped()){
-  if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${AGENT_SLOTS} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
+ const slots=await agentSlots();
+ while(agentsBusy>=slots&&!stopped()){
+  if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
   await new Promise(r=>setTimeout(r,5000));
  }
  if(stopped())return null;
@@ -1642,6 +1667,12 @@ const server = http.createServer(async(req,res)=>{
       const out=scoreRuns(runs,{rules:f.config.scorers.rules,usd:r=>recordUSD(r.spend,f.config.prices)});
       const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
       return json(res,200,{...out,days,judge:f.config.scorers.judge,runs:out.runs.slice(0,60).map(s=>({...s,prs:s.prIds.map(id=>num.get(id)).filter(Boolean)}))});
+    }
+    if(url.pathname==='/api/factory/compute' && req.method==='GET'){
+      const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
+      const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
+      const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{kokoroRoot:root,worktree:root}).check('codex'):null;
+      return json(res,200,{priority:c.priority||'normal',maxAgents:await agentSlots(),busy:agentsBusy,remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
     }
     if(url.pathname==='/api/factory' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||'');

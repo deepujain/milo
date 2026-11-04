@@ -3012,12 +3012,18 @@ function factoryPage(){
   <div class="fx-rules">${sc.byRule.map(r=>`<span class="fx-rule${r.findings?'':' is-zero'}" title="${esc(plural(r.points,'point'))} each"><b>${r.findings}</b>${esc(r.label)}<small>${plural(r.runs,'run')}</small></span>`).join('')}</div>
   ${sc.runs.length?`<ol class="fx-scored">${sc.runs.slice(0,ui.factoryScored||12).map(s=>`<li><header><strong>${s.prs.map(n=>'#'+n).join(', ')}</strong> <small>${esc(dayLabel(s.startedAt))} · ${esc(s.end)} · ${plural(s.rounds,'round')}${s.usd!=null?` · ${usd(s.usd)}`:''}</small>${badge(`${s.points} waste`,s.points>=8?'red':s.points>=4?'amber':'muted')}</header><ul>${s.findings.map(x=>`<li>${esc(x.why)}</li>`).join('')}${(s.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}Judge, round ${j.round}: ${esc(j.verdict)}. ${esc(j.why)}</li>`).join('')}</ul></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
  </section>`:'';
+ const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
+ const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
+ const compute=cp?`<section class="panel"><header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agent rounds running here</small></header><div class="fx-compute">
+  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent round')} run at once, and the rest wait for a slot.</p>
+  ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the factory file to run agent turns on one over SSH.</p>'}
+ </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
  <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- ${scorers}${file}</div>`;
+ ${scorers}${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
@@ -6407,6 +6413,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
+ remoteCheck:()=>{ui.remoteCheck=true;render();},
  toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},

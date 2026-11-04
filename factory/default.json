@@ -3,7 +3,7 @@
  "rounds": {"max": 12},
  "prices": {"*": {"input": 1.25, "cachedInput": 0.125, "output": 10}},
  "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}, "local": {"effort": "high"}},
- "compute": {"priority": "background", "maxAgents": 3, "remote": null},
+ "compute": {"priority": "low", "maxAgents": 2, "remote": null},
  "scorers": {
   "rules": ["minor-bot-round", "rerun-repeat", "silent-wait", "outside-claim", "ceremony", "round-cap", "cost-heavy"],
   "judge": {"enabled": false, "sample": 0.1, "maxRuns": 5, "effort": "high"}

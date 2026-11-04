@@ -2822,6 +2822,8 @@ html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 .fx-scored header small{color:var(--muted);flex:1}
 .fx-scored ul{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
 .fx-judge{list-style:none;margin-left:-14px}
+.fx-compute{padding:4px 14px 10px;font-size:13px}
+.fx-compute p{margin:8px 0}
 .fr-cols{display:grid;grid-template-columns:repeat(var(--n),minmax(46px,1fr));gap:8px;align-items:end;margin-top:10px;height:118px}
 .fr-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%;padding:4px 0;border:1px solid transparent;border-radius:10px;background:none;color:var(--text);font:inherit;cursor:pointer;transition:opacity .35s,background .25s,border-color .25s}
 .fr-col:hover{background:var(--surface-3)}
