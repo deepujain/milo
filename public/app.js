@@ -338,6 +338,8 @@ const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())retu
  return {long:`${maxAgents()} agents are running (${what.join(', ')}), the most Warp Speed runs at once. Review unlocks when one finishes.`,short:`${maxAgents()} agents busy`};};
 // Runs that never change the PR's code: they are not repair rounds and do not move its journey.
 const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
+// Ready for review: every gate passed on this head, whether or not a reviewer has been asked yet.
+const prReady=pr=>pr?.state==='OPEN'&&!pr.isDraft&&pr.readiness?.head===pr.headRefOid&&pr.readiness?.state==='handoff';
 function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
@@ -1626,6 +1628,8 @@ function liveAct(entry){
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
+ // A reviewer is already asked, so the one step left here is the before and after test, until its result is saved.
+ if(prReady(pr)&&state.capabilities?.beforeAfter&&(evidenceRun(pr)||!(t=>t?.images?.length||t?.comment)(testingFor(pr))))return {kind:'testing',why:f.caption,head:'is ready for review'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
  if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
@@ -1633,11 +1637,12 @@ function liveAct(entry){
 }
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
- const main=a.kind==='resumeLaunch'?launchRecovery(a.run,a.resume,'dock-action')
+ const testBtn=state.capabilities?.beforeAfter?(t=>`<button class="dock-action${a.kind==='testing'?' primary':''}" data-do="runEvidence" data-id="${id}" ${t?'disabled':''} title="Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted.">${icon('camera')}<span>${t?'Testing…':(x=>x?.images?.length||x?.comment)(testingFor(entry.pr))?'Test again':'Start testing'}</span></button>`)(evidenceRun(entry.pr)):'';
+ const main=a.kind==='testing'?testBtn:a.kind==='resumeLaunch'?launchRecovery(a.run,a.resume,'dock-action')
   :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>Repair</span></button>`
-  :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>${state.capabilities?.beforeAfter?(t=>`<button class="dock-action" data-do="runEvidence" data-id="${id}" ${t?'disabled':''} title="Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted.">${icon('camera')}<span>${t?'Testing…':'Start testing'}</span></button>`)(evidenceRun(entry.pr)):''}`
+  :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>${testBtn}`
   :a.kind==='rerun'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Repair reruns the crashed gate's failed jobs without an agent round, then carries the PR on from its result">${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
@@ -5658,7 +5663,7 @@ const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
  return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Repair on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Repair is running on it now.</small>'}</div>`;};
 // An outside push's chip takes its status's color, as its timeline header does, not the journey's verdict on the head.
 const BOX_TONE={run:'amethyst',fail:'ruby',pass:'emerald',wait:'topaz'};
-function livePick(e,on,attrs){const s=chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+function livePick(e,on,attrs){const s=prReady(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Warp Speed could not assess

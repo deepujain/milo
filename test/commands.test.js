@@ -126,13 +126,17 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(p,/save the result in \/data\/archive\/a\/7\/testing/);assert.match(p,/7-before\.png and 7-after\.png/);assert.match(p,/problem\.md/);assert.match(p,/comment\.md/);
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const prReady=pr=>pr\?\.state==='OPEN'&&!pr\.isDraft&&pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\?\.state==='handoff'/);
+  assert.match(app,/if\(prReady\(pr\)&&state\.capabilities\?\.beforeAfter&&[^\n]*return \{kind:'testing'/,'a ready PR that already has a reviewer still gets Start testing');
+  assert.match(app,/const main=a\.kind==='testing'\?testBtn:/);
+  assert.match(app,/function livePick\(e,on,attrs\)\{const s=prReady\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'a ready PR chip says Passed, not the station it stopped at');
   assert.match(app,/const sideRun=r=>Boolean\(r\.readOnly\)\|\|\['testing','evidence'\]\.includes\(r\.intent\)/);
   assert.match(app,/const prWork=r=>!sideRun\(r\)/,'a before and after test is not a repair round');
   assert.match(app,/function prRun\(pr\)\{return state\.runs\.find\(r=>r\.kind==='command'&&!sideRun\(r\)/,'it does not move the PR journey');
   assert.doesNotMatch(app,/r\.status==='running'&&!r\.readOnly&&r\.prIds/,'no running-run lookup treats it as work on the PR');
   assert.doesNotMatch(app.slice(app.indexOf('function testingLane'),app.indexOf('function testingLane')+2000),/act:'runEvidence'/,'the Testing lane only reports');
   assert.match(app,/intent:'testing',target:p\.id,prIds:\[pr\.id\],prUrls:'',publish:false/,'one tap starts it with posting off');
-  assert.match(app,/data-do="openRequestReview"[^\n]*data-do="runEvidence"[^\n]*Start testing/,'the ready-for-review action bar offers Start testing after Request review');
+  assert.match(app,/data-do="openRequestReview"[^\n]*\$\{testBtn\}`[\s\S]*const testBtn=[^\n]*data-do="runEvidence"[^\n]*Start testing|const testBtn=[^\n]*data-do="runEvidence"[^\n]*Start testing[\s\S]*data-do="openRequestReview"[^\n]*\$\{testBtn\}/,'the ready-for-review action bar offers Start testing after Request review');
 });
 
 test('user direction reaches the prompt for PR runs and is refused for read-only ones',()=>{

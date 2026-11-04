@@ -21,7 +21,7 @@ test('a launch that stopped before saving anything stays on Live where it was wo
 
 test('a stopped launch offers Resume and Restart on Live and in the launches table',()=>{
  assert.match(app,/if\(entry\.halted\)return \{kind:'resumeLaunch',run:entry\.run\.id,resume:canResumeLaunch\(entry\.run\)/);
- assert.match(app,/const main=a\.kind==='resumeLaunch'\?launchRecovery\(a\.run,a\.resume,'dock-action'\)/);
+ assert.match(app,/const main=a\.kind==='testing'\?testBtn:a\.kind==='resumeLaunch'\?launchRecovery\(a\.run,a\.resume,'dock-action'\)/);
  assert.match(app,/canRelaunch\(r\)&&!hold\?`<div class="run-recover">\$\{launchRecovery\(r\.id,canResumeLaunch\(r\),'button small'\)\}<\/div>`/,'the buttons sit in the row, not only in its menu');
  const can=new Function(/const canResumeLaunch=[^\n]*\n/.exec(app)[0]+';return canResumeLaunch;')();
  assert.ok(can({threadId:'t',agent:'codex',status:'failed'}));
