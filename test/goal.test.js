@@ -48,6 +48,19 @@ test('a minor-only CodeRabbit review on a green head starts no round; it rides a
  assert.equal(d.resume,true);assert.doesNotMatch(d.signature,/coderabbit/);assert.match(d.message,/Minor only, so it rides along and starts nothing.*Name the env file/);
 });
 
+test('CodeRabbit review summary with no severity follows the inline comments posted with it',()=>{
+ const green=pr([run('unit','SUCCESS')]),rabbit='coderabbitai[bot]';
+ const summary={kind:'review',state:'COMMENTED',author:rabbit,body:'**Actionable comments posted: 1**\n\n- [ ] Fix comments',url:'https://gh/r'};
+ const minorInline={kind:'comment',author:rabbit,body:'<img alt=""> Minor** · **Functional Correctness** · **Quick win** Say which file.',path:'docs/a.mdx',url:'https://gh/c1'};
+ const majorInline={...minorInline,body:'_🟠 Major_ Recovery drops the key.',url:'https://gh/c2'};
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minorInline,summary]}).stop,'rfr');
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[{...summary,body:'Actionable comments posted: 0'}]}).stop,'rfr');
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minorInline,majorInline,summary]}).resume,true);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[summary]}).resume,true,'a summary alone, with its comments not seen, still counts');
+ const reply={kind:'comment',author:rabbit,body:'You are right that the test covers it; the remaining path still drops the key.',url:'https://gh/c3'};
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minorInline,reply]}).resume,true,'a thread reply is not a summary');
+});
+
 test('a contributor-owned fix resumes right away, even while CI runs',()=>{
  const d=goalDecision({entry:{next:'retry-repair',owner:'you',reason:'lint fails on the new file'},pr:pr([run('e2e',null,'IN_PROGRESS')]),round:1});
  assert.equal(d.resume,true);assert.match(d.message,/lint fails on the new file/);

@@ -17,7 +17,7 @@ test('each scorer names the round that was not worth taking',()=>{
    r(1,'E2E fails only on this PR: Hermes finalization (Podman 5.7, NVIDIA GPU), Other lane','2026-11-02T00:00:00Z'),
    r(2,'E2E fails only on this PR: Hermes finalization (Podman 5.7, NVIDIA GPU)','2026-11-02T00:30:00Z')]}},
   {id:'c',startedAt:'2026-11-02T00:00:00Z',goal:{end:{kind:'blocked',owner:'upstream',reason:'guardrails fetch timed out.'},rounds:[r(1,'E2E fails only on this PR: Hermes','2026-11-02T00:00:00Z')]}},
-  {id:'d',startedAt:'2026-11-03T00:00:00Z',goal:{end:{kind:'rfr'},rounds:[r(1,'checks','2026-11-03T00:00:00Z')]}},
+  {id:'d',startedAt:'2026-11-03T00:00:00Z',goal:{end:{kind:'rfr'},rounds:[r(1,'checks','2026-11-03T00:00:00Z'),r(2,'ask CodeRabbit to review abc1234','2026-11-03T00:20:00Z')]}},
   {id:'e',startedAt:'2026-11-03T00:00:00Z',status:'failed'}
  ];
  const usd=run=>({a:100,b:4,c:5,d:6}[run.id]??null);
