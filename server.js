@@ -9,7 +9,8 @@ import {loadFactory,roundsMax,roundKind,routedWorker} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
-import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
+import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
 import {parseShortlist} from './lib/issue-shortlist.js';
@@ -834,7 +835,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Kokoro owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Kokoro work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Kokoro is shutting down.':agentLimitMessage());
- const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent();assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
@@ -901,7 +902,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});
     const judge=(await loadFactory(root,prProject(pr)?.id||'')).config.scorers.judge,week=Date.now()-7*864e5;
     if(judgeSampled(judge,pr.id,store.state.runs.filter(r=>r.judgeAsked&&Date.parse(r.startedAt)>=week).length)){run.judgeAsked=true;store.save();prompt+=JUDGE_BRIEF;}}
-   if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes);}
+   if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes,run.autoImprove);}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
@@ -1668,6 +1669,16 @@ const server = http.createServer(async(req,res)=>{
       const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
       return json(res,200,{...out,days,judge:f.config.scorers.judge,runs:out.runs.slice(0,60).map(s=>({...s,prs:s.prIds.map(id=>num.get(id)).filter(Boolean)}))});
     }
+    if(url.pathname==='/api/factory/improve' && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      const f=(await loadFactory(root,project?.id||'')).config.improve||{},imp=store.state.improve||{};
+      const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
+      const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
+      const entries=project?await learningEntries(project):[],from=Date.now()-28*864e5;
+      return json(res,200,{afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),since:imp.since||null,weeklyAt:project?imp.weekly?.[project.id]?.weeklyAt||null:null,error:imp.error||'',runs,
+        engine:engineQueue(entries.filter(e=>Date.parse(e.at)>=from)).sort((a,b)=>b.savesMins-a.savesMins).slice(0,20),
+        recurring:weeklyFixes(entries,{applied:imp.applied||[]}).fixes});
+    }
     if(url.pathname==='/api/factory/compute' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
@@ -2088,7 +2099,9 @@ function archive(run){
    if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
    store.save();}
   const pr=run.intent==='self-improve'&&store.state.prs.find(p=>(run.prIds||[]).includes(p.id));
-  if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();}).catch(()=>{});
+  if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)})){store.save();
+   if(run.autoImprove&&!run.autoApplied){run.autoApplied=true;store.save();const fixes=autoFixes(learnBlock(runReportText(run))?.findings);
+    if(fixes.length)await startCommand({command:'learn',target:prProject(pr)?.id,prIds:[pr.id],intent:'self-apply',fixes,autoImprove:'land'}).catch(e=>{run.autoApplyError=String(e.message||e);store.save();});}}}).catch(()=>{});
 }
 /* Each finished run's spend is read once from its session log and kept on the run. Older runs are measured on demand,
    a few per request and one at a time, so opening the Factory page never reads every session log at once. */
@@ -2108,8 +2121,32 @@ async function repoReverts(repo,prs){
  let items=[];try{items=JSON.parse(await gh(['api','-X','GET','search/issues','-f',`q=repo:${repo} is:pr is:merged in:title revert`,'-f','per_page=100'])).items||[];}catch{return hit?revertedFrom(hit.items,prs):new Set();}
  revertCache.set(repo,{at:Date.now(),items});return revertedFrom(items,prs);
 }
+/* Automatic self-improvement, checked every ten minutes: one Self-improve at a time for a PR that landed after this was
+   turned on, and once a week the fixes that came back on several PRs. Each project's factory file can turn either off. */
+async function learningEntries(project){
+ const any=store.state.prs.find(p=>prProject(p)?.id===project.id);if(!any)return [];
+ const text=await readFile(learningFile(dataDir,any,store.state.projects),'utf8').catch(()=>'');
+ return text.split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l);}catch{return null;}}).filter(Boolean);
+}
+async function improveTick(){
+ const now=Date.now(),imp=store.state.improve||={since:new Date(now).toISOString(),applied:[]};
+ for(const project of store.state.projects.filter(p=>!p.branchOf&&!p.contributionPaused)){
+  const f=(await loadFactory(root,project.id)).config.improve||{};
+  const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
+  if(f.afterLand){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
+   if(pr)try{await startCommand({command:'learn',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
+  if(f.weekly&&weeklyDue(imp.weekly?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
+   const w=weeklyFixes(await learningEntries(project),{applied:imp.applied,now});
+   (imp.weekly||={})[project.id]={weeklyAt:new Date(now).toISOString(),fixes:w.fixes.length};
+   const anchor=w.anchor&&prs.find(p=>p.number===w.anchor.pr&&landedAt(p));
+   if(w.fixes.length&&anchor){imp.applied=[...new Set([...(imp.applied||[]),...w.keys])].slice(-500);store.save();
+    try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:w.fixes,autoImprove:'weekly'});return;}catch(e){imp.error=`weekly: ${String(e.message||e).slice(0,200)}`;}}
+   store.save();
+  }
+ }
+}
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
-server.listen(port,'127.0.0.1',()=>{ console.log(`Kokoro is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.KOKORO_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+server.listen(port,'127.0.0.1',()=>{ console.log(`Kokoro is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.KOKORO_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){

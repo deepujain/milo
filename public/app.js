@@ -3018,12 +3018,19 @@ function factoryPage(){
   <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent round')} run at once, and the rest wait for a slot.</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the factory file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
+ const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
+ const improve=im?`<section class="panel"><header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR: ${im.afterLand?'on':'off'} · Weekly: ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}</small></header><div class="fx-compute">
+  <p>${im.afterLand?`Each PR Kokoro worked on gets a Self-improve once it lands${im.since?` (PRs landed since ${esc(dayLabel(im.since))})`:''}; library and project fixes that save ten minutes or more are applied as a signed local commit, never pushed.`:'Turn on improve.afterLand in the factory file to improve after each landed PR.'}${im.error?` Last problem: ${esc(im.error)}.`:''}</p>
+  ${im.runs.length?`<ul class="fx-list">${im.runs.map(r=>`<li>${gemDot(r.status==='completed'?'green':r.status==='running'?'purple':r.status==='failed'?'red':'muted')}${esc(r.kind==='self-apply'?`Applied ${plural(r.fixes,'fix','fixes')}`:'Self-improve')} ${r.prs.map(n=>'#'+n).join(', ')} <small>${esc(r.auto==='weekly'?'weekly':'after landing')} · ${esc(dayLabel(r.startedAt))} · ${esc(r.status)}${r.error?` · ${esc(r.error.slice(0,140))}`:''}</small></li>`).join('')}</ul>`:''}
+  ${im.recurring.length?`<h4>Next weekly pass</h4><ul class="fx-list">${im.recurring.map(x=>`<li>${esc(x.problem)} <small>${esc(x.evidence)}</small></li>`).join('')}</ul>`:''}
+  ${im.engine.length?`<h4>Engine fixes waiting for you</h4><p class="hint">These change how Kokoro decides, so they are never applied on their own. Pick them from the PR's Self-improve.</p><ul class="fx-list">${im.engine.map(x=>`<li>#${x.pr} ${esc(x.problem)} <small>${esc(x.proposal.slice(0,200))}${x.savesMins?` · saves about ${x.savesMins} min`:''}</small></li>`).join('')}</ul>`:''}
+ </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
  <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- ${scorers}${compute}${file}</div>`;
+ ${scorers}${improve}${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
