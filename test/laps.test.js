@@ -189,6 +189,28 @@ test('E2E passes a push only when every job the PR needs passed on it', async ()
   assert.equal(unread('failure'),'failed');assert.equal(unread('success'),null,'a pass needs its jobs');
 });
 
+test('a failed dispatched E2E fails its push in every view, though the E2E checks on the push passed', async () => {
+  const {e2eByPush,withDispatchedE2E}=await import('../lib/laps.js');
+  const {roundFindings}=await import('../lib/round-findings.js');
+  const job=(name,conclusion)=>({name,conclusion,status:'completed',html_url:`https://github.com/o/r/actions/runs/7/job/${name.length}`});
+  const laps=[{oid:'a'.repeat(40),at:'2026-11-04T02:21:37Z',stations:{ci:'passed',images:'passed',rabbit:null,e2e:'passed'},fails:{ci:0,images:0,e2e:0},failed:[]},
+    {oid:'b'.repeat(40),at:'2026-11-04T20:28:56Z',stations:{ci:'passed',images:'passed',rabbit:null,e2e:'passed'},fails:{ci:0,images:0,e2e:0},failed:[]}];
+  e2eByPush(laps,[{created_at:'2026-11-04T03:28:12Z',conclusion:'failure',html_url:'https://github.com/o/r/actions/runs/7',jobs:[job('Inference routes (docker)','failure'),job('Inference routes (podman)','success')]},
+    {created_at:'2026-11-04T21:00:00Z',conclusion:'success',jobs:[job('Inference routes (docker)','success'),job('Inference routes (podman)','success')]}]);
+  laps.forEach(withDispatchedE2E);
+  assert.equal(laps[0].stations.e2e,'failed','the station agrees with the dispatched E2E');
+  assert.equal(laps[0].fails.e2e,1);
+  assert.deepEqual(laps[0].failed,[{station:'e2e',name:'Inference routes (docker)',url:'https://github.com/o/r/actions/runs/7/job/25'}]);
+  assert.deepEqual([laps[1].stations.e2e,laps[1].failed],['passed',[]],'a passing dispatched E2E changes nothing');
+  const gh=async()=>JSON.stringify({data:{repository:{pullRequest:{reviewThreads:{nodes:[]}}}}});
+  const {rounds}=await roundFindings({repo:'o/r',number:1},gh,{laps});
+  assert.deepEqual(rounds.map(r=>r.state),['failed','passed'],'failures by round shows what the timeline shows');
+  assert.deepEqual(rounds[0].findings.map(f=>[f.source,f.title]),[['E2E','Inference routes (docker)']]);
+  const busy=[{oid:'c'.repeat(40),at:'2026-11-04T02:00:00Z',stations:{ci:'passed',e2e:'passed'},failed:[]}];
+  e2eByPush(busy,[{created_at:'2026-11-04T02:10:00Z',status:'in_progress',jobs:[{name:'Inference routes (docker)',status:'in_progress'}]}]);withDispatchedE2E(busy[0]);
+  assert.equal(busy[0].stations.e2e,'running','a dispatched E2E still running keeps the push from passing');
+});
+
 test('timeline rows are repair rounds with pushes and stops as events, and a new round shows nothing ahead of the orb', async () => {
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const stopOf=\(l,segs\)=>\{const k=\['ci','images','advisor','rabbit','e2e'\]\.find\(k=>\(k==='e2e'\?e2eOf\(l\):l\.stations\?\.\[k\]\)==='failed'\)/);
