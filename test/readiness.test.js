@@ -226,6 +226,21 @@ test('a gate seen on other PRs is expected only on PRs into the same base',async
  assert.deepEqual(expectedGates(prs,{id:'y',repo:'NVIDIA/NemoClaw',baseRefName:'main'}),['Advisor after CI']);
 });
 
+test('CodeRabbit with no files to review on a ready PR is final, not a review still to come',()=>{
+ const rolled={name:'CodeRabbit',conclusion:'SKIPPED',title:'No files to review',detailsUrl:'https://coderabbit.ai/r/1',completedAt:'2026-11-03T23:10:58Z'};
+ const never=readiness(basePR({isDraft:false,statusCheckRollup:[rolled],reviewRequests:[{login:'rs'}]}),facts({coderabbitConfig:true}));
+ const r=row(never,'coderabbit');
+ assert.equal(r.state,'n/a');assert.match(r.reason,/leave out every file this PR changes/);
+ assert.notEqual(never.summary.state,'review-running','nothing waits on a review that is not coming');
+ const before={author:{login:'coderabbitai'},state:'COMMENTED',body:'Looks fine.',commit:{oid:'b'.repeat(40)},submittedAt:'2026-11-03T10:00:00Z',url:'https://x/r'};
+ const later=readiness(basePR({isDraft:false,statusCheckRollup:[rolled],reviews:[before]}),facts({coderabbitConfig:true}));
+ assert.equal(row(later,'coderabbit').state,'advisory');assert.match(row(later,'coderabbit').reason,/No files to review on this head; its last review was on bbbbbbb/);
+ const draft=readiness(basePR({isDraft:true,statusCheckRollup:[rolled]}),facts({coderabbitConfig:true}));
+ assert.notEqual(row(draft,'coderabbit').state,'n/a','a draft skip still waits for promotion');
+ const other=readiness(basePR({isDraft:false,statusCheckRollup:[{...rolled,title:'Review skipped'}]}),facts({coderabbitConfig:true}));
+ assert.equal(row(other,'coderabbit').state,'pending','any other skip still waits');
+});
+
 test('CodeRabbit skipping a stacked PR is not a pending review, and requested reviewers show while checks run',()=>{
  const skip={coderabbitConfig:true,defaultBranch:'main',rabbit:{state:'success',description:'Review skipped'}};
  const stacked=readiness(basePR({isDraft:false,baseRefName:'codex/native',reviewRequests:[{login:'ericksoa'},{login:'rsliter'}]}),facts(skip));

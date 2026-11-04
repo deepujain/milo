@@ -29,7 +29,7 @@ test('one GraphQL query covers several PRs and reports quota', ()=>{
 test('the same query reads requested reviewers and check links', ()=>{
   const q=liveStatusQuery([pr(1)]);
   assert.match(q,/reviewRequests\(first:20\)\{nodes\{requestedReviewer\{__typename .*\.\.\. on Team\{name slug:combinedSlug\}/);
-  assert.match(q,/CheckRun\{name status conclusion detailsUrl startedAt completedAt checkSuite\{workflowRun\{workflow\{name\}\}\}\}/);
+  assert.match(q,/CheckRun\{name status conclusion title detailsUrl startedAt completedAt checkSuite\{workflowRun\{workflow\{name\}\}\}\}/);
   assert.match(q,/StatusContext\{context state targetUrl\}/);
   assert.equal((q.match(/repository\(/g)||[]).length,1,'no extra per-PR queries');
   const data={p0:{pullRequest:{state:'OPEN',reviewDecision:'REVIEW_REQUIRED',

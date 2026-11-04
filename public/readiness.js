@@ -150,10 +150,14 @@ function rabbitRow(pr,facts){
  if(offBase&&!current&&(skipped||!status&&!reviews.length))return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:`Does not review PRs into ${pr.baseRefName}: CodeRabbit auto-reviews PRs into ${facts.defaultBranch}.${skipped?` It reported: ${status.description}.`:''}`,url:status?.url||'',at:status?.at||''};
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
  const rolled=(pr.statusCheckRollup||[]).find(c=>rabbitName(c.name||c.context)),rolledGreen=Boolean(rolled)&&/^success$/i.test(rolled.conclusion||rolled.state||'')&&!/paus|skip/i.test(rolled.description||'');
+ const noFiles=!pr.isDraft&&Boolean(rolled)&&/^skipped$/i.test(rolled.conclusion||'')&&/no files to review/i.test(rolled.title||'');
  const reviewing=status&&['pending','queued','in_progress'].includes(status.state)||Boolean(rolled)&&/^(pending|queued|in_progress|expected)$/i.test(rolled.conclusion||rolled.state||rolled.status||'');
  if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
  else if(reviewing){state='running';reason=status?.description||'Reviewing this head.';}
  else if(current){state='passed';reason='Reviewed this head.';}
+ // The repository's CodeRabbit settings leave out every file this head changes, so no review is coming; a draft skip is not this.
+ else if(noFiles&&!earlier)return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:'No files to review: the repository’s CodeRabbit settings leave out every file this PR changes.',url:rolled.detailsUrl||'',at:rolled.completedAt||''};
+ else if(noFiles){state='advisory';reason=`No files to review on this head; its last review was on ${short(earlier.commit?.oid)}.`;url=earlier.url||rolled.detailsUrl||'';at=earlier.submittedAt||rolled.completedAt||'';}
  else if(status&&skipped){state='skipped';reason=status.description;}
  else if(status&&['pending','queued','in_progress'].includes(status.state)){state='running';reason=status.description||'Reviewing.';}
  else if(status&&['failure','error'].includes(status.state)){state='failed';reason=status.description||'The CodeRabbit check failed.';}
