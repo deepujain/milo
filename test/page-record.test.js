@@ -31,15 +31,24 @@ test('every page opens with the same two lines about Warp Speed, then one line i
   }
 });
 
-test('the Factory narration takes about two minutes and leaves the costs as it found them',()=>{
+test('the Performance narration takes about two minutes and leaves the costs as it found them',()=>{
   const f=scriptFor('factory'),words=scriptWords(f);
   assert.ok(words>=240&&words<=290,`${words} words read in about two minutes`);
-  assert.equal(f.steps[2].heading,'Factory');assert.equal(f.steps.at(-1).heading,'Factory','it starts and ends at the top');
+  assert.equal(f.steps[2].heading,'Performance');assert.equal(f.steps.at(-1).heading,'Performance','it starts and ends at the top');
   const press=f.steps.filter(s=>s.press);
   assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
   assert.match(APP,/data-do="factoryCosts" aria-pressed="\$\{money\}"/,'the pressed control carries aria-pressed');
   assert.match(RECORD,/run\.pressed\.reverse\(\)\)document\.querySelector\(sel\)\?\.click\(\)/,'pressed controls are pressed back');
   assert.equal(scriptFor('nowhere'),null);
+});
+
+test('the page is called Performance, keeps its factory URL, and shows the settings as rows, not JSON',()=>{
+  assert.match(APP,/\['factory','gauge','Performance'\]/);
+  assert.match(APP,/pageHeader\('Performance',`How well Warp Speed carries PRs to ready for review/);
+  assert.match(APP,/<h3>Settings<\/h3>/);
+  assert.doesNotMatch(APP,/JSON\.stringify\(cfg\.config/,'no raw settings dump');
+  for(const row of ['Round cap','Effort by round','Prices','Compute','Scorers','Self-improvement','Benchmark'])assert.ok(APP.includes(`['${row}',`),`a ${row} row`);
+  assert.match(SERVER,/scorerNames:Object\.fromEntries\(Object\.entries\(SCORERS\)/,'scorers are named, not shown as ids');
 });
 
 test('the Record style shows the button, records the tab with the voice mixed in, and the server serves it',()=>{

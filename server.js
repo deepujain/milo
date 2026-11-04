@@ -10,7 +10,7 @@ import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
-import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
+import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
 import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
 import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
@@ -1711,7 +1711,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/factory' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||'');
-      return json(res,200,{...f,sources:f.sources.map(s=>s.slice(root.length+1))});
+      return json(res,200,{...f,sources:f.sources.map(s=>s.slice(root.length+1)),scorerNames:Object.fromEntries(Object.entries(SCORERS).map(([k,v])=>[k,v.label]))});
     }
     const testingMatch=/^\/api\/prs\/([\w-]+)\/testing(?:\/([^/]+))?$/.exec(url.pathname);
     if(testingMatch && req.method==='GET'){

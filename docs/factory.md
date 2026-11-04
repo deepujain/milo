@@ -10,7 +10,7 @@ runs are scored and priced, and what self-improvement and benchmarks do.
 
 Objects merge key by key, and any other value replaces the one below it. Every
 key is checked. A file that does not parse, or that has an unknown key or a bad
-value, is left out and its error is shown on the Factory page, so Warp Speed keeps
+value, is left out and its error is shown in Settings on the Performance page, so Warp Speed keeps
 running on the last good layer. Changes are read on the next use; no restart is
 needed.
 
@@ -62,7 +62,7 @@ needed.
 A remote round pushes the worktree's commit and uncommitted changes to the
 remote machine, runs the agent there, and brings its commits and changes back.
 The remote machine needs `git`, `rsync`, the agent CLI and the agent's own
-sign-in. Use **Check** on the Factory page before you enable it.
+sign-in. Use **Check** on the Performance page before you enable it.
 
 ## Self-improvement and benchmarks
 

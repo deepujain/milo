@@ -31,6 +31,7 @@ const ICONS={
  merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
  factory:'<path d="M2 20V9l6 4V9l6 4V4h8v16z"/><path d="M6 17h2"/><path d="M12 17h2"/><path d="M18 17h0"/>',
+ gauge:'<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
  commit:'<circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/>',
  compass:'<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
@@ -498,7 +499,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','factory','Factory']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','gauge','Performance']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -2994,8 +2995,8 @@ function activityPage(){
  </div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
-/* How the factory itself is doing across PRs, read from its own run records: time and agent rounds to ready for review,
-   how often someone had to start a PR again, reverts and spend, plus the factory file that sets its rules. */
+/* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and agent rounds to ready
+   for review, how often someone had to start a PR again, reverts and spend, plus the settings from the factory file. */
 const factoryCache=new Map();
 function factoryData(path){
  const c=factoryCache.get(path);
@@ -3028,6 +3029,23 @@ function fxDelta(cur,prev,{invert=false,points=false}={}){
  const good=invert?v<0:v>0;return `<span class="fx-delta fx-pop ${good?'is-good':'is-bad'}" style="${fxD(500)}" title="Against the period before">${v>0?'▲':'▼'} ${Math.abs(v).toFixed(points?0:1)}${points?' pts':'%'}</span>`;
 }
 const fxInsight=text=>text?`<p class="fx-insight fx-rise" style="${fxD(700)}"><b>Insight</b> ${text}</p>`:'';
+// The factory file as rows a person reads: what each setting does right now, not its JSON.
+function fxSettings(c,names){
+ const on=v=>v?'on':'off',dollars=v=>`$${v}`;
+ const route=k=>{const r={...(c.routing?.default||{}),...(c.routing?.[k]||{})};return [r.model,r.effort].filter(Boolean).join(' ')||'the agent\'s own default';};
+ const prices=Object.entries(c.prices||{}).map(([m,p])=>`${m==='*'?'Any model':esc(m)}: ${dollars(p.input)} in, ${dollars(p.cachedInput)} cached, ${dollars(p.output)} out`).join(' · ');
+ const cp=c.compute||{},judge=c.scorers?.judge||{},rules=c.scorers?.rules||[];
+ const rows=[
+  ['Round cap',`At most ${plural(c.rounds?.max??12,'agent round')} per run${c.rounds?.perDay?`, ${plural(c.rounds.perDay,'round')} a day`:''}`],
+  ['Effort by round',['ci','review','conflict','e2e','local'].map(k=>`${FX_KIND[k][0]}: ${esc(route(k))}`).join(' · ')],
+  ['Prices',prices?`${prices}, per million tokens`:'None set, so costs read as unmeasured'],
+  ['Compute',`${cp.priority==='normal'?'Normal':cp.priority==='background'?'Background':'Low'} priority · up to ${plural(cp.maxAgents??2,'agent')} at once · ${cp.remote?`remote machine ${esc(cp.remote.host)}`:'this machine'}`],
+  ['Scorers',`${rules.length?rules.map(r=>esc(names[r]||r)).join(' · '):'None'} · model judge ${judge.enabled?`on, ${Math.round(100*(judge.sample||0))}% of runs, at most ${judge.maxRuns}`:'off'}`],
+  ['Self-improvement',`After each landed PR ${on(c.improve?.afterLand)} · weekly pass ${on(c.improve?.weekly)}`],
+  ['Benchmark',(c.benchmark?.configs||[]).map(x=>{const how=[x.model,x.effort].filter(Boolean).join(' ');return `${esc(x.name)}${how&&how!==x.name?` <small>${esc(how)}</small>`:''}`;}).join(' · ')||'No configurations']
+ ];
+ return `<dl class="fx-settings">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
 function fxCard({title,head='',caption='',chart='',insight='',cls='',d=0}){const b=fxB(title);
  return `<section class="fx-card fx-rise ${cls} ${b.c}" ${b.a} style="${b.s}${fxD(d)}"><header><h3>${esc(title)}</h3></header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
 }
@@ -3118,12 +3136,12 @@ function fxImprove(im,p,panel){
  const TONE={completed:'var(--emerald)',running:'var(--amethyst)',failed:'var(--ruby)'};
  const runs=im.runs.length?`<div class="fx-imp-runs"><h4>Runs</h4><div class="fx-tl"><span class="fx-tl-line fx-grow-x" style="${fxD(100)}"></span>${im.runs.map((r,i)=>`<i class="fx-tl-dot fx-pop" style="${fxD(300+i*70)};left:${(100*((Date.parse(r.startedAt)||Date.now())-t0)/span).toFixed(1)}%;--c:${TONE[r.status]||'var(--muted)'};--s:${8+Math.min(10,r.fixes||0)}px" title="${esc(`${r.kind==='self-apply'?`Applied ${plural(r.fixes,'fix','fixes')}`:'Self-improve'} ${r.prs.map(n=>'#'+n).join(', ')} · ${r.auto==='weekly'?'weekly':'after landing'} · ${dayLabel(r.startedAt)} · ${r.status}${r.error?` · ${r.error.slice(0,140)}`:''}`)}"></i>`).join('')}</div><div class="fx-tl-axis"><small>${esc(dayLabel(new Date(t0).toISOString()))}</small><small>now</small></div></div>`:'';
  const head=`<header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR ${im.afterLand?'on':'off'} · Weekly ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}${im.error?` · last problem: ${esc(im.error)}`:''}</small></header>`;
- return `${panel('improve')}${head}<div class="fx-imp">${stats}${engine||queue?`<div class="fx-imp-cols">${engine}${queue}</div>`:''}${runs}${!im.afterLand?'<p class="hint">Turn on improve.afterLand in the factory file to improve after each landed PR.</p>':''}</div></section>`;
+ return `${panel('improve')}${head}<div class="fx-imp">${stats}${engine||queue?`<div class="fx-imp-cols">${engine}${queue}</div>`:''}${runs}${!im.afterLand?'<p class="hint">Turn on improve.afterLand in the settings file to improve after each landed PR.</p>':''}</div></section>`;
 }
 function factoryPage(){
- if(!loaded)return loadingBlock('Loading the factory…');
+ if(!loaded)return loadingBlock('Loading performance…');
  const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
- const head=pageHeader('Factory','How Warp Speed carries PRs to ready for review: speed, rounds, restarts, reverts'+(money?' and spend.':'.'),projectSelect('factory-project'));
+ const head=pageHeader('Performance',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
  const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}<button type="button" class="button ghost" data-do="factoryCosts" aria-pressed="${money}">${icon(money?'eye-off':'eye')}${money?'Hide costs':'Show costs'}</button></div>`;
  if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
@@ -3154,7 +3172,7 @@ function factoryPage(){
  const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
  const spendCard=fxCard({title:'Spend',d:240,
   head:`${t.usd==null?'–':fxNum(t.usd,{pre:'$',dp:t.usd<100?2:0})}${fxDelta(t.usd,prev?.usd,{invert:true})}`,
-  caption:t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')} · tokens priced from the factory file`:'Measuring runs…',
+  caption:t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')} · tokens priced in Settings`:'Measuring runs…',
   chart:costly.length?fxRanked(costly.slice(0,5).map(x=>({label:`${link(x)} <span class="fx-title">${esc(x.title)}</span>`,value:x.usd})),usd):'',
   insight:costly.length&&t.usd?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/t.usd)}% of the spend, over ${plural(costly[0].agentRounds,'agent round')}.`:''});
  const perPR=x=>x?.prs?x.agentRounds/x.prs:null;
@@ -3183,7 +3201,7 @@ function factoryPage(){
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
  const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agent rounds running here</small></header><div class="fx-compute">
   <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent round')} run at once, and the rest wait for a slot.</p>
-  ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the factory file to run agent turns on one over SSH.</p>'}
+  ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the settings file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
  const improve=im?fxImprove(im,p,panel):'';
@@ -3192,14 +3210,14 @@ function factoryPage(){
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
   return `<svg class="fx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score against cost per case"><line x1="24" y1="${H-20}" x2="${W-8}" y2="${H-20}"/><line x1="24" y1="8" x2="24" y2="${H-20}"/><text x="${W-8}" y="${H-6}" text-anchor="end">${esc(usd(maxUSD))} per case</text><text x="28" y="16">score 1</text>${pts.map(x=>`<circle cx="${X(x.usdPerCase||0)}" cy="${Y(x.score)}" r="5"/><text x="${X(x.usdPerCase||0)+8}" y="${Y(x.score)+4}">${esc(x.config)}</text>`).join('')}</svg>`;};
  const bench=bm?`${panel('bench')}<header class="panel-head"><h3>Benchmark</h3><small>${plural(bm.available,'past round')} with a known fix · configurations ${esc(bm.configs.map(c=>c.name).join(', ')||'none')}</small></header><div class="fx-compute">
-  <p>Replays recent rounds whose fix is known with each configuration in the factory file, in a scratch checkout that never pushes, and scores how much of the real fix each one reproduced against what it cost. Each replay is a real agent turn and costs about what a round does.</p>
+  <p>Replays recent rounds whose fix is known with each configuration in Settings, in a scratch checkout that never pushes, and scores how much of the real fix each one reproduced against what it cost. Each replay is a real agent turn and costs about what a round does.</p>
   <p>${lastBench?.status==='running'?`<button class="button ghost" data-do="benchStop">Stop the benchmark</button>`:`<button class="button ghost" data-do="benchStart" data-cases="3"${bm.available?'':' disabled'}>Replay 3 rounds × ${plural(bm.configs.length,'configuration')}</button>${Object.entries(bm.kinds||{}).map(([k,n])=>` <button class="button ghost" data-do="benchStart" data-cases="3" data-kind="${esc(k)}" title="${esc(plural(n,`past ${k} round`))}">Only ${esc(k)} rounds</button>`).join('')}`}</p>
   ${lastBench?`<h4>${esc(dayLabel(lastBench.startedAt))} · ${esc(lastBench.status)}${lastBench.error?` · ${esc(lastBench.error)}`:''}</h4>${benchChart(lastBench)}
    <table class="fx-table"><thead><tr><th>Configuration</th><th>Replays</th><th>Score</th>${money?'<th>Per case</th>':''}<th>Minutes</th></tr></thead><tbody>${lastBench.summary.map(x=>`<tr><th scope="row">${esc(x.config)} <small class="fx-title">${esc([x.model,x.effort].filter(Boolean).join(' '))}</small></th><td>${x.done}${x.failed?` · ${x.failed} failed`:''} of ${x.n}</td><td>${x.score??'–'}</td>${money?`<td>${x.usdPerCase!=null?usd(x.usdPerCase):'–'}</td>`:''}<td>${x.minsPerCase??'–'}</td></tr>`).join('')}</tbody></table>
    <ul class="fx-list">${lastBench.cases.filter(c=>c.replayed||c.error||!lastBench.want).map(c=>`<li>#${c.pr} round ${c.round} <small>${esc(c.kind)} · ${esc(c.signature.slice(0,100))}${c.error?` · ${esc(c.error)}`:''}</small>${lastBench.results.filter(r=>r.case===c.id).map(r=>` <small>${esc(r.config)}: ${r.error?esc('failed, '+r.error.slice(0,80)):r.score!=null?`${r.score} (files ${r.files}, lines ${r.lines})${money&&r.usd!=null?' · '+usd(r.usd):''}`:'running'}</small>`).join('')}</li>`).join('')}</ul>`:''}
  </div></section>`:'';
  const cfg=f?.data;
- const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
+ const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
  ${scorers}${improve}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
@@ -4857,7 +4875,7 @@ function costStrip(pr){
  const top=[...rounds].sort((a,b)=>(b.usd??0)-(a.usd??0)).slice(0,3);
  const estimate=d.runs.some(r=>r.measured&&r.estimate);
  return `<div class="cost-strip">
-  <header class="fr-head"><strong>${icon('clock')}Cost of this PR</strong><small class="fr-sources">${estimate?'Estimated from the factory price table':'From the factory price table'}${d.unmeasured?` · ${plural(d.unmeasured,'run')} not measured`:''}</small></header>
+  <header class="fr-head"><strong>${icon('clock')}Cost of this PR</strong><small class="fr-sources">${estimate?'Estimated from the Settings price table':'From the Settings price table'}${d.unmeasured?` · ${plural(d.unmeasured,'run')} not measured`:''}</small></header>
   <p class="cost-sum"><b>${esc(usd(d.usd))}</b> across ${plural(d.runs.length,'run')} and ${plural(d.agentRounds,'agent round')}${d.perRound!=null?`, about ${esc(usd(d.perRound))} a round`:''} · ${esc(mtok(d.tokens.input))} input (${esc(mtok(d.tokens.cached))} cached), ${esc(mtok(d.tokens.output))} output</p>
   ${top.length?`<ul class="cost-top">${top.map(x=>`<li><b>${esc(usd(x.usd))}</b> round ${x.round}${x.head?` on <code>${esc(x.head.slice(0,7))}</code>`:''}: ${esc(x.signature.slice(0,110)||'agent turn')}</li>`).join('')}</ul>`:''}
  </div>`;

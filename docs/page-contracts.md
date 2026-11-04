@@ -4,8 +4,11 @@ Use this document when deciding where UI belongs. New functionality must fit a
 page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
-Primary navigation has four pages: Projects, Workspace, Pull requests and
-Activity. Skills, Guide, theme, page style and Settings are icon buttons in the
+Primary navigation has five pages: Projects, Workspace, Pull requests,
+Activity and Performance. Performance (`?page=factory`) measures how well Warp
+Speed carries PRs to ready for review and holds the tools that change it:
+benchmark replays, self-improvement fixes and the project's settings, shown as
+readable rows from the factory file. Skills, Guide, theme, page style and Settings are icon buttons in the
 top bar. The T button opens the page style menu (`public/style-menu.js`):
 Normal (default), Halloween or Crayon. The choice is saved on the device under
 `warpspeed-style` (retired `classic` and `varsity` values read as Normal) and applied by
