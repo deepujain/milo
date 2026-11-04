@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PAGE_SCRIPTS,scriptFor,scriptWords} from '../public/page-scripts.js';
+import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords} from '../public/page-scripts.js';
 import {cleanLine} from '../lib/cat-speech.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
@@ -20,10 +20,21 @@ test('every script line is read whole by the voice and names a heading its page 
   }
 });
 
+test('every page opens with the same two lines about Warp Speed, then one line introducing the page',()=>{
+  assert.equal(INTRO.length,2);
+  for(const s of INTRO){assert.equal(cleanLine(s.say),s.say);assert.ok(APP.includes(`class="${s.target.slice(1)}"`),`${s.target} is on every page`);}
+  for(const page of Object.keys(PAGE_SCRIPTS)){
+    const steps=scriptFor(page).steps;
+    assert.deepEqual(steps.slice(0,2),INTRO,`${page} opens with the Warp Speed intro`);
+    assert.ok(APP.includes(`pageHeader('${steps[2].heading}'`),`${page}'s third line is about the page, at its title`);
+    assert.ok(PAGE_SCRIPTS[page].steps.every(s=>s.heading),'page steps name headings; only the intro uses a selector');
+  }
+});
+
 test('the Factory narration takes about two minutes and leaves the costs as it found them',()=>{
   const f=scriptFor('factory'),words=scriptWords(f);
-  assert.ok(words>=240&&words<=300,`${words} words read in about two minutes`);
-  assert.equal(f.steps[0].heading,'Factory');assert.equal(f.steps.at(-1).heading,'Factory','it starts and ends at the top');
+  assert.ok(words>=240&&words<=290,`${words} words read in about two minutes`);
+  assert.equal(f.steps[2].heading,'Factory');assert.equal(f.steps.at(-1).heading,'Factory','it starts and ends at the top');
   const press=f.steps.filter(s=>s.press);
   assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
   assert.match(APP,/data-do="factoryCosts" aria-pressed="\$\{money\}"/,'the pressed control carries aria-pressed');

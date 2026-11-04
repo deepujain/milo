@@ -11,6 +11,7 @@ const GAP_MS=450,LEAD_MS=900,TAIL_MS=1400,SCROLL_MS=900,TOP=88,CAP_MS=6*60e3,BPS
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 // Without a voice clip a line lasts as long as reading it aloud would, about 2.6 words a second.
 export const readMs=text=>Math.max(1800,Math.round(String(text).split(/\s+/).filter(Boolean).length/2.6*1000));
+export const locate=(step,doc=document)=>step?.target?doc.querySelector(step.target):step?.heading?findHeading(step.heading,doc):null;
 export function findHeading(text,doc=document){
  for(const h of doc.querySelectorAll('#main h1,#main h3'))if(h.textContent.trim()===text)return h.closest('section')||h.closest('.page-header,header')||h;
  return null;
@@ -35,7 +36,7 @@ export function createPageRecord({getPage,active,toast=()=>{}}){
  }
  function follow(){
   if(!run)return;
-  const el=run.heading?findHeading(run.heading):null,r=el?.getBoundingClientRect();
+  const el=locate(run.step),r=el?.getBoundingClientRect();
   ring.hidden=!r;
   if(r)Object.assign(ring.style,{left:`${r.left-8}px`,top:`${r.top-8}px`,width:`${r.width+16}px`,height:`${r.height+16}px`});
   run.raf=requestAnimationFrame(follow);
@@ -62,7 +63,7 @@ export function createPageRecord({getPage,active,toast=()=>{}}){
   const script=scriptFor(getPage());if(!script)return;
   if(!navigator.mediaDevices?.getDisplayMedia){toast('This browser cannot record the tab. Use a current Chrome or Edge.','error');return;}
   const ctx=new AudioContext();
-  run={ctx,out:ctx.createMediaStreamDestination(),stopped:false,recording:false,heading:null,pressed:[]};paint();
+  run={ctx,out:ctx.createMediaStreamDestination(),stopped:false,recording:false,step:null,pressed:[]};paint();
   const clips=await Promise.all(script.steps.map(s=>voice(ctx,s.say)));
   if(clips.some(c=>!c))toast('The local voice is not installed, so lines show as captions with no sound.','error');
   let stream;
@@ -83,14 +84,14 @@ export function createPageRecord({getPage,active,toast=()=>{}}){
    if(run.stopped)break;
    const want=step.press&&document.querySelector(step.press);
    if(want){want.click();run.pressed.push(step.press.replace(/\[aria-pressed="false"\]/,''));}
-   const el=await until(()=>findHeading(step.heading),want?6000:2500)?findHeading(step.heading):null;
-   run.heading=el?step.heading:null;
-   if(el)await glide(i===0?0:scrollY+el.getBoundingClientRect().top-TOP);
+   const el=await until(()=>locate(step),want?6000:2500)?locate(step):null;
+   run.step=el?step:null;
+   if(el&&!el.closest('.topbar'))await glide(scrollY+el.getBoundingClientRect().top-TOP);
    caption.textContent=step.say;caption.hidden=false;
    if(clips[i])await play(clips[i]);else await sleep(readMs(step.say));
    if(!run.stopped)await sleep(GAP_MS);
   }
-  caption.hidden=true;run.heading=null;ring.hidden=true;
+  caption.hidden=true;run.step=null;ring.hidden=true;
   for(const sel of run.pressed.reverse())document.querySelector(sel)?.click();
   if(!run.stopped){await glide(0);await sleep(TAIL_MS);}
   const took=recordingClock(rec.elapsed());
