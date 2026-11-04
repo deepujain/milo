@@ -171,7 +171,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
  const set=(k,v)=>{if(v)el.dataset[k]=v;else delete el.dataset[k];};
  const pose=p=>set('pose',p);
  function scene(){
-  const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return journeyScene()||homeScene();
+  const tl=doc.querySelector('.jl-tl[data-tl-id]'),view=tl?.querySelector('.jl-rg-scroll,.jl-tl-view');if(!view)return journeyScene()||homeScene()||factoryScene();
   const box=tl.getBoundingClientRect(),v=view.getBoundingClientRect();if(!onScreen(v))return null;
   const bars=[...view.querySelectorAll('.jl-tl-seg')].map(e=>{const r=barRect(e);return {el:e,key:barKey(e),left:r.left,right:r.right,top:r.top,width:r.width,open:e.classList.contains('open'),info:barInfo({text:e.querySelector('span')?.textContent||'',title:e.title||'',cls:e.className})};});
   const plats=platformsIn(bars,v,box),left=v.left-box.left+CAT_W/2,right=v.right-box.left-CAT_W/2;
@@ -205,6 +205,21 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   // The ground under the last row: what falls off the bottom cards lands and stays there, and the cat can go fetch it.
   const ground={l:v.left-box.left,r:v.right-box.left,y:v.bottom-box.top+6,key:'home:ground'};
   return {id:'home',view:grid,box,plats:[...shelves,...cards,ground],floor:entry+CAT_H,bottom:ground.y+CAT_H*2,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
+ }
+ /* On the Factory page the metric cards and the panels below them are its ledges, and the rows inside a card (insight,
+    legend, headline) are the steps it climbs to reach a card's top. Nothing there moves when it lands, so it never
+    shoves them. */
+ function factoryScene(){
+  const host=doc.querySelector('main.page-factory'),grid=host?.querySelector('.fx-grid');if(!grid)return null;
+  const box=host.getBoundingClientRect(),v=grid.getBoundingClientRect();if(!onScreen(v))return null;
+  const ledges=[...host.querySelectorAll('.fx-grid>.fx-card,.fx-page>section.panel,.fx-card :is(.fx-insight,.fx-gauge-foot,.fx-share,.fx-share-legend>*,.fx-head,.fx-legend)')].map((e,i)=>{const r=e.getBoundingClientRect();
+   return r.width>=60&&r.height>=14?{l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,key:`factory:ledge:${i}`}:null;}).filter(Boolean);
+  if(!ledges.length)return null;
+  const H=(win.innerHeight-box.top)*.7,seen=ledges.filter(p=>p.y<H),entry=Math.max(...(seen.length?seen:ledges).map(p=>p.y));
+  const shelves=[...host.querySelectorAll('.toolbar .segmented,.toolbar .button')].map((e,i)=>{const r=e.getBoundingClientRect();
+   return r.width>=40&&r.height>=20&&r.top>=box.top+4?{l:r.left-box.left,r:r.right-box.left,y:r.top-box.top,key:`factory:shelf:${i}`}:null;}).filter(Boolean);
+  const bottom=Math.max(...ledges.map(p=>p.y));
+  return {id:'factory',view:grid,box,plats:[...shelves,...ledges],floor:entry+CAT_H,bottom:bottom+CAT_H*2,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
  }
  /* Above the bars it climbs to the PR journey: up onto the boxes of the timeline's key, from there to each station's
     subtitle pill, then the top of the station's diamond, one hop at a time. Only stations over the timeline's view. */

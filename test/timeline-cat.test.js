@@ -128,6 +128,14 @@ test('it stands only on bars, explores bars, and scratches the glass facing you 
   assert.equal((CAT_SVG.match(/class="ct-bean"/g)||[]).length,2);
 });
 
+test('it comes out on the Factory page too, and what it says reads in the dark theme', () => {
+  const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(js,/journeyScene\(\)\|\|homeScene\(\)\|\|factoryScene\(\)/);
+  assert.match(js,/main\.page-factory/);assert.match(js,/id:'factory'/);assert.doesNotMatch(js,/factory:[^`]*perch:'pick'/,'nothing on the Factory page is shoved');
+  assert.doesNotMatch(css,/var\(--panel\b/,'no undefined surface variable');
+  assert.match(css,/\.tl-cat-say\{[^}]*background:var\(--surface,#fff\)/);assert.match(css,/\[data-theme="dark"\] \.tl-cat-say\{background:var\(--surface-3\)/);
+});
+
 test('it talks as the PR\'s author on the PR journey and as the reviewer on the PR Review Journey',()=>{
   assert.ok(REVIEW_JOKES.includes(catLine({work:'review',r:()=>0})),'a reviewer\'s joke');
   assert.ok(JOKES.includes(catLine({r:()=>0})),'an author\'s joke');
@@ -346,7 +354,7 @@ test('on the Projects page the first row of cards are its boxes and the toolbar 
 
 test('with no Agent Timeline it lives on the PR Review Journey, never the guide demo',()=>{
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(js,/view=tl\?\.querySelector\('\.jl-rg-scroll,\.jl-tl-view'\);if\(!view\)return journeyScene\(\)\|\|homeScene\(\);/,'a timeline stays its first home');
+  assert.match(js,/view=tl\?\.querySelector\('\.jl-rg-scroll,\.jl-tl-view'\);if\(!view\)return journeyScene\(\)\|\|homeScene\(\)\|\|factoryScene\(\);/,'a timeline stays its first home');
   assert.match(js,/const host=\[\.\.\.doc\.querySelectorAll\('\.rj\[data-rj\]'\)\]\.find\(e=>!\/\^guide-\/\.test\(e\.dataset\.rj\)&&e\.getClientRects\(\)\.length\),view=host\?\.querySelector\('\.jl-track'\);/);
   assert.match(js,/plats:\[\.\.\.perches\(box,v,left,right,host\),\.\.\.low\]/,'its perches are that journey\'s stations and ticket');
   assert.match(js,/low=picks\(box,floor,left,right,host,RJ_PICKS\)/,'and the review chips under it');
