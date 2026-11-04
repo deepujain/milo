@@ -6,7 +6,7 @@ import {STYLES,STYLE_NAMES,menuMarkup,nextFocus,openFocus,toggleLabel,normalizeS
 
 test('the cat style is called Kitty Cat', () => {assert.equal(STYLE_NAMES.game,'Kitty Cat');});
 import {batFrames} from '../public/halloween.js';
-import {planeFrames} from '../public/crayon.js';
+import {planeFrames} from 'playskin/crayon';
 
 const THEME_JS=readFileSync(new URL('../public/theme.js',import.meta.url),'utf8');
 
@@ -142,4 +142,17 @@ test('the brand mark keeps the class its beams and rings spin around',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/<svg class="brand-mark warpspeed /);
   assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
+});
+
+test('Crayon draws with playskin: the plane, sun and moon, crayon icon, ladybug and snail come from playskin/crayon',()=>{
+  const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
+  const html=read('public/index.html'),crayon=read('public/crayon.js'),css=read('public/crayon.css');
+  assert.equal(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports['playskin/crayon'],'/playskin/src/crayon.js');
+  assert.ok(html.indexOf('/playskin/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'playskin draws first, so Warp Speed decides where and when');
+  assert.match(crayon,/^import \{SNAIL_SVG,startCrayonPlane\} from 'playskin\/crayon';$/m);
+  assert.match(read('public/app.js'),/^import \{CRAYON_TOGGLE,PLANE_SVG,LADYBUG_SVG\} from 'playskin\/crayon';$/m);
+  assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'playskin\/crayon';$/m);
+  for(const own of [/export const (PLANE_SVG|LADYBUG_SVG|SNAIL_SVG|CRAYON_TOGGLE|CRAYON_ICON)/,/function planeFrames/,/\.animate\(/])assert.doesNotMatch(crayon,own,`${own} is playskin's`);
+  for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face'])assert.ok(!css.includes(`${drawn}{`),`${drawn} is drawn by playskin`);
+  assert.match(css,/\[data-style="crayon"\] :is\(\.cr-snail,\.cr-flyer\)\{display:block\}/,'the snail and plane show in Crayon only');
 });

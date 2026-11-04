@@ -1,6 +1,6 @@
 // The T button's page style menu: Normal, Crayon, Game or Record. The menu lives on <body>, outside #app, so the
 // frequent app re-renders never close it or steal its focus; only the T button is re-rendered, and it reads isOpen().
-import {CRAYON_ICON} from './crayon.js';
+import {CRAYON_ICON} from 'playskin/crayon';
 // Halloween is out of season: its art stays, but it is not offered and a saved choice reads as Normal.
 // Record looks like Normal and adds a Record button to every page that has a narration script.
 export const STYLES=['normal','crayon','game','record'];

@@ -81,7 +81,7 @@ test('its lines are read by the local neural voice, one worker kept loaded, each
 });
 
 test('no toy turns on its own: its rolling layer uses no class the page animates',()=>{
-  const css=['styles.css','crayon.css','halloween.css'].map(f=>readFileSync(new URL(`../public/${f}`,import.meta.url),'utf8')).join('\n');
+  const css=['public/styles.css','public/crayon.css','public/halloween.css','node_modules/playskin/themes/crayon.css'].map(f=>readFileSync(new URL(`../${f}`,import.meta.url),'utf8')).join('\n');
   const animated=new Set([...css.matchAll(/(?:^|[}\s,])\.([\w-]+)\{[^}]*\banimation:/gm)].map(m=>m[1]));
   for(const [kind,svg] of Object.entries(TOY_SVG))for(const [,cls] of svg.matchAll(/class="([^"]+)"/g))for(const c of cls.split(/\s+/))
     assert.ok(!animated.has(c),`${kind} uses .${c}, which the page animates`);
@@ -92,7 +92,7 @@ test('the cat is playskin Whiskers, loaded through the import map, out in the Ga
   const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
   assert.equal(map['playskin/whiskers'],'/playskin/src/whiskers/index.js');assert.equal(map['playskin/whiskers/physics'],'/playskin/src/whiskers/cat-physics.js');assert.equal(map['playskin/record'],'/playskin/src/record.js');
   assert.ok(html.indexOf('type="importmap"')<html.indexOf('type="module"'),'the map comes before any module');
-  assert.match(html,/<link rel="stylesheet" href="\/playskin\/themes\/whiskers\.css"><link rel="stylesheet" href="\/styles\.css">/,'Whiskers first, so Warp Speed colours and its own cat tweaks win');
+  assert.match(html,/<link rel="stylesheet" href="\/playskin\/themes\/whiskers\.css"><link rel="stylesheet" href="\/playskin\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'playskin first, so Warp Speed colours and its own cat tweaks win');
   assert.match(app,/Promise\.all\(\[import\('playskin\/whiskers'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
   assert.match(app,/import\('playskin\/record'\)\.then\(/);
   assert.match(server,/'\/cat-scenes\.js':'cat-scenes\.js'/);

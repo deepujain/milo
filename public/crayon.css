@@ -165,53 +165,22 @@
 [data-theme="dark"] .cr-cloud path{fill:#ffffff1a;stroke:#f4f1e680}
 .cr-cloud.c1{left:22%}
 .cr-cloud.c2{left:58%;top:-46px;width:52px;height:26px;opacity:.45}
-/* The light and dark button is the sun or the moon, a little larger than the other icons. */
+/* The light and dark button wears playskin's sun or moon, a little larger than the other icons. */
 .cr-toggle{display:none}
 [data-style="crayon"] .theme-toggle :is(.theme-sun,.theme-moon){display:none}
-[data-style="crayon"] .cr-toggle{display:block;position:relative;width:30px;height:30px}
-.cr-toggle svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+[data-style="crayon"] .cr-toggle{display:block}
 @media (prefers-reduced-motion:no-preference){[data-style="crayon"] .theme-toggle:hover .cr-toggle{animation:cr-jiggle .5s ease-in-out}}
-.cr-rays path{stroke:#f4a261;stroke-width:3.2;stroke-linecap:round}
-.cr-rays{transform-origin:32px 32px}
-.cr-sun-face{fill:#ffd60a;stroke:#e07a00;stroke-width:1.8}
-.cr-eye{fill:#2b2118}
-.cr-smile{fill:none;stroke:#2b2118;stroke-width:1.8;stroke-linecap:round}
-.cr-cheek{fill:#ff8fa3;opacity:.7}
-.cr-moon{display:none}
-.cr-moon-face{fill:#fff3c4;stroke:#f4f1e6;stroke-width:1.4}
-.cr-stars path{fill:#ffd166}
-[data-theme="dark"] .cr-sun{display:none}
-[data-theme="dark"] .cr-moon{display:block}
 @media (prefers-reduced-motion:no-preference){
  [data-style="crayon"] .cr-flag{animation:cr-flutter 2.8s ease-in-out calc(var(--i) * -.7s) infinite alternate}
- [data-style="crayon"] .cr-rays{animation:cr-spin 40s linear infinite}
  [data-style="crayon"] .cr-cloud.c1{animation:cr-drift 70s linear -20s infinite}
  [data-style="crayon"] .cr-cloud.c2{animation:cr-drift 95s linear -60s infinite}
- [data-style="crayon"] .cr-stars path{animation:cr-twinkle 2.4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
- [data-style="crayon"] .cr-stars path+path{animation-delay:-1.2s}
 }
 @keyframes cr-flutter{from{rotate:-5deg}to{rotate:5deg}}
-@keyframes cr-spin{to{rotate:360deg}}
 @keyframes cr-drift{from{translate:-40vw 0}to{translate:60vw 0}}
-@keyframes cr-twinkle{from{scale:.75;opacity:.6}to{scale:1.1;opacity:1}}
 
-/* The snail: crawls along the bottom of the page, very slowly, and turns around at the edge. */
-[data-style="crayon"] .cr-snail{display:block;position:fixed;left:0;bottom:6px;z-index:5;width:46px;height:29px;pointer-events:none;animation:cr-crawl 160s linear infinite}
-.cr-snail svg{display:block;width:100%;height:100%;overflow:visible}
-.sn-body{fill:#c3e88d;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
-.sn-horn{fill:none;stroke:#2b2118;stroke-width:1.4;stroke-linecap:round}
-.sn-tip{fill:#2b2118}
-.sn-shell{fill:#f4a261;stroke:#2b2118;stroke-width:1.5}
-.sn-swirl{fill:none;stroke:#9a3412;stroke-width:1.6;stroke-linecap:round}
-[data-theme="dark"] .cr-snail{filter:drop-shadow(0 0 1px #f4f1e699)}
-@keyframes cr-crawl{0%{translate:-50px 0;scale:1 1}49.9%{translate:calc(100vw + 10px) 0;scale:1 1}50%{translate:calc(100vw + 10px) 0;scale:-1 1}99.9%{translate:-50px 0;scale:-1 1}100%{translate:-50px 0;scale:1 1}}
-
-/* The paper plane crayon.js flies off the brand. */
-[data-style="crayon"] .cr-flyer{display:block;position:fixed;left:0;top:0;z-index:40;width:40px;height:25px;margin:-12.5px 0 0 -20px;pointer-events:none;opacity:0}
-:is(.cr-flyer,.jl-plane) svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(1px 2px 0 #2b211833)}
-.pl-wing{fill:#fff;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
-.pl-under{fill:#cfe3ff;stroke:#2b2118;stroke-width:1.4;stroke-linejoin:round}
-.pl-fold{fill:none;stroke:#2b2118;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+/* playskin's snail crawls along the bottom of the page and its paper plane flies off the brand, in Crayon only. */
+[data-style="crayon"] :is(.cr-snail,.cr-flyer){display:block}
+.jl-plane svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(1px 2px 0 #2b211833)}
 @media (prefers-reduced-motion:reduce){[data-style="crayon"] :is(.cr-flyer,.cr-snail){display:none}}
 
 /* Live journey: the orb is a paper plane, the stations are crayon blobs and every lane gets a ladybug. */
@@ -239,12 +208,6 @@
 [data-style="crayon"] .jl-lane-bug{display:block;position:absolute;left:-11px;top:-11px;width:22px;height:22px;transform:rotate(90deg)}
 [data-style="crayon"] .jl-island.flip .jl-lane-bug{transform:rotate(-90deg)}
 [data-style="crayon"] .jl-lane-bug svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(1px 1px 0 #2b211840)}
-.lb-legs path{fill:none;stroke:#2b2118;stroke-width:1.3;stroke-linecap:round}
-.lb-head{fill:#2b2118}
-.lb-shell{fill:#e63946;stroke:#2b2118;stroke-width:1.4}
-.lb-seam{stroke:#2b2118;stroke-width:1.2}
-.lb-spots circle{fill:#2b2118}
-.lb-eye{fill:#fff}
 /* CodeRabbit's lane keeps its bunny, drawn in white crayon with a pink tail. */
 [data-style="crayon"] .jl-lane-dot:has(.jl-lane-rabbit) .jl-lane-bug{display:none}
 [data-style="crayon"] .jl-lane-rabbit{display:block;position:absolute;left:-15px;top:-17px;width:30px;height:20px;color:#fffdf7;filter:drop-shadow(0 0 .6px #2b2118) drop-shadow(0 0 .6px #2b2118) drop-shadow(1px 1px 0 #2b211840)}
