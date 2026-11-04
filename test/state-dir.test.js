@@ -1,14 +1,16 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {stateDir,legacyEnv,currentName} from '../lib/state-dir.js';
 
-test('an install from before the rename keeps its .kokoro folder until a .warpspeed one exists',()=>{
+test('an install from before the rename keeps its .kokoro state until a .warpspeed one holds state',()=>{
  const root=mkdtempSync(join(tmpdir(),'ws-state-'));
  assert.equal(stateDir(root),join(root,'.warpspeed'));
  mkdirSync(join(root,'.kokoro'));assert.equal(stateDir(root),join(root,'.kokoro'));
- mkdirSync(join(root,'.warpspeed'));assert.equal(stateDir(root),join(root,'.warpspeed'));
+ writeFileSync(join(root,'.kokoro','state.json'),'{}');
+ mkdirSync(join(root,'.warpspeed','scratch'),{recursive:true});assert.equal(stateDir(root),join(root,'.kokoro'),'a stray .warpspeed folder does not swap in an empty state');
+ writeFileSync(join(root,'.warpspeed','state.json'),'{}');assert.equal(stateDir(root),join(root,'.warpspeed'));
 });
 
 test('KOKORO_ settings are read as WARPSPEED_ ones unless the new one is set',()=>{
