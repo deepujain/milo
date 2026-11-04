@@ -4,8 +4,9 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {runContext} from './lib/run-context.js';
-import {prSpend,spendFor} from './lib/cost.js';
+import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory} from './lib/factory.js';
+import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
@@ -1616,6 +1617,17 @@ const server = http.createServer(async(req,res)=>{
       const f=await loadFactory(root,prProject(pr)?.id);
       return json(res,200,{...await prSpend(pr,store.state.runs,f.config.prices),prices:f.config.prices,factoryErrors:f.errors});
     }
+    if(url.pathname==='/api/factory/metrics' && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      const days=Math.min(180,Math.max(1,Number(url.searchParams.get('days'))||28));
+      const repos=project?[project.repo.toLowerCase()]:null,f=await loadFactory(root,project?.id||'');
+      const inWindow=store.state.prs.filter(pr=>!repos||repos.includes(pr.repo.toLowerCase()));
+      await backfillSpend(inWindow,days);
+      const spend=new Map(inWindow.map(pr=>{const rs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id)&&r.agentStartedAt&&r.status!=='running');const usd=rs.map(r=>recordUSD(r.spend,f.config.prices));
+        return [pr.id,{usd:usd.some(v=>v!=null)?Math.round(usd.reduce((s,v)=>s+(v||0),0)*100)/100:null,unmeasured:usd.filter(v=>v==null).length}];}));
+      const reverted=new Set();for(const repo of new Set(inWindow.map(p=>p.repo)))for(const k of await repoReverts(repo,inWindow))reverted.add(k);
+      return json(res,200,factoryMetrics({prs:store.state.prs,runs:store.state.runs,repos,days,reverted,spend}));
+    }
     if(url.pathname==='/api/factory' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||'');
       return json(res,200,{...f,sources:f.sources.map(s=>s.slice(root.length+1))});
@@ -2025,8 +2037,27 @@ async function backfillRepairSizes(){
 }
 function archive(run){
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
+  if(run.agentStartedAt&&run.spend?.v!==2){run.spend=await spendRecord(run);store.save();}
   const pr=run.intent==='self-improve'&&store.state.prs.find(p=>(run.prIds||[]).includes(p.id));
   if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();}).catch(()=>{});
+}
+/* Each finished run's spend is read once from its session log and kept on the run. Older runs are measured on demand,
+   a few per request and one at a time, so opening the Factory page never reads every session log at once. */
+const SPEND_BATCH=25;
+async function backfillSpend(prs,days){
+ const from=Date.now()-days*864e5,ids=new Set(prs.map(p=>p.id));let n=0;
+ for(const run of store.state.runs){
+  if(n>=SPEND_BATCH)break;
+  if(run.spend?.v===2||run.status==='running'||!run.agentStartedAt||Date.parse(run.startedAt)<from||!(run.prIds||[]).some(id=>ids.has(id)))continue;
+  run.spend=await spendRecord(run);n++;
+ }
+ if(n)store.save();
+}
+const revertCache=new Map();
+async function repoReverts(repo,prs){
+ const hit=revertCache.get(repo);if(hit&&Date.now()-hit.at<3600000)return revertedFrom(hit.items,prs);
+ let items=[];try{items=JSON.parse(await gh(['api','-X','GET','search/issues','-f',`q=repo:${repo} is:pr is:merged in:title revert`,'-f','per_page=100'])).items||[];}catch{return hit?revertedFrom(hit.items,prs):new Set();}
+ revertCache.set(repo,{at:Date.now(),items});return revertedFrom(items,prs);
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
 server.listen(port,'127.0.0.1',()=>{ console.log(`Kokoro is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.KOKORO_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });

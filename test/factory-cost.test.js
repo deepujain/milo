@@ -54,3 +54,11 @@ test('a run\'s spend splits by Goal round, each running to the next round\'s sta
  assert.equal(s.usd,4);assert.equal(s.opening.usd,1);assert.deepEqual(s.rounds.map(r=>r.usd),[2,1]);assert.equal(s.estimate,true);
  assert.equal(runSpend({id:'c',agent:'cursor'},null,{}).measured,false);
 });
+
+test('runs that resume one session log each count only their own time in it',()=>{
+ const u=sessionUsage([ctx('2026-11-03T10:00:00Z','m','high'),tc('2026-11-03T10:05:00Z',1e6,0,0),tc('2026-11-03T12:05:00Z',4e6,0,0)].join('\n'));
+ const price={'*':{input:1,cachedInput:0,output:0}};
+ const first=runSpend({id:'a',agentStartedAt:'2026-11-03T10:00:00Z',finishedAt:'2026-11-03T11:00:00Z'},u,price);
+ const second=runSpend({id:'b',agentStartedAt:'2026-11-03T12:00:00Z',finishedAt:'2026-11-03T13:00:00Z',goal:{rounds:[{round:1,at:'2026-11-03T12:01:00Z'}]}},u,price);
+ assert.equal(first.usd,1);assert.equal(second.usd,3);assert.equal(second.rounds[0].usd,3);assert.equal(second.opening.usd,0);
+});

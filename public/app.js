@@ -29,6 +29,7 @@ const ICONS={
  pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/>',
  merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+ factory:'<path d="M2 20V9l6 4V9l6 4V4h8v16z"/><path d="M6 17h2"/><path d="M12 17h2"/><path d="M18 17h0"/>',
  commit:'<circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/>',
  compass:'<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
@@ -244,7 +245,7 @@ const ui={
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
- activityFilter:'all',activityLimit:25,
+ activityFilter:'all',activityLimit:25,factoryDays:28,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
 };
@@ -417,7 +418,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 /* ───────────────────────── Routing ───────────────────────── */
 
-const PAGES=['projects','workspace','prs','activity','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','factory','skills','guide','settings'];
 function readRoute(){
  const q=new URLSearchParams(location.search),repo=q.get('project');
  const [name,branch]=String(repo||'').split('@');
@@ -489,7 +490,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','factory','Factory']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -520,6 +521,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
+  case 'factory':return factoryPage();
   case 'skills':return skillsPage();
   case 'guide':return guidePage();
   case 'settings':return settingsPage();
@@ -2976,6 +2978,40 @@ function activityPage(){
   <section class="timeline">${hiddenNote}${timeline||emptyState('activity',ui.activityFilter==='all'?'No runs yet':'Nothing here','Runs you start from a Workspace appear here with their reports.',ui.activityFilter==='all'?'<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>':'')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
   <aside class="panel feed"><header class="panel-head"><h3>GitHub updates</h3><span class="live-label"><i></i>Live</span></header>${events.length?`<ol class="feed-list">${events.map(ev=>`<li class="feed-${esc(ev.type)}">${gemDot(ev.type==='merged'?'green':ev.type==='error'?'red':ev.type==='agent'?'purple':'muted')}<div><p>${esc(ev.message)}</p><time title="${esc(exactTime(ev.at))}">${relative(ev.at)}</time></div></li>`).join('')}</ol>`:'<p class="hint pad">Syncs, merges and new commits appear here.</p>'}</aside>
  </div>`;
+}
+/* ───────────────────────── Factory ───────────────────────── */
+/* How the factory itself is doing across PRs, read from its own run records: time and agent rounds to ready for review,
+   how often someone had to start a PR again, reverts and spend, plus the factory file that sets its rules. */
+const factoryCache=new Map();
+function factoryData(path){
+ const c=factoryCache.get(path);
+ if(!c?.loading&&(!c||Date.now()-c.at>120000)){
+  factoryCache.set(path,{...c,loading:true});
+  api(path).then(data=>{factoryCache.set(path,{data,at:Date.now()});render();},error=>{factoryCache.set(path,{error:String(error?.message||error),at:Date.now()});render();});
+ }
+ return factoryCache.get(path);
+}
+const hours=h=>h==null?'–':h<48?`${h}h`:`${Math.round(h/24)}d`;
+function factoryTile(label,value,note=''){return `<div class="fx-tile"><small>${esc(label)}</small><strong>${esc(value)}</strong>${note?`<span>${esc(note)}</span>`:''}</div>`;}
+function factoryPage(){
+ if(!loaded)return loadingBlock('Loading the factory…');
+ const p=project(),q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
+ const head=pageHeader('Factory','How Kokoro carries PRs to ready for review: speed, rounds, restarts, reverts and spend.',projectSelect('factory-project'));
+ const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
+ if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
+ const {totals:t,weeks,prs}=m.data;
+ const tiles=[factoryTile('PRs worked',t.prs),factoryTile('Ready for review',t.ready,t.prs?`${Math.round(100*t.ready/t.prs)}%`:''),factoryTile('Merged',t.merged),
+  factoryTile('Median time to ready',hours(t.medianHoursToRfr)),factoryTile('Median agent rounds to ready',t.medianRoundsToRfr??'–'),factoryTile('Runs started per PR',t.touchesPerPR??'–','Each one a start or restart'),
+  factoryTile('Reverted',t.revertRate==null?'–':`${t.revertRate}%`,`${t.reverted} of ${t.merged} merged`),factoryTile('Spend',usd(t.usd),t.pricedPRs?`${usd(t.usdPerPR)} per priced PR`:'Measuring runs…')].join('');
+ const maxRounds=Math.max(1,...weeks.map(w=>w.rounds));
+ const weekRows=weeks.map(w=>`<tr><th scope="row">${esc(w.week)}</th><td>${w.prs}</td><td>${w.ready}</td><td>${w.merged}</td><td>${hours(w.medianHoursToRfr)}</td><td><span class="fx-bar" style="--w:${Math.round(100*w.rounds/maxRounds)}%"></span>${w.rounds}</td><td>${w.usd?usd(w.usd):'–'}</td></tr>`).join('');
+ const prRows=prs.map(x=>`<tr><th scope="row"><a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a> <span class="fx-title">${esc(x.title)}</span></th><td>${esc(x.state==='MERGED'?'Merged':x.state==='CLOSED'?'Closed':x.rfrAt?'Ready':'Open')}${x.reverted?' · reverted':''}</td><td>${hours(x.hoursToRfr)}</td><td>${x.roundsToRfr??'–'}</td><td>${x.agentRounds}</td><td>${x.kokoroSteps}</td><td>${x.touches}</td><td>${x.usd!=null?usd(x.usd):'–'}</td></tr>`).join('');
+ const cfg=f?.data;
+ const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
+ return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
+ <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
+ <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
+ ${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
@@ -6363,6 +6399,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Kokoro reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
+ factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
