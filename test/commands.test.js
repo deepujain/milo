@@ -127,7 +127,7 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const prReady=pr=>pr\?\.state==='OPEN'&&!pr\.isDraft&&pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\?\.state==='handoff'/);
-  assert.match(app,/if\(prReady\(pr\)&&state\.capabilities\?\.beforeAfter&&[^\n]*return \{kind:'testing'/,'a ready PR that already has a reviewer still gets Start testing');
+  assert.match(app,/if\(prReady\(pr\)&&state\.capabilities\?\.beforeAfter\)return \{kind:'testing'/,'a ready PR that already has a reviewer still gets Start testing');
   assert.match(app,/const main=a\.kind==='testing'\?testBtn:/);
   assert.match(app,/function livePick\(e,on,attrs\)\{const s=prReady\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'a ready PR chip says Passed, not the station it stopped at');
   assert.match(app,/key=f=>f\.name\.replace\(\/-\(before\|after\)\(\?=\[-\.\]\)\/,''\)/,'the Testing window pairs each before picture with its after picture');

@@ -1628,8 +1628,8 @@ function liveAct(entry){
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
- // A reviewer is already asked, so the one step left here is the before and after test, until its result is saved.
- if(prReady(pr)&&state.capabilities?.beforeAfter&&(evidenceRun(pr)||!(t=>t?.images?.length||t?.comment)(testingFor(pr))))return {kind:'testing',why:f.caption,head:'is ready for review'};
+ // A reviewer is already asked, so the step left here is the before and after test, or running it again.
+ if(prReady(pr)&&state.capabilities?.beforeAfter)return {kind:'testing',why:f.caption,head:'is ready for review'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
  if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
