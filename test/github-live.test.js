@@ -36,10 +36,12 @@ test('the same query reads requested reviewers and check links', ()=>{
     reviewRequests:{nodes:[{requestedReviewer:{__typename:'Team',name:'NAT-developers',slug:'NVIDIA/nat-developers'}},{requestedReviewer:{__typename:'User',login:'octo'}},{requestedReviewer:null}]},
     commits:{nodes:[{commit:{statusCheckRollup:{contexts:{nodes:[
       {__typename:'StatusContext',context:'Label Checker',state:'FAILURE',targetUrl:'https://docs.example/label'},
-      {__typename:'CheckRun',name:'DCO',status:'COMPLETED',conclusion:'SUCCESS',detailsUrl:'https://dco.example',startedAt:'2026-09-30T04:25:42Z',checkSuite:{workflowRun:{workflow:{name:'CI'}}}}]}}}}]}}}};
+      {__typename:'CheckRun',name:'DCO',status:'COMPLETED',conclusion:'SUCCESS',detailsUrl:'https://dco.example',startedAt:'2026-09-30T04:25:42Z',checkSuite:{workflowRun:{workflow:{name:'CI'}}}},
+      {__typename:'CheckRun',name:'CodeRabbit',status:'COMPLETED',conclusion:'SKIPPED',title:'No files to review',detailsUrl:'https://cr.example'}]}}}}]}}}};
   const got=parseLiveStatus([pr(1)],data).get('id1');
   assert.deepEqual(got.reviewRequests,[{__typename:'Team',name:'NAT-developers',slug:'NVIDIA/nat-developers'},{__typename:'User',login:'octo'}]);
-  assert.deepEqual(got.statusCheckRollup.map(c=>[c.context||c.name,c.targetUrl??c.detailsUrl]),[['Label Checker','https://docs.example/label'],['DCO','https://dco.example']]);
+  assert.deepEqual(got.statusCheckRollup.map(c=>[c.context||c.name,c.targetUrl??c.detailsUrl]),[['Label Checker','https://docs.example/label'],['DCO','https://dco.example'],['CodeRabbit','https://cr.example']]);
+  assert.equal(got.statusCheckRollup[2].title,'No files to review','the check title reaches readiness');assert.equal('title' in got.statusCheckRollup[1],false);
   assert.deepEqual([got.statusCheckRollup[1].workflowName,got.statusCheckRollup[1].startedAt],['CI','2026-09-30T04:25:42Z'],'duplicate runs on one head stay distinguishable');
   assert.equal('reviewRequests' in parseLiveStatus([pr(1)],{p0:node()}).get('id1'),false,'absent field leaves saved reviewers alone');
 });
