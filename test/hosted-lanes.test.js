@@ -217,7 +217,7 @@ test('each project shows only the stations its PRs pass through',async()=>{
   assert.match(app,/if\(p\.images===false\|\|!has\(r=>IMAGE_ROWS\.includes\(r\.id\)\)\)out\.add\(JS\.images\);/);
   assert.match(app,/if\(!has\(r=>r\.id==='dispatch'\|\|r\.id==='checks:e2e'\)\)out\.add\(JS\.e2e\);/);
   assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(compact\?project:project\|\|\(entry&&!entry\.issue\?projectOf\(entry\.pr\):null\)\):\[\]\)\]\);/,'the single-PR journey too, not only the compact one');
-  assert.match(app,/\$\{parShown\(\)\.length<2\?'':`<i class="jl-par"/,'no run-together frame around one station');
+  assert.match(app,/const g=ids\.filter\(i=>!jlHidden\.has\(i\)\);return g\.length<2\?'':`<i class="jl-par"/,'no run-together frame around one station');
   assert.match(app,/TL_ROWS\.filter\(\(\[i,k\]\)=>k!=='ready'&&\(k==='agent'\|\|!jlHidden\.has\(i\)\)\)/,'the timeline key lists only shown stations');
 });
 

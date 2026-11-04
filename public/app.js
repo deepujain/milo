@@ -3322,8 +3322,11 @@ const JOURNEY_MODES={
 /* Every station failure reads the same: "<Station> failed - <what>. Next: <step>." Next is left out when there is none. */
 const failLine=(station,what,next='')=>`${station} failed - ${String(what).replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}.${next?` Next: ${next}.`:''}`;
 const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
-// A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit and the qualification that waits for it.
+// A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit, beside which the dispatched E2E runs.
 const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,queue:10,main:11},PARALLEL=[JS.ci,JS.images];
+// The stations drawn in one box because they run at once: a push starts CI and Images, and the dispatched E2E runs beside
+// CodeRabbit's review instead of waiting for it.
+const JL_GROUPS=[[PARALLEL,n=>`A push starts ${n} at the same time.`],[[JS.rabbit,JS.e2e],n=>`${n} run at the same time: E2E is dispatched without waiting for CodeRabbit.`]];
 const JL_LAST=JOURNEY_STATIONS.length-1,JL_SPAN=JL_LAST+1,JL_SELF=JL_SPAN,JL_STEP=100/JL_SPAN;
 /* A station a project does not use (no Advisor on its branch, say) is left off its journey, and the others spread over
    the track. Positions are station numbers, fractional while the orb flies; jlFrac turns one into a share of the track. */
@@ -5439,7 +5442,7 @@ function jlTrack({key,arcs,at,chain=false}){
    </svg>
    <svg class="jl-sky jl-orbits" viewBox="0 0 1000 ${H}" aria-hidden="true">${arcs.map(([a,b],idx)=>`<path class="jl-orbit" data-arc="${a}-${b}" data-idx="${idx}" d="${jlArcPath(a,b,idx,{W:1000,r:27,Y,k})}"/>`).join('')}</svg>
    ${arcs.map(([a,b])=>`<i class="jl-arrow" data-arc="${a}-${b}" style="left:${jlFrac(a)*100}%;top:${Y-27}px" aria-hidden="true"></i>`).join('')}
-   ${parShown().length<2?'':`<i class="jl-par" style="left:calc(${stationX(parShown()[0])} - 54px);width:calc(${(jlFrac(parShown().at(-1))-jlFrac(parShown()[0]))*100}% + 108px);top:${Y-44}px" title="A push starts ${nameList(parShown().map(i=>JOURNEY_STATIONS[i][1]))} at the same time." aria-hidden="true"><b>run together</b></i>`}
+   ${JL_GROUPS.map(([ids,why])=>{const g=ids.filter(i=>!jlHidden.has(i));return g.length<2?'':`<i class="jl-par" style="left:calc(${stationX(g[0])} - 54px);width:calc(${(jlFrac(g.at(-1))-jlFrac(g[0]))*100}% + 108px);top:${Y-44}px" title="${esc(why(nameList(g.map(i=>JOURNEY_STATIONS[i][1]))))}" aria-hidden="true"><b>run together</b></i>`;}).join('')}
    <svg class="jl-sky jl-forks" viewBox="0 0 1000 ${H}" aria-hidden="true"><path class="jl-fork" d=""/></svg>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
    <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>

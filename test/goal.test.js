@@ -344,6 +344,16 @@ test('a review gate that crashed is rerun by Repair once without an agent round,
  assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed again on abc1234 after Warp Speed reran/);
 });
 
+test('the dispatched E2E runs beside CodeRabbit: a pending review does not hold the dispatch, but it is waited for before ready',()=>{
+ const now=Date.parse('2026-10-18T11:00:00Z'),rabbit={__typename:'StatusContext',context:'CodeRabbit',state:'PENDING'};
+ const reviewing=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'},rabbit]);
+ assert.equal(goalDecision({entry:ready,pr:reviewing,round:1,now,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234');
+ const passed={state:'passed',members:[{name:'E2E',state:'passed'}]};
+ assert.match(goalDecision({entry:ready,pr:reviewing,round:1,now,e2e:passed,canDispatch:true}).reason,/^Waiting for CodeRabbit on abc1234/);
+ const unit=pr([{...run('unit','PENDING'),status:'IN_PROGRESS'},rabbit]);
+ assert.notEqual(goalDecision({entry:ready,pr:unit,round:1,now,e2e:{state:'pending',members:[]},canDispatch:true}).signature,'dispatch E2E on abc1234','other checks still hold it');
+});
+
 test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor is rerun whole, then repaired, and it never ends at ready',()=>{
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),now=Date.parse('2026-10-18T11:00:00Z');
  const asks=[{name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://github.com/o/r/actions/runs/9',updatedAt:'2026-10-18T10:20:00Z',blockers:{count:0,areas:[],e2e:{count:2,areas:['operability-recovery','verification-mistake-proofing']}}}];

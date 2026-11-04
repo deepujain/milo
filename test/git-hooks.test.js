@@ -54,7 +54,8 @@ test('Commit and Push stations carry the hooks git runs at each, with no PR stat
   assert.doesNotMatch(app,/jl-pr-flag/,'there is no PR opened marker');
   assert.match(app,/ if\(landed\(pr\)\|\|s\.merged\)return \{\.\.\.base,station:JS\.main/,'a maintainer-landed close reaches Land in Live');
   assert.match(app,/if\(pr\.state!=='CLOSED'\|\|landed\(pr\)\|\|/,'and is not listed as closed without merging');
-  assert.match(app,/<i class="jl-par" style="left:calc\(\$\{stationX\(parShown\(\)\[0\]\)\}/,'CI, Images and CodeRabbit, as far as the project uses them, sit in one bracket that says they run together');
+  assert.match(app,/<i class="jl-par" style="left:calc\(\$\{stationX\(g\[0\]\)\}/,'stations that run at once, as far as the project uses them, sit in one bracket that says they run together');
+  assert.match(app,/const JL_GROUPS=\[\[PARALLEL,[^\]]*\],\[\[JS\.rabbit,JS\.e2e\]/,'CI with Images, and CodeRabbit with the dispatched E2E');
   assert.match(app,/if\(!forked&&p\.u\*JL_SPAN>=JS\.push\)\{forked=true;jlFork\(/,'leaving Push fans sparks out to all three at once');
   assert.match(app,/const arcs=isLive\?\[\]:m\.arcs;/,'Live draws no arrows back to Repair; the demos keep theirs');
   assert.doesNotMatch(app,/\['pr','PR','pushed'\]/,'there is no PR station');

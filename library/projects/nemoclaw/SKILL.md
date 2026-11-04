@@ -345,11 +345,15 @@ review: CodeRabbit (`.coderabbit.yaml` sets `drafts: false`), self-hosted E2E
 qualification (`.github/copy-pr-bot.yaml` sets `auto_sync_draft: false`) and the
 governance workflows that list `ready_for_review`. Promotion also lets GitHub
 request the code owners. Collect those results for Gate B before calling the PR
-ready for human review. Dispatched E2E comes last: once Gate B is green on a
+ready for human review. Dispatched E2E runs beside CodeRabbit, not after it: once
+`CI / Pull Request`, managed images and the PR Review Advisor are green on a
 ready PR whose source branch is in `NVIDIA/NemoClaw`, a Goal dispatches the
 selected suites for that exact head with the repository's
-`nemoclaw-maintainer-e2e` manual PR procedure, waits for the run and repairs a
-PR-caused failure. Staging Launchable jobs stay out unless separately authorized.
+`nemoclaw-maintainer-e2e` manual PR procedure without waiting for CodeRabbit,
+waits for the run and repairs a PR-caused failure. Only a CodeRabbit finding that
+blocks and changes code starts a new round, and that round's head gets its own
+dispatch; minor findings are advice and never re-run E2E. Staging Launchable jobs
+stay out unless separately authorized.
 
 Local review: `tools/pr-review-advisor/specialists/*.md` on the base. These are
 the PR Review Advisor's specialist rules. In a Goal, the agent commits each
