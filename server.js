@@ -7,6 +7,7 @@ import {runContext} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory} from './lib/factory.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
+import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
 import {archiveRun,learningFile,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
@@ -896,7 +897,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.selfImprove){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),projects=store.state.projects,dir=await writePRRecord(pr,{dataDir,projects});
     const tl=await writeTimeline(dir,pr,gh).catch(e=>({error:e.message})),rollup=learningFile(dataDir,pr,projects);
     run.selfTimeline=tl.ledger?{ledger:tl.ledger,...(tl.context&&{context:tl.context}),...(tl.note&&{note:tl.note})}:{error:tl.error};store.save();
-    prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});}
+    prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});
+    const judge=(await loadFactory(root,prProject(pr)?.id||'')).config.scorers.judge,week=Date.now()-7*864e5;
+    if(judgeSampled(judge,pr.id,store.state.runs.filter(r=>r.judgeAsked&&Date.parse(r.startedAt)>=week).length)){run.judgeAsked=true;store.save();prompt+=JUDGE_BRIEF;}}
    if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes);}
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
@@ -1628,6 +1631,15 @@ const server = http.createServer(async(req,res)=>{
       const reverted=new Set();for(const repo of new Set(inWindow.map(p=>p.repo)))for(const k of await repoReverts(repo,inWindow))reverted.add(k);
       return json(res,200,factoryMetrics({prs:store.state.prs,runs:store.state.runs,repos,days,reverted,spend}));
     }
+    if(url.pathname==='/api/factory/scores' && req.method==='GET'){
+      const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
+      const days=Math.min(180,Math.max(1,Number(url.searchParams.get('days'))||28)),from=Date.now()-days*864e5,f=await loadFactory(root,project?.id||'');
+      const ids=new Set(store.state.prs.filter(pr=>!project||pr.repo.toLowerCase()===project.repo.toLowerCase()).map(pr=>pr.id));
+      const runs=store.state.runs.filter(r=>r.goal&&Date.parse(r.startedAt)>=from&&(r.prIds||[]).some(id=>ids.has(id)));
+      const out=scoreRuns(runs,{rules:f.config.scorers.rules,usd:r=>recordUSD(r.spend,f.config.prices)});
+      const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
+      return json(res,200,{...out,days,judge:f.config.scorers.judge,runs:out.runs.slice(0,60).map(s=>({...s,prs:s.prIds.map(id=>num.get(id)).filter(Boolean)}))});
+    }
     if(url.pathname==='/api/factory' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||'');
       return json(res,200,{...f,sources:f.sources.map(s=>s.slice(root.length+1))});
@@ -2038,6 +2050,9 @@ async function backfillRepairSizes(){
 function archive(run){
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(run.agentStartedAt&&run.spend?.v!==2){run.spend=await spendRecord(run);store.save();}
+  if(run.judgeAsked&&!run.judged){const j=parseJudge(runReportText(run)||run.output);run.judged=j?j.rounds.length:0;
+   if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
+   store.save();}
   const pr=run.intent==='self-improve'&&store.state.prs.find(p=>(run.prIds||[]).includes(p.id));
   if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();}).catch(()=>{});
 }

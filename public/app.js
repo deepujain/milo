@@ -3006,12 +3006,18 @@ function factoryPage(){
  const maxRounds=Math.max(1,...weeks.map(w=>w.rounds));
  const weekRows=weeks.map(w=>`<tr><th scope="row">${esc(w.week)}</th><td>${w.prs}</td><td>${w.ready}</td><td>${w.merged}</td><td>${hours(w.medianHoursToRfr)}</td><td><span class="fx-bar" style="--w:${Math.round(100*w.rounds/maxRounds)}%"></span>${w.rounds}</td><td>${w.usd?usd(w.usd):'–'}</td></tr>`).join('');
  const prRows=prs.map(x=>`<tr><th scope="row"><a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a> <span class="fx-title">${esc(x.title)}</span></th><td>${esc(x.state==='MERGED'?'Merged':x.state==='CLOSED'?'Closed':x.rfrAt?'Ready':'Open')}${x.reverted?' · reverted':''}</td><td>${hours(x.hoursToRfr)}</td><td>${x.roundsToRfr??'–'}</td><td>${x.agentRounds}</td><td>${x.kokoroSteps}</td><td>${x.touches}</td><td>${x.usd!=null?usd(x.usd):'–'}</td></tr>`).join('');
+ const sc=factoryData(`/api/factory/scores?${q}&days=${ui.factoryDays}`)?.data;
+ const VERDICT={worth:'green',waste:'red',unclear:'muted'};
+ const scorers=sc?`<section class="panel"><header class="panel-head"><h3>Scorers</h3><small>${sc.clean} of ${sc.scored} Goal runs clean · Model judge ${sc.judge?.enabled?`on, ${Math.round(100*sc.judge.sample)}% of Self-improve runs, at most ${sc.judge.maxRuns} a week`:'off'}</small></header>
+  <div class="fx-rules">${sc.byRule.map(r=>`<span class="fx-rule${r.findings?'':' is-zero'}" title="${esc(plural(r.points,'point'))} each"><b>${r.findings}</b>${esc(r.label)}<small>${plural(r.runs,'run')}</small></span>`).join('')}</div>
+  ${sc.runs.length?`<ol class="fx-scored">${sc.runs.slice(0,ui.factoryScored||12).map(s=>`<li><header><strong>${s.prs.map(n=>'#'+n).join(', ')}</strong> <small>${esc(dayLabel(s.startedAt))} · ${esc(s.end)} · ${plural(s.rounds,'round')}${s.usd!=null?` · ${usd(s.usd)}`:''}</small>${badge(`${s.points} waste`,s.points>=8?'red':s.points>=4?'amber':'muted')}</header><ul>${s.findings.map(x=>`<li>${esc(x.why)}</li>`).join('')}${(s.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}Judge, round ${j.round}: ${esc(j.verdict)}. ${esc(j.why)}</li>`).join('')}</ul></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
+ </section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
  <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- ${file}</div>`;
+ ${scorers}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
@@ -6400,6 +6406,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Kokoro reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
+ moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
