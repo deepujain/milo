@@ -2883,7 +2883,10 @@ html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 @keyframes fx-grow-x{from{transform:scaleX(0)}}
 @keyframes fx-pop{from{opacity:0;transform:scale(0)}}
 @media (prefers-reduced-motion:no-preference){
- .fx-play .fx-rise{animation:fx-rise 800ms var(--fx-expo) both;animation-delay:calc(var(--d,0ms) - var(--el,0ms))}
+ .fx-wait.fx-rise,.fx-wait .fx-rise,.fx-wait .fx-pop{opacity:0}
+ .fx-wait .fx-grow-y{transform:scaleY(0)}
+ .fx-wait .fx-grow-x{transform:scaleX(0)}
+ :is(.fx-play.fx-rise,.fx-play .fx-rise){animation:fx-rise 800ms var(--fx-expo) both;animation-delay:calc(var(--d,0ms) - var(--el,0ms))}
  .fx-play .fx-grow-y{animation:fx-grow-y 900ms var(--fx-expo) both;animation-delay:calc(var(--d,0ms) - var(--el,0ms))}
  .fx-play .fx-grow-x{animation:fx-grow-x 900ms var(--fx-expo) both;animation-delay:calc(var(--d,0ms) - var(--el,0ms))}
  .fx-play .fx-pop{animation:fx-pop 520ms var(--fx-back) both;animation-delay:calc(var(--d,0ms) - var(--el,0ms))}

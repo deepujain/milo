@@ -3000,13 +3000,17 @@ const hours=h=>h==null?'–':h<48?`${h}h`:`${Math.round(h/24)}d`;
    what it means. Charts build in once when a window's data first shows; the page re-renders often, so each render
    passes the time since then (--el) and an animation carries on from where it was instead of starting again. */
 const FX_KIND={ci:['CI','var(--sapphire)'],review:['Review','var(--amethyst)'],conflict:['Conflict','var(--ruby)'],e2e:['E2E','var(--topaz)'],local:['Local review','var(--emerald)'],default:['Other','var(--muted)']};
-const fxPlay={key:'',at:0};
+const fxPlay={key:''},fxSeen=new Map();
+// Each card and panel plays its entrance once, when it first scrolls into view; data-at keeps it on the wall clock
+// across the full re-renders that follow.
+const fxB=name=>{const at=fxSeen.get(name),el=at==null?0:Date.now()-at;
+ return {c:at==null?'fx-wait':el<3000?'fx-play':'',a:`data-fx="${name}"${at!=null?` data-at="${at}"`:''}`,s:`--el:${el}ms;`};};
 const fxD=ms=>`--d:${Math.round(ms)}ms`;
 const fxEase=x=>x>=1?1:1-Math.pow(2,-10*x);
 function fxNum(v,{dp=0,pre='',suf='',d=0}={}){
  if(v==null||!Number.isFinite(Number(v)))return '–';
- const n=Number(v),k=(Date.now()-fxPlay.at-d)/1400,shown=k<1&&!matchMedia('(prefers-reduced-motion: reduce)').matches?n*fxEase(Math.max(0,k)):n;
- return `<span class="fx-num" data-to="${n}" data-dp="${dp}" data-pre="${esc(pre)}" data-suf="${esc(suf)}" data-d="${d}">${esc(pre)}${shown.toFixed(dp)}${esc(suf)}</span>`;
+ const n=Number(v);
+ return `<span class="fx-num" data-to="${n}" data-dp="${dp}" data-pre="${esc(pre)}" data-suf="${esc(suf)}" data-d="${d}">${esc(pre)}${n.toFixed(dp)}${esc(suf)}</span>`;
 }
 function fxDelta(cur,prev,{invert=false,points=false}={}){
  if(cur==null||prev==null||!Number.isFinite(cur)||!Number.isFinite(prev))return '';
@@ -3014,8 +3018,8 @@ function fxDelta(cur,prev,{invert=false,points=false}={}){
  const good=invert?v<0:v>0;return `<span class="fx-delta fx-pop ${good?'is-good':'is-bad'}" style="${fxD(500)}" title="Against the period before">${v>0?'▲':'▼'} ${Math.abs(v).toFixed(points?0:1)}${points?' pts':'%'}</span>`;
 }
 const fxInsight=text=>text?`<p class="fx-insight fx-rise" style="${fxD(700)}"><b>Insight</b> ${text}</p>`:'';
-function fxCard({title,head='',caption='',chart='',insight='',cls='',d=0}){
- return `<section class="fx-card fx-rise ${cls}" style="${fxD(d)}"><header><h3>${esc(title)}</h3></header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
+function fxCard({title,head='',caption='',chart='',insight='',cls='',d=0}){const b=fxB(title);
+ return `<section class="fx-card fx-rise ${cls} ${b.c}" ${b.a} style="${b.s}${fxD(d)}"><header><h3>${esc(title)}</h3></header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
 }
 // A half circle of blocks for a rate from 0 to 1.
 function fxGauge(rate,color='var(--emerald)',blocks=18){
@@ -3060,13 +3064,25 @@ function fxLolli(points,fmt,{best='min'}={}){
 const fxHeat=(v,max,c,text)=>v==null?'<td class="fx-heat is-empty">–</td>':`<td class="fx-heat" style="--c:${c};--a:${Math.round(8+52*Math.min(1,v/Math.max(1e-9,max)))}%">${text}</td>`;
 const fxKindBar=k=>{const sum=Object.values(k||{}).reduce((s,n)=>s+n,0);return sum?`<span class="fx-kindbar" title="${esc(Object.entries(k).map(([x,n])=>`${FX_KIND[x]?.[0]||x} ${n}`).join(', '))}">${Object.keys(FX_KIND).filter(x=>k[x]).map(x=>`<i style="flex:${k[x]};background:${FX_KIND[x][1]}"></i>`).join('')}</span>`:'';};
 let fxFrame=0;
+let fxSeenObs=null;
 function factoryMount(){
- const root=app.querySelector('.fx-page.fx-play');if(!root||fxFrame)return;
- const step=()=>{fxFrame=0;let busy=false;
-  for(const el of app.querySelectorAll('.fx-play .fx-num')){const to=Number(el.dataset.to),dp=Number(el.dataset.dp),k=(Date.now()-fxPlay.at-Number(el.dataset.d||0))/1400;
-   if(k<1)busy=true;el.textContent=`${el.dataset.pre}${(to*fxEase(Math.max(0,k))).toFixed(dp)}${el.dataset.suf}`;}
+ fxSeenObs?.disconnect();fxSeenObs=null;
+ if(!app.querySelector('[data-fx]'))return;
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const show=el=>{const at=Date.now();fxSeen.set(el.dataset.fx,at);el.dataset.at=at;el.style.setProperty('--el','0ms');el.classList.replace('fx-wait','fx-play');tween();};
+ const wait=[...app.querySelectorAll('[data-fx].fx-wait')];
+ if(still)wait.forEach(show);
+ else if(wait.length){fxSeenObs=new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){fxSeenObs?.unobserve(x.target);show(x.target);}},{threshold:.15});wait.forEach(el=>fxSeenObs.observe(el));}
+ tween();
+}
+function tween(){
+ if(fxFrame)return;
+ const step=()=>{fxFrame=0;let busy=false;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for(const el of app.querySelectorAll('[data-fx] .fx-num')){const box=el.closest('[data-fx]'),to=Number(el.dataset.to),dp=Number(el.dataset.dp);
+   const k=still?1:box.dataset.at?(Date.now()-Number(box.dataset.at)-Number(el.dataset.d||0))/1400:0;
+   if(k<1)busy=busy||!!box.dataset.at;el.textContent=`${el.dataset.pre}${(to*fxEase(Math.max(0,k))).toFixed(dp)}${el.dataset.suf}`;}
   if(busy)fxFrame=requestAnimationFrame(step);};
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches)fxFrame=requestAnimationFrame(step);
+ step();
 }
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading the factory…');
@@ -3077,8 +3093,8 @@ function factoryPage(){
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
     rounds. Runs from before Goal rounds existed measure something else, and a handful of PRs is noise. */
  const {totals:t,weeks,prs}=m.data,pv=m.data.previous,prev=pv?.prs>=5&&pv.agentRounds>0?pv:null;
- const key=`${p?.id||''}|${ui.factoryDays}`;if(fxPlay.key!==key){fxPlay.key=key;fxPlay.at=Date.now();}
- const elapsed=Date.now()-fxPlay.at,playing=elapsed<2600;
+ const key=`${p?.id||''}|${ui.factoryDays}`;if(fxPlay.key!==key){fxPlay.key=key;fxSeen.clear();}
+ const panel=(name,cls='')=>{const b=fxB(name);return `<section class="panel fx-rise ${cls} ${b.c}" ${b.a} style="${b.s}">`;};
  const rate=t.prs?t.ready/t.prs:null,prevRate=prev?.prs?prev.ready/prev.prs:null;
  const link=x=>`<a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a>`;
  const readyCard=fxCard({title:'Ready for review',d:0,
@@ -3122,19 +3138,19 @@ function factoryPage(){
  const shown=sc?.runs.slice(0,ui.factoryScored||12)||[],maxPts=Math.max(1,...shown.map(r=>r.points));
  const meter=r=>{const tone=r.points>=8?'is-high':r.points>=4?'is-mid':'is-low';
   return `<div class="fx-waste ${tone}"><strong>${r.points}</strong><small>waste</small><span class="fx-waste-bar" style="width:${(100*r.points/maxPts).toFixed(1)}%">${r.findings.map((x,k)=>`<i class="fx-grow-x" style="${fxD(120+k*90)};flex:${x.points} 1 0;--c:${ruleColor[x.rule]||'var(--muted)'}" title="${esc(`${ruleLabel[x.rule]||x.rule}: ${x.points}`)}"></i>`).join('')}</span></div>`;};
- const scorers=sc?`<section class="panel"><header class="panel-head"><h3>Scorers</h3><small>${sc.clean} of ${sc.scored} Goal runs clean · Model judge ${sc.judge?.enabled?`on, ${Math.round(100*sc.judge.sample)}% of Self-improve runs, at most ${sc.judge.maxRuns} a week`:'off'}</small></header>
+ const scorers=sc?`${panel('scorers')}<header class="panel-head"><h3>Scorers</h3><small>${sc.clean} of ${sc.scored} Goal runs clean · Model judge ${sc.judge?.enabled?`on, ${Math.round(100*sc.judge.sample)}% of Self-improve runs, at most ${sc.judge.maxRuns} a week`:'off'}</small></header>
   <div class="fx-pad">${fxBars(sc.byRule.map((r,i)=>({name:r.label,value:r.findings,color:RULE_COLORS[i%RULE_COLORS.length],hint:plural(r.runs,'run')})))}</div>
   ${fxInsight((()=>{const top=[...sc.byRule].sort((a,b)=>b.findings-a.findings)[0];return top?.findings?`${esc(top.label)} is the most common waste: ${plural(top.findings,'finding')} across ${plural(top.runs,'run')}. ${sc.clean} of ${sc.scored} Goal runs were clean.`:'';})())}
   ${sc.runs.length?`<ol class="fx-scored">${shown.map((r,i)=>`<li class="fx-rise" style="${fxD(Math.min(i,10)*50)}">${meter(r)}<div class="fx-scored-body"><header><strong>${r.prs.map(prLink).join(', ')}</strong><span class="fx-chip">${esc(r.end)}</span><span class="fx-chip">${plural(r.rounds,'round')}</span><small>${esc(dayLabel(r.startedAt))}${money&&r.usd!=null?` · ${usd(r.usd)}`:''}</small></header><ul>${r.findings.filter(x=>money||x.rule!=='cost-heavy').map(x=>`<li style="--c:${ruleColor[x.rule]||'var(--muted)'}" title="${esc(x.why)}"><b>${esc(ruleLabel[x.rule]||x.rule)}</b><span>${esc(x.why)}</span></li>`).join('')}${(r.judge?.rounds||[]).map(j=>`<li class="fx-judge">${gemDot(VERDICT[j.verdict])}<b>Judge, round ${j.round}: ${esc(j.verdict)}</b><span>${esc(j.why)}</span></li>`).join('')}</ul></div></li>`).join('')}</ol>${sc.runs.length>(ui.factoryScored||12)?`<button class="load-more" data-do="moreScored">Show more · ${ui.factoryScored||12} of ${sc.runs.length}</button>`:''}`:'<p class="hint pad">No scorer found waste in this window.</p>'}
  </section>`:'';
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
- const compute=cp?`<section class="panel"><header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agent rounds running here</small></header><div class="fx-compute">
+ const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agent rounds running here</small></header><div class="fx-compute">
   <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent round')} run at once, and the rest wait for a slot.</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the factory file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
- const improve=im?`<section class="panel"><header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR: ${im.afterLand?'on':'off'} · Weekly: ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}</small></header><div class="fx-compute">
+ const improve=im?`${panel('improve')}<header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR: ${im.afterLand?'on':'off'} · Weekly: ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}</small></header><div class="fx-compute">
   <p>${im.afterLand?`Each PR Warp Speed worked on gets a Self-improve once it lands${im.since?` (PRs landed since ${esc(dayLabel(im.since))})`:''}; library and project fixes that save ten minutes or more are applied as a signed local commit, never pushed.`:'Turn on improve.afterLand in the factory file to improve after each landed PR.'}${im.error?` Last problem: ${esc(im.error)}.`:''}</p>
   ${im.runs.length?`<ul class="fx-list">${im.runs.map(r=>`<li>${gemDot(r.status==='completed'?'green':r.status==='running'?'purple':r.status==='failed'?'red':'muted')}${esc(r.kind==='self-apply'?`Applied ${plural(r.fixes,'fix','fixes')}`:'Self-improve')} ${r.prs.map(n=>'#'+n).join(', ')} <small>${esc(r.auto==='weekly'?'weekly':'after landing')} · ${esc(dayLabel(r.startedAt))} · ${esc(r.status)}${r.error?` · ${esc(r.error.slice(0,140))}`:''}</small></li>`).join('')}</ul>`:''}
   ${im.recurring.length?`<h4>Next weekly pass</h4><ul class="fx-list">${im.recurring.map(x=>`<li>${esc(x.problem)} <small>${esc(x.evidence)}</small></li>`).join('')}</ul>`:''}
@@ -3144,7 +3160,7 @@ function factoryPage(){
  const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
   return `<svg class="fx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score against cost per case"><line x1="24" y1="${H-20}" x2="${W-8}" y2="${H-20}"/><line x1="24" y1="8" x2="24" y2="${H-20}"/><text x="${W-8}" y="${H-6}" text-anchor="end">${esc(usd(maxUSD))} per case</text><text x="28" y="16">score 1</text>${pts.map(x=>`<circle cx="${X(x.usdPerCase||0)}" cy="${Y(x.score)}" r="5"/><text x="${X(x.usdPerCase||0)+8}" y="${Y(x.score)+4}">${esc(x.config)}</text>`).join('')}</svg>`;};
- const bench=bm?`<section class="panel"><header class="panel-head"><h3>Benchmark</h3><small>${plural(bm.available,'past round')} with a known fix · configurations ${esc(bm.configs.map(c=>c.name).join(', ')||'none')}</small></header><div class="fx-compute">
+ const bench=bm?`${panel('bench')}<header class="panel-head"><h3>Benchmark</h3><small>${plural(bm.available,'past round')} with a known fix · configurations ${esc(bm.configs.map(c=>c.name).join(', ')||'none')}</small></header><div class="fx-compute">
   <p>Replays recent rounds whose fix is known with each configuration in the factory file, in a scratch checkout that never pushes, and scores how much of the real fix each one reproduced against what it cost. Each replay is a real agent turn and costs about what a round does.</p>
   <p>${lastBench?.status==='running'?`<button class="button ghost" data-do="benchStop">Stop the benchmark</button>`:`<button class="button ghost" data-do="benchStart" data-cases="3"${bm.available?'':' disabled'}>Replay 3 rounds × ${plural(bm.configs.length,'configuration')}</button>${Object.entries(bm.kinds||{}).map(([k,n])=>` <button class="button ghost" data-do="benchStart" data-cases="3" data-kind="${esc(k)}" title="${esc(plural(n,`past ${k} round`))}">Only ${esc(k)} rounds</button>`).join('')}`}</p>
   ${lastBench?`<h4>${esc(dayLabel(lastBench.startedAt))} · ${esc(lastBench.status)}${lastBench.error?` · ${esc(lastBench.error)}`:''}</h4>${benchChart(lastBench)}
@@ -3152,10 +3168,9 @@ function factoryPage(){
    <ul class="fx-list">${lastBench.cases.filter(c=>c.replayed||c.error||!lastBench.want).map(c=>`<li>#${c.pr} round ${c.round} <small>${esc(c.kind)} · ${esc(c.signature.slice(0,100))}${c.error?` · ${esc(c.error)}`:''}</small>${lastBench.results.filter(r=>r.case===c.id).map(r=>` <small>${esc(r.config)}: ${r.error?esc('failed, '+r.error.slice(0,80)):r.score!=null?`${r.score} (files ${r.files}, lines ${r.lines})${money&&r.usd!=null?' · '+usd(r.usd):''}`:'running'}</small>`).join('')}</li>`).join('')}</ul>`:''}
  </div></section>`:'';
  const cfg=f?.data;
- const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
- return `${head}${days}<div class="fx-page${playing?' fx-play':''}" style="--el:${elapsed}ms"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- <section class="panel fx-rise" style="${fxD(400)}"><header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- ${scorers}${improve}${bench}${compute}${file}</div>`;
+ const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
+ return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
+ ${scorers}${improve}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
