@@ -35,7 +35,7 @@ or needing their primary source evidence.
   including drafts**. Recount live authored PRs immediately before any authorized
   publication and use the lower of the configured target and applicable live cap.
   Development-team membership is unverified; do not infer an exemption from NVIDIA
-  employment, read access, or account credentials. No numeric Kokoro target is
+  employment, read access, or account credentials. No numeric Warp Speed target is
   activated by this bootstrap.
 - Do not open premature drafts. Explain dependencies and review order for related
   stacks, keep unrelated work separate, and inspect the actual base branch.

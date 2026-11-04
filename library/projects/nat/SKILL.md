@@ -149,6 +149,6 @@ and review state before each run and publication. Default target/cap is 5 unless
 upstream imposes a lower limit. Refresh this profile after changes to packaging,
 plugin contracts, supported Python versions, CI, or maintainer guidance.
 
-Trigger phrases: `Kokoro setup nat`, `Kokoro repair nat`,
-`Kokoro launch nat`, `Kokoro learn nat`, `Kokoro status nat`, `Kokoro train nat`,
+Trigger phrases: `Warp Speed setup nat`, `Warp Speed repair nat`,
+`Warp Speed launch nat`, `Warp Speed learn nat`, `Warp Speed status nat`, `Warp Speed train nat`,
 and NeMo Agent Toolkit equivalents.

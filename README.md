@@ -1,13 +1,13 @@
-# Kokoro
+# Warp Speed
 
-**Kokoro** (心, Japanese): heart, mind and spirit; the core of a thing.<br>
-Pronounced *KOH-koh-roh* (/ko̞ko̞ɾo̞/), three even syllables with a light tapped *r*.
+**Warp Speed**: pull requests from first commit to ready for review, at the speed of the agents.<br>
+It was called Kokoro before. Old `.kokoro` state folders and `KOKORO_*` settings still work.
 
-![Kokoro](docs/screenshots/kokoro.png)
+![Warp Speed](docs/screenshots/warpspeed.png)
 
 **AI Agentic Engineering.**
 
-Kokoro brings your projects, pull requests and engineering skills into one
+Warp Speed brings your projects, pull requests and engineering skills into one
 place. It helps you pick the next contribution, review and repair changes, and
 follow each PR to main with evidence from GitHub.
 
@@ -20,7 +20,7 @@ commands** to do the work with your coding agent. Both share one skill library.
 | Best for | Browsing projects, watching PRs, reading skills | Onboarding, reviewing, repairing and creating contributions |
 | Account | Your GitHub CLI and Codex or Cursor sign-ins | Your agent's own account and model |
 
-Kokoro has no model subscription of its own. Work runs on the agent and
+Warp Speed has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
 
 ## Web interface
@@ -84,14 +84,14 @@ column with the stations as rows.
 
 ### PR reviews
 
-The Review tab lists PRs that request your review. Kokoro reviews them and
+The Review tab lists PRs that request your review. Warp Speed reviews them and
 drafts the comment; you decide what gets posted.
 
 ![Workspace Review tab](docs/screenshots/workspace-review.png)
 
 - **Mode:** **Autopilot** posts its decision, **Copilot** drafts it for you, **Off** only notifies.
 - **Journey:** Requested, Checkout, PR gates, Code review, Reproduce & verify, Agent Decision, Human in Loop and Outcome.
-- **Posting:** Comment, Request changes or Approve. Kokoro rereads the PR first and refuses if the head changed.
+- **Posting:** Comment, Request changes or Approve. Warp Speed rereads the PR first and refuses if the head changed.
 
 It never approves or merges your own PRs.
 
@@ -121,7 +121,7 @@ journey, report and **Stop**, or download its report and full log.
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse Kokoro's guidance and each project's adapter and skills.
+- **Skills:** browse Warp Speed's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
@@ -149,20 +149,20 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 (default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
 
 ```sh
-git clone https://github.com/deepujain/kokoro.git
-cd Kokoro
+git clone https://github.com/deepujain/warpspeed.git
+cd Warp Speed
 npm start
 ```
 
 Open [localhost:4317](http://localhost:4317). There are no npm dependencies or
 build steps.
 
-A fresh install opens **Set up Kokoro**: tools, agent, git identity, checkout
-folder and projects. Your answers stay in local state. Set `KOKORO_SETUP=off`
+A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
+folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
-Kokoro writes the project's adapter; it does not start a contribution.
+Warp Speed writes the project's adapter; it does not start a contribution.
 
 ## How runs work
 
@@ -170,36 +170,36 @@ Kokoro writes the project's adapter; it does not start a contribution.
 - Reload and Explain are read-only. Other actions prepare work locally and push only when you allow it for that run.
 - Repairs run in isolated worktrees, so your local changes are safe.
 - Two agents run at once by default; the [factory file](docs/factory.md) sets this and the rest of how a project's PRs run. Stop interrupts a run.
-- Kokoro never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
+- Warp Speed never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
 ## Chat commands
 
-Load [the Kokoro skill](SKILL.md) into your coding agent. The agent needs the
-Kokoro library, the target checkout and GitHub tools.
+Load [the Warp Speed skill](SKILL.md) into your coding agent. The agent needs the
+Warp Speed library, the target checkout and GitHub tools.
 
 | Command | What it does |
 | --- | --- |
-| `Kokoro autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
-| `Kokoro loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
-| `Kokoro chain <parent PR> <child PR>` | Works dependent PRs in order. |
-| `Kokoro bootstrap <project> <repo URL>` | Writes the project adapter. |
-| `Kokoro repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
-| `Kokoro launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
-| `Kokoro learn <project>` | Studies PR outcomes and improves project guidance. |
-| `Kokoro status <project>` | Reads live PR, CI and review state. Changes nothing. |
-| `Kokoro train <project>` | One Repair, Learn and Launch cycle. |
+| `Warp Speed autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
+| `Warp Speed loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
+| `Warp Speed chain <parent PR> <child PR>` | Works dependent PRs in order. |
+| `Warp Speed bootstrap <project> <repo URL>` | Writes the project adapter. |
+| `Warp Speed repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
+| `Warp Speed launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
+| `Warp Speed learn <project>` | Studies PR outcomes and improves project guidance. |
+| `Warp Speed status <project>` | Reads live PR, CI and review state. Changes nothing. |
+| `Warp Speed train <project>` | One Repair, Learn and Launch cycle. |
 
 ```text
-Kokoro bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
-Kokoro launch airflow next
-Kokoro loop https://github.com/owner/repo/pull/123
+Warp Speed bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+Warp Speed launch airflow next
+Warp Speed loop https://github.com/owner/repo/pull/123
 ```
 
 For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SKILL.md).
 
 ## How the skills fit together
 
-- [kokoro entrypoint](SKILL.md): load this first.
+- [warpspeed entrypoint](SKILL.md): load this first.
 - [Command contract](library/references/commands.md): scope, routing and completion rules.
 - [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop and Chain.
 - [Project adapters](library/projects): repository policies and validation.
@@ -208,7 +208,7 @@ For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SK
 
 ## Development
 
-Runtime state lives in the ignored `.kokoro/` folder. The server binds to
+Runtime state lives in the ignored `.warpspeed/` folder. The server binds to
 loopback only.
 
 ```sh

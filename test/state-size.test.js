@@ -31,7 +31,7 @@ test('slimmed commands still give the review the same checks and files',()=>{
 });
 
 test('saves coalesce, reopening flushes them, and finished runs keep full progress beside the state',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'kokoro-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  try{
   const long=cmd(`/bin/zsh -lc 'cat big.log'\n${out(500)}\nExit: 0`);
   writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[{id:'old',status:'completed',progress:[long]}]}));
@@ -53,7 +53,7 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
 });
 
 test('a reader holding a revision gets only the runs, PRs and keys that changed, and merges to the full state',()=>{
- const dir=mkdtempSync(join(tmpdir(),'kokoro-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  try{
   const store=createStore(dir);
   store.state.prs.push({id:'a',n:1},{id:'b',n:2});store.state.runs.push({id:'r1',status:'running',progress:[]},{id:'r2',status:'completed'});store.save();

@@ -46,10 +46,10 @@ test('the model judge is off by default, sampled per PR, and capped',()=>{
  assert.equal(judgeSampled({enabled:true,sample:0.5},'same'),judgeSampled({enabled:true,sample:0.5},'same'));
 });
 
-test('judge verdicts are read only from a well-formed kokoro-judge block',()=>{
- assert.match(JUDGE_BRIEF,/kokoro-judge/);
- const out='report\n```kokoro-judge\n{"rounds":[{"run":"a","round":2,"verdict":"waste","why":"same rerun"},{"run":"a","round":3,"verdict":"maybe"},{"run":5,"round":1,"verdict":"worth"}],"summary":"one wasted"}\n```';
+test('judge verdicts are read only from a well-formed warpspeed-judge block',()=>{
+ assert.match(JUDGE_BRIEF,/warpspeed-judge/);
+ const out='report\n```warpspeed-judge\n{"rounds":[{"run":"a","round":2,"verdict":"waste","why":"same rerun"},{"run":"a","round":3,"verdict":"maybe"},{"run":5,"round":1,"verdict":"worth"}],"summary":"one wasted"}\n```';
  assert.deepEqual(parseJudge(out),{rounds:[{run:'a',round:2,verdict:'waste',why:'same rerun'}],summary:'one wasted'});
- assert.equal(parseJudge('```kokoro-judge\nnot json\n```'),null);
+ assert.equal(parseJudge('```warpspeed-judge\nnot json\n```'),null);
  assert.equal(parseJudge('nothing'),null);
 });

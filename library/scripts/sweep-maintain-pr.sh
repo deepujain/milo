@@ -20,6 +20,7 @@ case "$REPO" in
 esac
 LOG_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/scripts/sweep-log.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
 PROJECT="${PROJECT:-nemoclaw}"
 SIGNING_KEY="${NEMOCLAW_SIGNING_KEY:-$HOME/.ssh/id_ed25519_github.pub}"
 SKILLSPECTOR_SIGNING_KEY="${SKILLSPECTOR_SIGNING_KEY:-$HOME/.ssh/id_ed25519.pub}"
@@ -161,13 +162,13 @@ if [[ ! -d "$CLONE/.git" ]]; then
   exit 1
 fi
 
-. "$(dirname "$0")/kokoro-user.sh"
-OSS_ROOT="$KOKORO_CHECKOUTS"
-WORKTREES_ROOT="${KOKORO_WORKTREES:-$OSS_ROOT/worktrees}"
+. "$(dirname "$0")/warpspeed-user.sh"
+OSS_ROOT="$WARPSPEED_CHECKOUTS"
+WORKTREES_ROOT="${WARPSPEED_WORKTREES:-$OSS_ROOT/worktrees}"
 REL="${CLONE#$WORKTREES_ROOT/}"
-RUN_COMPONENT="${KOKORO_RUN_ID:-manual}"
+RUN_COMPONENT="${WARPSPEED_RUN_ID:-manual}"
 WT="$WORKTREES_ROOT/checkouts/$REL/maintain-$PR-$RUN_COMPONENT-$$"
-LOCK_DIR="$ROOT/.kokoro/maintain-locks"
+LOCK_DIR="$STATE/maintain-locks"
 LOCK_FILE="$LOCK_DIR/${REL//\//-}.lock"
 mkdir -p "$LOCK_DIR" "$(dirname "$WT")"
 
@@ -202,8 +203,8 @@ if ! git -C "$CLONE" worktree add --detach "$WT" "$FORK_REMOTE/$BRANCH" 2>/dev/n
     fail "worktree add failed at unique path $WT; cleanup deferred"
 fi
 
-git -C "$WT" config user.name "$KOKORO_NAME"
-git -C "$WT" config user.email "$KOKORO_EMAIL"
+git -C "$WT" config user.name "$WARPSPEED_NAME"
+git -C "$WT" config user.email "$WARPSPEED_EMAIL"
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
   git -C "$WT" config commit.gpgsign false
 else
@@ -234,10 +235,10 @@ fi
 OLD=$(git -C "$WT" rev-parse --short HEAD)
 REBASE_FAIL=0
 if [[ "${HADOOP_NO_SIGN:-}" == "1" ]]; then
-  REBASE_OUT=$(GIT_COMMITTER_NAME="$KOKORO_NAME" GIT_COMMITTER_EMAIL="$KOKORO_EMAIL" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$WARPSPEED_NAME" GIT_COMMITTER_EMAIL="$WARPSPEED_EMAIL" \
     git -C "$WT" rebase --force-rebase "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 else
-  REBASE_OUT=$(GIT_COMMITTER_NAME="$KOKORO_NAME" GIT_COMMITTER_EMAIL="$KOKORO_EMAIL" \
+  REBASE_OUT=$(GIT_COMMITTER_NAME="$WARPSPEED_NAME" GIT_COMMITTER_EMAIL="$WARPSPEED_EMAIL" \
     git -C "$WT" -c gpg.format=ssh -c user.signingkey="$SIGNING_KEY" -c commit.gpgsign=true \
     rebase --force-rebase -S "$UPSTREAM/$MAIN" 2>&1) || REBASE_FAIL=1
 fi

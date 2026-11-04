@@ -39,7 +39,7 @@ virtualization work; do not reintroduce AG Grid paths.
 
 ## 2026-09-10: distinguish worktree serialization from package concurrency
 
-Sources: `{{you.checkouts}}/.kokoro/tasks/ts-mono-sweep-20260910-172611.md`
+Sources: `{{you.checkouts}}/.warpspeed/tasks/ts-mono-sweep-20260910-172611.md`
 and https://github.com/meridianlabs-ai/ts-mono/pull/632
 Classification: repeated local validation behavior with a pending peer repair
 Observation: After sibling worktree suites were serialized, the first cold
@@ -56,8 +56,8 @@ lands on `main`; until then, require both rerun proofs and exact-head hosted CI.
 
 ## 2026-09-10: serialize full-workspace tests across local worktrees
 
-Sources: `{{you.checkouts}}/.kokoro/tasks/ts-mono-sweep.md` and
-`{{you.checkouts}}/.kokoro/tasks/ts-mono-sweep-20260910-102212.md`
+Sources: `{{you.checkouts}}/.warpspeed/tasks/ts-mono-sweep.md` and
+`{{you.checkouts}}/.warpspeed/tasks/ts-mono-sweep-20260910-102212.md`
 Classification: repeated local validation behavior
 Observation: Two parallel multi-worktree root test passes produced unrelated
 Scout hook timeouts. In the latest pass,

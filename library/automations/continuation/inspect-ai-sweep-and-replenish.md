@@ -1,13 +1,13 @@
 # Inspect AI sweep and replenish (scheduled)
 
-This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Kokoro sweep and replenish for **inspect-ai**.
+Run a complete Warp Speed sweep and replenish for **inspect-ai**.
 
-When this prompt runs, execute **full Kokoro** — not a status-only report.
+When this prompt runs, execute **full Warp Speed** — not a status-only report.
 
 Read:
-- `kokoro/kokoro/SKILL.md`
+- `warpspeed/warpspeed/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/inspect-ai/SKILL.md`
@@ -31,6 +31,6 @@ throttle.
 - Do not rebase #4950 while maintainer design discussion on the approach is
   unresolved unless conflicts can be fixed without changing the agreed approach.
 - Run `make check` / targeted pytest when touching Python.
-- Append summaries to `kokoro/.kokoro/sweep-output.log` via `scripts/sweep-log.sh`.
+- Append summaries to `warpspeed/.warpspeed/sweep-output.log` via `scripts/sweep-log.sh`.
 
-Task plan: `.kokoro/tasks/inspect-ai-sweep-and-replenish.md`
+Task plan: `.warpspeed/tasks/inspect-ai-sweep-and-replenish.md`

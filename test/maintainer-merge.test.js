@@ -5,7 +5,7 @@ import {REVIEW_AREAS} from '../public/review-journey.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const areas=REVIEW_AREAS.map(([area])=>({area,verdict:'pass'}));
-const review=extra=>parseReviews('```kokoro-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/1',verdict:'ready-not-posted',recommendation:'approve',comment:'LGTM. Clean fix.',areas,...extra}]})+'```','o/r').reviews[0];
+const review=extra=>parseReviews('```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/1',verdict:'ready-not-posted',recommendation:'approve',comment:'LGTM. Clean fix.',areas,...extra}]})+'```','o/r').reviews[0];
 
 test('a maintainer who would not merge it holds the approval; one who would lifts no other hold',()=>{
  const no=review({maintainer:{merge:'no',reason:'It adds a config flag nobody asked for.'}});
@@ -15,7 +15,7 @@ test('a maintainer who would not merge it holds the approval; one who would lift
  assert.deepEqual(no.maintainer,{merge:'no',reason:'It adds a config flag nobody asked for.'});
  const yes=review({maintainer:{merge:'yes',reason:'Small and in the right place.'}});
  assert.equal(yes.recommendation,'approve');assert.equal(yes.held,undefined);
- const failing=parseReviews('```kokoro-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/1',verdict:'ready-not-posted',recommendation:'approve',comment:'LGTM.',areas:areas.map((a,i)=>i?a:{...a,verdict:'fail'}),maintainer:{merge:'yes'}}]})+'```','o/r').reviews[0];
+ const failing=parseReviews('```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/1',verdict:'ready-not-posted',recommendation:'approve',comment:'LGTM.',areas:areas.map((a,i)=>i?a:{...a,verdict:'fail'}),maintainer:{merge:'yes'}}]})+'```','o/r').reviews[0];
  assert.equal(failing.recommendation,'comment','a yes never overrides a failed area');
  assert.equal(review({maintainer:{merge:'maybe'}}).maintainer,undefined,'only yes or no counts');
  assert.equal(recheckHeld(no).held,no.held,'a saved unposted review stays held under the rule');

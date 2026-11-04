@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cursor adapter for the shared Kokoro sweep watchdog."""
+"""Cursor adapter for the shared Warp Speed sweep watchdog."""
 from __future__ import annotations
 
 import os

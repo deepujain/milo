@@ -3,8 +3,8 @@ import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
-const block=issues=>'```kokoro-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
-test('triage reads no source outside GitHub, so Kokoro adds no gap for one',()=>{
+const block=issues=>'```warpspeed-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
+test('triage reads no source outside GitHub, so Warp Speed adds no gap for one',()=>{
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.doesNotMatch(p,/outside GitHub|Slack tool|chat channel|"sources":/);
  assert.doesNotMatch(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/requirePrioritySource/);
@@ -19,7 +19,7 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.equal(discover.readOnly,true);assert.equal(discover.publish,false);assert.match(commandPrompt(discover,'/root'),/Do not implement anything/);
  const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
  assert.match(commandPrompt(implement,'/root'),/Only these selected issues/);assert.match(commandPrompt(implement,'/root'),/Local implementation only/);
- assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Kokoro runs\. Never install globally\./);
+ assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Warp Speed runs\. Never install globally\./);
  assert.doesNotMatch(commandPrompt(discover,'/root'),/A missing development environment/,'triage stays read-only');
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
@@ -28,7 +28,7 @@ test('a publishing Launch carries the Goal from its first prompt',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
 });
-test('the Launch goal names every station and the one batched push, and leaves E2E to Kokoro',async()=>{
+test('the Launch goal names every station and the one batched push, and leaves E2E to Warp Speed',async()=>{
  const {LAUNCH_GOAL}=await import('../lib/goal.js');
  assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
  assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
@@ -63,9 +63,9 @@ test('a verified maintainer settles decisions and prerequisite PRs but never rev
  assert.match(triage,/MAINTAINER TRIAGE/);assert.doesNotMatch(triage,/MAINTAINER DIRECTION/,'triage never gets write direction');
 });
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
- const text='```kokoro-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
+ const text='```warpspeed-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
  assert.equal(parseShortlist(text,'owner/repo').error,null);
- assert.match(parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
+ assert.match(parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
 });
 test('research pauses read-only with a brief that a later Launch must re-verify',()=>{
  const assess=commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects);
@@ -81,7 +81,7 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.match(app,/`Research blocked\$\{gate\?` · \$\{gate\}`:''\}`/);assert.match(app,/gated=discover\|\|run\.issueTask==='assess'/,'research rows show the Checks column');
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
  const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
- const parsed=parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
+ const parsed=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
  assert.deepEqual(parsed.brief,brief);
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].brief,undefined);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -96,8 +96,8 @@ test('self-assignment refuses issues someone else holds and verifies GitHub appl
 });
 
 test('access failures are errors rather than successful empty shortlists',()=>{
- const result=parseShortlist('```kokoro-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
- const legacy=parseShortlist('```kokoro-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
+ const result=parseShortlist('```warpspeed-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
+ const legacy=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
  assert.equal(parseShortlist(block([]),'owner/repo').error,null);
 });
 

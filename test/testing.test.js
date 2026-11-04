@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {pngSize,readTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
 test('testing evidence lists before before after, keeps the problem and the comment, and ignores other files', async()=>{
- const dir=await mkdtemp(join(tmpdir(),'kokoro-testing-'));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-testing-'));
  for(const n of ['14049-after.png','14049-before.png','notes.txt','extra.jpg'])await writeFile(join(dir,n),'x');
  await writeFile(join(dir,'comment.md'),'Before and after.\n');
  await writeFile(join(dir,'problem.md'),'Calls fail and the docs do not say why.\n');
@@ -18,7 +18,7 @@ test('testing evidence lists before before after, keeps the problem and the comm
 });
 
 test('a PR with no testing folder has no evidence', async()=>{
- const t=await readTesting(join(tmpdir(),'kokoro-testing-missing-'+Date.now()));
+ const t=await readTesting(join(tmpdir(),'warpspeed-testing-missing-'+Date.now()));
  assert.deepEqual([t.images,t.problem,t.comment,t.at],[[],'','',null]);
 });
 

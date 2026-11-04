@@ -1,8 +1,17 @@
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
 // Styles: Normal (the default, no data-style), Crayon and Game. Retired values saved under the same key
 // ("varsity", "classic", "halloween" out of season, the old on and off toggle) are read, and saved again, as "normal".
+// Settings saved under the name from before the rename (kokoro-*, kokoro.*) move to warpspeed-*, warpspeed.* first.
 (() => {
-  const STYLE_KEY = 'kokoro-style', STYLES = ['normal', 'crayon', 'game'], root = document.documentElement;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      const now = key.replace(/^kokoro(?=[-.])/, 'warpspeed');
+      if (now !== key) { if (localStorage.getItem(now) === null) localStorage.setItem(now, localStorage.getItem(key)); localStorage.removeItem(key); }
+    }
+  } catch {}
+})();
+(() => {
+  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'crayon', 'game'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const normalize = value => (STYLES.includes(value) ? value : 'normal');
@@ -19,14 +28,14 @@
     return style;
   };
 
-  let theme = read('kokoro-theme');
+  let theme = read('warpspeed-theme');
   if (!['light', 'dark'].includes(theme)) theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   root.dataset.theme = theme;
   const saved = read(STYLE_KEY), style = normalize(saved);
   apply(style);
   if (saved !== null && saved !== style) write(STYLE_KEY, style);
 
-  window.kokoroStyle = {
+  window.warpspeedStyle = {
     key: STYLE_KEY,
     styles: STYLES.slice(),
     normalize,

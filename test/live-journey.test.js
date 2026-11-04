@@ -87,19 +87,19 @@ test('the last run outcome per PR comes only from the run record and GitHub', ()
   assert.equal(runOutcome(run({prResults:[]}),pr),'','no post-run refresh for this PR');
   assert.equal(runOutcome(run({action:'status'}),pr),'','read-only runs have no per-PR outcome');
   assert.equal(runOutcome(run({status:'running'}),pr),'');
-  assert.deepEqual(parsePrOutcomes('x\n```kokoro-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
+  assert.deepEqual(parsePrOutcomes('x\n```warpspeed-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
   assert.equal(parsePrOutcomes('no block',[1]),null);
 });
 
 test('a run leaves each PR a next step; sandbox blocks in older reports become a Repair retry',()=>{
-  const block='```kokoro-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
+  const block='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
   const next=parsePrNext(block,[7,8,5]);
   assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
-  const dup=parsePrNext('```kokoro-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
+  const dup=parsePrNext('```warpspeed-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
   assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
-  assert.deepEqual(parsePrNext('```kokoro-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
-  assert.deepEqual(parsePrNext('```kokoro-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
+  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
+  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
   const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
   assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
   const run={action:'repair',output:report,prIds:['a','b']};
@@ -110,7 +110,7 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   const solo='The E2E fixture cannot create its directory in this read-only saved worktree.\n\n| Category | Checks | Result |\n| --- | --- | --- |\n| **Next Action Item** | one action | ⏳ Repository maintainer: rerun failed job 1; then complete human review |';
   assert.equal(runNext({action:'repair',output:solo,prIds:['a']},{number:857}).next,'wait-maintainer','the report row wins over incidental sandbox wording');
   assert.equal(runNext({...run,action:'status'},{number:12491}),null,'read-only runs are never retried as repairs');
-  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Kokoro, nothing pushed');
+  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Warp Speed, nothing pushed');
   assert.deepEqual(savedWorktrees('worktree /r\nHEAD 1\nbranch refs/heads/main\n\nworktree /r-1\nHEAD 2\nbranch refs/heads/fix/1\n\nworktree /r-2\nHEAD 3\ndetached\n',new Set(['fix/1'])),['/r-1']);
 });
 
@@ -279,32 +279,32 @@ test('commit and push hooks end the repair bar and run on to the push, or stop w
   const f=tlHooks(failed,t('14:25:16'),t('15:39:12'),[]);
   assert.deepEqual([hhmm(f.a),hhmm(f.b)],['15:21:56','15:37:25'],'hooks run from the first running-hooks message to the failure');
   assert.equal(f.why,'Publication validation failed before transport. The source-shape scanner reached a cached Python symlink.');
-  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Kokoro is pushing it with the repository's hooks."}]};
+  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks."}]};
   const p=tlHooks(host,t('15:41:05'),t('15:46:36'),[t('15:46:27')]);
   assert.deepEqual([hhmm(p.a),hhmm(p.b),p.why],['15:44:10','15:46:27',undefined],'a recalled hook failure is not a hook run; the run ends at the push');
   assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
-  const pre={progress:[msg('16:17:06','Commit hooks are running.'),{at:'2026-10-24T16:40:52Z',stage:'review',text:"Kokoro is reviewing the agent's commit 02ef359 on this machine against NVIDIA/NemoClaw's review-gate rules before pushing it (local review 2 of 2)."}]};
+  const pre={progress:[msg('16:17:06','Commit hooks are running.'),{at:'2026-10-24T16:40:52Z',stage:'review',text:"Warp Speed is reviewing the agent's commit 02ef359 on this machine against NVIDIA/NemoClaw's review-gate rules before pushing it (local review 2 of 2)."}]};
   const l=tlHooks(pre,t('16:00:00'),t('16:50:00'),[]);
-  assert.deepEqual([hhmm(l.a),hhmm(l.b),hhmm(l.review.a),hhmm(l.review.b)],['16:17:06','16:40:52','16:40:52','16:50:00'],"the hooks stop where Kokoro's own check before the push starts, which runs on to the push");
+  assert.deepEqual([hhmm(l.a),hhmm(l.b),hhmm(l.review.a),hhmm(l.review.b)],['16:17:06','16:40:52','16:40:52','16:50:00'],"the hooks stop where Warp Speed's own check before the push starts, which runs on to the push");
   assert.equal(hhmm(tlHooks(pre,t('16:00:00'),t('16:50:00'),[t('16:45:00')]).review.b),'16:45:00');
-  assert.match(app,/station:JS\.commit,loop:null,round:pr\.headRefOid,status:'checking before push'/,"the running orb sits at Commit while Kokoro checks the commit, as the timeline draws it");
+  assert.match(app,/station:JS\.commit,loop:null,round:pr\.headRefOid,status:'checking before push'/,"the running orb sits at Commit while Warp Speed checks the commit, as the timeline draws it");
   assert.match(app,/run\.status==='failed'\?r\.hookFail\?\{kind:'fail',text:'Push failed',why:r\.hookFail\.why\}/,'a round whose hooks failed fails at the push');
   assert.match(app,/\(k!=='agent'\|\|p\.label===s\.label\)/,'the hooks stay a bar of their own beside the repair');
 });
 
-test('a head pushed outside Kokoro is drawn from its own checks on the stations and the timeline alike', async ()=>{
+test('a head pushed outside Warp Speed is drawn from its own checks on the stations and the timeline alike', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const named=\(onHead\(last\)&&last\?\.prTrouble\?\.\[pr\.id\]\)\|\|journeyTrouble\(pr\)/,'an old run\'s trouble does not place the orb on a head it never saw');
   assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)/,'Repair, Commit and Push leave out local checks from a run on another head');
-  assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Kokoro row');
+  assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Warp Speed row');
   assert.match(app,/s\.open&&l\.oid===pr\.headRefOid&&failing\.has\(k\)\?\{\.\.\.s,tone:'fail'\}/,'a running timeline bar turns red once a check in it failed, as its station does');
-  assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Kokoro row takes its status from its push\'s checks');
-  assert.match(app,/end\?\.kind==='run'\?\['run','Running'\]/,'an Outside Kokoro round header reads Running while its checks run');
-  assert.match(app,/r\.outside\?\(p=>p\?`<small class="jl-rg-work"/,'an Outside Kokoro round header has a work line');
-  assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Kokoro round header names the commit it pushed');
+  assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Warp Speed row takes its status from its push\'s checks');
+  assert.match(app,/end\?\.kind==='run'\?\['run','Running'\]/,'an Outside Warp Speed round header reads Running while its checks run');
+  assert.match(app,/r\.outside\?\(p=>p\?`<small class="jl-rg-work"/,'an Outside Warp Speed round header has a work line');
+  assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Warp Speed round header names the commit it pushed');
 });
 
-test('a PR chip reads an Outside Kokoro push that followed the latest round, as its timeline header does', async ()=>{
+test('a PR chip reads an Outside Warp Speed push that followed the latest round, as its timeline header does', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
   const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
@@ -315,7 +315,7 @@ test('a PR chip reads an Outside Kokoro push that followed the latest round, as 
   tlHeads.set('p',{no:104,outside:true,kind:'fail',text:'Failed'});
   assert.equal(boxLabel(roundBox(pr)),'Outside Failed');
   starts.push({run:{status:'running'}});
-  assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Kokoro round newer than the push takes the chip back');
+  assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Warp Speed round newer than the push takes the chip back');
   tlHeads.set('p',{no:105,kind:'fail',text:'CI failed'});
   assert.equal(boxLabel(roundBox(pr)),'R105 CI failed');
   assert.match(app,/else if\(!pr\.issue&&rows\.at\(-1\)\?\.outside\)tlHeads\.set\(pr\.id,\{no:starts\.length,outside:true,\.\.\.\(e=>\(\{kind:e\?\.kind\|\|'wait',text:e\?\.text\|\|'Pushed'\}\)\)\(endOf\(rows\.at\(-1\)\)\)\}\);/,'the timeline records the outside row\'s own end as the latest box');
@@ -359,7 +359,7 @@ test('Approval opens with a check that every station is green before a person is
   assert.match(app,/const HANDOFF_STATIONS=\[JS\.ci,JS\.images,JS\.review,JS\.rabbit,JS\.e2e\];/,'it reads CI, Images, PR Advisor, CodeRabbit and E2E');
   assert.match(app,/const handoff=handoffLane\(pr,base\.islands,own\);if\(handoff\)base\.islands\[JS\.queue\]=\[handoff,\.\.\.base\.islands\[JS\.queue\]\];/,'first in the Approval station');
   assert.match(app,/else if\(!lanes\.length&&all\.length\)add\('fail',`\$\{name\}: its last result is from an earlier head; nothing ran on this one\.`\)/,'a result from an earlier head is not green');
-  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&!r\.readOnly&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Kokoro is still working on');
+  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&!r\.readOnly&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Warp Speed is still working on');
   assert.match(app,/if\(end\?\.kind==='fail'&&!end\.outside\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
   assert.match(app,/threads=\(ready\?\.rows\|\|\[\]\)\.find\(x=>x\.id==='findings'\)/,'open threads are read from the readiness pass, CodeRabbit\'s and people\'s alike');
   assert.match(app,/pass:'safe to ask'\}\[st\]/);

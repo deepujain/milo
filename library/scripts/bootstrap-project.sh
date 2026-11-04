@@ -18,8 +18,8 @@ repository_url="$2"
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-workspace_root="${3:-${KOKORO_WORKSPACE_ROOT:-$(cd "$root/.." && pwd)}}"
-if [[ "${KOKORO_SKIP_CURSOR_POLICY:-0}" != "1" ]]; then
+workspace_root="${3:-${WARPSPEED_WORKSPACE_ROOT:-$(cd "$root/.." && pwd)}}"
+if [[ "${WARPSPEED_SKIP_CURSOR_POLICY:-0}" != "1" ]]; then
   "$root/integrations/cursor/scripts/install-workspace-policy.sh" "$workspace_root"
 fi
 

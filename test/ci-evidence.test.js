@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {latestWorkflows,fetchEvidence,gateBlockers,linkedWorkflows,workflowRunsSince,backfillGateJobs,specialistOutput,specialistOutputs} from '../lib/ci-evidence.js';
 
 test('each Advisor specialist output is read from its artifact once: findings, recommended E2E and unresolved E2E asks', async () => {
-  const dir=await mkdtemp(join(tmpdir(),'kokoro-spec-'));
+  const dir=await mkdtemp(join(tmpdir(),'warpspeed-spec-'));
   const calls=[];
   const gh=async args=>{calls.push(args);const into=args[args.indexOf('--dir')+1];
     for(const [name,interest,ledger,receipt] of [

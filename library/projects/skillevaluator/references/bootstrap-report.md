@@ -21,7 +21,7 @@ Sources: [CONTRIBUTING.md](https://github.com/NVIDIA/SkillEvaluator/blob/efcd97a
 [SECURITY.md](https://github.com/NVIDIA/SkillEvaluator/blob/efcd97ae7e0d2e2179e8a87c5b30c062626f69e7/SECURITY.md).
 
 No repository-specific numeric per-author contribution cap was found. The
-Kokoro default target of five healthy open contributions therefore applies,
+Warp Speed default target of five healthy open contributions therefore applies,
 subject to a live refresh before each replenishment.
 
 ## GitHub access path

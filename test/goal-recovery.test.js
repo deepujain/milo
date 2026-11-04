@@ -144,7 +144,7 @@ test('a crashed specialist workflow retries the whole artifact set once per run 
  const first=goalDecision({pr:p,entry,round:1,gates:[gate]});
  assert.deepEqual(first.rerun,[{id:'42',name:'PR Advisor after CI',full:true}]);
  assert.equal(first.retryKeys.length,1);
- const rounds=[{head,signature:first.signature,retryKeys:first.retryKeys,by:'kokoro'}];
+ const rounds=[{head,signature:first.signature,retryKeys:first.retryKeys,by:'warpspeed'}];
  const renamed={...gate,name:`PR Advisor after CI PR #7 head ${head} base new gate true`,url:'https://github.com/o/r/actions/runs/42/attempts/3'};
  const again=goalDecision({pr:p,entry,round:1,rounds,gates:[renamed]});
  assert.equal(again.rerun,undefined,'display name and attempt changes do not buy another retry');
@@ -169,6 +169,6 @@ test('mixed CI and crashed Advisor retries keep full-workflow selection and its 
  const d=goalDecision({pr:p,entry,round:1,gates:[gate]});
  assert.equal(d.rerun.find(t=>t.id==='43').full,true);
  const later={...gate,name:'PR Advisor head renamed',url:gate.url+'/attempts/3'};
- const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'kokoro'}]});
+ const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'warpspeed'}]});
  assert.equal(again.rerun?.some(t=>t.id==='43')||false,false);
 });

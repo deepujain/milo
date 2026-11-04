@@ -7,14 +7,14 @@ publishing PRs or patches, and maintaining open contributions.
 
 Project-specific instructions override this protocol when they conflict.
 
-## Kokoro Integration
+## Warp Speed Integration
 
 For non-trivial OSS work, use this protocol with the
 [engineering decision system](engineering-principles.md), the
 [playbook library](../playbooks/index.md), and the
 [OSS contribution system](oss-contribution-system.md), and the
 [continuous learning loop](continuous-learning.md). The project skill owns
-current repository facts. Kokoro owns the work mode, task plan, evidence gate,
+current repository facts. Warp Speed owns the work mode, task plan, evidence gate,
 and safe delegation boundary. This shared protocol is the bridge: it prevents a
 project-specific recipe from becoming a generic checklist or a shared principle
 from becoming a substitute for live repository evidence.
@@ -273,7 +273,7 @@ changes do not make templated submissions distinct; rewrite the later PR from
 its own failure, ownership, evidence, and risk before publication.
 
 **Typography for GitHub-facing text:** Never use the em dash character (`U+2014`) in
-anything Kokoro drafts or publishes to GitHub. This includes issue and PR titles
+anything Warp Speed drafts or publishes to GitHub. This includes issue and PR titles
 and bodies, descriptions, comments, reviews, inline threads, replies, commit
 messages, and release text. Use a hyphen (`-`), comma, colon, or separate
 sentence instead. Check the final rendered text immediately before publishing.

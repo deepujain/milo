@@ -1,6 +1,6 @@
 # Delivery command execution
 
-Load this reference for `Kokoro autopilot`, `Kokoro goal`, or `Kokoro chain`.
+Load this reference for `Warp Speed autopilot`, `Warp Speed goal`, or `Warp Speed chain`.
 Use the current agent and its tools for real work. Do not launch a second paid
 model runtime just to implement a chat command. If the host has no repository
 access, state that limitation; do not pretend execution started.

@@ -20,13 +20,13 @@ test('status cannot grant writes; landing requires explicit publication and mode
  assert.equal(commandSpec({command:'autopilot',target:'a',publish:true,merge:true},projects).merge,true);
  assert.match(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/no pushes/);
 });
-test('selected-PR runs ask for a per-PR kokoro-prs result with a next step; project-wide runs do not',()=>{
+test('selected-PR runs ask for a per-PR warpspeed-prs result with a next step; project-wide runs do not',()=>{
  const pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
  const repair=commandPrompt(commandSpec({command:'repair',target:'a',prIds:['x']},projects,'',[pr]),'/root');
- assert.match(repair,/fenced kokoro-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|close\|wait-upstream/);assert.match(repair,/close when this PR is superseded[\s\S]*never close the PR yourself/);
+ assert.match(repair,/fenced warpspeed-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|close\|wait-upstream/);assert.match(repair,/close when this PR is superseded[\s\S]*never close the PR yourself/);
  const status=commandPrompt(commandSpec({command:'status',target:'a',prIds:['x']},projects,'',[pr]),'/root');
- assert.match(status,/kokoro-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
- assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/kokoro-prs/);
+ assert.match(status,/warpspeed-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/warpspeed-prs/);
 });
 test('draft exit is opt-in, needs push, and only for projects whose guidance allows it',()=>{
  const list=[{id:'m',name:'M',repo:'owner/m',draftExitOptIn:true},{id:'n',name:'N',repo:'owner/n'}];
@@ -36,10 +36,10 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(ready.markReady,true);assert.match(commandPrompt(ready,'/root'),/gh pr ready <number>/);
  assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
- assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Kokoro to mark drafts ready/);
- // A Goal with draft exit leaves it to Kokoro, which marks the PR ready once everything a draft runs is green.
+ assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Warp Speed to mark drafts ready/);
+ // A Goal with draft exit leaves it to Warp Speed, which marks the PR ready once everything a draft runs is green.
  const goal=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
- assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Kokoro itself marks the PR ready for review.*Do not change draft state yourself/s);
+ assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Warp Speed itself marks the PR ready for review.*Do not change draft state yourself/s);
  const asked=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false},list,'',known);
  assert.equal(asked.publish,true,'a Goal always pushes: its one aim is ready for review');assert.equal(asked.markReady,true);
  // Leaving draft is part of a Goal wherever the project allows it, with no separate switch.
@@ -81,17 +81,17 @@ test('Explain PR is scoped and read-only even when write flags are supplied',()=
  assert.equal(spec.explain,true);assert.equal(spec.publish,false);assert.equal(spec.merge,false);assert.equal(spec.readOnly,true);
  assert.throws(()=>commandSpec({command:'status',intent:'explain',target:'p'},projects),/Select PRs/);
 });
-test('Explain PR always loads the explain-product-impact skill from the Kokoro library',async()=>{
+test('Explain PR always loads the explain-product-impact skill from the Warp Speed library',async()=>{
  const {commandPrompt,explainSkillPath}=await import('../lib/commands.js');
  const {readFile}=await import('node:fs/promises');
  const skill=await readFile(new URL('../'+explainSkillPath,import.meta.url),'utf8');
  assert.match(skill,/name: explain-product-impact/);
  const projects=[{id:'p',name:'P',repo:'owner/repo'}],prs=[{id:'one',repo:'owner/repo',url:'https://github.com/owner/repo/pull/1',state:'OPEN'}];
  const spec=commandSpec({command:'status',intent:'explain',target:'p',prIds:['one']},projects,'',prs);
- const prompt=commandPrompt(spec,'/kokoro',{explainSkill:skill});
- assert.match(prompt,/\/kokoro\/library\/skills\/explain-product-impact\/SKILL\.md/);
+ const prompt=commandPrompt(spec,'/warpspeed',{explainSkill:skill});
+ assert.match(prompt,/\/warpspeed\/library\/skills\/explain-product-impact\/SKILL\.md/);
  assert.ok(prompt.includes('# Explain product impact'));
- assert.match(commandPrompt(spec,'/kokoro'),/Read that file before writing/);
+ assert.match(commandPrompt(spec,'/warpspeed'),/Read that file before writing/);
  for(const part of [/the issue it fixes, as a link/,/The problem in simple words/,/What the PR does: three to five bullets/,/How big it is: changed files, lines added and removed/,/takes precedence over any layout in the skill/,/Leave out check, CI, E2E, review and readiness status/])assert.match(prompt,part);
  assert.doesNotMatch(prompt,/validation and remaining risks/);
 });
@@ -111,7 +111,7 @@ test('gather evidence takes one open PR, never merges or marks ready, and never 
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.throws(()=>commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1','p2']},projects,'',known),/one PR/);
   const spec=commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true},projects,'',known);
-  assert.equal(spec.evidence,true);assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Kokoro evidence /);
+  assert.equal(spec.evidence,true);assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Warp Speed evidence /);
   const p=commandPrompt(spec,'/lib',{author:'me',maintainer:'maintain'});
   assert.match(p,/never edits, commits or pushes the PR's code/);assert.match(p,/dispatch that workflow once at the exact head SHA/);assert.match(p,/Post exactly one PR comment as @me/);
   assert.doesNotMatch(commandPrompt(spec,'/lib',{author:'me'}),/dispatch that workflow once/,'only maintainers dispatch');
@@ -151,17 +151,17 @@ test('a PR from a renamed repository runs under its project, and an unknown repo
  const pr={id:'p1',number:7,repo:'o/old',state:'OPEN',url:'https://github.com/o/new-name/pull/7'};
  const spec=commandSpec({command:'goal',target:'o--old',prIds:['p1']},projects,'',[pr]);
  assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
- assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Kokoro project yet\. Add it with Add project/);
+ assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Warp Speed project yet\. Add it with Add project/);
 });
 test('goal is the command; loop is not',()=>{
- assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'Kokoro goal A');
+ assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'Warp Speed goal A');
  assert.throws(()=>commandSpec({command:'loop',target:'a'},projects,registry),/supported/);
 });
 
-test('a publishing run leaves a push the sandbox breaks to Kokoro, and Kokoro pushes only a signed fast-forward',()=>{
+test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp Speed pushes only a signed fast-forward',()=>{
  const spec={...commandSpec({command:'repair',target:'a',publish:true},projects,registry),prs:[{url:'https://github.com/owner/a/pull/1'}]};
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
- assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Kokoro pushes it with every hook/);
+ assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Warp Speed pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const local=await publishSaved\(run,pr,dirs,\{rules,tests,worker,stopped\}\);/);
  assert.match(server,/\n  await settleLocalClaim\(run,pr\);\n  const waitingOn=/);

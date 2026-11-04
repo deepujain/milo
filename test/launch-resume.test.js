@@ -42,7 +42,7 @@ test('Resume continues the stopped launch\'s own agent conversation with the sam
  assert.doesNotMatch(said,/\u2014/);
 });
 
-test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Kokoro',async()=>{
+test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Warp Speed',async()=>{
  const {launchOwnsPR,launchPRNumbers}=await import('../public/run-progress.js');
  const src=/function launchedFrom\(pr\)\{[\s\S]*?\n\}/.exec(app)[0];
  const issue='https://github.com/o/r/issues/9',linkedIssues=()=>[{number:9,url:issue}];

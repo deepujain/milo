@@ -60,7 +60,7 @@ test('Commit and Push stations carry the hooks git runs at each, with no PR stat
   assert.doesNotMatch(app,/\['pr','PR','pushed'\]/,'there is no PR station');
   assert.doesNotMatch(app,/'Pre-commit','checks/,'local checks are lanes at Repair, not a station of their own');
   assert.match(app,/const JS=\{issue:0,change:1,local:1,commit:2,/);
-  assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks Kokoro has no record of are left out of Live');
+  assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks Warp Speed has no record of are left out of Live');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/hooks:facts\.hooks\?\?null/,'the stored readiness carries the hook config to the browser');
 });
@@ -145,7 +145,7 @@ test('the timeline switches between rounds as rows on one clock and rounds as co
   assert.match(app, /keys\.map\(\(\[i,k\],j\)=>label\(i,k,j\)\+rows\.map\(r=>cell\(r,k,j\)\)/, 'one row per station');
   assert.match(app, /class="jl-rg-cell \$\{head\(r\)\?'head':''\} \$\{j%2\?'alt':''\}"/, 'rows alternate light and dark');
   assert.match(app, /class="jl-rg-time">\$\{tlClock\(r\.from\)\}/, 'the bottom edge gives each round its start time');
-  assert.match(app, /localStorage\.setItem\('kokoro\.tlByRound'/, 'the choice is remembered');
+  assert.match(app, /localStorage\.setItem\('warpspeed\.tlByRound'/, 'the choice is remembered');
   assert.match(app, /const vis=Math\.max\(1,done\?shown\.length:\(span\?rows\.filter\(r=>r\.to>=now-span\|\|head\(r\)\):rows\)\.length\)/, 'the hour range sets how many rounds fill the view');
   const grid = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(grid, /\.jl-rg\{display:grid;grid-template-columns:104px repeat\(var\(--cols\),max\(64px,calc\(\(100cqw - 104px\) \/ var\(--vis,1\)\)\)\)/, 'earlier rounds sit to the left, a scroll away');
@@ -165,7 +165,7 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   const src=/const TURN_PAUSE=[^\n]*\nfunction noCodeTurn[\s\S]*?\n return [^\n]*\}\n/.exec(app)[0];
   const noCode=new Function(src+'return noCodeTurn;')();
   const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
-  const dispatch={status:'running',progress:[p(10,'review','Round 2 of 12: resumed'),p(20,'checks','Dispatched [E2E run 1]'),p(30,'checks','Waiting for the dispatched E2E. The agent is paused; Kokoro checks GitHub')]};
+  const dispatch={status:'running',progress:[p(10,'review','Round 2 of 12: resumed'),p(20,'checks','Dispatched [E2E run 1]'),p(30,'checks','Waiting for the dispatched E2E. The agent is paused; Warp Speed checks GitHub')]};
   assert.equal(noCode(dispatch,10,Infinity),true);
   const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
   assert.equal(noCode(repair,10,Infinity),false);
@@ -196,12 +196,12 @@ test('a Launch stage bar ends when the agent pauses after its push and the next 
   const pause=/const TURN_PAUSE=[^\n]*\n/.exec(app)[0],work=/function noCodeWork\(ps\)\{[\s\S]*?\n/.exec(app)[0]+/ return t\.some[^\n]*\n/.exec(app)[0],fn=/function tlStages\(run,now\)\{[\s\S]*?\n\}\n/.exec(app)[0];
   const tlStages=new Function('ISSUE_STAGE','JS',pause+work+fn+'return tlStages;')({review:['i','reading the issue'],repair:['c','implementing'],checks:['l','testing locally']},{e2e:'e',ci:'ci'});
   const p=(at,stage,text='')=>({at:new Date(at).toISOString(),stage,text});
-  const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; Kokoro checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
+  const run={status:'running',startedAt:new Date(0).toISOString(),progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','All tests pass'),p(40,'checks','Waiting for 22 checks on 204f2d4. The agent is paused; Warp Speed checks GitHub every 2 minutes'),p(50,'checks','Still waiting')]};
   const segs=tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]);
   assert.deepEqual(segs.slice(-2),[['checks',30,40],['wait',40,100]],'testing locally stops at the pause');
   run.progress.push(p(60,'review','Round 6 of 12: resumed'),p(70,'repair','Fixing again'));
   assert.deepEqual(tlStages(run,100).map(s=>[s.stage||'wait',s.a,s.b]).slice(-3),[['wait',40,60],['review',60,70],['repair',70,null]]);
-  run.progress.splice(-2,2,p(60,'review','Round 6 of 12: resumed'),p(65,'checks','Reran failed jobs once.'),p(70,'checks','Waiting for the dispatched E2E. The agent is paused; Kokoro checks GitHub'));
+  run.progress.splice(-2,2,p(60,'review','Round 6 of 12: resumed'),p(65,'checks','Reran failed jobs once.'),p(70,'checks','Waiting for the dispatched E2E. The agent is paused; Warp Speed checks GitHub'));
   const last=tlStages(run,100).filter(s=>!s.wait).at(-1);
   assert.deepEqual([last.a,last.b,last.label,last.station,last.noCode],[60,70,'rerun E2E','e',true],'a turn after the push that only reran E2E is one E2E bar, not repair stages');
 });

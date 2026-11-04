@@ -5,7 +5,7 @@
 // above 4.5 kHz, so nothing is shrill. Browsers keep audio silent until the page has had a click or key press, so sounds
 // before that are dropped.
 
-const KEY='kokoro.cat.voice',LOUD=.12;
+const KEY='warpspeed.cat.voice',LOUD=.12;
 // Pitch (Hz), the three resonances (Hz), and how open the mouth is (a cutoff, Hz) at points through the sound, as
 // fractions of its length. breath is how much air is in the voice.
 export const CALLS={
@@ -122,7 +122,7 @@ export function catVoice({win=window,doc=document,store=win.localStorage}={}){
   pulse.connect(depth).connect(g.gain);breath.connect(bd).connect(g.gain);const fade=ctx.createGain();fade.gain.setValueAtTime(0,t);fade.gain.linearRampToValueAtTime(1.4,t+.8);
   src.connect(f).connect(g).connect(fade).connect(out);src.start(t);pulse.start(t);breath.start(t);purr={src,pulse,breath,out:fade};}
  function purrOff(){if(!purr)return;const {src,pulse,breath,out}=purr;purr=null;if(!ctx)return;const t=ctx.currentTime;out.gain.cancelScheduledValues(t);out.gain.setValueAtTime(out.gain.value,t);out.gain.linearRampToValueAtTime(0,t+.5);for(const n of [src,pulse,breath])n.stop(t+.55);}
- // Lines are read by the server's neural voice (Kokoro af_bella) when it has one, else by the browser's best English
+ // Lines are read by the server's neural voice (Kokoro TTS, af_bella) when it has one, else by the browser's best English
  // voice at its natural pitch. Resolves once the line starts, so the bubble shows with the voice.
  let clip=null;
  function stopTalk(){if(clip){clip.pause();clip=null;}win.speechSynthesis?.cancel();}

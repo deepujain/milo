@@ -35,7 +35,7 @@ Connected GitHub PR search succeeded. Authenticated `gh` REST reads succeeded
 as {{you.github}} for repository, searches, PR details/files/reviews/comments and
 external Prow configuration. HTTPS Git clone succeeded. No upstream mutation
 was requested or attempted; fork push and CLA remain unverified. No device
-login was needed. Kokoro's own adapter delivery is verified separately.
+login was needed. Warp Speed's own adapter delivery is verified separately.
 
 Author search found 0 historical/open Gateway API PRs by {{you.github}}. There were
 70 open PRs in the bootstrap snapshot. Recent open work included #5308

@@ -2,7 +2,7 @@
    <html data-style="halloween">: orange, purple, black, lime and bone. Halloween Light is parchment, Halloween Dark is
    dusk. Text keeps the Normal faces and AA contrast. The receipt paper and the machine keep their own colours.
    The brand's A is a jack-o'-lantern; halloween.js flickers its candle and flies a bat out of it. */
-.bl-jack,.kokoro-bat{display:none}
+.bl-jack,.warpspeed-bat{display:none}
 
 [data-style="halloween"]{
  --bg:#f7ecd8;--bg-glow:#fdd9b0;
@@ -34,10 +34,10 @@
 /* Page and chrome */
 [data-style="halloween"] body{background-image:radial-gradient(1000px 460px at 8% -12%,#fdba7466,transparent 60%),radial-gradient(800px 420px at 105% 0%,#c084fc33,transparent 60%)}
 [data-style="halloween"][data-theme="dark"] body{background-image:radial-gradient(1000px 460px at 8% -12%,#7c3aed45,transparent 60%),radial-gradient(800px 420px at 105% 0%,#f9731622,transparent 60%)}
-[data-style="halloween"] .brand-mark{--kokoro-beam:#fb923c;--kokoro-spark:#fef3c7;filter:drop-shadow(0 2px 6px #ea580c55)}
-[data-style="halloween"] #kokoro-gem stop:nth-child(1){stop-color:#fdba74}
-[data-style="halloween"] #kokoro-gem stop:nth-child(2){stop-color:#f97316}
-[data-style="halloween"] #kokoro-gem stop:nth-child(3){stop-color:#9333ea}
+[data-style="halloween"] .brand-mark{--warpspeed-beam:#fb923c;--warpspeed-spark:#fef3c7;filter:drop-shadow(0 2px 6px #ea580c55)}
+[data-style="halloween"] #warpspeed-gem stop:nth-child(1){stop-color:#fdba74}
+[data-style="halloween"] #warpspeed-gem stop:nth-child(2){stop-color:#f97316}
+[data-style="halloween"] #warpspeed-gem stop:nth-child(3){stop-color:#9333ea}
 [data-style="halloween"] .nav-item.active .icon{color:var(--pumpkin)}
 [data-style="halloween"] .nav-live{background:var(--pumpkin)}
 [data-style="halloween"] .avatar{background:linear-gradient(135deg,#c2410c,#9a3412 50%,#6b21a8)}
@@ -57,14 +57,14 @@
 [data-style="halloween"] .sm-item:is(:hover,:focus-visible){background:var(--pumpkin-soft);box-shadow:inset 0 0 0 2px var(--pumpkin)}
 [data-style="halloween"] .sm-check{color:var(--pumpkin-ink)}
 
-/* Brand: the letters in Halloween colours, and the A as a jack-o'-lantern */
+/* Brand: the letters in Halloween colours, and the a as a jack-o'-lantern */
 [data-style="halloween"] .brand-word{align-items:center}
 [data-style="halloween"] .bl{position:relative;display:inline-grid;place-items:center;color:var(--c,var(--ink));transition:transform .5s var(--ease)}
 [data-style="halloween"] .bl-0{--c:#ea580c;transform:rotate(-5deg)}
 [data-style="halloween"] .bl-2{--c:var(--amethyst-ink);transform:rotate(3deg)}
-[data-style="halloween"] .bl-4{--c:var(--lime-ink)}
-[data-style="halloween"] .bl-5{--c:var(--pumpkin-ink);transform:rotate(5deg)}
-[data-style="halloween"] .bl-3{z-index:0;width:31px;height:29px;margin:0 3px 0 4px;padding-top:5px;font-size:14px;font-weight:800;color:#fde047;-webkit-text-stroke:2.4px #431407;paint-order:stroke fill;text-shadow:0 0 5px #fb923c;transform:rotate(4deg)}
+[data-style="halloween"] .bl-5{--c:var(--lime-ink)}
+[data-style="halloween"] .bl-9{--c:var(--pumpkin-ink);transform:rotate(5deg)}
+[data-style="halloween"] .bl-1{z-index:0;width:31px;height:29px;margin:0 3px 0 4px;padding-top:5px;font-size:14px;font-weight:800;color:#fde047;-webkit-text-stroke:2.4px #431407;paint-order:stroke fill;text-shadow:0 0 5px #fb923c;transform:rotate(4deg)}
 [data-style="halloween"] .bl-jack{display:block;position:absolute;left:-2px;top:-3px;z-index:-1;width:calc(100% + 4px);height:calc(100% + 4px);overflow:visible}
 .bl-jack .jk-edge ellipse{fill:none;stroke:#1c0a02;stroke-width:3}
 .bl-jack .jk-body ellipse{stroke:#9a3412;stroke-width:1}
@@ -76,10 +76,10 @@
 [data-style="halloween"][data-theme="dark"] .bl-jack{filter:drop-shadow(0 0 1px #ffffff40)}
 @media (prefers-reduced-motion:no-preference){
  [data-style="halloween"] .brand:hover .bl-3{transform:rotate(-6deg) scale(1.08)}
- [data-style="halloween"][data-flicker] .brand .bl-3{animation:kokoro-candle 1.4s steps(12,jump-none)}
+ [data-style="halloween"][data-flicker] .brand .bl-3{animation:warpspeed-candle 1.4s steps(12,jump-none)}
 }
 /* A candle guttering inside the pumpkin: bright flares and dips, with a warm halo. */
-@keyframes kokoro-candle{
+@keyframes warpspeed-candle{
  0%,100%{filter:none;text-shadow:0 0 5px #fb923c}
  8%{filter:brightness(1.3) drop-shadow(0 0 4px #fb923c);text-shadow:0 0 9px #fde047,0 0 3px #fff}
  16%{filter:brightness(.8);text-shadow:0 0 2px #facc1599}
@@ -91,14 +91,14 @@
 }
 
 /* The bat: halloween.js flies it on <body>, positioned from the lantern each flight. */
-[data-style="halloween"] .kokoro-bat{display:block;position:fixed;left:0;top:0;z-index:40;width:30px;height:15px;margin:-7.5px 0 0 -15px;pointer-events:none;opacity:0}
-.kokoro-bat svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px #fed7aa) drop-shadow(0 0 4px #f97316aa)}
-.kokoro-bat path{fill:#140a1f}
+[data-style="halloween"] .warpspeed-bat{display:block;position:fixed;left:0;top:0;z-index:40;width:30px;height:15px;margin:-7.5px 0 0 -15px;pointer-events:none;opacity:0}
+.warpspeed-bat svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px #fed7aa) drop-shadow(0 0 4px #f97316aa)}
+.warpspeed-bat path{fill:#140a1f}
 @media (prefers-reduced-motion:no-preference){
- [data-style="halloween"] .kokoro-bat.is-flying svg{animation:kokoro-bat-flap .16s ease-in-out infinite alternate}
+ [data-style="halloween"] .warpspeed-bat.is-flying svg{animation:warpspeed-bat-flap .16s ease-in-out infinite alternate}
 }
-@keyframes kokoro-bat-flap{to{transform:scaleY(.45)}}
-@media (prefers-reduced-motion:reduce){[data-style="halloween"] .kokoro-bat{display:none}}
+@keyframes warpspeed-bat-flap{to{transform:scaleY(.45)}}
+@media (prefers-reduced-motion:reduce){[data-style="halloween"] .warpspeed-bat{display:none}}
 
 /* Spiders hanging on threads from the header's bottom border. Decorative only: they never take clicks. */
 .hw-spiders{display:none}
@@ -159,7 +159,7 @@
  [data-style="halloween"] .jl-orb.flying .jl-witch{animation:jl-witch-ride .9s ease-in-out infinite alternate}
  [data-style="halloween"] .jl-orb.jl-split .jl-witch{animation:jl-witch-call 1.1s ease-in-out infinite alternate}
  [data-style="halloween"] .jl-orb.rev.flying .jl-witch{animation-name:jl-witch-ride-rev}
- [data-style="halloween"] .jl-island.split .jl-lane-bat svg{animation:kokoro-bat-flap .16s ease-in-out infinite alternate}
+ [data-style="halloween"] .jl-island.split .jl-lane-bat svg{animation:warpspeed-bat-flap .16s ease-in-out infinite alternate}
  [data-style="halloween"] .jl-lane-dot.rest .jl-lane-bat{animation:jl-bat-hover .8s ease-in-out infinite alternate}
 }
 @keyframes jl-witch-ride{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-3px) rotate(2deg)}}
@@ -192,6 +192,6 @@
 [data-style="halloween"] .pk-face{fill:var(--edge)}
 [data-style="halloween"][data-theme="dark"] .pk-face{fill:#fde047;filter:drop-shadow(0 0 2px #facc15)}
 [data-style="halloween"][data-theme="dark"] .pk-shell{stroke:#000}
-[data-style="halloween"] .api-pumpkin.paused .pk-face{animation:kokoro-candle 1.4s steps(12,jump-none) infinite}
+[data-style="halloween"] .api-pumpkin.paused .pk-face{animation:warpspeed-candle 1.4s steps(12,jump-none) infinite}
 [data-style="halloween"] .api-meter-main b{color:var(--tone-ink)}
 @media (prefers-reduced-motion:reduce){[data-style="halloween"] .api-pumpkin.paused .pk-face{animation:none}}

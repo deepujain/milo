@@ -1,12 +1,12 @@
 # Apache Airflow sweep and replenish (scheduled)
 
-This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Kokoro sweep and replenish for **apache/airflow**.
+Run a complete Warp Speed sweep and replenish for **apache/airflow**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:
-- `kokoro/kokoro/SKILL.md`
+- `warpspeed/warpspeed/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/airflow/SKILL.md`
@@ -26,7 +26,7 @@ issues up to the live contributor maximum. Do not add a time-based publication
 throttle. Update
 `projects/apache/airflow/references/queue-policy.md` only when policy changes;
 append dated queue state to `docs/sweep-history/apache-airflow.md`. Do
-not create files under workspace-root `.kokoro/`.
+not create files under workspace-root `.warpspeed/`.
 
 **Non-interactive maintenance (required):**
 - Rebase stale PR bases onto `apache/main`; push to `origin` with
@@ -40,4 +40,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.kokoro/tasks/airflow-sweep-and-replenish.md`
+Task plan: `.warpspeed/tasks/airflow-sweep-and-replenish.md`

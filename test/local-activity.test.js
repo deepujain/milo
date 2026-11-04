@@ -55,7 +55,7 @@ test('local activity reports unpushed commits only for the worktree on the PR br
 test('receipts and runtime state agents leave in the worktree are not local work', async () => {
   const exec=async (cmd,args)=>{
     if(args.includes('log'))return {stdout:'bbb\u00001790720944\u0000fix: x'};
-    if(args.includes('status'))return {stdout:'?? .kokoro/\n?? .kokoro-run-12491/\n?? .codex/runtime/\n M src/a.js\n'};
+    if(args.includes('status'))return {stdout:'?? .warpspeed/\n?? .warpspeed-run-12491/\n?? .codex/runtime/\n M src/a.js\n'};
     if(args.includes('diff'))return {stdout:' 1 file changed, 1 insertion(+)'};
     return {stdout:''};
   };

@@ -16,20 +16,20 @@ test('an agent turn cut off by the model service resumes the same conversation a
   assert.match(server,/if\(run\.threadId\)c=agentResumeCommand\(/);
 });
 
-test('a Goal or Launch that ended on an error is carried on by Kokoro, a few times a day at most', () => {
+test('a Goal or Launch that ended on an error is carried on by Warp Speed, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
   assert.match(server,/if \(!atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
-  assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by kokoro\'s sandbox carries on');
+  assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by warpspeed\'s sandbox carries on');
   assert.match(server,/atSandbox \? `The previous Repair could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
   assert.match(server,/!dirs\.some\(x=>w===x\|\|w\.startsWith\(x\+'\/'\)\)/,'a worktree inside a writable checkout is not listed as its own root');
-  assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Kokoro take the PR out');
+  assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Warp Speed take the PR out');
   assert.match(server,/setInterval\(\(\) => \{ void carryOnGoals\(\); \}, 120000\)/);
 });
 
-test('a green draft in a project that lets Kokoro leave draft is promoted by Kokoro after a live gate check', () => {
+test('a green draft in a project that lets Warp Speed leave draft is promoted by Warp Speed after a live gate check', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const autoDraftExit = \(pr, me\) => Boolean\(pr\.state === 'OPEN' && pr\.isDraft && !pr\.watch && prProject\(pr\)\?\.draftExitOptIn/,'only open drafts of opted-in projects, never watched ones');
   assert.match(server,/if \(!before\.readiness\.canMarkReady\) \{ latest\.draftExitTried = /,'gates read live on GitHub decide, and a blocked draft is not retried every pass');
@@ -70,14 +70,14 @@ test('an agent turn ends on an hour of silence or four hours in all, not at an h
   assert.doesNotMatch(server,/child\.kill\('SIGTERM'\);\},60\*60000\);/,'no fixed one-hour turn');
   assert.match(server,/const quiet=Date\.now\(\)-Math\.max\(began,Date\.parse\(run\.lastActivityAt\|\|0\)\|\|0\);\n[^\n]*\n    if\(quiet>TURN_IDLE_MS\|\|Date\.now\(\)-began>TURN_MAX_MS\)/);
   // A reconnect notice is not work: it never refreshes the silence timer, and a reconnect that brings nothing back
-  // restarts the turn as a model error, which Kokoro retries on the same conversation.
+  // restarts the turn as a model error, which Warp Speed retries on the same conversation.
   const {RECONNECT_STALL_MS,transientAgentError,cleanDiagnostic}=await import('../lib/agent-runtime.js');
   assert.equal(RECONNECT_STALL_MS,10*60000);
   assert.match(server,/if\(e\?\.kind==='retry'\)\{reconnectAt\|\|=Date\.now\(\);run\.reconnectNotice=e\.text;\}else\{reconnectAt=0;run\.lastActivityAt=new Date\(\)\.toISOString\(\);\}/);
   assert.match(server,/if\(reconnectAt&&Date\.now\(\)-reconnectAt>RECONNECT_STALL_MS\)\{clearInterval\(timer\);run\.error=/);
   assert.ok(transientAgentError(`${cleanDiagnostic('Reconnecting... 2/5 (stream disconnected before completion: Transport error)')}. No reply came for 10 minutes after it.`));
-  assert.match(commandTimeoutMessage({timedOut:'idle'}),/^The agent was silent for 60 minutes, so Kokoro stopped it\./);
-  assert.match(commandTimeoutMessage({timedOut:'max'}),/^The agent turn ran for 4 hours, so Kokoro stopped it\./);
+  assert.match(commandTimeoutMessage({timedOut:'idle'}),/^The agent was silent for 60 minutes, so Warp Speed stopped it\./);
+  assert.match(commandTimeoutMessage({timedOut:'max'}),/^The agent turn ran for 4 hours, so Warp Speed stopped it\./);
 });
 
 test('a launch cut off by the turn limit, a restart or an outage resumes in its own conversation, unless a later run took its issues',()=>{
@@ -100,13 +100,13 @@ test('a launch that opened several PRs gives each its own Goal once it ends, not
 
 test('trimming a long run keeps where its turns started and paused, and a Goal\'s lost rounds come back from its log',async()=>{
   const {trimProgress,addProgress}=await import('../public/run-progress.js');
-  const run={progress:[{text:'Round 2 of 12: resumed Codex in the same conversation.',at:'1'},{text:'The agent is paused; Kokoro checks GitHub',at:'2'},...Array.from({length:300},(_,i)=>({text:`step ${i}`,at:String(3+i)}))]};
+  const run={progress:[{text:'Round 2 of 12: resumed Codex in the same conversation.',at:'1'},{text:'The agent is paused; Warp Speed checks GitHub',at:'2'},...Array.from({length:300},(_,i)=>({text:`step ${i}`,at:String(3+i)}))]};
   addProgress(run,'repair','one more');
   assert.equal(run.progress.length,250);
   assert.match(run.progress[0].text,/^Round 2 of 12: resumed/);assert.match(run.progress[1].text,/agent is paused/);
   const {goalTurns}=await import('../lib/run-log.js');
-  const log='[2026-10-28T07:49:47Z] prompt\nKOKORO USER: placeholders\n\n[2026-10-28T08:40:00Z] message\nPushed 7235d6d.\n\n[2026-10-28T08:41:00Z] command\ngit status\n\n[2026-10-28T09:44:53Z] prompt\nKOKORO GOAL, round 2 of 12. Same PR.\n\n[2026-10-28T09:44:54Z] prompt\nSTAGE GUIDANCE v1\n\n[2026-10-28T10:10:00Z] message\nDone.\n\n[2026-10-28T10:17:50Z] prompt\nKOKORO GOAL, round 3 of 12. Same PR.\n';
-  const log2=log+'CI and review results since your last round:\n- Checks that failed on 8c915f1: lint (https://x/1); Advisor after CI: 2 blocking findings (docs);\n- Comment from @coderabbitai[bot] on a.ts:3: x\n\n[2026-10-28T10:30:00Z] prompt\nKOKORO GOAL, round 3 of 12. Same PR.\nKokoro reviewed your commit 02e4d5b on this machine.\n- a.ts:180 (rules.md): wrong\n';
+  const log='[2026-10-28T07:49:47Z] prompt\nWARPSPEED USER: placeholders\n\n[2026-10-28T08:40:00Z] message\nPushed 7235d6d.\n\n[2026-10-28T08:41:00Z] command\ngit status\n\n[2026-10-28T09:44:53Z] prompt\nWARP SPEED GOAL, round 2 of 12. Same PR.\n\n[2026-10-28T09:44:54Z] prompt\nSTAGE GUIDANCE v1\n\n[2026-10-28T10:10:00Z] message\nDone.\n\n[2026-10-28T10:17:50Z] prompt\nWARP SPEED GOAL, round 3 of 12. Same PR.\n';
+  const log2=log+'CI and review results since your last round:\n- Checks that failed on 8c915f1: lint (https://x/1); Advisor after CI: 2 blocking findings (docs);\n- Comment from @coderabbitai[bot] on a.ts:3: x\n\n[2026-10-28T10:30:00Z] prompt\nWARP SPEED GOAL, round 3 of 12. Same PR.\nWarp Speed reviewed your commit 02e4d5b on this machine.\n- a.ts:180 (rules.md): wrong\n';
   assert.deepEqual(goalTurns(log2),[{round:2,max:12,at:'2026-10-28T09:44:53Z',pausedAt:'2026-10-28T08:40:00Z',prev:undefined,asks:[]},{round:3,max:12,at:'2026-10-28T10:17:50Z',pausedAt:'2026-10-28T10:10:00Z',prev:2,asks:['CI: lint','PR Advisor: 2 blocking findings (docs)','CodeRabbit: 1 comment']},{round:3,max:12,at:'2026-10-28T10:30:00Z',pausedAt:null,prev:3,asks:['local review: 1 finding']}],'a second prompt of the same round is the local review sending the fix back, not a new round');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/text: `Round \$\{t\.round\} of \$\{t\.max\}: \$\{t\.round === t\.prev \? 'Codex fixes what the local review found, before anything is pushed' : 'resumed'\} \(restored from the agent log\)\.\$\{t\.asks\.length \? ` Fixing: \$\{t\.asks\.join\('; '\)\}\.` : ''\}`/);

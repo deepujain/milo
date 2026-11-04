@@ -93,7 +93,7 @@ test('the cat has a voice: each sound it makes is defined, and on the page it so
   for(const [name,c] of Object.entries(CALLS))for(const k of ['f0','f1','f2','f3','open'])assert.ok(Array.isArray(c[k]),`${name} has ${k}`);
   assert.ok(along(CALLS.meow.open,0)<1000&&along(CALLS.meow.open,.3)>3000&&along(CALLS.meow.open,1)<1000,'a meow opens from the m and closes on the w');
   const kept={},store={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}},doc={addEventListener(){}};
-  const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['kokoro.cat.voice'],'off');
+  const v=catVoice({win:{},doc,store});assert.equal(v.on,true);v.setOn(false);assert.equal(kept['warpspeed.cat.voice'],'off');
   assert.equal(catVoice({win:{},doc,store}).on,false);v.call('meow');v.purrOn();v.speak('hi');
   const js=readFileSync(new URL('../public/timeline-cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/startTimelineCat\(\{reducedMotion,waiting:\(\)=>pageStyle\(\)==='game',music,/,'its sounds come from the page music');
@@ -150,8 +150,8 @@ test('nothing pops up beside the cat: a tap plays a trick, a double tap opens a 
   assert.match(js,/tapTimer=win\.setTimeout\(\(\)=>\{tapTimer=0;trick\(\);\},TAP_GAP\)/);
   assert.match(js,/menuItems:\(\)=>menuMarkup\(\{nap:s\.mood==='nap'\}\),napping:\(\)=>s\.mood==='nap',menuDo,readLine,openPanel,closePanel/);
   assert.match(css,/\.tl-cat-panel\{position:fixed;left:0;top:0;z-index:60;width:212px/,'a small panel');assert.match(js,/let x=r\.right\+10;if\(x\+w>W-8\)x=r\.left-10-w;/,'just right of the cat, or left where the window ends');
-  assert.match(app,/catNap:\(\)=>\{window\.kokoroCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
-  assert.match(app,/catMenuDo:t=>\{window\.kokoroCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
+  assert.match(app,/catNap:\(\)=>\{window\.warpspeedCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
+  assert.match(app,/catMenuDo:t=>\{window\.warpspeedCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
   assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'the panel can still read the line the PR shows');
 });
 
@@ -193,7 +193,7 @@ test('its lines are read by the local neural voice, one worker kept loaded, each
   const v=catSpeech({dir,cache,run});
   assert.equal(String(await v.speak('  Hello\nthere ')),'RIFF af_bella Hello there');assert.equal(String(await v.speak('Hello there')),'RIFF af_bella Hello there');
   assert.equal(spawned,1);assert.equal(await v.speak(''),null);
-  assert.equal(await catSpeech({dir:join(dir,'none'),cache,run}).speak('hi'),null,'without Kokoro the page uses the browser voice');
+  assert.equal(await catSpeech({dir:join(dir,'none'),cache,run}).speak('hi'),null,'without the Kokoro TTS model the page uses the browser voice');
   assert.equal(cleanLine('a'.repeat(400)).length,240);
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),voice=readFileSync(new URL('../public/cat-voice.js',import.meta.url),'utf8');
   assert.match(server,/url\.pathname==='\/api\/cat\/say' && req\.method==='POST'/);assert.match(server,/'Content-Type':'audio\/wav'/);
@@ -474,7 +474,7 @@ test('a double-clicked station sends the ticket off and the cat rides it',()=>{
   assert.match(js,/if\(s\.surf\?\.li\|\|s\.surf\?\.chip\|\|s\.surf\?\.ride\)/,'the ticket carries it as it moves');
   assert.match(js,/flyStep\(b,dt,s\.ride\?all\.filter\(p=>p\.perch==='ticket'\)/,'mid-leap it lands only on the ticket');
   assert.match(js,/t-s\.ride\.moved>RIDE_REST/,'it gets off once the ticket has stopped');
-  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.kokoroCat\?\.ride\?\.\(\),250\)/);
+  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.warpspeedCat\?\.ride\?\.\(\),250\)/);
 });
 
 test('the cat stays put when the card under it is laid out again rather than shoved',()=>{

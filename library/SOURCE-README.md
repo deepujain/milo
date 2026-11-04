@@ -1,11 +1,11 @@
-# Kokoro
+# Warp Speed
 
-Kokoro is an AI graph engineering system for accountable software delivery.
+Warp Speed is an AI graph engineering system for accountable software delivery.
 Its canonical workflow is an executable 23-node, 53-edge DAG that controls
 routing, evidence fan-out, typed joins and handoffs, bounded retries, repair,
 review, and terminal delivery or blocked states.
 
-Describe the outcome. Kokoro investigates the repository, selects the owning
+Describe the outcome. Warp Speed investigates the repository, selects the owning
 boundary, executes the appropriate playbook, verifies changed behavior at a
 real edge, and keeps open pull requests merge-ready. The graph records what ran,
 what was learned, why the work moved forward, and whether delivery actually
@@ -13,10 +13,10 @@ completed.
 
 Portable `projects/<slug>/SKILL.md` files preserve each repository's live
 conventions, validation commands, review handling, and submission practices.
-Kokoro can therefore resume or hand off work without reconstructing the project
+Warp Speed can therefore resume or hand off work without reconstructing the project
 contract in every session.
 
-Kokoro covers investigation, bug fixes, features, refactors, performance work,
+Warp Speed covers investigation, bug fixes, features, refactors, performance work,
 security hardening, pull request maintenance, repository bootstrap, and long
 autonomous runs across public, private, and internal repositories.
 
@@ -27,7 +27,7 @@ Investigation, implementation, validation, repair, and delivery may all occur,
 but nothing outside the model reliably enforces their order, inputs, retries, or
 completion conditions.
 
-Kokoro makes that control flow executable. Agents and humans still own the
+Warp Speed makes that control flow executable. Agents and humans still own the
 reasoning and work inside task nodes; the workflow graph owns readiness,
 parallel branches, joins, routing, recovery, and terminal state. Structured
 outputs are validated before they become downstream inputs, failed verification
@@ -65,7 +65,7 @@ changed.
 
 ## Graph engineering, enforced
 
-Kokoro separates three concerns that are often blurred together:
+Warp Speed separates three concerns that are often blurred together:
 
 - The **agent harness** supplies models, tools, permissions, memory, and task
   execution.
@@ -74,11 +74,11 @@ Kokoro separates three concerns that are often blurred together:
 - The **workflow graph** deterministically controls readiness, fan-out, joins,
   routing, retries, terminal state, and the event trail.
 
-The canonical [delivery workflow](workflows/kokoro-delivery.json) is data, not
+The canonical [delivery workflow](workflows/warpspeed-delivery.json) is data, not
 a diagram that the model is expected to remember. Its 25 nodes and 58 edges
 cover investigation, change, maintenance, and replenishment. Task nodes remain
 owned by the coding-agent host or a human; the standard-library
-[graph runtime](scripts/kokoro-graph.py) owns the control flow around them.
+[graph runtime](scripts/warpspeed-graph.py) owns the control flow around them.
 
 That turns the major handoffs into executable contracts:
 
@@ -98,13 +98,13 @@ That turns the major handoffs into executable contracts:
 - Mermaid diagrams are generated from the same graph that executes.
 
 ```bash
-python3 scripts/kokoro-graph.py validate workflows/kokoro-delivery.json
-python3 scripts/kokoro-graph.py diagram workflows/kokoro-delivery.json
-python3 scripts/kokoro-graph.py init workflows/kokoro-delivery.json \
-  .kokoro/runs/example --run-id example \
+python3 scripts/warpspeed-graph.py validate workflows/warpspeed-delivery.json
+python3 scripts/warpspeed-graph.py diagram workflows/warpspeed-delivery.json
+python3 scripts/warpspeed-graph.py init workflows/warpspeed-delivery.json \
+  .warpspeed/runs/example --run-id example \
   --input-json '{"outcome":"Fix duplicate OAuth sessions","preserve":["valid login and logout"]}'
-python3 scripts/kokoro-graph.py ready .kokoro/runs/example
-python3 scripts/verify_quality_vector.py .kokoro/tasks/example-quality.json
+python3 scripts/warpspeed-graph.py ready .warpspeed/runs/example
+python3 scripts/verify_quality_vector.py .warpspeed/tasks/example-quality.json
 ```
 
 The host claims a ready task with `start`, then reports a typed result through
@@ -114,7 +114,7 @@ uses explicit finite repair paths so joins and resumption remain unambiguous.
 See [Executable Graph Control](references/graph-engineering.md) for the full
 node, edge, state, and host contract.
 
-Before delivery, Kokoro evaluates correctness, scope discipline, evidence,
+Before delivery, Warp Speed evaluates correctness, scope discipline, evidence,
 policy compliance, collision avoidance, delivery completeness, recovery,
 learning, privacy, and reporting truthfulness. Required dimensions must pass;
 contextual dimensions must pass when exercised or state why they do not apply.
@@ -122,7 +122,7 @@ No passing dimension can compensate for a failure in another. See the
 [evaluation quality vector](references/evaluation-quality-vector.md) for the
 receipt schema and promotion rules.
 
-Kokoro follows how a strong engineer joins a codebase: read docs and history,
+Warp Speed follows how a strong engineer joins a codebase: read docs and history,
 understand open and closed merge requests, contribute, learn from outcomes, and
 keep improving. That learning is evidence-backed: bootstrap a new repository
 from its sources, ship real changes, then run a calibrated
@@ -133,9 +133,9 @@ The method is in production across major open-source projects (tables below).
 The same mechanism applies to private repos and internal monorepos; public OSS
 is where the review history is easiest to bootstrap against.
 
-## kokoro-Assisted Contributions
+## warpspeed-Assisted Contributions
 
-These contributions were assisted by Kokoro.
+These contributions were assisted by Warp Speed.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -159,9 +159,9 @@ These contributions were assisted by Kokoro.
 
 **Total Contributions:** 206 · **Success Rate:** 30.6% merged (63 of 206)
 
-## Non-kokoro Contributions
+## Non-warpspeed Contributions
 
-These contributions were not assisted by Kokoro.
+These contributions were not assisted by Warp Speed.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -177,32 +177,32 @@ Refresh counts with [projects/oss-contribution-readme/SKILL.md](projects/oss-con
 
 ## Two ways to start
 
-Kokoro applies to **any non-trivial engineering work** on any repository you can
+Warp Speed applies to **any non-trivial engineering work** on any repository you can
 read (public Git, private Git, internal monorepos). The playbooks cover
 investigation, bug fixes, features, refactors, performance, security, and long
 autonomous runs, not only external contribution.
 
 | Entry | When to use it |
 | --- | --- |
-| **[Focused task](#use-kokoro-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
-| **[Onboard to a repository](#onboard-to-a-repository)** | Kokoro does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
+| **[Focused task](#use-warpspeed-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
+| **[Onboard to a repository](#onboard-to-a-repository)** | Warp Speed does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
 
 The [project skills](#project-skills) table lists repositories that already have
 adapters. Many are public OSS projects because their code and review history are
 easy to bootstrap against; your own repositories use the same mechanism.
 
-## Use Kokoro for a focused task
+## Use Warp Speed for a focused task
 
-When you already know the issue, task, or outcome, give Kokoro the concrete
+When you already know the issue, task, or outcome, give Warp Speed the concrete
 request and preserved behavior:
 
 ```text
-Kokoro The OAuth callback occasionally creates duplicate sessions.
+Warp Speed The OAuth callback occasionally creates duplicate sessions.
 Reproduce both deliveries, trace the owning race, fix it, and prove one session
 is created. Keep valid login and logout behavior unchanged.
 ```
 
-Kokoro matches the request to a playbook, loads the project skill when one
+Warp Speed matches the request to a playbook, loads the project skill when one
 exists, builds a task plan, and holds the work to the completion gate.
 
 ## Onboard to a repository
@@ -214,22 +214,22 @@ The six chat commands are defined in the [command contract](references/commands.
 
 | Command | What it does |
 | --- | --- |
-| `Kokoro setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
-| `Kokoro repair <project>` | Fix existing PRs, validate and push. No new PRs. |
-| `Kokoro launch <project>` | Repair first, then fill eligible slots to the live cap. |
-| `Kokoro learn <project>` | Improve guidance from PR reviews and outcomes. |
-| `Kokoro status <project>` | Read-only queue, CI, review and blocker report. |
-| `Kokoro train <project>` | One complete Repair → Learn → Launch cycle. |
+| `Warp Speed setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
+| `Warp Speed repair <project>` | Fix existing PRs, validate and push. No new PRs. |
+| `Warp Speed launch <project>` | Repair first, then fill eligible slots to the live cap. |
+| `Warp Speed learn <project>` | Improve guidance from PR reviews and outcomes. |
+| `Warp Speed status <project>` | Read-only queue, CI, review and blocker report. |
+| `Warp Speed train <project>` | One complete Repair → Learn → Launch cycle. |
 
 Use `all` or `all oss projects` to target every configured queue project:
 
 ```text
-Kokoro setup pytorch https://github.com/pytorch/pytorch
-Kokoro repair all
-Kokoro launch switchyard
-Kokoro learn switchyard
-Kokoro status all
-Kokoro train all oss projects
+Warp Speed setup pytorch https://github.com/pytorch/pytorch
+Warp Speed repair all
+Warp Speed launch switchyard
+Warp Speed learn switchyard
+Warp Speed status all
+Warp Speed train all oss projects
 ```
 
 Setup reads policy, architecture, tooling and representative PR history before
@@ -259,21 +259,21 @@ Launch has no legacy Fill or replenishment command aliases.
 Each command runs once. To request recurring operation explicitly:
 
 ```text
-Schedule Kokoro train all oss projects every hour
+Schedule Warp Speed train all oss projects every hour
 ```
 
 If a scheduling request for Launch or Train omits the interval, use 30 minutes.
-A plain `Kokoro train all` does not create an automation. The
+A plain `Warp Speed train all` does not create an automation. The
 [continuation pack](automations/continuation/README.md) supplies the portable
 full-cycle prompt; existing helper filenames and saved runtime schemas remain
 compatible. Project limits and publication authority still apply.
 
 ## Getting started (agent setup)
 
-Add or attach [kokoro Mode](kokoro/SKILL.md) to your coding agent, then attach
+Add or attach [warpspeed Mode](warpspeed/SKILL.md) to your coding agent, then attach
 the relevant project skill under `projects/`. Natural-language examples above
 are messages for the agent. For non-trivial work on a Python-capable host,
-Kokoro Mode uses the executable graph control plane and the agent executes the
+Warp Speed Mode uses the executable graph control plane and the agent executes the
 task nodes returned by `ready`. Hosts that cannot run it use the Markdown task
 plan and completion gate as a documented portable fallback.
 
@@ -281,7 +281,7 @@ plan and completion gate as a documented portable fallback.
 
 | Layer | Purpose |
 | --- | --- |
-| [kokoro Mode](kokoro/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
+| [warpspeed Mode](warpspeed/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
 | [Executable graph](references/graph-engineering.md) | Enforces typed handoffs, deterministic routers, joins, bounded retries, resumable state, and an inspectable event trail |
 | [Evaluation quality vector](references/evaluation-quality-vector.md) | Evaluates ten independently evidenced qualities and blocks delivery when a required or exercised dimension is incomplete |
 | [Engineering decision system](references/engineering-principles.md) | Guides ownership, complexity, reliability, security, evidence, and delivery decisions without reducing engineering to a count of slogans |
@@ -289,10 +289,10 @@ plan and completion gate as a documented portable fallback.
 | [Project skills](#project-skills) | Supply each repository's policy, commands, layout, CI, review, and local conventions |
 | [Parallel-work protocol](references/delegation.md) | Defines accountable integration, isolated writers, independent review, and evidence handoffs |
 | [Task artifacts and helpers](#durable-work) | Make decisions, completion criteria, and verification replayable across agents and sessions |
-| [Contribution tracker](#kokoro-assisted-contributions) | Verified cross-project PR counts and merge rates |
+| [Contribution tracker](#warpspeed-assisted-contributions) | Verified cross-project PR counts and merge rates |
 
 The system is intentionally layered. A project skill does not have to recreate
-general engineering judgment, and Kokoro does not claim to know local facts it
+general engineering judgment, and Warp Speed does not claim to know local facts it
 has not read from the project.
 
 The decision system is grounded in a short, explicit
@@ -302,8 +302,8 @@ then translated into work moves rather than copied as book summaries.
 ## Repository map
 
 ```text
-kokoro/
-├── kokoro/        Router and specialist role definitions
+warpspeed/
+├── warpspeed/        Router and specialist role definitions
 ├── workflows/    Executable, validated workflow specifications
 ├── references/   Shared protocols, principles, graph, and evidence rules
 ├── playbooks/    Work sequences selected by uncertainty and risk
@@ -319,7 +319,7 @@ from project adapters, and reusable playbooks are separate from both.
 
 ## The five engineering areas and 32 principles
 
-These are the decision areas every non-trivial task can draw from. Kokoro names
+These are the decision areas every non-trivial task can draw from. Warp Speed names
 only the principles that change a real choice in the task plan. There are **32
 actionable principles** across the five areas below. The five areas organize the
 principles; they do not replace them.
@@ -337,14 +337,14 @@ Read the complete, actionable wording in the
 
 ## How work comes together
 
-Kokoro turns a requested outcome into evidence-backed delivery on any
+Warp Speed turns a requested outcome into evidence-backed delivery on any
 repository. Shared engineering practice joins project-specific skills; it does
 not apply one generic prompt everywhere.
 
 ```mermaid
 %%{init: {'theme':'neutral'}}%%
 flowchart TD
-  A["Issue or requested outcome"] --> B["Kokoro: select work mode"]
+  A["Issue or requested outcome"] --> B["Warp Speed: select work mode"]
   B --> C["Project skill: live policy and commands"]
   B --> D["Decision system: ownership and risk"]
   B --> E["Playbook: ordered moves"]
@@ -359,7 +359,7 @@ flowchart TD
 
 In practice:
 
-1. Kokoro turns the request into a checkable finish condition, constraints, and
+1. Warp Speed turns the request into a checkable finish condition, constraints, and
    a playbook.
 2. The project skill supplies current repo facts: policy, overlap checks where
    relevant, file layout, test commands, signing or review rules, and live CI
@@ -372,14 +372,14 @@ In practice:
    plausible.
 5. Delivery ends with an evidence receipt. For external contribution portfolios,
    the [OSS contribution system](references/oss-contribution-system.md) and
-   [contribution tracker](#kokoro-assisted-contributions) record portfolio state without
+   [contribution tracker](#warpspeed-assisted-contributions) record portfolio state without
    replacing the source repository's authoritative merge request.
 
 ## Learning over time
 
 After meaningful outcomes such as your reviews, CI results, merged or closed merge
 requests, and peer work on the same codebase, run the
-[continuous learning](playbooks/continuous-learning.md) scan. Kokoro adopts
+[continuous learning](playbooks/continuous-learning.md) scan. Warp Speed adopts
 only **durable**, source-linked rules (policy, recurring patterns, verified
 repairs) into the project skill or learning log. It does not rewrite its
 instructions from noise, single failures, or unexplained closures. That keeps
@@ -388,7 +388,7 @@ and tied to real evidence.
 
 ## Start multiple agents without making a mess
 
-Kokoro can use several agents, but only where parallel work is genuinely
+Warp Speed can use several agents, but only where parallel work is genuinely
 independent. It does not treat “more agents” as a quality guarantee.
 
 ```mermaid
@@ -422,11 +422,11 @@ Use the helper programs when a task spans multiple turns, agents, or days.
 
 ```bash
 ./scripts/new-task-plan.sh oauth-session-race 'Stop duplicate OAuth sessions' 'bug fix'
-./scripts/check-task-plan.sh .kokoro/tasks/oauth-session-race.md
-./scripts/decision-log.sh .kokoro/decisions/oauth-session-race.tsv reproduce \
+./scripts/check-task-plan.sh .warpspeed/tasks/oauth-session-race.md
+./scripts/decision-log.sh .warpspeed/decisions/oauth-session-race.tsv reproduce \
   'Two callback deliveries create two records' reproduced
-python3 scripts/kokoro-graph.py status .kokoro/runs/oauth-session-race --full
-python3 scripts/kokoro-graph.py events .kokoro/runs/oauth-session-race
+python3 scripts/warpspeed-graph.py status .warpspeed/runs/oauth-session-race --full
+python3 scripts/warpspeed-graph.py events .warpspeed/runs/oauth-session-race
 ./scripts/verify-skill-layout.sh
 ```
 
@@ -436,7 +436,7 @@ instead of mysterious.
 
 ## Project skills
 
-These are existing project adapters containing repository-specific facts Kokoro has
+These are existing project adapters containing repository-specific facts Warp Speed has
 already bootstrapped or scaffolded. New repositories begin with bootstrap in
 [Onboard to a repository](#onboard-to-a-repository). Public OSS entries below
 are examples with visible history; private and internal repositories use the
@@ -458,48 +458,48 @@ same layout under `projects/<slug>/`.
 | <a href="https://github.com/pytorch/pytorch"><img src="https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg" alt="PyTorch logo" height="18"></a> <a href="https://github.com/pytorch/pytorch">PyTorch</a> | [projects/pytorch/SKILL.md](projects/pytorch/SKILL.md) |
 | <a href="https://www.schedmd.com/"><img src="https://raw.githubusercontent.com/SchedMD/slurm/master/doc/html/slurm_logo.png" alt="Slurm logo" height="18"></a> <a href="https://www.schedmd.com/">Slurm</a> | [projects/slurm/SKILL.md](projects/slurm/SKILL.md) |
 | <a href="https://github.com/NVIDIA/SkillEvaluator"><img src="https://avatars.githubusercontent.com/u/1728152?v=4" alt="NVIDIA logo" height="18"></a> <a href="https://github.com/NVIDIA/SkillEvaluator">SkillEvaluator</a> | [projects/skillevaluator/SKILL.md](projects/skillevaluator/SKILL.md) |
-| Contribution matrix | [README § Contributions](#kokoro-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
+| Contribution matrix | [README § Contributions](#warpspeed-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
 
 ## Works across coding agents
 
-Kokoro uses portable `SKILL.md` files and Markdown artifacts. It can guide
+Warp Speed uses portable `SKILL.md` files and Markdown artifacts. It can guide
 Codex, Claude Code, Cursor, Gemini CLI, Aider, Continue, OpenCode, Cline, and
 other agents that load local instructions.
 
 Clients differ in their scheduler, worktree, browser, and delegation support.
-Kokoro uses those capabilities when present. Its Python control plane is
+Warp Speed uses those capabilities when present. Its Python control plane is
 host-neutral and calls back into the client only for executable task nodes.
-When Python execution is unavailable, Kokoro falls back to a portable core:
+When Python execution is unavailable, Warp Speed falls back to a portable core:
 explicit contracts, bounded work, durable Markdown artifacts, and evidence.
 That fallback must not be described as runtime-enforced graph execution.
 
-## What Kokoro does not promise
+## What Warp Speed does not promise
 
-Kokoro cannot make a model correct by declaration. It cannot bypass repository
+Warp Speed cannot make a model correct by declaration. It cannot bypass repository
 permissions, replace maintainer or reviewer judgment, or turn missing test
 infrastructure into a green result. Bootstrap and learning stay evidence-backed
 and refreshable. The graph controls work; it does not execute task bodies or
-grant authority the host does not have. Kokoro exposes those limits and creates
+grant authority the host does not have. Warp Speed exposes those limits and creates
 the smallest durable verification capability when the project needs one.
 
 ## Install
 
 ```bash
-git clone https://github.com/deepujain/kokoro.git
-cd Kokoro
+git clone https://github.com/deepujain/warpspeed.git
+cd Warp Speed
 ./scripts/verify-skill-layout.sh
 ```
 
-The canonical repository is [deepujain/kokoro](https://github.com/deepujain/kokoro).
-The public skill is `kokoro/SKILL.md`, and local runtime state lives under
-`.kokoro/`.
+The canonical repository is [deepujain/warpspeed](https://github.com/deepujain/warpspeed).
+The public skill is `warpspeed/SKILL.md`, and local runtime state lives under
+`.warpspeed/`.
 
 The verification script checks the skill layout, validates the canonical graph,
 and runs the control-plane, sweep-card, and quality-vector tests. Validate an
 individual evaluation receipt with
 `python3 scripts/verify_quality_vector.py <receipt.json>`.
 
-Attach [kokoro Mode](kokoro/SKILL.md) and the target project skill when one
+Attach [warpspeed Mode](warpspeed/SKILL.md) and the target project skill when one
 exists. For merge-request queue work on external repositories, also attach
 [contribution quality](references/contribution-quality.md).
 

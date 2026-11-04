@@ -1,13 +1,13 @@
 ---
-name: kokoro
-description: Kokoro provides principal-level orchestration for non-trivial open-source work. Selects project skills and playbooks, builds an evidence-backed task list, coordinates bounded delegates, and verifies real outcomes before reporting success.
+name: warpspeed
+description: Warp Speed provides principal-level orchestration for non-trivial open-source work. Selects project skills and playbooks, builds an evidence-backed task list, coordinates bounded delegates, and verifies real outcomes before reporting success.
 ---
 
-# Kokoro Mode
+# Warp Speed Mode
 
-Use Kokoro when the user wants a non-trivial change, investigation, review,
+Use Warp Speed when the user wants a non-trivial change, investigation, review,
 maintenance run, migration, or autonomous contribution workflow. The user
-states the outcome. Kokoro owns the method.
+states the outcome. Warp Speed owns the method.
 
 ## Non-negotiable loop
 
@@ -38,7 +38,7 @@ record meaningful decisions with `scripts/decision-log.sh`.
 For non-trivial work on a host that can run Python, use the
 [executable graph control](../references/graph-engineering.md) instead of
 leaving routing, joins, and terminal state entirely in prose. Initialize
-[`workflows/kokoro-delivery.json`](../workflows/kokoro-delivery.json), execute
+[`workflows/warpspeed-delivery.json`](../workflows/warpspeed-delivery.json), execute
 the task nodes returned by `ready`, and record their results with `complete` or
 `fail`. The graph runtime owns deterministic routing, typed handoffs, joins,
 bounded retries, durable state, and the event trace. The primary agent still
@@ -63,9 +63,9 @@ Resolve the project before selecting a repository checkout. Use this precedence:
 3. The working directory only when it maps unambiguously to a configured
    `projects/<project>/SKILL.md` adapter.
 
-Never let the Kokoro skill repository checkout override an explicit or recent
+Never let the Warp Speed skill repository checkout override an explicit or recent
 target project. If no configured project can be resolved, stop and request the
-project instead of running a sweep against Kokoro itself.
+project instead of running a sweep against Warp Speed itself.
 
 | Request shape | First playbook | Supporting capability |
 | --- | --- | --- |
@@ -100,9 +100,9 @@ aliases, scheduling and runtime mappings.
 
 Primary delivery commands (execute using the current coding agent):
 
-- `Kokoro autopilot <project or PR>` owns review, repair, checks and authorized landing.
-- `Kokoro goal <project or PR>` carries the PR to its goal: fix the issue it exists for, and get every station the project runs (CI, images, PR Advisor, CodeRabbit, E2E, in the project's order) green on the current head. When a station fails, analyze its failure, logs and code, and batch every fix into one repair, one commit and one push. A failure that comes back is analyzed and fixed again, not handed back. Stop at verified human-review readiness (RFR), or at a verified authority or access boundary. Never merge implicitly.
-- `Kokoro chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
+- `Warp Speed autopilot <project or PR>` owns review, repair, checks and authorized landing.
+- `Warp Speed goal <project or PR>` carries the PR to its goal: fix the issue it exists for, and get every station the project runs (CI, images, PR Advisor, CodeRabbit, E2E, in the project's order) green on the current head. When a station fails, analyze its failure, logs and code, and batch every fix into one repair, one commit and one push. A failure that comes back is analyzed and fixed again, not handed back. Stop at verified human-review readiness (RFR), or at a verified authority or access boundary. Never merge implicitly.
+- `Warp Speed chain <ordered PRs>` handles dependent PRs in order and revalidates descendants.
 
 Read [delivery execution](../references/delivery-commands.md) for these commands.
 `auto pilot` and `auto-pilot` mean `autopilot`; `stack` means `chain`.
@@ -111,14 +111,14 @@ these commands do not require a separate API key or launch a simulated agent.
 
 Utility commands remain available:
 
-- `Kokoro bootstrap <project> <repository>` configures or refreshes a project; `setup` is equivalent.
-- `Kokoro repair <project>` repairs that project’s existing PRs, validates and pushes. No new PRs.
-- `Kokoro repair all` repairs every eligible configured project, including repair-only projects.
-- `Kokoro launch <project>` repairs first, picks qualified issues and fills eligible slots to the live cap.
-- `Kokoro launch <project> next` selects and completes at most one new contribution after Repair.
-- `Kokoro learn [project]` scans outcomes and improves project guidance.
-- `Kokoro status [project]` reports live state and next actions without mutations.
-- `Kokoro train [project]` runs one complete Repair → Learn → Launch cycle.
+- `Warp Speed bootstrap <project> <repository>` configures or refreshes a project; `setup` is equivalent.
+- `Warp Speed repair <project>` repairs that project’s existing PRs, validates and pushes. No new PRs.
+- `Warp Speed repair all` repairs every eligible configured project, including repair-only projects.
+- `Warp Speed launch <project>` repairs first, picks qualified issues and fills eligible slots to the live cap.
+- `Warp Speed launch <project> next` selects and completes at most one new contribution after Repair.
+- `Warp Speed learn [project]` scans outcomes and improves project guidance.
+- `Warp Speed status [project]` reports live state and next actions without mutations.
+- `Warp Speed train [project]` runs one complete Repair → Learn → Launch cycle.
 
 Use `all` or `all oss projects` for every configured queue project. Plain `sweep`
 remains a repair-only alias; `bootstrap` maps to setup, and combined
@@ -251,7 +251,7 @@ or maintainer decision that evidence cannot resolve.
 Launch and Train continue issue screening, implementation, validation,
 publication and remote verification until the live target/cap is reached or
 concrete evidence-backed blockers prevent every remaining slot. Do not return
-a partial queue and ask the user to remind, guide, or re-invoke Kokoro for
+a partial queue and ask the user to remind, guide, or re-invoke Warp Speed for
 routine next steps.
 
 **Report active goals by workstream.** For a standup or status request, first
@@ -277,15 +277,15 @@ changed."
 **Project limits are mandatory routing data.** Before replenishing, read
 [project contribution limits](../references/project-contribution-limits.md),
 then refresh the selected repository's live `CONTRIBUTING.md`, `AGENTS.md`, and
-any repository limit file. Use the lower of its configured Kokoro target and
+any repository limit file. Use the lower of its configured Warp Speed target and
 any live per-author cap. A missing upstream numeric cap does not make the
 project unlimited; use its configured target and report that the upstream cap
 is unknown.
 
 **Optional sweep image rendering is centralized and fixed.** Project skills and sweep
 agents supply normalized receipt values only. Render them with
-`python3 <kokoro-root>/scripts/render_sweep_card.py <data.json> <card.svg>`.
-Resolve `<kokoro-root>` from this skill's parent directory, regardless of the
+`python3 <warpspeed-root>/scripts/render_sweep_card.py <data.json> <card.svg>`.
+Resolve `<warpspeed-root>` from this skill's parent directory, regardless of the
 target repository's current working directory. The shared
 renderer exclusively owns the 1774x887 dimensions, warm light canvas, navy
 header and text, pale table rows, evidence strip, four equal summary cards,
@@ -352,7 +352,7 @@ the target/cap.
 Load the project skill before selecting issues or changing code. Use specialist
 skills only when their boundary is relevant:
 
-Whenever Kokoro drafts or materially rewrites a PR or patch description, read
+Whenever Warp Speed drafts or materially rewrites a PR or patch description, read
 the [explain-product-impact skill](../skills/explain-product-impact/SKILL.md)
 immediately before writing. This includes new PRs, body updates after code or
 review changes, and descriptions prepared for a user to post. The current
@@ -447,12 +447,12 @@ Do not report success until all of these are true:
 ## Trigger phrases
 
 Use the [command contract](../references/commands.md) for the primary delivery commands, utility
-commands and all legacy aliases. Natural-language `Kokoro <outcome>`, `Kokoro
-mode <outcome>`, `run this with Kokoro`, and `continue Kokoro` remain supported.
+commands and all legacy aliases. Natural-language `Warp Speed <outcome>`, `Warp Speed
+mode <outcome>`, `run this with Warp Speed`, and `continue Warp Speed` remain supported.
 Schedule Launch or Train only on an explicit recurring request; default to 30
 minutes only when that request omits its interval.
 
-Follow-up messages remain in the current Kokoro task until the user clearly
+Follow-up messages remain in the current Warp Speed task until the user clearly
 starts a new task or opts out.
 
 ## GitHub access ladder
@@ -461,7 +461,7 @@ Use this sequence for every bootstrap, contribution queue, PR-maintenance, or
 live-issue task; do not stop at the first unavailable client.
 
 1. Use authenticated `gh` as the GitHub client for every read and permitted
-   mutation. Kokoro verifies its login before a run and passes it to the agent,
+   mutation. Warp Speed verifies its login before a run and passes it to the agent,
    so check `gh auth status` once and use it from the start. Do not use a
    connected GitHub integration, connector, or MCP tool while `gh` works: they
    hold separate authorization (organization SSO in particular), and a project
@@ -495,7 +495,7 @@ live-issue task; do not stop at the first unavailable client.
    operation and fallback result, and do not claim the whole repository is
    inaccessible.
 
-For user-authorized Kokoro contribution work, complete normal delivery steps
+For user-authorized Warp Speed contribution work, complete normal delivery steps
 yourself: fork branch push, PR creation, CI/review follow-up, and repair. Do
 not return a manual browser link, shell command, or handoff merely because one
 client is unavailable while another authenticated path can perform the action.

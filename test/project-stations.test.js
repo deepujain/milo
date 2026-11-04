@@ -9,7 +9,7 @@ const facts=required=>({required,signaturesRequired:false,coderabbitConfig:false
 const pr=checks=>({state:'OPEN',isDraft:false,headRefOid:'h',mergeable:'MERGEABLE',reviewDecision:'',reviewRequests:[],statusCheckRollup:checks,evidence:{head:'h',dispatched:[]}});
 
 test('a project whose adapter builds no images has no Images station: its Docker jobs are tests',async()=>{
- assert.equal(imageBuilds('## PR readiness categories\n\nKokoro image builds: none\n'),false);
+ assert.equal(imageBuilds('## PR readiness categories\n\nWarp Speed image builds: none\n'),false);
  assert.equal(imageBuilds('No such line.'),undefined,'every other project keeps its Images station as before');
  const smoke=check('docker-smoke');
  assert.equal(hostedStation(smoke),'images');
@@ -21,7 +21,7 @@ test('a project whose adapter builds no images has no Images station: its Docker
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/if\(p\.images===false\|\|!has\(r=>IMAGE_ROWS\.includes\(r\.id\)\)\)out\.add\(JS\.images\);/);
  const adapter=await readFile(new URL('../library/projects/skillspector/SKILL.md',import.meta.url),'utf8');
- assert.match(adapter,/^Kokoro image builds: none$/m);
+ assert.match(adapter,/^Warp Speed image builds: none$/m);
 });
 
 test('where branch rules require no check, a PR is not ready for review while its CI still runs',()=>{

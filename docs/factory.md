@@ -1,6 +1,6 @@
 # The factory file
 
-The factory file says how Kokoro runs a project's PRs: how many rounds a Goal
+The factory file says how Warp Speed runs a project's PRs: how many rounds a Goal
 gets, which model and effort each kind of round uses, where agents run, how
 runs are scored and priced, and what self-improvement and benchmarks do.
 
@@ -10,7 +10,7 @@ runs are scored and priced, and what self-improvement and benchmarks do.
 
 Objects merge key by key, and any other value replaces the one below it. Every
 key is checked. A file that does not parse, or that has an unknown key or a bad
-value, is left out and its error is shown on the Factory page, so Kokoro keeps
+value, is left out and its error is shown on the Factory page, so Warp Speed keeps
 running on the last good layer. Changes are read on the next use; no restart is
 needed.
 
@@ -41,7 +41,7 @@ needed.
 | `compute.remote` | `null`, or `{"host": "...", "root": "...", "enabled": true}` to run Goal rounds over SSH on another machine. `host` is an SSH host name and `root` is a folder on that machine. |
 | `scorers.rules` | Which free rule scorers run over stored runs. |
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
-| `improve.afterLand` | After a Kokoro PR merges or closes, learn from it and commit the clear fixes locally. |
+| `improve.afterLand` | After a Warp Speed PR merges or closes, learn from it and commit the clear fixes locally. |
 | `improve.weekly` | Once a week, look for problems that recur across PRs. |
 | `benchmark.configs` | Model and effort pairs that a benchmark replays stored rounds with. Each needs a `name`. |
 
@@ -66,7 +66,7 @@ sign-in. Use **Check** on the Factory page before you enable it.
 
 ## Self-improvement and benchmarks
 
-Self-improvement only makes local signed commits to Kokoro's own library. It
+Self-improvement only makes local signed commits to Warp Speed's own library. It
 never pushes.
 
 A benchmark replays a stored round from its starting commit in a scratch

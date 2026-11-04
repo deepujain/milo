@@ -1,6 +1,6 @@
 // Live reload for `npm run dev`. The server only emits dev-hello and dev-reload events in dev mode,
 // so outside dev mode these listeners never fire.
-const KEY='kokoro-dev-scroll';
+const KEY='warpspeed-dev-scroll';
 
 function reload(){
  try{sessionStorage.setItem(KEY,JSON.stringify({url:location.href,y:window.scrollY}));}catch{}

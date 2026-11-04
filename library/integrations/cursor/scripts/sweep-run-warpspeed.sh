@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 # DEPRECATED Cursor adapter: headless agent blocked by NVIDIA policy.
 # Use sweep-continuation-loop.sh + IDE agent on AGENT_LOOP_TICK instead.
-# Each tick is one full e2e Kokoro pass via scripts/sweep-tick-prompt.sh.
+# Each tick is one full e2e Warp Speed pass via scripts/sweep-tick-prompt.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
 WORKSPACE="$(cd "$ROOT/.." && pwd)"
-PROJECT="${1:?usage: sweep-run-kokoro.sh <project> [reason] [pushed_count]}"
+PROJECT="${1:?usage: sweep-run-warpspeed.sh <project> [reason] [pushed_count]}"
 REASON="${2:-scheduled}"
 PUSHED="${3:-0}"
 PUSHED="${PUSHED//[^0-9]/}"
 PUSHED="${PUSHED:-0}"
 
 LOG="$ROOT/scripts/sweep-log.sh"
-CURSOR="${KOKORO_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
-LOCK="$ROOT/.kokoro/sweep-agent-${PROJECT}.lock"
-AGENT_LOG="$ROOT/.kokoro/sweep-agent-${PROJECT}.log"
+CURSOR="${WARPSPEED_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
+LOCK="$STATE/sweep-agent-${PROJECT}.lock"
+AGENT_LOG="$STATE/sweep-agent-${PROJECT}.log"
 CONT="$ROOT/automations/continuation/${PROJECT}-sweep-and-replenish.md"
-PRIVATE_GUIDANCE="$ROOT/.kokoro/private/$PROJECT.md"
+PRIVATE_GUIDANCE="$STATE/private/$PROJECT.md"
 
 case "$PROJECT" in
   hadoop)
@@ -44,11 +45,11 @@ mkdir -p "$(dirname "$LOCK")" "$(dirname "$AGENT_LOG")"
 
 build_prompt() {
   cat <<EOF
-Kokoro mode — COMPLETE sweep and replenish for project "${PROJECT}".
+Warp Speed mode — COMPLETE sweep and replenish for project "${PROJECT}".
 This is NOT a status-only pass. Follow every instruction below.
 
 ## Read and apply (in order)
-1. ${ROOT}/kokoro/SKILL.md — router, non-negotiable loop, completion gate
+1. ${ROOT}/warpspeed/SKILL.md — router, non-negotiable loop, completion gate
 2. ${ROOT}/references/engineering-principles.md
 3. ${ROOT}/playbooks/contribution-queue.md — all steps including maintain + fix CI/reviews
 4. ${ROOT}/references/contribution-quality.md
@@ -94,8 +95,8 @@ run_agent() {
   fi
 }
 
-if [[ "${KOKORO_SWEEP_AGENT:-1}" == "0" ]]; then
-  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) KOKORO_SWEEP_AGENT=0 — run Kokoro manually"
+if [[ "${WARPSPEED_SWEEP_AGENT:-1}" == "0" ]]; then
+  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) WARPSPEED_SWEEP_AGENT=0 — run Warp Speed manually"
   exit 0
 fi
 

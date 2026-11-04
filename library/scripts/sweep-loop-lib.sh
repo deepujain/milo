@@ -4,11 +4,14 @@
 set -euo pipefail
 
 : "${ROOT:?ROOT must be set before sourcing sweep-loop-lib.sh}"
+if [[ -z "${STATE:-}" ]]; then
+  STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+fi
 
 INTERVAL="${INTERVAL:-1800}"
-SCHED_LOG="${KOKORO_SWEEP_LOG:-$ROOT/.kokoro/sweep-scheduler.log}"
-PENDING="${KOKORO_PENDING_TICKS:-$ROOT/.kokoro/pending-ticks.jsonl}"
-PID_FILE="${KOKORO_LOOP_PID:-$ROOT/.kokoro/sweep-loop.pid}"
+SCHED_LOG="${WARPSPEED_SWEEP_LOG:-$STATE/sweep-scheduler.log}"
+PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
+PID_FILE="${WARPSPEED_LOOP_PID:-$STATE/sweep-loop.pid}"
 PROMPT_SCRIPT="$ROOT/scripts/sweep-tick-prompt.sh"
 
 mkdir -p "$(dirname "$SCHED_LOG")" "$(dirname "$PENDING")"
@@ -62,5 +65,5 @@ write_loop_pid() {
 
 stop_sweep_loops() {
   pkill -f 'sweep-continuation-loop' 2>/dev/null || true
-  rm -f "$ROOT/.kokoro/sweep-loop.pid" 2>/dev/null || true
+  rm -f "$STATE/sweep-loop.pid" 2>/dev/null || true
 }

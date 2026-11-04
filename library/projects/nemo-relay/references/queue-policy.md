@@ -12,7 +12,7 @@ Upstream cap: **three open PRs, including drafts, for contributors outside the
 development team**, from
 [CONTRIBUTING at the bootstrap snapshot](https://github.com/NVIDIA/NeMo-Relay/blob/7018fefc1b3d4ea4274cb9fbcf913b4e78241123/CONTRIBUTING.md#pr-etiquette).
 Development-team membership and any exemption are unverified. This is a live
-upstream limit to recheck, not an activated Kokoro target.
+upstream limit to recheck, not an activated Warp Speed target.
 
 Before future contribution work, obtain explicit resumption, configure the target,
 refresh live policy, verify issue discussion/design approval, screen overlaps and

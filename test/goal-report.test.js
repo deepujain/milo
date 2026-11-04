@@ -28,7 +28,7 @@ test('the final report and archive reflect verified readiness and retain histori
  assert.match(text,/Earlier agent observations[\s\S]*E2E is running/);
  assert.ok(text.indexOf('Ready for review')<text.indexOf('Earlier agent observations'));
  const report=run.report;finalize(run,pr);assert.equal(run.report,report,'finalization is idempotent');
- const dataDir=await mkdtemp(join(tmpdir(),'kokoro-goal-report-'));
+ const dataDir=await mkdtemp(join(tmpdir(),'warpspeed-goal-report-'));
  try{
   const [dir]=await archiveRun(run,{dataDir,root:dataDir,prs:[pr],projects:[{id:'o--r',repo:'o/r'}]});
   assert.equal(await readFile(join(dir,'report.md'),'utf8'),text);

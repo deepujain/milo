@@ -1,22 +1,22 @@
 ---
-description: Run Kokoro sweeps non-interactively on Cursor
+description: Run Warp Speed sweeps non-interactively on Cursor
 alwaysApply: true
 ---
 
-# Kokoro sweep automation
+# Warp Speed sweep automation
 
-Resolve command scope from `kokoro/references/commands.md` first. Status is
+Resolve command scope from `warpspeed/references/commands.md` first. Status is
 read-only; Repair excludes new PRs; only Launch or Train fills slots. These
 permission conventions do not expand the requested command or create schedules.
 
-For scheduled or manual Kokoro sweeps:
+For scheduled or manual Warp Speed sweeps:
 
-- Read `kokoro/integrations/cursor/runtime-contract.md`.
+- Read `warpspeed/integrations/cursor/runtime-contract.md`.
 - Initialize the assigned runtime before project work.
 - Do not ask for routine fork PR, GitHub, checkpoint, temporary artifact,
   tracker, stale lock, generated-output, or owned-worktree cleanup permission.
 - Use the runtime-provided workspace-local `TMPDIR`; do not use system `/tmp`
-  for Kokoro state.
+  for Warp Speed state.
 - If optional cleanup fails, checkpoint `cleanup_deferred`, retain the ignored
   artifact, and finish the contribution lifecycle.
 - Use bounded retries and waits. Return a partial receipt at the hard runtime

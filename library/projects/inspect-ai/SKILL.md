@@ -31,11 +31,11 @@ Use this recipe for [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmen
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Kokoro common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Kokoro deltas.
+skill, then this adapter, then Warp Speed common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Warp Speed deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current Kokoro command does not allow.
+write the current Warp Speed command does not allow.
 
 - **Implement and test:** `.agents/skills/slow-tests`
 - **CI and repair:** `.agents/skills/ci-perf`
@@ -54,7 +54,7 @@ write the current Kokoro command does not allow.
 - CI: ruff, mypy, pytest, package build on Python 3.10 and 3.11
 - Viewer/frontend CI: `src/inspect_ai/_view/ts-mono` pnpm build, generated schema/types, checked-in `dist`
 - Sandbox-tools CI: special gates for `src/inspect_sandbox_tools`, `src/inspect_ai/tool/**`, and `sandbox_tools_version.txt`
-- Current contribution policy: check `AGENTS.md`, `CONTRIBUTING.md`, and `.github/scripts/pr_gate.py` live. Qualified contributors are listed by account id; every other contributor needs an `accepted` issue before coding except trivial docs-only fixes. Upstream removed the former per-author open-PR cap because accepted issues now establish maintainer-approved demand; the Kokoro queue target in [queue policy](references/queue-policy.md) is an independent local target, not an upstream maximum. Draft PRs are not reviewed, and unrequested core functionality should become an extension unless maintainers accept it for core.
+- Current contribution policy: check `AGENTS.md`, `CONTRIBUTING.md`, and `.github/scripts/pr_gate.py` live. Qualified contributors are listed by account id; every other contributor needs an `accepted` issue before coding except trivial docs-only fixes. Upstream removed the former per-author open-PR cap because accepted issues now establish maintainer-approved demand; the Warp Speed queue target in [queue policy](references/queue-policy.md) is an independent local target, not an upstream maximum. Draft PRs are not reviewed, and unrequested core functionality should become an extension unless maintainers accept it for core.
 
 ## PR readiness categories
 
@@ -194,7 +194,7 @@ Read [Hot areas and style calibration](references/lessons.md#hot-areas-and-style
      --head {{you.github}}:issue-NN-short-topic
    ```
 
-   Open a PR only when it is intended for review: linked to accepted work when required, locally validated, current with `main`, and within the configured Kokoro queue target unless the user changes it. Do not open draft PRs for work that should be reviewed; maintainers do not review draft PRs, and repeated draft rebases consume CI without advancing mergeability. If work is not ready, keep it local or in the fork without an upstream PR.
+   Open a PR only when it is intended for review: linked to accepted work when required, locally validated, current with `main`, and within the configured Warp Speed queue target unless the user changes it. Do not open draft PRs for work that should be reviewed; maintainers do not review draft PRs, and repeated draft rebases consume CI without advancing mergeability. If work is not ready, keep it local or in the fork without an upstream PR.
 
    Inspect AI requires contributor tooling disclosure in PR descriptions. If the user's public-text rule forbids naming or describing tooling, stop before opening the PR and ask for approved wording or do not open the PR. Never omit a required disclosure, invent a false disclosure, or publish private tool names against the user's instruction.
 

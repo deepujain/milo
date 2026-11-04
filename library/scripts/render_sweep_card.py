@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the canonical Kokoro sweep card as deterministic SVG.
+"""Render the canonical Warp Speed sweep card as deterministic SVG.
 
 Project adapters provide report values only.  This module owns every visual
 choice so the same sweep has the same appearance in every repository.

@@ -1,13 +1,13 @@
 # Apache Hadoop sweep and replenish (scheduled)
 
-This is a `Kokoro train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Kokoro sweep and replenish for **apache/hadoop**.
+Run a complete Warp Speed sweep and replenish for **apache/hadoop**.
 
-When this prompt runs, execute **full Kokoro** — not a status-only report.
+When this prompt runs, execute **full Warp Speed** — not a status-only report.
 
 Read:
-- `kokoro/kokoro/SKILL.md`
+- `warpspeed/warpspeed/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/hadoop/SKILL.md`
@@ -31,6 +31,6 @@ was a one-time user-directed outreach on 2026-09-01 (Hadoop only); see
 **Non-interactive maintenance (required):**
 - Use local worktree rebase + `git push origin --force-with-lease` (no GPG signing).
 - Run focused `./mvnw` tests when fixing failures.
-- Log results to `kokoro/.kokoro/sweep-output.log` via `scripts/sweep-log.sh`.
+- Log results to `warpspeed/.warpspeed/sweep-output.log` via `scripts/sweep-log.sh`.
 
-Task plan: `.kokoro/tasks/hadoop-sweep-and-replenish.md`
+Task plan: `.warpspeed/tasks/hadoop-sweep-and-replenish.md`

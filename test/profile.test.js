@@ -35,12 +35,12 @@ test('setup answers are checked before they are saved',()=>{
   assert.throws(()=>validProfile({checkouts:'code'}),/full path/);
 });
 
-test('tracked library files name no particular person, except the repositories Kokoro itself lives in',()=>{
+test('tracked library files name no particular person, except the repositories Warp Speed itself lives in',()=>{
   const files=execFileSync('git',['ls-files','library'],{encoding:'utf8'}).split('\n').filter(f=>f&&!/LICENSE$/.test(f));
   const hits=[];
   for(const f of files){
     let text;try{text=readFileSync(f,'utf8');}catch{continue;}
-    for(const [i,line] of text.split('\n').entries())if(/deepujain(?!\/(Kokoro|dj-open-source-tracker)\b)|\/Users\/dejain|Deepak/i.test(line))hits.push(`${f}:${i+1}`);
+    for(const [i,line] of text.split('\n').entries())if(/deepujain(?!\/(warpspeed|dj-open-source-tracker)\b)|\/Users\/dejain|Deepak/i.test(line))hits.push(`${f}:${i+1}`);
   }
   assert.deepEqual(hits,[]);
 });

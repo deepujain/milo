@@ -18,12 +18,13 @@
 # Main-agent integration after project agents verified hidden/external gates:
 #   --verified-row "project|open|target|healthy|maintain|action|lesson"
 set -euo pipefail
-. "$(dirname "$0")/kokoro-user.sh"
+. "$(dirname "$0")/warpspeed-user.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${KOKORO_SUMMARY_OUTPUT:-$ROOT/.kokoro/sweep-output.log}"
+STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+OUT="${WARPSPEED_SUMMARY_OUTPUT:-$STATE/sweep-output.log}"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"
-AUTHOR="$KOKORO_GITHUB"
+AUTHOR="$WARPSPEED_GITHUB"
 ALL_PROJECTS=(skillspector inspect-ai hadoop airflow superset ts-mono leaflet)
 
 usage() {

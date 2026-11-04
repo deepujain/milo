@@ -56,9 +56,9 @@ export const PR_NEXTS=['retry-repair','comment','close','wait-upstream','wait-ma
 const OWNERS=['you','maintainer','reviewer','upstream'];
 export const PROOF_STEPS=['reproduce','fixed','exercised','acceptance','unchanged'];
 export const PROOF_STATES=['passed','failed','not-run','env-blocked'];
-const OUTCOME_TEXT={'nothing-to-fix':'nothing to fix','local':'fixed locally, not pushed','blocked':'blocked, nothing pushed','tooling':'blocked by Kokoro, nothing pushed','upstream':'blocked upstream, nothing pushed'};
+const OUTCOME_TEXT={'nothing-to-fix':'nothing to fix','local':'fixed locally, not pushed','blocked':'blocked, nothing pushed','tooling':'blocked by Warp Speed, nothing pushed','upstream':'blocked upstream, nothing pushed'};
 
-/* The outcome of a finished run for one PR, from Kokoro's own run record and GitHub, or '' when it cannot be told:
+/* The outcome of a finished run for one PR, from Warp Speed's own run record and GitHub, or '' when it cannot be told:
    - failed or stopped: the run's own status;
    - pushed N commits: the post-run refresh saw a new head, with N commits made during the run (a GitHub compare);
    - otherwise only when the PR is known not to have changed during the run (same head before and after, or no GitHub
@@ -96,11 +96,11 @@ export function runOutcome(run,pr){
 }
 
 const clip=(s,n)=>String(s||'').replace(/\u2014/g,', ').replace(/\s+/g,' ').trim().slice(0,n);
-/* A fenced kokoro-prs JSON array from the agent, one entry per selected PR:
+/* A fenced warpspeed-prs JSON array from the agent, one entry per selected PR:
    [{"number":123,"outcome":"nothing-to-fix|local|blocked|tooling|upstream","next":"retry-repair|...","owner":"you|...",
      "reason":"...","comment":"..."}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
 export function parsePrNext(output,numbers=[]){
-  const block=[...String(output||'').matchAll(/```kokoro-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
+  const block=[...String(output||'').matchAll(/```(?:warpspeed|kokoro)-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
   let list;try{list=JSON.parse(block);}catch{return null;}
   if(!Array.isArray(list))return null;
   const out={};
@@ -128,7 +128,7 @@ export function parsePrOutcomes(output,numbers=[]){
 }
 
 /* Reports from before the structured next step: a paragraph that names this PR and says the sandbox or filesystem
-   stopped Git or file writes. That is Kokoro's environment, not the PR, so a rerun can do the work. */
+   stopped Git or file writes. That is Warp Speed's environment, not the PR, so a rerun can do the work. */
 const TOOLING=/filesystem policy|sandbox (?:blocked|denied|prevented)|blocked by the sandbox|operation not permitted|(?:could not|cannot|can't) (?:create|write)[^.]*(?:\.git|refs|worktree|FETCH_HEAD)|git metadata is read-only|read-only git metadata|outside (?:the )?writable roots/i;
 const names=number=>new RegExp(`#${number}\\b|/pull/${number}\\b`);
 export function toolingBlocked(output,number){
@@ -148,7 +148,7 @@ export function reportNextCell(output,number,solo=false){
   return clip(String(cell||'').replace(/^[^\w(]+/u,'').replace(/\*\*/g,''),300);
 }
 /* What a Next Action Item cell asks for, by the first role it names. Steps that start with the contributor are left to
-   Kokoro's own rules, since only an environment block is known to be fixed by a plain rerun. */
+   Warp Speed's own rules, since only an environment block is known to be fixed by a plain rerun. */
 const ROLES=[['you',/\b(?:user|you|contributor|author)\b/i],['upstream',/dependency|upstream|base branch|infrastructure/i],['maintainer',/maintainer/i],['reviewer',/\breview(?:er)?s?\b|code owner/i]];
 export function classifyNextCell(cell){
   if(!cell)return null;
@@ -161,7 +161,7 @@ export function classifyNextCell(cell){
 }
 
 /* The next step a finished run left for one PR, tied to the head and GitHub state it was judged on. */
-const TOOLING_REASON='Kokoro could not write the checkout during the last run, so its repair was not applied.';
+const TOOLING_REASON='Warp Speed could not write the checkout during the last run, so its repair was not applied.';
 export function runNext(run,pr){
   const e=run?.prNext?.[pr.number]||null,writes=WRITES.includes(run?.action);
   if(e?.next&&e.next!=='none')return e.next==='retry-repair'&&!writes?null:e;

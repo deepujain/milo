@@ -23,16 +23,16 @@ const assert=require('node:assert/strict');
  await page.locator('.project-card[data-project="ai-cli--ai-pim-utils"]').click();await page.getByText('This project uses GitLab. Its adapter is available, but live GitLab tracking is not connected.').waitFor();
  await page.locator('.project-select').click();await page.locator('.project-options [data-project="nvidia--nemoclaw"]').click();
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();await page.waitForTimeout(250);
- await page.screenshot({path:'artifacts/kokoro-dark-v2.png',fullPage:true});
- await page.getByRole('button',{name:'Connection settings',exact:true}).click();await page.getByText('Credentials saved',{exact:true}).waitFor();await page.screenshot({path:'artifacts/kokoro-settings-dark.png'});await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'Light mode',exact:true}).click();await page.waitForTimeout(250);await page.screenshot({path:'artifacts/kokoro-light-v2.png',fullPage:true});
+ await page.screenshot({path:'artifacts/warpspeed-dark-v2.png',fullPage:true});
+ await page.getByRole('button',{name:'Connection settings',exact:true}).click();await page.getByText('Credentials saved',{exact:true}).waitFor();await page.screenshot({path:'artifacts/warpspeed-settings-dark.png'});await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();await page.waitForTimeout(250);await page.screenshot({path:'artifacts/warpspeed-light-v2.png',fullPage:true});
  for(const theme of ['light','dark']){
    await page.getByRole('button',{name:theme==='light'?'Light mode':'Dark mode',exact:true}).click();
    for(const width of [390,768,1280,1512]){
     await page.setViewportSize({width,height:1000});await page.waitForTimeout(200);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} overflow at ${width}`);
     assert.ok(parseFloat(await page.locator('.pr-main strong').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
-    if(width===390)await page.screenshot({path:`artifacts/kokoro-mobile-${theme}-v2.png`,fullPage:true});
+    if(width===390)await page.screenshot({path:`artifacts/warpspeed-mobile-${theme}-v2.png`,fullPage:true});
    }
  }
  assert.deepEqual(errors,[]);

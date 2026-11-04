@@ -1,6 +1,6 @@
 # NeMo Fabric contribution queue policy
 
-Kokoro target/cap: untracked; no active contribution queue.
+Warp Speed target/cap: untracked; no active contribution queue.
 Live upstream per-author cap: unknown; no numeric limit found in inspected policy.
 Policy snapshot: 2026-10-27, main 07281a40ad9c147f35531551e5d33c162f49321c.
 

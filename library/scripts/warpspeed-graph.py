@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-neutral control plane for executable Kokoro workflow graphs.
+"""Host-neutral control plane for executable Warp Speed workflow graphs.
 
 Task nodes are executed by a coding-agent host or a human. This program owns
 the deterministic parts around that work: graph validation, typed handoffs,
@@ -1004,7 +1004,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args.func(args)
     except GraphError as exc:
-        print(f"kokoro-graph: {exc}", file=sys.stderr)
+        print(f"warpspeed-graph: {exc}", file=sys.stderr)
         return 2
     return 0
 

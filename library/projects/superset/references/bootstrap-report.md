@@ -48,9 +48,9 @@ bootstrap. Replenish was a no-op (queue at cap).
 
 ## Follow-ups carried forward
 
-- Cron `kokoro-repair-superset` (interval 1h, delivering to the setup side
+- Cron `warpspeed-repair-superset` (interval 1h, delivering to the setup side
   chat), goal `superset-pr-repair-and-replenish` (`goal_c591498ea814`).
-- Queue target 5 (Kokoro default; no user-confirmed override).
+- Queue target 5 (Warp Speed default; no user-confirmed override).
 - Head-specific approval/check gate: approvals and green checks are
   head-specific; preserve remote maintainer commits and refresh the PR head
   instead of carrying an older head's success forward.

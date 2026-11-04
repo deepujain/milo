@@ -142,7 +142,7 @@ gh api "repos/$R/pulls/$N/comments?per_page=100" -q '.[]|select(.pull_request_re
 **State and scope**
 - Check state before any review work. Two of five requested PRs were already merged. GraphQL `mergeable=UNKNOWN` with `mergeStateStatus=UNKNOWN` often means merged; confirm with REST `state` and `merged`.
 - When the user says "post it", post only the review most recently presented. List other unposted drafts and wait.
-- Do not apply orchestration frameworks (for example kokoro) unless the user invokes them.
+- Do not apply orchestration frameworks (for example warpspeed) unless the user invokes them.
 
 **Tooling**
 - `gh pr view --json` with many fields can hang; prefer `gh api repos/...` REST calls.

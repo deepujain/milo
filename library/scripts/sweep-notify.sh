@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Play audio after a project sweep: sad if no pushes, fun if any git push.
 # Usage: sweep-notify.sh <project> <pushed_count>
-# Set KOKORO_SWEEP_SILENT=1 to disable.
+# Set WARPSPEED_SWEEP_SILENT=1 to disable.
 set -euo pipefail
 
-[[ "${KOKORO_SWEEP_SILENT:-}" == "1" ]] && exit 0
+[[ "${WARPSPEED_SWEEP_SILENT:-}" == "1" ]] && exit 0
 
 PROJECT="${1:?usage: sweep-notify.sh <project> <pushed_count>}"
 PUSHED="${2:-0}"
@@ -12,8 +12,8 @@ PUSHED="${PUSHED//[^0-9]/}"
 PUSHED="${PUSHED:-0}"
 
 MAC_SOUNDS="/System/Library/Sounds"
-NO_PUSH_SOUND="${KOKORO_SWEEP_SOUND_NONE:-$MAC_SOUNDS/Basso.aiff}"
-PUSH_SOUND="${KOKORO_SWEEP_SOUND_PUSH:-$MAC_SOUNDS/Funk.aiff}"
+NO_PUSH_SOUND="${WARPSPEED_SWEEP_SOUND_NONE:-$MAC_SOUNDS/Basso.aiff}"
+PUSH_SOUND="${WARPSPEED_SWEEP_SOUND_PUSH:-$MAC_SOUNDS/Funk.aiff}"
 
 play_async() {
   local file="$1"

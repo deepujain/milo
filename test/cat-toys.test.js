@@ -268,7 +268,7 @@ test('a recording of the Projects page lasts a minute, tours the styles and ends
   assert.equal(tour.at(-1)[0],'game','and it ends on the cat');
   const before=tour.slice(0,-1).reduce((n,[,ms])=>n+ms,0);
   assert.ok(show-before>show/2,'with most of the minute in Kitty Cat');
-  assert.match(app,/if\(style==='game'\)window\.kokoroCat\?\.perform\?\.\(Math\.max\(1000,HOME_SHOW_MS-\(Date\.now\(\)-homeTourAt\)\),\{still:true\}\)/,'the show runs to the end of the minute');
+  assert.match(app,/if\(style==='game'\)window\.warpspeedCat\?\.perform\?\.\(Math\.max\(1000,HOME_SHOW_MS-\(Date\.now\(\)-homeTourAt\)\),\{still:true\}\)/,'the show runs to the end of the minute');
   assert.match(app,/const homeTourDone=\(\)=>homeTourAt&&Date\.now\(\)-homeTourAt>=HOME_SHOW_MS-500;/);
   assert.match(app,/done:\(\)=>homeTourDone\(\)/);
   assert.match(app,/if\(!homeRec\)return;/,'a stopped recording leaves the page style alone');
