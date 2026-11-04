@@ -5,11 +5,12 @@ import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
-import {loadFactory,roundsMax,roundKind,routedWorker} from './lib/factory.js';
+import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge} from './lib/scorers.js';
 import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
+import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
 import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
@@ -1679,6 +1680,26 @@ const server = http.createServer(async(req,res)=>{
         engine:engineQueue(entries.filter(e=>Date.parse(e.at)>=from)).sort((a,b)=>b.savesMins-a.savesMins).slice(0,20),
         recurring:weeklyFixes(entries,{applied:imp.applied||[]}).fixes});
     }
+    if(url.pathname==='/api/factory/benchmark'){
+      const input=req.method==='POST'?await body(req):{},project=store.state.projects.find(p=>p.id===(input.project||url.searchParams.get('project')));
+      if(!project)return json(res,400,{error:'Choose a project.'});
+      const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id),f=(await loadFactory(root,project.id)).config;
+      const benches=(store.state.benchmarks||=[]).filter(b=>b.project===project.id);
+      if(req.method==='POST'&&input.stop){for(const b of benches)if(b.status==='running')b.status='stopped';store.save();return json(res,200,{ok:true});}
+      if(req.method==='POST'){
+        if(benches.some(b=>b.status==='running'))return json(res,409,{error:'A benchmark is already running for this project.'});
+        const n=Math.min(10,Math.max(1,Number(input.cases)||3)),kind=ROUND_KINDS.includes(input.kind)?input.kind:'',cases=[];
+        for(const c of benchCases(store.state.runs,prs,{limit:50})){if(cases.length>=3*n)break;if(kind&&c.kind!==kind)continue;if(roundPrompt(await readLog(runLogPath(dataDir,c.run)),c.round))cases.push(c);}
+        if(!cases.length)return json(res,400,{error:kind?`No past ${kind} round has a known fix to replay yet.`:'No past round has a known fix to replay yet.'});
+        const bench={id:crypto.randomUUID(),project:project.id,status:'running',startedAt:new Date().toISOString(),want:n,configs:(f.benchmark?.configs||[]).map(c=>c.name),cases,results:[]};
+        store.state.benchmarks=[bench,...store.state.benchmarks].slice(0,20);store.save();
+        void runBenchmark(bench,project).catch(e=>{bench.status='failed';bench.error=String(e.message||e).slice(0,300);store.save();});
+        return json(res,202,{id:bench.id});
+      }
+      const avail=benchCases(store.state.runs,prs,{limit:50}),kinds={};for(const c of avail)kinds[c.kind]=(kinds[c.kind]||0)+1;
+      return json(res,200,{available:avail.length,kinds,configs:f.benchmark?.configs||[],prices:f.prices,
+        benchmarks:benches.slice(0,5).map(b=>({...b,summary:benchSummary(b.results)}))});
+    }
     if(url.pathname==='/api/factory/compute' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
@@ -2144,6 +2165,51 @@ async function improveTick(){
    store.save();
   }
  }
+}
+/* A benchmark replays a few recent cases with every factory benchmark configuration, one replay at a time and each in
+   an agent slot, so it never crowds out real work. A replay runs in a detached scratch worktree of the project's own
+   checkout, which is removed afterwards. */
+const BENCH_MAX_ADDED=400;
+async function benchTruth(c){
+ const files=JSON.parse(await gh(['api',`repos/${c.repo}/compare/${c.head}...${c.fixHead}`,'--jq','[.files[]?|{filename,patch}]']));
+ return new Map(files.map(f=>[f.filename,f.patch||'']));
+}
+async function runBenchmark(bench,project){
+ const f=(await loadFactory(root,project.id)).config,checkout=await liveCheckout(project.repo),runtime=await agentRuntime('codex',exec);
+ const stopped=()=>bench.status==='stopped'||shuttingDown,save=()=>{store.save();broadcast();};
+ if(!checkout){bench.status='failed';bench.error=`No local checkout of ${project.repo}.`;return save();}
+ let replayed=0;
+ for(const c of bench.cases){
+  if(stopped()||replayed>=(bench.want||bench.cases.length))break;
+  let truth,request;
+  try{truth=await benchTruth(c);request=roundPrompt(await readLog(runLogPath(dataDir,c.run)),c.round);}catch(e){c.error=String(e.message||e).slice(0,300);save();continue;}
+  const added=[...addedLines(truth).values()].flat().length;
+  if(!request||!added||added>BENCH_MAX_ADDED){c.error=!request?'The round\'s request is not in its log.':!added?'The fix added no lines to compare.':`The fix added ${added} lines, more than a benchmark case holds.`;save();continue;}
+  replayed++;c.replayed=true;
+  for(const cfg of f.benchmark?.configs||[]){
+   if(stopped())break;
+   const scratch=join(dataDir,'bench',`${bench.id.slice(0,8)}-${c.pr}-${c.round}-${cfg.name}`.replace(/[^\w.-]/g,'_')),result={case:c.id,config:cfg.name,model:cfg.model||'',effort:cfg.effort||CODEX_WRITE_EFFORT,startedAt:new Date().toISOString()};
+   bench.results.push(result);save();
+   const release=await agentSlot({phase:'',progress:[]},stopped);if(!release)break;
+   try{
+    await exec('git',['-C',checkout,'fetch','-q','origin',c.head],{timeout:120000}).catch(()=>{});
+    await exec('git',['-C',checkout,'worktree','add','-q','--detach',scratch,c.head],{timeout:120000});
+    const cmd=agentCommand({agent:'codex',readOnly:false,cwd:scratch,model:cfg.model||'',effort:result.effort,prompt:replayPrompt(c,request)});
+    const launch=priorityCommand(runtime.binary,cmd.args,f.compute?.priority||'normal');
+    const began=Date.now(),r=await runReplay({binary:launch.binary,env:youEnv(runtime.env),cmd:{...cmd,args:launch.args},cwd:scratch,event:e=>agentEvent('codex',e)});
+    result.mins=Math.round((Date.now()-began)/6000)/10;result.summary=r.last;result.threadId=r.threadId;
+    if(r.code!==0)throw new Error(r.error||`exited ${r.code}`);
+    await exec('git',['-C',scratch,'add','-A','-N','.'],{timeout:60000});
+    const diff=(await exec('git',['-C',scratch,'diff',c.head],{timeout:60000,maxBuffer:64*1024*1024})).stdout;
+    Object.assign(result,fixScore(addedLines(truth),addedLines(splitDiff(diff))));
+    const rec=await spendRecord({threadId:r.threadId,startedAt:result.startedAt,agentStartedAt:result.startedAt,finishedAt:new Date().toISOString()});
+    result.tokens=rec.measured?rec.tokens:null;result.usd=recordUSD(rec,f.prices);
+   }catch(e){result.error=String(e.message||e).slice(0,300);}
+   finally{release();await exec('git',['-C',checkout,'worktree','remove','--force',scratch],{timeout:60000}).catch(()=>{});result.finishedAt=new Date().toISOString();save();}
+  }
+ }
+ if(bench.status==='running'&&!replayed&&!bench.error)bench.error='No case could be replayed; each skipped case says why.';
+ if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
 server.listen(port,'127.0.0.1',()=>{ console.log(`Kokoro is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.KOKORO_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });

@@ -3025,12 +3025,23 @@ function factoryPage(){
   ${im.recurring.length?`<h4>Next weekly pass</h4><ul class="fx-list">${im.recurring.map(x=>`<li>${esc(x.problem)} <small>${esc(x.evidence)}</small></li>`).join('')}</ul>`:''}
   ${im.engine.length?`<h4>Engine fixes waiting for you</h4><p class="hint">These change how Kokoro decides, so they are never applied on their own. Pick them from the PR's Self-improve.</p><ul class="fx-list">${im.engine.map(x=>`<li>#${x.pr} ${esc(x.problem)} <small>${esc(x.proposal.slice(0,200))}${x.savesMins?` · saves about ${x.savesMins} min`:''}</small></li>`).join('')}</ul>`:''}
  </div></section>`:'';
+ const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
+ const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length)return '';
+  const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
+  return `<svg class="fx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score against cost per case"><line x1="24" y1="${H-20}" x2="${W-8}" y2="${H-20}"/><line x1="24" y1="8" x2="24" y2="${H-20}"/><text x="${W-8}" y="${H-6}" text-anchor="end">${esc(usd(maxUSD))} per case</text><text x="28" y="16">score 1</text>${pts.map(x=>`<circle cx="${X(x.usdPerCase||0)}" cy="${Y(x.score)}" r="5"/><text x="${X(x.usdPerCase||0)+8}" y="${Y(x.score)+4}">${esc(x.config)}</text>`).join('')}</svg>`;};
+ const bench=bm?`<section class="panel"><header class="panel-head"><h3>Benchmark</h3><small>${plural(bm.available,'past round')} with a known fix · configurations ${esc(bm.configs.map(c=>c.name).join(', ')||'none')}</small></header><div class="fx-compute">
+  <p>Replays recent rounds whose fix is known with each configuration in the factory file, in a scratch checkout that never pushes, and scores how much of the real fix each one reproduced against what it cost. Each replay is a real agent turn and costs about what a round does.</p>
+  <p>${lastBench?.status==='running'?`<button class="button ghost" data-do="benchStop">Stop the benchmark</button>`:`<button class="button ghost" data-do="benchStart" data-cases="3"${bm.available?'':' disabled'}>Replay 3 rounds × ${plural(bm.configs.length,'configuration')}</button>${Object.entries(bm.kinds||{}).map(([k,n])=>` <button class="button ghost" data-do="benchStart" data-cases="3" data-kind="${esc(k)}" title="${esc(plural(n,`past ${k} round`))}">Only ${esc(k)} rounds</button>`).join('')}`}</p>
+  ${lastBench?`<h4>${esc(dayLabel(lastBench.startedAt))} · ${esc(lastBench.status)}${lastBench.error?` · ${esc(lastBench.error)}`:''}</h4>${benchChart(lastBench)}
+   <table class="fx-table"><thead><tr><th>Configuration</th><th>Replays</th><th>Score</th><th>Per case</th><th>Minutes</th></tr></thead><tbody>${lastBench.summary.map(x=>`<tr><th scope="row">${esc(x.config)} <small class="fx-title">${esc([x.model,x.effort].filter(Boolean).join(' '))}</small></th><td>${x.done}${x.failed?` · ${x.failed} failed`:''} of ${x.n}</td><td>${x.score??'–'}</td><td>${x.usdPerCase!=null?usd(x.usdPerCase):'–'}</td><td>${x.minsPerCase??'–'}</td></tr>`).join('')}</tbody></table>
+   <ul class="fx-list">${lastBench.cases.filter(c=>c.replayed||c.error||!lastBench.want).map(c=>`<li>#${c.pr} round ${c.round} <small>${esc(c.kind)} · ${esc(c.signature.slice(0,100))}${c.error?` · ${esc(c.error)}`:''}</small>${lastBench.results.filter(r=>r.case===c.id).map(r=>` <small>${esc(r.config)}: ${r.error?esc('failed, '+r.error.slice(0,80)):r.score!=null?`${r.score} (files ${r.files}, lines ${r.lines})${r.usd!=null?' · '+usd(r.usd):''}`:'running'}</small>`).join('')}</li>`).join('')}</ul>`:''}
+ </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`<section class="panel fx-file"><header class="panel-head"><h3>Factory file</h3><small>${esc((cfg.sources||[]).join(' + ')||'Built-in defaults')}</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}<pre>${esc(JSON.stringify(cfg.config,null,1))}</pre></section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-tiles">${tiles}</div>
  <section class="panel"><header class="panel-head"><h3>By week</h3><small>A PR counts in the week Kokoro first worked on it</small></header>${weeks.length?`<table class="fx-table"><thead><tr><th>Week of</th><th>PRs</th><th>Ready</th><th>Merged</th><th>Median to ready</th><th>Agent rounds</th><th>Spend</th></tr></thead><tbody>${weekRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
  <section class="panel"><header class="panel-head"><h3>PRs</h3><small>Kokoro steps are reruns and E2E dispatches, which cost no agent turn</small></header>${prs.length?`<table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Rounds to ready</th><th>Agent rounds</th><th>Kokoro steps</th><th>Runs</th><th>Spend</th></tr></thead><tbody>${prRows}</tbody></table>`:'<p class="hint pad">No PRs in this window.</p>'}</section>
- ${scorers}${improve}${compute}${file}</div>`;
+ ${scorers}${improve}${bench}${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
@@ -6421,6 +6432,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
+ benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ benchStop:async()=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,stop:true});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
  skillGroup:t=>{ui.skillGroup=t.dataset.value;ui.skillQuery='';ui.skillLimit=150;render();},
