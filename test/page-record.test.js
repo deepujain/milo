@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {restoreOf} from '../public/playskin/record.js';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords} from '../public/page-scripts.js';
 import {cleanLine} from '../lib/cat-speech.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
-const APP=read('public/app.js'),SERVER=read('server.js'),RECORD=read('public/page-record.js');
+const APP=read('public/app.js'),SERVER=read('server.js');
 
 test('every script line is read whole by the voice and names a heading its page renders',()=>{
   for(const [page,script] of Object.entries(PAGE_SCRIPTS)){
@@ -38,7 +40,7 @@ test('the Performance narration takes about two minutes and leaves the costs as 
   const press=f.steps.filter(s=>s.press);
   assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
   assert.match(APP,/data-do="factoryCosts" aria-pressed="\$\{money\}"/,'the pressed control carries aria-pressed');
-  assert.match(RECORD,/run\.pressed\.reverse\(\)\)document\.querySelector\(sel\)\?\.click\(\)/,'pressed controls are pressed back');
+  assert.equal(restoreOf(press[0]),'[data-do="factoryCosts"][aria-pressed="true"]','Record presses Hide costs back');
   assert.equal(scriptFor('nowhere'),null);
 });
 
@@ -51,12 +53,18 @@ test('the page is called Performance, keeps its factory URL, and shows the setti
   assert.match(SERVER,/scorerNames:Object\.fromEntries\(Object\.entries\(SCORERS\)/,'scorers are named, not shown as ids');
 });
 
-test('the Record style shows the button, records the tab with the voice mixed in, and the server serves it',()=>{
-  assert.match(APP,/createPageRecord\(\{getPage:\(\)=>ui\.page,active:\(\)=>pageStyle\(\)==='record'/);
-  assert.match(APP,/styleMenu\.mounted\(\);pageRecord\.paint\(\);/,'every render repaints the button');
-  assert.match(RECORD,/src\.connect\(run\.out\);src\.connect\(run\.ctx\.destination\)/,'the voice is in the file and heard aloud');
-  assert.match(RECORD,/audio:run\.out\.stream/);
-  assert.match(RECORD,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
-  assert.match(read('public/styles.css'),/\.is-page-recording \.page-record\{display:none\}/,'the button stays out of the video');
-  for(const f of ['page-record.js','page-scripts.js'])assert.ok(SERVER.includes(`'/${f}':'${f}'`),`${f} is served`);
+test('the Record style is playskin Record, pinned to a playskin commit, with the local voice',()=>{
+  assert.match(APP,/import \{startRecord\} from '\.\/playskin\/record\.js';/);
+  assert.match(APP,/startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
+  assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
+  assert.match(APP,/styleMenu\.mounted\(\);pageRecord\.refresh\(\);/,'every render refreshes the button');
+  const src=JSON.parse(read('public/playskin/SOURCE.json'));
+  assert.match(src.commit,/^[0-9a-f]{40}$/);
+  for(const [name,hash] of Object.entries(src.files)){
+    assert.equal(createHash('sha256').update(readFileSync(new URL(`../public/playskin/${name}`,import.meta.url))).digest('hex'),hash,`${name} is playskin's copy, not edited here; change playskin and run scripts/sync-playskin.mjs`);
+    assert.ok(SERVER.includes(`'/playskin/${name}':'playskin/${name}'`),`${name} is served`);
+  }
+  assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/playskin\/record\.css">/);
+  assert.match(read('public/styles.css'),/--playskin-record-accent:var\(--accent\)/,'in Warp Speed colours');
+  assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
