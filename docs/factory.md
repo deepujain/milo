@@ -32,8 +32,8 @@ needed.
 | Key | Meaning |
 | --- | --- |
 | `version` | Always `1`. |
-| `rounds.max` | Most rounds one Goal may run, 1 to 50. |
-| `rounds.perDay` | Most agent rounds one PR may use in a day, 1 to 200. Rounds that only rerun jobs or dispatch E2E do not count. |
+| `rounds.max` | Most repair rounds one Goal run may take, 1 to 50. One agent takes the rounds in turn. |
+| `rounds.perDay` | Most repair rounds one PR may use in a day, 1 to 200. Rounds that only rerun jobs or dispatch E2E do not count. |
 | `prices.<model>` | US dollars per million `input`, `cachedInput` and `output` tokens. `*` applies to any model without its own entry. |
 | `routing.<kind>` | `model` and `effort` for one kind of round. Kinds are `conflict`, `ci`, `review`, `e2e`, `local` and `default`; a kind's route sits on top of `default`. A model applies to Codex rounds only. |
 | `compute.priority` | `normal`, `low` or `background`. Low and background run agents at a lower CPU priority so the laptop stays usable. |

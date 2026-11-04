@@ -1655,7 +1655,7 @@ function liveDock(entry,a){
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
   :a.kind==='repair'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis}>${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='review'?`<button class="dock-action success" data-do="openRequestReview" data-id="${id}">${icon('eye')}<span>Request review</span></button>${testBtn}`
-  :a.kind==='rerun'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Repair reruns the crashed gate's failed jobs without an agent round, then carries the PR on from its result">${icon('wrench')}<span>Repair</span></button>`
+  :a.kind==='rerun'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Repair reruns the crashed gate's failed jobs without spending a repair round, then carries the PR on from its result">${icon('wrench')}<span>Repair</span></button>`
   :a.kind==='comment'?`<button class="dock-action primary" data-do="askComment" data-id="${id}">${icon('message')}<span>${esc(a.label)}</span></button>`
   :`<button class="dock-action primary" data-do="explainFailure" data-id="${id}">${icon('search')}<span>Why is it failing</span></button>`;
  return `<div class="action-dock live-dock" role="toolbar" aria-label="Next step for #${esc(entry.pr.number)}">
@@ -3004,7 +3004,7 @@ function activityPage(){
  </div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
-/* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and agent rounds to ready
+/* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
    for review, how often someone had to start a PR again, reverts and spend, plus the settings from the factory file. */
 const factoryCache=new Map();
 function factoryData(path){
@@ -3045,7 +3045,7 @@ function fxSettings(c,names){
  const prices=Object.entries(c.prices||{}).map(([m,p])=>`${m==='*'?'Any model':esc(m)}: ${dollars(p.input)} in, ${dollars(p.cachedInput)} cached, ${dollars(p.output)} out`).join(' · ');
  const cp=c.compute||{},judge=c.scorers?.judge||{},rules=c.scorers?.rules||[];
  const rows=[
-  ['Round cap',`At most ${plural(c.rounds?.max??12,'agent round')} per run${c.rounds?.perDay?`, ${plural(c.rounds.perDay,'round')} a day`:''}`],
+  ['Round cap',`At most ${plural(c.rounds?.max??12,'repair round')} per Goal run, one agent taking turns${c.rounds?.perDay?`, ${plural(c.rounds.perDay,'round')} a day`:''}`],
   ['Effort by round',['ci','review','conflict','e2e','local'].map(k=>`${FX_KIND[k][0]}: ${esc(route(k))}`).join(' · ')],
   ['Prices',prices?`${prices}, per million tokens`:'None set, so costs read as unmeasured'],
   ['Compute',`${cp.priority==='normal'?'Normal':cp.priority==='background'?'Background':'Low'} priority · up to ${plural(cp.maxAgents??2,'agent')} at once · ${cp.remote?`remote machine ${esc(cp.remote.host)}`:'this machine'}`],
@@ -3178,26 +3178,26 @@ function factoryPage(){
  const ready=prs.filter(x=>x.hoursToRfr!=null).sort((a,b)=>a.hoursToRfr-b.hoursToRfr);
  const timeCard=fxCard({title:'Time to ready',d:80,
   head:`${t.medianHoursToRfr==null?'–':t.medianHoursToRfr<48?fxNum(t.medianHoursToRfr,{dp:1,suf:'h'}):fxNum(Math.round(t.medianHoursToRfr/24),{suf:'d'})}${fxDelta(t.medianHoursToRfr,prev?.medianHoursToRfr,{invert:true})}`,
-  caption:`Median from Warp Speed's first run to ready for review · ${t.medianRoundsToRfr??'–'} agent rounds`,
+  caption:`Median from Warp Speed's first run to ready for review · ${t.medianRoundsToRfr??'–'} repair rounds`,
   chart:fxLolli(weeks.map(w=>({label:new Date(w.week+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}),value:w.medianHoursToRfr})),hours),
   insight:ready.length>1?`Fastest ${link(ready[0])} in ${hours(ready[0].hoursToRfr)}; slowest ${link(ready.at(-1))} in ${hours(ready.at(-1).hoursToRfr)}.`:''});
  const kinds=t.kinds||{},kindRows=Object.keys(FX_KIND).map(k=>({name:FX_KIND[k][0],color:FX_KIND[k][1],value:kinds[k]||0,hint:plural(kinds[k]||0,'round')}));
  const topKind=[...kindRows].sort((a,b)=>b.value-a.value)[0];
- const roundsCard=fxCard({title:'Agent rounds',d:160,
+ const roundsCard=fxCard({title:'Repair rounds',d:160,
   head:`${fxNum(t.agentRounds)}${fxDelta(t.agentRounds,prev?.agentRounds,{invert:true})}`,
   caption:`What started each round · plus ${plural(t.warpspeedSteps,'rerun or E2E dispatch','reruns and E2E dispatches')} that cost no agent turn`,
   chart:fxShare(kindRows),
-  insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of agent rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
+  insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of repair rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
  const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
  const spendCard=fxCard({title:'Spend',d:240,
   head:`${t.usd==null?'–':fxNum(t.usd,{pre:'$',dp:t.usd<100?2:0})}${fxDelta(t.usd,prev?.usd,{invert:true})}`,
   caption:t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')} · tokens priced in Settings`:'Measuring runs…',
   chart:costly.length?fxRanked(costly.slice(0,5).map(x=>({label:`${link(x)} <span class="fx-title">${esc(x.title)}</span>`,value:x.usd})),usd):'',
-  insight:costly.length&&t.usd?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/t.usd)}% of the spend, over ${plural(costly[0].agentRounds,'agent round')}.`:''});
+  insight:costly.length&&t.usd?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/t.usd)}% of the spend, over ${plural(costly[0].agentRounds,'repair round')}.`:''});
  const perPR=x=>x?.prs?x.agentRounds/x.prs:null;
  const weeksCard=fxCard({title:'Where rounds went',cls:'is-wide',d:320,
-  head:`${fxNum(perPR(t),{dp:1})}<span class="fx-unit">agent rounds per PR</span>${fxDelta(perPR(t),perPR(prev),{invert:true})}`,
-  caption:'Agent rounds per week by what started them · a PR counts in the week Warp Speed first worked on it',
+  head:`${fxNum(perPR(t),{dp:1})}<span class="fx-unit">repair rounds per PR</span>${fxDelta(perPR(t),perPR(prev),{invert:true})}`,
+  caption:'Repair rounds per week by what started them · a PR counts in the week Warp Speed first worked on it',
   chart:weeks.length?fxStack(weeks):'<p class="hint">No PRs in this window.</p>',
   insight:weeks.length>1?(()=>{const a=weeks.at(-2),b=weeks.at(-1),per=w=>w.prs?w.rounds/w.prs:0;return `${per(b)<per(a)?'Fewer':'More'} rounds per PR this week than last: ${per(b).toFixed(1)} against ${per(a).toFixed(1)}.`;})():''});
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
@@ -3218,8 +3218,8 @@ function factoryPage(){
  </section>`:'';
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
- const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agent rounds running here</small></header><div class="fx-compute">
-  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent round')} run at once, and the rest wait for a slot.</p>
+ const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agents running here</small></header><div class="fx-compute">
+  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent')} run at once, and the rest wait for a slot.</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the settings file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
@@ -3238,7 +3238,7 @@ function factoryPage(){
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- ${scorers}${improve}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Agent rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ ${scorers}${improve}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
  const expanded=expandedRuns.has(id)||status==='running';
@@ -3872,7 +3872,7 @@ function liveStep(pr){
  const n=nextAction(pr);
  if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
  if(n.action==='request-review')return {kind:'review',title:n.detail,label:pr.maintainer?'Request review':'Ask for review'};
- if(n.action==='rerun-gate')return {kind:'rerun',title:`${n.detail} Repair reruns its failed jobs without an agent round.`,label:'Repair'};
+ if(n.action==='rerun-gate')return {kind:'rerun',title:`${n.detail} Repair reruns its failed jobs without spending a repair round.`,label:'Repair'};
  if(!n.fromRun)return null;
  if(n.owner==='Upstream'||n.owner==='Maintainer')return {kind:'note',title:`${n.label}. ${n.detail}`};
  return null;
@@ -4875,7 +4875,7 @@ function roundFindingsStrip(pr){
   <div class="fr-detail">${frDetail(pr,rs[at])}</div>
  </div>`;
 }
-/* What the PR's agent rounds cost, from each run's own session log: the total, the average round and the costliest
+/* What the PR's repair rounds cost, from each run's own session log: the total, the average round and the costliest
    rounds, so a round that was not worth its price shows up next to the failures it chased. */
 const costCache=new Map();
 function costFor(pr){
@@ -4895,7 +4895,7 @@ function costStrip(pr){
  const estimate=d.runs.some(r=>r.measured&&r.estimate);
  return `<div class="cost-strip">
   <header class="fr-head"><strong>${icon('clock')}Cost of this PR</strong><small class="fr-sources">${estimate?'Estimated from the Settings price table':'From the Settings price table'}${d.unmeasured?` · ${plural(d.unmeasured,'run')} not measured`:''}</small></header>
-  <p class="cost-sum"><b>${esc(usd(d.usd))}</b> across ${plural(d.runs.length,'run')} and ${plural(d.agentRounds,'agent round')}${d.perRound!=null?`, about ${esc(usd(d.perRound))} a round`:''} · ${esc(mtok(d.tokens.input))} input (${esc(mtok(d.tokens.cached))} cached), ${esc(mtok(d.tokens.output))} output</p>
+  <p class="cost-sum"><b>${esc(usd(d.usd))}</b> across ${plural(d.runs.length,'run')} and ${plural(d.agentRounds,'repair round')}${d.perRound!=null?`, about ${esc(usd(d.perRound))} a round`:''} · ${esc(mtok(d.tokens.input))} input (${esc(mtok(d.tokens.cached))} cached), ${esc(mtok(d.tokens.output))} output</p>
   ${top.length?`<ul class="cost-top">${top.map(x=>`<li><b>${esc(usd(x.usd))}</b> round ${x.round}${x.head?` on <code>${esc(x.head.slice(0,7))}</code>`:''}: ${esc(x.signature.slice(0,110)||'agent turn')}</li>`).join('')}</ul>`:''}
  </div>`;
 }
