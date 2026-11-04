@@ -3125,7 +3125,8 @@ function tween(){
  if(fxFrame)return;
  const step=()=>{fxFrame=0;let busy=false;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   for(const el of app.querySelectorAll('[data-fx] .fx-num')){const box=el.closest('[data-fx]'),to=Number(el.dataset.to),dp=Number(el.dataset.dp);
-   const k=still?1:box.dataset.at?(Date.now()-Number(box.dataset.at)-Number(el.dataset.d||0))/1400:0;
+   // A part waiting off screen keeps its real number, for copying and screen readers; it counts up only as it plays.
+   const k=still||!box.dataset.at?1:(Date.now()-Number(box.dataset.at)-Number(el.dataset.d||0))/1400;
    if(k<1)busy=busy||!!box.dataset.at;el.textContent=`${el.dataset.pre}${(to*fxEase(Math.max(0,k))).toFixed(dp)}${el.dataset.suf}`;}
   if(busy)fxFrame=requestAnimationFrame(step);};
  step();

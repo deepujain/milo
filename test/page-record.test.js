@@ -73,4 +73,5 @@ test('Performance charts build in on every view: when shown, again after leaving
   assert.match(mount,/if\(!all\.length\)\{fxPlay\.key='';return;\}/,'leaving the page starts it fresh next time');
   assert.match(mount,/attributeFilter:\['data-playskin-recording'\]/,'a recording replays what is on screen');
   assert.doesNotMatch(mount,/unobserve/,'no part stops watching after its first play');
+  assert.match(APP,/const k=still\|\|!box\.dataset\.at\?1:/,'a part waiting off screen keeps its real numbers, never zeros');
 });
