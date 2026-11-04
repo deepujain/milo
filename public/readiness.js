@@ -150,7 +150,7 @@ function rabbitRow(pr,facts){
  if(offBase&&!current&&(skipped||!status&&!reviews.length))return {id:'coderabbit',name:'CodeRabbit',kind:'review-tool',applicability:'n/a',state:'n/a',reason:`Does not review PRs into ${pr.baseRefName}: CodeRabbit auto-reviews PRs into ${facts.defaultBranch}.${skipped?` It reported: ${status.description}.`:''}`,url:status?.url||'',at:status?.at||''};
  let state,reason,url=current?.url||status?.url||'',at=current?.submittedAt||status?.at||'';
  const rolled=(pr.statusCheckRollup||[]).find(c=>rabbitName(c.name||c.context)),rolledGreen=Boolean(rolled)&&/^success$/i.test(rolled.conclusion||rolled.state||'')&&!/paus|skip/i.test(rolled.description||'');
- const noFiles=!pr.isDraft&&Boolean(rolled)&&/^skipped$/i.test(rolled.conclusion||'')&&/no files to review/i.test(rolled.title||'');
+ const noFiles=!pr.isDraft&&Boolean(rolled)&&/^skipped$/i.test(rolled.conclusion||'')&&/no files to review/i.test(rolled.title||facts.rabbitCheckTitle||'');
  const reviewing=status&&['pending','queued','in_progress'].includes(status.state)||Boolean(rolled)&&/^(pending|queued|in_progress|expected)$/i.test(rolled.conclusion||rolled.state||rolled.status||'');
  if(current&&current.state==='CHANGES_REQUESTED'){state='failed';reason='Requested changes on this head.';}
  else if(reviewing){state='running';reason=status?.description||'Reviewing this head.';}

@@ -154,6 +154,16 @@ test('facts report unreadable sources as null',async()=>{
  for(const k of ['required','signaturesRequired','coderabbitConfig','readyWorkflows','commits','threads','rabbit'])assert.equal(f[k],null,k);
 });
 
+test('a skipped CodeRabbit check without a title has its title read from GitHub, and only then',async()=>{
+ const calls=[],gh=async args=>{calls.push(args.join(' '));if(/check-runs\?check_name=CodeRabbit/.test(args[1]||''))return JSON.stringify({check_runs:[{completed_at:'2026-11-03T23:10:58Z',output:{title:'No files to review'}}]});throw new Error('HTTP 404');};
+ const skipped={repo:'o/r',number:1,headRefOid:H,baseRefName:'main',isDraft:false,statusCheckRollup:[{name:'CodeRabbit',conclusion:'SKIPPED'}]};
+ const f=await readinessFacts(skipped,gh,{workflows:async()=>null,reviewers:async()=>[],suggest:async()=>[]});
+ assert.equal(f.rabbitCheckTitle,'No files to review');
+ assert.equal(readiness(skipped,{...f,coderabbitConfig:true}).rows.find(r=>r.id==='coderabbit').state,'n/a','the PR list carries no check titles, so readiness uses the fetched one');
+ calls.length=0;await readinessFacts({...skipped,statusCheckRollup:[{name:'CodeRabbit',conclusion:'SUCCESS'}]},gh,{workflows:async()=>null,reviewers:async()=>[],suggest:async()=>[]});
+ assert.ok(!calls.some(c=>c.includes('check-runs')),'no extra call unless CodeRabbit skipped');
+});
+
 test('a pull ref GitHub did not move blocks readiness with its own fix',async()=>{
  const {nextAction}=await import('../public/pr-status.js');
  const x=readiness(basePR(),facts({pullRef:'c'.repeat(40)}));
