@@ -1,0 +1,35 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import {writeFileSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {testingCard} from '../lib/testing-card.js';
+import {commandSpec,commandPrompt} from '../lib/commands.js';
+
+const transcript=['## A. Rebuild a name that is not registered','$ nemoclaw nope rebuild --yes','Sandbox \'nope\' does not exist.','[exit=1]','$ # registry unchanged','plain <output> & more',''].join('\n');
+
+test('a testing card shows scenarios, commands, results and the changed lines in the before or after tone',()=>{
+ const html=testingCard({side:'before',title:'BEFORE · PR #7 base abc1234',setup:'A throwaway home',verdict:'Framed: no',bad:['does not exist'],good:['preflight failed'],transcript});
+ assert.match(html,/<div class="t">BEFORE · PR #7 base abc1234<\/div><div class="b bad">Framed: no<\/div>/);
+ assert.match(html,/<div class="s">A throwaway home<\/div>/);
+ assert.match(html,/<div class="q">A\. Rebuild a name that is not registered<\/div>/);
+ assert.match(html,/<div class="cmd">\$ nemoclaw nope rebuild --yes<\/div>/);
+ assert.match(html,/<div class="out bad">Sandbox 'nope' does not exist\.<\/div>/);
+ assert.match(html,/<div class="meta">\[exit=1\]<\/div>/);
+ assert.match(html,/<div class="note"># registry unchanged<\/div>/);
+ assert.match(html,/plain &lt;output&gt; &amp; more/,'output is escaped');
+ assert.match(testingCard({side:'after',verdict:'Framed: yes',transcript:''}),/<div class="b good">Framed: yes<\/div>/);
+});
+
+test('the card script renders a transcript file from the command line',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'card-')),file=join(dir,'t.txt');writeFileSync(file,transcript);
+ const out=execFileSync(process.execPath,[new URL('../scripts/testing-card.js',import.meta.url).pathname,'--side','after','--title','AFTER · PR #7 at def5678','--good','does not','--good','other',file],{encoding:'utf8'});
+ assert.match(out,/AFTER · PR #7 at def5678/);assert.match(out,/<div class="out good">Sandbox 'nope' does not exist\.<\/div>/);
+});
+
+test('before and after testing makes two pictures with the card and a plain comment',()=>{
+ const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+ const p=commandPrompt(commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1']},[{id:'a',name:'A',repo:'owner/a'}],'',known),'/ws',{testingDir:'/d'});
+ assert.match(p,/exactly two pictures, 7-before\.png and 7-after\.png, never more/);
+ assert.match(p,/each is a lettered scenario/);
+ assert.match(p,/node \/ws\/scripts\/testing-card\.js --side before\|after --title "BEFORE · PR #7 base <short merge base SHA>"/);
+ assert.match(p,/"Before \(base of this PR\): \.\.\." and "After \(this PR\): \.\.\."/);
+ assert.match(p,/no headings, lists, tables, tool versions, picture file names or reproduction scripts/);
+ assert.doesNotMatch(p,/before-2/);
+});
