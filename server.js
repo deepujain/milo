@@ -1,5 +1,5 @@
 import './lib/legacy-env.js';
-import {stateDir} from './lib/state-dir.js';
+import {stateDir,currentName} from './lib/state-dir.js';
 import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-guidance.js';
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
@@ -1680,8 +1680,8 @@ const server = http.createServer(async(req,res)=>{
       const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
       const entries=project?await learningEntries(project):[],from=Date.now()-28*864e5;
       return json(res,200,{afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),since:imp.since||null,weeklyAt:project?imp.weekly?.[project.id]?.weeklyAt||null:null,error:imp.error||'',runs,
-        engine:engineQueue(entries.filter(e=>Date.parse(e.at)>=from)).sort((a,b)=>b.savesMins-a.savesMins).slice(0,20),
-        recurring:weeklyFixes(entries,{applied:imp.applied||[]}).fixes});
+        engine:engineQueue(entries.filter(e=>Date.parse(e.at)>=from)).sort((a,b)=>b.savesMins-a.savesMins).slice(0,20).map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal)})),
+        recurring:weeklyFixes(entries,{applied:imp.applied||[]}).fixes.map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal),evidence:currentName(x.evidence)}))});
     }
     if(url.pathname==='/api/factory/benchmark'){
       const input=req.method==='POST'?await body(req):{},project=store.state.projects.find(p=>p.id===(input.project||url.searchParams.get('project')));
