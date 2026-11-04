@@ -11,6 +11,7 @@ import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveA
 import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
+import {createPageRecord} from './page-record.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
@@ -98,6 +99,7 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
+const pageRecord=createPageRecord({getPage:()=>ui.page,active:()=>pageStyle()==='record',toast:(m,tone)=>toast(m,tone)});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 startCrayon({reducedMotion,active:()=>pageStyle()==='crayon'});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
@@ -483,7 +485,7 @@ function render(){
  app.innerHTML=shell();
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
- receiptUI?.mounted();styleMenu.mounted();
+ receiptUI?.mounted();styleMenu.mounted();pageRecord.paint();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();rjMount();codemapMount();factoryMount();placeRowMenus();
@@ -6231,7 +6233,7 @@ function settingsPage(){
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
-   <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
+   <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark. Record looks like Normal and adds a Record button to pages with a narration, which films the page while a voice explains it.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
     <label class="field-label" for="settings-worktrees">Worktree folder · all projects</label>

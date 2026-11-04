@@ -1,5 +1,5 @@
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
-// Styles: Normal (the default, no data-style), Crayon and Game. Retired values saved under the same key
+// Styles: Normal (the default, no data-style), Crayon, Game and Record (Normal's look). Retired values saved under the same key
 // ("varsity", "classic", "halloween" out of season, the old on and off toggle) are read, and saved again, as "normal".
 // Settings saved under the name from before the rename (kokoro-*, kokoro.*) move to warpspeed-*, warpspeed.* first.
 (() => {
@@ -11,11 +11,11 @@
   } catch {}
 })();
 (() => {
-  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'crayon', 'game'], root = document.documentElement;
+  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'crayon', 'game', 'record'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const normalize = value => (STYLES.includes(value) ? value : 'normal');
-  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' }, game: { light: '#f1eeff', dark: '#120e24' } };
+  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' }, game: { light: '#f1eeff', dark: '#120e24' }, record: { light: '#f6f5fb', dark: '#0b0d14' } };
   const get = () => normalize(root.dataset.style);
   const paintMeta = () => {
     const meta = document.querySelector('meta[name="theme-color"]');

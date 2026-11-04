@@ -130,7 +130,7 @@ journey, report and **Stop**, or download its report and full log.
 
 ### Style, sound and the cat
 
-- **Page styles:** Normal, Halloween, Crayon or Game, each light or dark.
+- **Page styles:** Normal, Halloween, Crayon or Game, each light or dark. Record looks like Normal and adds a Record button to pages with a built-in narration, which films the page while a voice explains each part.
 - **Music:** a short loop for the style, off by default.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record:** saves a Live journey replay as a 1440p, 60 fps video.

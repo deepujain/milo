@@ -12,8 +12,13 @@ Normal (default), Halloween or Crayon. The choice is saved on the device under
 `public/theme.js` before first paint as `data-style` on the root.
 Halloween's palette, jack-o'-lantern and bat live in `public/halloween.css` and
 `public/halloween.js`; Crayon's paper and chalkboard palettes, doodles, snail and
-paper plane live in `public/crayon.css` and `public/crayon.js`. Light and dark stay on their
-own button. The music button after T (`public/music.js`) toggles a WebAudio
+paper plane live in `public/crayon.css` and `public/crayon.js`. Record keeps
+Normal's look and music and adds a Record button to every page with a narration
+script in `public/page-scripts.js`. A step names a heading on the page and the
+line to say. `public/page-record.js` speaks each line with the local voice
+(`/api/cat/say`), records the tab with that voice mixed in, scrolls to and rings
+each section, shows the line as a caption, and downloads the file at the end.
+Light and dark stay on their own button. The music button after T (`public/music.js`) toggles a WebAudio
 loop for the current style, scheduled ahead on the audio clock with no audio
 files. It shows a note, a slashed note when off, and equalizer bars while
 playing (still under reduced motion), with `aria-pressed` and a "Music on" or

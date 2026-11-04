@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PAGE_SCRIPTS,scriptFor,scriptWords} from '../public/page-scripts.js';
+import {cleanLine} from '../lib/cat-speech.js';
+
+const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
+const APP=read('public/app.js'),SERVER=read('server.js'),RECORD=read('public/page-record.js');
+
+test('every script line is read whole by the voice and names a heading its page renders',()=>{
+  for(const [page,script] of Object.entries(PAGE_SCRIPTS)){
+    assert.ok(script.title&&script.steps.length,`${page} has a title and steps`);
+    assert.match(APP,new RegExp(`case '${page}':`),`${page} is a page`);
+    for(const s of script.steps){
+      assert.equal(cleanLine(s.say),s.say,`"${s.say.slice(0,40)}…" fits the voice's 240 characters`);
+      assert.doesNotMatch(s.say,/\u2014/,'no em dash');
+      const shown=[`<h3>${s.heading}</h3>`,`title:'${s.heading}'`,`pageHeader('${s.heading}'`].some(x=>APP.includes(x));
+      assert.ok(shown,`${page} renders the heading ${s.heading}`);
+    }
+  }
+});
+
+test('the Factory narration takes about two minutes and leaves the costs as it found them',()=>{
+  const f=scriptFor('factory'),words=scriptWords(f);
+  assert.ok(words>=240&&words<=300,`${words} words read in about two minutes`);
+  assert.equal(f.steps[0].heading,'Factory');assert.equal(f.steps.at(-1).heading,'Factory','it starts and ends at the top');
+  const press=f.steps.filter(s=>s.press);
+  assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
+  assert.match(APP,/data-do="factoryCosts" aria-pressed="\$\{money\}"/,'the pressed control carries aria-pressed');
+  assert.match(RECORD,/run\.pressed\.reverse\(\)\)document\.querySelector\(sel\)\?\.click\(\)/,'pressed controls are pressed back');
+  assert.equal(scriptFor('nowhere'),null);
+});
+
+test('the Record style shows the button, records the tab with the voice mixed in, and the server serves it',()=>{
+  assert.match(APP,/createPageRecord\(\{getPage:\(\)=>ui\.page,active:\(\)=>pageStyle\(\)==='record'/);
+  assert.match(APP,/styleMenu\.mounted\(\);pageRecord\.paint\(\);/,'every render repaints the button');
+  assert.match(RECORD,/src\.connect\(run\.out\);src\.connect\(run\.ctx\.destination\)/,'the voice is in the file and heard aloud');
+  assert.match(RECORD,/audio:run\.out\.stream/);
+  assert.match(RECORD,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
+  assert.match(read('public/styles.css'),/\.is-page-recording \.page-record\{display:none\}/,'the button stays out of the video');
+  for(const f of ['page-record.js','page-scripts.js'])assert.ok(SERVER.includes(`'/${f}':'${f}'`),`${f} is served`);
+});
