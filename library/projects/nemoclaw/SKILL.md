@@ -45,8 +45,6 @@ For every sweep and replenishment slot, create or refresh the shared durable
 decision and verification receipt. A queue slot counts only once its
 independently validated PR is open.
 
-When the user asks to contribute a PR to NemoClaw, pick the next issue, or "follow the recipe", do the following in order. **Before making any code changes:** set upstream if needed, switch to main, pull from upstream, create the new branch; **then** implement the fix.
-
 **Repo:** [NVIDIA/NemoClaw](https://github.com/NVIDIA/NemoClaw) - open source stack for running OpenClaw always-on assistants safely with OpenShell. Apache-2.0. Contributions require **signed-off commits** (`git commit -s`) and **verified (SSH-signed) commits** (`-S`).
 
 **Git commands:** The agent **must** run all git commands directly via the integrated terminal. **CRITICAL:** Before executing or suggesting any sync, checkout, or commit, the agent must run `git status` and `git branch` silently to verify the current state. If the local state already matches the target (e.g., already on the correct branch, already up to date with upstream/main), **skip the command and proceed immediately to the next step.** Never use platform-specific sync widgets if terminal access is available. Use explicit `-m` messages and the current upstream hook/validation contract; do not bypass hooks by default. Apply permission behavior through the selected runtime adapter.
@@ -88,30 +86,30 @@ Project deltas:
   top-level status/evidence comment and update it instead of adding a new one,
   following the receipt rules in [the lifecycle reference](references/issue-to-human-review.md#5-report-and-finish-at-the-requested-boundary).
 
-**Workflow order (do in this sequence):**
-0. **Recent merged PR scan** - Before picking a new issue, scan the latest 10 merged NemoClaw PRs from other contributors and extract current repo practices (§2.0).
-1. **Sync / rebase** - Keep local code latest: fetch upstream, checkout main, pull. Do this before creating your branch or making any code changes.
-2. **Create branch** - From the updated main, create the feature branch (e.g. `fix/NNNNN-short-description`). No code changes before the branch exists.
-3. **Implement** - Make only the changes needed for the issue (§4).
-4. **Build, test, update tests** - Build if the project has a build step, add or update tests for changed behavior, and run the suite (§4, §4.1). Fix any failures before committing.
-5. **Commit and push** - Run `git commit` and `git push` directly with the correct flags (§5, §6).
+## 1. Checkout setup (only when needed)
 
-## 1. Set upstream (one-time per clone)
+For missing or broken checkout readiness, load upstream
+[`nemoclaw-contributor-onboard`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-onboard/SKILL.md)
+from the current default branch. It owns remotes, dependencies, hooks and
+readiness checks. Existing-PR repair goes directly to §8; do not load setup
+or issue selection unless that stage is actually needed.
 
-If the user cloned from their fork, add NVIDIA as upstream:
+### 1.1 Signing setup (only when missing)
 
-```bash
-cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
-git remote add upstream https://github.com/NVIDIA/NemoClaw.git
-# or: git remote add upstream git@github.com:NVIDIA/NemoClaw.git
-git fetch upstream
-```
+Use the onboarding owner's identity and signing remediation. Creating or
+registering a key, changing global configuration or credentials requires
+existing user authorization; a repair request alone does not grant it.
 
-## 1.1 Set up SSH commit signing (one-time per machine)
+## 2. Issue selection (new contributions only)
 
-NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Use SSH signing with the existing GitHub SSH key, registered on GitHub as a **Signing Key** (not just Authentication). When signing is not yet configured on this machine, follow [setup](references/setup.md#ssh-commit-signing).
-
-## 2. Pick an issue
+For Launch or an explicit issue-selection request, load upstream
+[`nemoclaw-contributor-plan-issue`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-plan-issue/SKILL.md).
+Use its current ownership, scope and product-decision gates, plus the shared
+[contribution queue](../../references/contribution-queues.md), project
+[queue policy](references/queue-policy.md) and
+[selection lessons](references/lessons.md#issue-selection-and-scope).
+Explicit user or maintainer assignments take precedence. Then apply these
+Kokoro priority lanes:
 
 - **QA blockers are the highest priority.** QA marks them on GitHub with
   labels: `QA Test Blocker` (blocks nightly QA testing), then
@@ -121,95 +119,48 @@ NVIDIA/NemoClaw requires verified commit signatures (branch protection rule). Us
   (`Test blocker`, `Release blocker`, `QA bug`). The labels are the only QA
   source: do not read Slack or the bug tracker for it. A missing label is QA's
   to fix, so never infer a QA lane without one.
-- **Apply the public priority lanes in order.** Explicit user or maintainer
-  assignments come first. Then follow NemoClaw's current published daily flow:
-  QA test blockers and release blockers (above), QA bugs, accepted current-sprint
-  or current-release work, ready PR reviews, and existing work in progress. Existing assigned work that
-  already has a PR belongs in maintenance or review; it is not a new
-  replenishment candidate.
-- **Use GitHub Project fields for ranking.** Treat the Project `Priority` field
-  as the priority source of truth and the Project `Status` field as the workflow
-  source of truth, within each lane above.
-- **Read the maintainer triage policy for context.** In the current checkout or
-  on GitHub, read `.agents/skills/nemoclaw-maintainer-policies/references/`
-  `daily-flow.md`, `workflow-policy.md`, `triage-instructions.md` and
-  `label-taxonomy.json` to interpret lanes, labels, Priority and Status the way
-  maintainers apply them. This is read-only context: never set Issue Type,
-  labels, Project fields or triage comments, and never run
-  `nemoclaw-maintainer-triage` as a contributor.
-- **First run the recent merged contributor scan (§2.0).** Do not start a new issue from stale mental models; NemoClaw changes quickly, especially around onboarding, installer, policy, E2E, and migrated TypeScript paths.
-- Prefer well-scoped issues from [NVIDIA/NemoClaw issues](https://github.com/NVIDIA/NemoClaw/issues).
-- **Rank within a lane by public priority and release proximity.** After an issue
-  passes every ownership, scope, overlap, linked-development, evidence, and
-  environment gate, prefer stronger Project priority and then work accepted for
-  the current or next planned release. Verify live Project or milestone state
-  rather than inferring intent from age, labels, or issue wording. Ranking never
-  overrides a hard gate or justifies speculative scope.
-- **Prefer `gh` for issue and PR discovery.** Run `gh auth status` first. If auth is healthy, use:
-  - `gh issue list --repo NVIDIA/NemoClaw --state open --limit 100`
-  - `gh issue view <number> --repo NVIDIA/NemoClaw`
-  - `gh pr list --repo NVIDIA/NemoClaw --author {{you.github}} --state open`
-- **Fallback when `gh` is unavailable or unauthenticated:** use web fetch on the GitHub issues and PR list pages, then fetch individual issue pages for details.
-- **Read the full issue before choosing it.** Check the issue body, comments, linked PRs, referenced commits, and any maintainer guidance.
-- **Treat scope labels as hard gates.** Do not branch, edit, or open a PR for an issue labeled `needs: triage`, `needs: design`, or `needs: unblock` until a maintainer removes the gate or explicitly approves the proposed scope and direction. A clear reproduction or seemingly obvious patch does not override the label.
-- **Do not pick an issue that already has an active PR** unless the user explicitly asks you to work on that existing PR. If the issue timeline or linked development shows an open PR for the same fix direction, skip the issue.
-- **Reject externally gated candidates before assignment.** Enumerate every
-  prerequisite needed for the candidate's own focused and repository
-  validation to pass. If clean implementation, validation, publication, or
-  review readiness depends on one or more unmerged fixes already owned by
-  another contributor, do not assign or start the issue. Record the dependency
-  PRs and owners, then choose an independent candidate. Do not duplicate their
-  changes, weaken the new candidate's validation, or treat a locally complete
-  but dependency-failing branch as a usable replenishment slot.
-- **Search beyond the issue number.** Before starting, search PRs by issue number, issue title keywords, error text, and touched subsystem/file names. A PR may already exist without mentioning the issue number directly.
-- **Repeat the collision search immediately before the first push or PR creation.** Long builds, full test matrices, and review preparation can give another contributor time to publish the same fix after the initial screen. Fetch upstream, search open PRs again by issue number, title/error text, and affected files, and stop without pushing when new work now owns the issue. Prefer the existing PR when it has equal or stronger coverage.
-- **Audit merged and closed replacement work, not only open PRs.** An issue can remain open after the exact fix merged when the earlier PR used `Refs #NNNN` instead of `Fixes #NNNN`. Search merged and closed PRs, referenced commits, and current `main`; compare the reported behavior and acceptance criteria against the shipped implementation before treating the open issue as available. If current `main` already contains the fix, skip the issue and record the stale linkage instead of opening a duplicate PR.
-- **A PR-limit closure does not release claimed work.** If a contributor's exact implementation was closed automatically only because they exceeded the repository's open-PR limit, treat the issue as still claimed while their source branch, signed commit, and demonstrated intent remain available. Do not recreate their completed patch under another account merely because the bot closed the PR; wait for the author to reopen after reducing their queue or for a maintainer to explicitly invite replacement work.
-- **Treat maintainer design feedback as binding.** If issue or PR discussion says an approach is wrong for NemoClaw, do not re-open that approach in a fresh PR.
-- **Check existing open PRs** to avoid collisions. Avoid issues that touch the same files or areas as the user's existing open PRs.
-- **Check all open PRs that touch the same hot files, not just the issue number or the user's PR list.** For NemoClaw, files like `bin/nemoclaw.js`, `bin/lib/onboard.js`, workflow files, and core tests often have multiple concurrent PRs. Before picking an issue or declaring a PR "clear", search open PRs by file path / subsystem and note overlapping work.
-- Fetch issue details if needed to confirm scope.
 
-### 2.1 Deep batch mode
+After QA, follow the published daily flow: accepted current-sprint or
+current-release work, ready PR reviews, then existing work in progress.
+Assigned work that already has a PR belongs in maintenance or review.
+Within each lane use current Project Priority and Status, then release
+proximity, only after every eligibility gate passes. Read those fields and
+triage policy for context only; never assign,
+relabel or change Project fields without authority. Check linked development,
+open and closed replacement work and overlapping files before claiming work,
+and repeat the collision check before publication. Do not duplicate an active
+or already-shipped fix, including work closed only for exceeding the PR cap.
+Reject candidates dependent on another contributor's unmerged work unless an
+explicit maintainer direction authorizes that dependency. The scope labels
+`needs: triage`, `needs: design` and `needs: unblock` require maintainer removal
+or explicit scope approval before work; maintainer design rejections remain
+binding.
 
-When the user says **"deep batch"**, "pick 10 good solid issues", or asks for a batch of substantial NemoClaw PRs, follow [deep batch mode](references/setup.md#deep-batch-mode).
+### 2.0 Recent merged contributor scan (before new work)
 
-## 2.0 Recent merged contributor scan
-
-Before picking or implementing a new issue, scan the latest merged PRs from other contributors so the fix follows the current repo shape, tools, and validation standard. This is a quick calibration step, not an excuse to copy unrelated code.
-
-```bash
-gh pr list --repo NVIDIA/NemoClaw --state merged --limit 30 \
-  --json number,title,author,mergedAt,headRefName,url \
-  --jq '[.[] | select(.author.login != "{{you.github}}")][0:10]'
-gh pr view <number> --repo NVIDIA/NemoClaw \
-  --json number,title,author,mergedAt,body,files,reviews,comments
-# same subsystem as the candidate: also inspect the diff
-gh pr diff <number> --repo NVIDIA/NemoClaw --patch
-```
-
-Extract file locations, validation commands, design patterns, reviewer
-expectations, testing strategy, PR body shape and Advisor handling using the
+Before choosing or implementing a new issue, inspect the latest ten merged PRs
+from other contributors using the
 [merged-PR scan checklist](references/lessons.md#merged-pr-scan-checklist).
-The scan output should influence the work plan and PR body. Mention only the
-relevant borrowed pattern or validation in the PR, not the whole scan.
+Use the relevant patterns in the plan and validation; this scan is not part of
+selected existing-PR repair.
 
-Before claiming a candidate, also read [lessons](references/lessons.md#issue-selection-and-scope)
-(section: Issue selection and scope).
+### 2.1 Deep batch mode (only on request)
 
-## 3. Sync and create branch (before any code changes)
+When explicitly requested, use
+[deep batch mode](references/setup.md#deep-batch-mode) within the live queue cap.
 
-**Do this before making any fixes.** Switch to main, update from upstream, then create the feature branch.
+## 3. Branch preparation (new implementation only)
 
-```bash
-cd {{you.checkouts}}/worktrees/nvidia/nemoclaw
-git fetch upstream
-git checkout main
-git pull upstream main
-git checkout -b fix/NNNNN-short-description
-```
-
-If there are uncommitted changes: `git stash push -m "description"` then run the commands above, then `git stash pop` after creating the new branch.
+Follow the current upstream planning and
+[`nemoclaw-contributor-implement-issue`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-implement-issue/SKILL.md)
+stage owners before editing. Inspect existing worktrees and saved commits;
+reuse the selected work where possible. Keep concurrent work in isolated
+worktrees and preserve unrelated changes; do not stash, reset or switch a
+shared source checkout to prepare a branch. For an existing PR, retain its
+branch and follow §8 and upstream
+[`nemoclaw-contributor-create-pr`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-create-pr/SKILL.md)
+for review follow-up and permitted base integration. No stage owner expands
+the run's publication or maintainer authority.
 
 ## 4. Implement (only after the new branch exists)
 

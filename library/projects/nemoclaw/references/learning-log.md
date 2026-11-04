@@ -47,3 +47,11 @@ Source: https://github.com/NVIDIA/NemoClaw/pull/14045 (caller regressions in `b5
 
 - Merged into external-process validation: valid caller state must reach the changed diagnostic path and expose output before cleanup; helper-only coverage missed it. Exercise stdout/stderr interleavings and search bounded stored records for the condition; the last record need not be the warning.
 - Pruned the duplicate external-CLI contract bullet. The consolidated rule keeps real argument acceptance checks and changes the next validation choice from an argv mock or final-record assertion to caller and stream evidence. Net change in `validation-by-area.md`: one line removed.
+
+## 2026-11-03: conditional setup and selection guidance
+
+Sources: https://github.com/NVIDIA/NemoClaw/pull/13444 and https://github.com/NVIDIA/NemoClaw/pull/13582. Classification: recurring pattern.
+
+- Observation: existing-PR repair repeatedly loaded duplicated checkout setup and new-issue recipes; both outcome scans identified the same context cost.
+- Merged into adapter routing: load the upstream stage owner only when setup, selection or new implementation is needed. Preserve Kokoro's priority lanes, queue and collision gates, authority boundaries and worktree isolation.
+- Pruned: replaced copied remote, signing, stash, sync and selection procedures, including the unconditional new-branch sequence. Next action: selected PR repair enters §8 directly and loads setup only for an actual readiness problem.
