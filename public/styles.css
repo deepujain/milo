@@ -182,7 +182,7 @@ p{margin:0}
 
 /* ── Shell ─────────────────────────────────────────────── */
 .topbar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid var(--line)}
-.topbar-inner{max-width:1680px;margin:0 auto;height:62px;padding:0 32px;display:flex;align-items:center;gap:24px}
+.topbar-inner{margin:0 auto;height:62px;padding:0 32px;display:flex;align-items:center;gap:24px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;color:var(--ink);letter-spacing:-.02em}
 .brand:hover{text-decoration:none}
 .brand-mark{--warpspeed-beam:#93c5fd;--warpspeed-spark:#eff6ff;--warpspeed-deep:#2563eb;--warpspeed-glow:#bfdbfe;--warpspeed-void:#020617;width:30px;height:30px;overflow:visible;filter:drop-shadow(0 2px 6px #1d4ed855)}
@@ -197,15 +197,9 @@ p{margin:0}
 @keyframes warpspeed-fly{0%{stroke-dashoffset:var(--len);opacity:0}20%{opacity:1}100%{stroke-dashoffset:-20;opacity:1}}
 @keyframes warpspeed-pulse{0%,100%{transform:scale(1);opacity:.8}50%{transform:scale(1.5);opacity:1}}
 @media (prefers-reduced-motion:reduce){.warpspeed *{animation:none!important}.warpspeed-streak{stroke-dashoffset:-6}}
-.main-nav{display:flex;gap:4px}
-.nav-item{position:relative;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border:0;border-radius:10px;background:none;color:var(--muted);font-weight:600;font-size:13.5px;transition:background .15s,color .15s}
-.nav-item .icon{width:17px;height:17px}
-.nav-item:hover{color:var(--ink);background:var(--surface-3)}
-.nav-item.active{color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
-.nav-item.active .icon{color:var(--amethyst)}
 .nav-live{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:2px;transform:rotate(45deg);background:var(--amethyst);animation:gem-pulse 1.6s infinite;--tone-soft:var(--amethyst-soft)}
-/* The header never runs wider than the window: the brand and nav keep their size and the running pill gives way. */
-.brand,.main-nav{flex:none}
+/* The header never runs wider than the window: the brand keeps its size and the running pill gives way. */
+.brand{flex:none}
 .top-actions{margin-left:auto;display:flex;align-items:center;gap:4px;min-width:0}
 .top-actions>*{flex:none}.top-actions>.live-pill{flex:0 1 auto;min-width:0}
 .live-pill{display:inline-flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;margin-right:8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--amethyst) 40%,transparent);background:var(--amethyst-soft);color:var(--amethyst-ink);font-weight:600;font-size:12.5px;max-width:280px}
@@ -232,8 +226,32 @@ p{margin:0}
 .avatar{width:34px;height:34px;margin-left:6px;border-radius:50%;border:0;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(135deg,#a78bfa,#7c3aed 60%,#10b981);box-shadow:0 0 0 2px var(--bg),0 0 0 3px transparent;transition:box-shadow .15s}
 .avatar.active,.avatar:hover{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--amethyst)}
 .avatar .icon{width:16px;height:16px}
-.bottom-nav{display:none}
-.page{max-width:1680px;margin:0 auto;padding:32px 32px 120px}
+/* The pages sit in one menu, as in Spark: a bar along the bottom, one equal column each, and on wide screens a slim icon
+   rail on the left under the header that opens with labels while the pointer or keyboard focus is on it. */
+.bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(var(--nav-n,5),minmax(0,1fr));padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+.bottom-item{position:relative;display:grid;justify-items:center;gap:3px;padding:6px 0;border:0;background:none;color:var(--muted);font-size:11px;font-weight:600;border-radius:10px;transition:background .15s,color .15s}
+.bottom-item:hover{color:var(--ink);background:var(--surface-3)}
+.bottom-item.active{color:var(--amethyst-ink)}
+.bottom-item .nav-live{top:4px;right:calc(50% - 16px)}
+.page{margin:0 auto;padding:32px 32px 120px}
+@media (min-width:1024px){
+ :root{--rail:68px;--rail-open:236px}
+ .bottom-nav{top:63px;right:auto;display:flex;flex-direction:column;gap:4px;width:var(--rail);padding:24px 10px;overflow:hidden auto;scrollbar-width:none;border-top:0;border-right:1px solid var(--line);transition:width .22s ease .35s}
+ .bottom-nav::-webkit-scrollbar{display:none}
+ .bottom-nav:is(:hover,:focus-within){width:var(--rail-open);transition-delay:0s}
+ .bottom-item{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px;border-radius:12px;font-size:14px;font-weight:550;white-space:nowrap}
+ .bottom-item .icon{flex:none;width:20px;height:20px}
+ .bottom-item.active{color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
+ .bottom-item.active .icon{color:var(--amethyst)}
+ .bottom-item>span{opacity:0;transition:opacity .15s ease .35s}
+ .bottom-nav:is(:hover,:focus-within) .bottom-item>span{opacity:1;transition-delay:.06s}
+ .bottom-item .nav-live{top:8px;right:auto;left:34px}
+ .page{padding:32px 32px 120px calc(var(--rail) + 32px);transition:padding-left .22s ease .35s}
+ .page:has(~ .bottom-nav:is(:hover,:focus-within)){padding-left:calc(var(--rail-open) + 32px);transition-delay:0s}
+ .action-dock{bottom:22px;left:calc(50% + var(--rail) / 2)}
+ #toast{bottom:24px;left:calc(50% + var(--rail) / 2)}
+}
+@media (min-width:1024px) and (prefers-reduced-motion:reduce){.bottom-nav,.bottom-item>span,.page{transition:none}}
 .page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
 .page-header h1{font-size:28px;font-weight:750;letter-spacing:-.025em}
 .page-header p{color:var(--muted);margin-top:4px}
@@ -499,7 +517,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .agent-log .log-entry.is-command pre{font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11.5px}
 .log-more>summary{cursor:pointer;font-size:11.5px;color:var(--muted);margin-top:2px}
 .log-more pre{max-height:320px;overflow:auto}
-.action-dock{position:fixed;left:50%;bottom:22px;z-index:25;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px;border-radius:18px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line-strong);box-shadow:var(--shadow-lg);animation:dock-in .3s var(--ease);max-width:calc(100vw - 32px)}
+.action-dock{position:fixed;left:50%;bottom:84px;z-index:25;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px;border-radius:18px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line-strong);box-shadow:var(--shadow-lg);animation:dock-in .3s var(--ease);max-width:calc(100vw - 32px)}
 @keyframes dock-in{from{transform:translate(-50%,30px);opacity:0}}
 .action-dock.settled{animation:none}
 .dock-count{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
@@ -1506,7 +1524,7 @@ dialog.drawer .modal-body{height:100%;max-height:none}
 .local-run{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2)}
 .local-run time{color:var(--muted);font-size:12px}
 /* ── Toast & confetti ─────────────────────────────────── */
-#toast{position:fixed;left:50%;bottom:24px;z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(560px,calc(100vw - 32px));padding:11px 12px 11px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow-lg);font-weight:550;transform:translate(-50%,24px);opacity:0;pointer-events:none;transition:transform .3s var(--ease),opacity .3s}
+#toast{position:fixed;left:50%;bottom:84px;z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(560px,calc(100vw - 32px));padding:11px 12px 11px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow-lg);font-weight:550;transform:translate(-50%,24px);opacity:0;pointer-events:none;transition:transform .3s var(--ease),opacity .3s}
 #toast.visible{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 #toast .icon{color:var(--emerald)}
 #toast.error-toast{background:#7f1d1d;color:#fff}
@@ -1538,16 +1556,11 @@ body:has(.action-dock) #toast{bottom:96px}
  .agent-badges{width:100%;justify-content:flex-start;padding-left:26px}
  .agent-model,.agent-warning{padding-left:14px}
  .agent-card .steps-list{padding-left:34px}
- .main-nav{display:none}
  .topbar-inner{padding:0 16px;gap:12px}
  .live-pill{max-width:160px}
  .brand-text{display:none}
  .top-actions{gap:2px}.top-actions .icon-button,.top-actions .avatar{width:32px;height:32px}
  .live-pill{padding:0 10px;margin-right:4px}.live-pill span:last-child{display:none}
- .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
- .bottom-item{position:relative;display:grid;justify-items:center;gap:3px;padding:6px 0;border:0;background:none;color:var(--muted);font-size:11px;font-weight:600;border-radius:10px}
- .bottom-item.active{color:var(--amethyst-ink)}
- .bottom-item .nav-live{top:4px;right:calc(50% - 16px)}
  .page{padding:22px 16px 140px}
  .hero h1{font-size:25px}
  .hero-gems{grid-template-columns:repeat(2,1fr)}
@@ -1646,8 +1659,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:1100px){.tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 12px;gap:6px}.tabs [role="tab"][aria-selected="true"]::after{bottom:0}}
 @media (max-width:620px){.tabs [role="tab"]{padding:0 10px}}
-@media (max-width:1200px){.main-nav .nav-item{padding:0 10px;white-space:nowrap}.main-nav .nav-item>svg{display:none}}
-@media (max-width:900px){.main-nav .nav-item{padding:0 7px}.topbar-inner{gap:10px}.top-actions{gap:2px}}
+@media (max-width:900px){.topbar-inner{gap:10px}.top-actions{gap:2px}}
 @media (max-width:1000px){.topbar-inner{padding:0 20px;gap:14px}.brand-tag,.brand-text{display:none}}
 @media print{
  body:has(.receipt-stage){background:#fff!important}

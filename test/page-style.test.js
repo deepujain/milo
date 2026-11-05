@@ -4,7 +4,19 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {STYLES,STYLE_NAMES,menuMarkup,nextFocus,openFocus,toggleLabel,normalizeStyle} from '../public/style-menu.js';
 
-test('the cat style is called Kitty Cat', () => {assert.equal(STYLE_NAMES.game,'Kitty Cat');});
+test('the cat style is called Whiskers, after orbit\'s module', () => {assert.equal(STYLE_NAMES.game,'Whiskers');});
+test('the pages sit in one menu, as in Spark: a bottom bar, a left rail on wide screens, and the header and pages run full width', () => {
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.ok(!app.includes('class="main-nav"'),'the header carries no page links');
+  assert.match(app,/<nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:\$\{NAV\.length\}">/);
+  assert.match(css,/^\.bottom-nav\{position:fixed;[^}]*grid-template-columns:repeat\(var\(--nav-n,5\),minmax\(0,1fr\)\)/m,'one column per page, outside any media query');
+  assert.doesNotMatch(css,/\.bottom-nav\{display:none\}|max-width:1680px/);
+  assert.match(css,/^\.action-dock\{[^}]*bottom:84px/m,'the dock floats above the bar');
+  const wide=css.match(/@media \(min-width:1024px\)\{\n([\s\S]*?)\n\}/)?.[1]||'';
+  assert.match(wide,/\.bottom-nav\{top:63px;right:auto;display:flex;flex-direction:column;[^}]*width:var\(--rail\)/,'a rail on the left, just under the header');
+  assert.match(wide,/\.bottom-nav:is\(:hover,:focus-within\)\{width:var\(--rail-open\)/,'it opens for the pointer and for keyboard focus');
+  assert.match(wide,/\.page:has\(~ \.bottom-nav:is\(:hover,:focus-within\)\)\{padding-left:calc\(var\(--rail-open\) \+ 32px\)/,'the page slides over to make room');
+});
 import {batFrames} from '../public/halloween.js';
 import {planeFrames} from 'orbit/crayon';
 
@@ -152,7 +164,7 @@ test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws
   assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from 'orbit\/crayon';$/m);
   assert.doesNotMatch(app,/from '\.\/crayon\.js'|CRAYON_TOGGLE|CRAYON_SKY/,'no Crayon parts of its own in the header');
   assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'orbit\/crayon';$/m);
-  for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="main-nav" data-nav ','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
+  for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
   assert.match(app,/if\(on&&!crayon\)crayon=startCrayon\(/);
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
   assert.match(read('public/theme.js'),/if \(style === 'crayon'\) root\.dataset\.orbit = 'crayon';\n\s*else delete root\.dataset\.orbit;/,'set before first paint');

@@ -530,7 +530,6 @@ function shell(){
  const login=connections.github?.login;
  return `<header class="topbar" data-topbar><div class="topbar-inner">
   <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Agentic Engineering">${brandMark(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Agentic Engineering</small></span></a>
-  <nav class="main-nav" data-nav aria-label="Main">${navItems('nav-item')}</nav>
   <div class="top-actions">
    ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
@@ -542,7 +541,7 @@ function shell(){
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
   </div></div>${SPIDERS}</header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
- <nav class="bottom-nav" data-nav aria-label="Main">${navItems('bottom-item')}</nav>`;
+ <nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;

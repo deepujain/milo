@@ -6,6 +6,8 @@
    orbit draws the rest on the marked header parts: the rainbow edge, bunting, a crayon per letter of the name, the
    sun or moon button, the hand-drawn nav, the doodles, the snail and the paper plane. */
 .jl-plane,.jl-lane-bug{display:none}
+/* Where the page menu is a bottom bar it covers the window's bottom edge, so the snail crawls along its top instead. */
+@media (max-width:1023px){[data-style="crayon"] .cr-snail{bottom:calc(66px + env(safe-area-inset-bottom))}}
 
 [data-style="crayon"]{
  --hand:"Chalkboard SE","Marker Felt","Comic Sans MS","Segoe Print","Bradley Hand",cursive;
