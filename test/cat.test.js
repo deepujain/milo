@@ -40,32 +40,6 @@ test('a refresh keeps the ticket in the group box, and lines from each station s
 const pose=(css={},part={})=>{const cs=o=>({getPropertyValue:k=>o[k]??'',opacity:o.opacity??'0'});
   return poseUniforms({vis:1,root:{},parts:{cs:e=>e==='root'||!e.k?cs(css):cs(part[e.k]||{}),el:k=>({k}),blink:()=>1}}).v;};
 
-test('recording the Projects page films every row at once, without the page scrolling',()=>{
-  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8'),cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
-  assert.match(app,/play:\(\)=>\{homeFit\(true\);tourHome\(\);\}/);
-  assert.match(app,/onChange:\(\)=>\{if\(!journeyRecording\(\)\)\{homeRec=false;stopTour\(\);homeTourAt=0;homeFit\(false\);/,'and the page is itself again after');
-  assert.match(app,/onError:m=>\{homeRec=false;stopTour\(\);homeTourAt=0;homeFit\(false\);/);
-  assert.match(app,/root\.style\.setProperty\('--home-fit',String\(best\?\?\.3\)\)/,'the largest fit that holds every row');
-  assert.match(css,/html\.home-filming main\.page-projects\{zoom:var\(--home-fit,1\)\}/,'kept on the root, so a re-render keeps it');
-  assert.match(css,/html\.home-filming,html\.home-filming body\{overflow:hidden/);
-  assert.match(cat,/function keepInView\(\)\{if\(!follow\)return;if\(showStill&&showing\(\)\|\|/);assert.match(cat,/function climbUp\(\)\{if\(showStill&&showing\(\)\)return mischief\(\);/);
-  assert.match(cat,/perform:\(ms,o\)=>show\(ms,o\)/);
-});
-
-test('a recording of the Projects page lasts a minute, tours the styles and ends on a long Kitty Cat show',()=>{
-  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  const show=Number(app.match(/const HOME_SHOW_MS=(\d+);/)[1]);assert.equal(show,60000);
-  const tour=JSON.parse(app.match(/const HOME_TOUR=(\[.*?\]\]);/)[1].replace(/'/g,'"'));
-  assert.deepEqual(tour.map(([s])=>s).sort(),['crayon','game','normal'],'every offered style is shown');
-  assert.equal(tour.at(-1)[0],'game','and it ends on the cat');
-  const before=tour.slice(0,-1).reduce((n,[,ms])=>n+ms,0);
-  assert.ok(show-before>show/2,'with most of the minute in Kitty Cat');
-  assert.match(app,/if\(style==='game'\)window\.warpspeedCat\?\.perform\?\.\(Math\.max\(1000,HOME_SHOW_MS-\(Date\.now\(\)-homeTourAt\)\),\{still:true\}\)/,'the show runs to the end of the minute');
-  assert.match(app,/const homeTourDone=\(\)=>homeTourAt&&Date\.now\(\)-homeTourAt>=HOME_SHOW_MS-500;/);
-  assert.match(app,/done:\(\)=>homeTourDone\(\)/);
-  assert.match(app,/if\(!homeRec\)return;/,'a stopped recording leaves the page style alone');
-});
-
 test('its lines are read by the local neural voice, one worker kept loaded, each line cached', async () => {
   const dir=mkdtempSync(join(tmpdir(),'cat-voice-')),cache=join(dir,'cache');mkdirSync(join(dir,'venv/bin'),{recursive:true});
   for(const f of ['venv/bin/python','kokoro-v1.0.onnx','voices-v1.0.bin'])writeFileSync(join(dir,f),'');

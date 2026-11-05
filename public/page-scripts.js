@@ -1,12 +1,44 @@
-// The Record style's built-in narration, one script per page, in playskin Record's format. A step names the heading it
-// is about (an h1 or h3 on the page) or a target selector; Record scrolls to it, rings it and speaks the line. press is
-// a control to click before the line, pressed back at the end. The local voice reads at most 240 characters a line.
-// Every script opens with the same two lines about Warp Speed, then its own first step introduces the page at its h1.
+// Record's built-in narration, one script per page and one overview of the whole product, in playskin Record's format.
+// A step names the heading it is about (an h1 or h3 on the page) or a target selector, for parts whose title changes
+// with the data; Record scrolls to it, rings it and speaks the line. press is a control to click before the line,
+// pressed back at the end; restore: false leaves it pressed. The local voice reads at most 240 characters a line.
+// Every script opens with the same two lines about Warp Speed, then its own first step introduces the page at its top.
 export const INTRO=[
  {target:'.brand',say:'Warp Speed runs AI coding agents on your pull requests, round by round, until each is ready for review. A person still decides what merges.'},
  {target:'.brand',say:'It records every run: what started it, what changed, which gates passed and what it cost. Every page reads those records.'}
 ];
 export const PAGE_SCRIPTS={
+ projects:{title:'Warp Speed Projects',steps:[
+  {target:'.hero',say:'This is Projects, the home page. It greets you and says how many pull requests are waiting on you.'},
+  {target:'.hero-gems',say:'These four numbers count the PRs merged, the PRs open, the PRs that need you, and the agents running right now.'},
+  {target:'.project-grid',say:'Each card is one repository you contribute to: its open PRs against the project\'s limit, how many merged, and how many need you.'},
+  {target:'.project-grid',say:'Tags like On fire, Stale or Repair only say how a project is doing and what Warp Speed may do there. Open a card to work in that project.'},
+  {target:'#main .toolbar',say:'Sort by most merged, needs you, or name. Share saves a picture of the whole dashboard, Discover finds new projects, and Add project brings one in.'},
+  {target:'.hero',say:'So Projects is where you pick what to work on.'}
+ ]},
+ workspace:{title:'Warp Speed Workspace',steps:[
+  {target:'.ws-header',say:'This is the Workspace. Here you act: pick projects or PRs, choose an action, and Warp Speed starts an agent for it.'},
+  {target:'#main .tabs',say:'The tabs follow an issue\'s path. Issues finds work you can take, Launch researches it and opens a PR, and PR Journey shows PRs in motion.'},
+  {target:'#main .tabs',say:'Pull requests lists the open PRs, to tick and repair, close or ask for review. Receipts shows what landed in the last week.'},
+  {target:'#main .panel',say:'Each run shows its result here: what the agent did, what passed, and what still blocks it. Details opens the full report.'},
+  {target:'.ws-header',say:'Nothing is pushed unless you allow it for that run, and a person still decides what merges.'}
+ ]},
+ prs:{title:'Warp Speed Pull requests',steps:[
+  {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
+  {target:'#main .toolbar',say:'Switch between open, merged and closed. Needs you and Quiet 30+ days pick out the PRs waiting on you or gone silent. Filter by project, or search.'},
+  {target:'.pr-table',say:'Each row shows the PR\'s checks, what blocks it, and whose move it is: yours, a reviewer\'s, or CI\'s. The next step is written out for you.'},
+  {target:'.bulk-bar',say:'Tick PRs to repair, close or ask for review across projects at once. Each one gets the step it needs.'},
+  {target:'.page-header-actions',say:'Track a PR adds any pull request by its link.'},
+  {heading:'Pull requests',say:'So this page tells you, PR by PR, what to do next.'}
+ ]},
+ activity:{title:'Warp Speed Activity',steps:[
+  {heading:'Activity',say:'This is Activity: every run Warp Speed has made, what it did, and what it found.'},
+  {target:'#main .toolbar',say:'See all runs, only the ones running now, or the ones that need a look.'},
+  {target:'.timeline',say:'Runs are grouped by day. A running one opens up to show its stages live, from prepare to ready for review, with the round it is on.'},
+  {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
+  {heading:'GitHub updates',say:'GitHub updates is a live feed of what changed on GitHub: new commits, reviews, and the runs Warp Speed carried on.'},
+  {heading:'Activity',say:'So Activity is the record of every run.'}
+ ]},
  factory:{title:'Warp Speed Performance',steps:[
   {heading:'Performance',say:'This is the Performance page. It shows how well Warp Speed carries pull requests to ready for review, and gives you the tools to make it better.'},
   {heading:'Ready for review',say:'Ready for review is the share of PRs that got there, every gate green on the latest commit. Reverted counts merged reverts on GitHub.'},
@@ -19,8 +51,54 @@ export const PAGE_SCRIPTS={
   {heading:'PR ledger',say:'The PR ledger lists every PR with its state, time to ready and rounds. Deeper color means more.'},
   {heading:'Settings',say:'Settings are the rules every run follows: the round cap, the effort for each kind of round, prices, and how many agents run at once.'},
   {heading:'Performance',say:'So this page measures the work, and lets you change how it\'s done.'}
+ ]},
+ skills:{title:'Warp Speed Skills',steps:[
+  {heading:'Skills',say:'This is Skills: the guidance your agents follow, shared across projects and written for each one.'},
+  {target:'.side-nav',say:'Shared skills come first: the Warp Speed core, its references and playbooks. Each project adds its own guidance below them.'},
+  {target:'.skills-main',say:'Open any skill to read it in full. Search finds a rule by any word in it.'},
+  {target:'.skills-main',say:'Learn runs update this guidance from what landed, so the next run starts knowing more.'},
+  {heading:'Skills',say:'So Skills is what your agents know.'}
+ ]},
+ guide:{title:'Warp Speed Guide',steps:[
+  {heading:'Guide',say:'This is the Guide. It shows how Warp Speed moves your work from pull request to main.'},
+  {target:'.jl-journey',say:'The journey at the top plays your PRs in motion: each commit moving through review, repair and checks toward ready.'},
+  {heading:'Pick a project',say:'Work takes three steps: pick a project on Projects, do the work in Workspace, and follow the run in Activity.'},
+  {target:'.callout.sapphire',say:'You stay in control. Nothing is pushed unless you allow it, and landing needs its own explicit switch.'},
+  {heading:'Repair',say:'Repair takes each PR to ready for review, every check green. Autopilot takes one PR through review, repair and checks, round after round.'},
+  {heading:'Triage',say:'For new work, Triage checks open issues for ones you can take, and Launch researches one and opens its PR.'},
+  {heading:'Guide',say:'So the Guide is the map. Every action here can also be run from chat.'}
+ ]},
+ settings:{title:'Warp Speed Settings',steps:[
+  {heading:'Settings',say:'This is Settings: your tools, your AI agents, how the pages look, and where your code lives.'},
+  {heading:'Tools',say:'Tools checks that GitHub and the other command line tools are connected and signed in.'},
+  {heading:'AI agents',say:'AI agents picks which agent Warp Speed starts for reviews, fixes and research, with its model and effort.'},
+  {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
+  {heading:'You',say:'You is who the agents commit, sign off and filter PRs as.'},
+  {heading:'Skill library',say:'Skill library is where the shared skills and the project guidance live.'},
+  {heading:'Settings',say:'So Settings holds the choices every run follows.'}
  ]}
 };
+
+// The overview walks every page by pressing its button, and goes back to the page it started on at the end.
+export const navTo=page=>`[data-do="nav"][data-page="${page}"]:not(a)`;
+const OVERVIEW=[
+ ['projects',{target:'.hero',say:'Projects is home. Every repository you contribute to is a card: its open PRs, how many merged, and how many need you.'}],
+ [null,{target:'.hero-gems',say:'Across all of them: the PRs merged, the PRs open, the PRs that need you, and the agents running now.'}],
+ ['workspace',{target:'.ws-header',say:'Workspace is where you act. Pick projects or PRs, choose an action like Repair, and Warp Speed starts an agent.'}],
+ [null,{target:'#main .tabs',say:'Its tabs follow the work: find an issue, launch a PR, watch it in PR Journey, and see what landed in Receipts.'}],
+ ['prs',{heading:'Pull requests',say:'Pull requests lists every PR you have authored, with its checks, what blocks it, and whose move it is.'}],
+ [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
+ ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
+ [null,{heading:'GitHub updates',say:'Beside it, GitHub updates shows changes on GitHub as they happen.'}],
+ ['factory',{heading:'Performance',say:'Performance measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
+ [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
+ ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
+ ['guide',{heading:'Guide',say:'The Guide is the map, from picking a project to following the run, with every action explained.'}],
+ ['settings',{heading:'Settings',say:'Settings holds your tools, your agents and their models, and how the pages look.'}],
+ [null,{target:'.brand',say:'That is Warp Speed: agents carry your PRs to ready for review, and you decide what merges.'}]
+];
+export const overviewScript=(from='projects')=>({title:'Warp Speed overview',steps:OVERVIEW.map(([page,step],i)=>
+ page?{...step,press:navTo(page),restore:i===0?navTo(from):false}:step)});
 
 export const scriptFor=page=>PAGE_SCRIPTS[page]?{...PAGE_SCRIPTS[page],steps:[...INTRO,...PAGE_SCRIPTS[page].steps]}:null;
 export const scriptWords=script=>(script?.steps||[]).reduce((n,s)=>n+s.say.split(/\s+/).filter(Boolean).length,0);

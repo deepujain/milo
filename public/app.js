@@ -12,7 +12,8 @@ import {assignedStatus,mainPR} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {CAT_OPTIONS} from './cat-scenes.js';
-import {PAGE_SCRIPTS,INTRO} from './page-scripts.js';
+import {PAGE_SCRIPTS,INTRO,overviewScript} from './page-scripts.js';
+import {createRecordMenu} from './record-menu.js';
 import './tooltip.js';
 import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
@@ -101,13 +102,17 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
-// Record is playskin's Record, an action and not a style, so it films the page in whichever style is on. Each page's
-// script comes from page-scripts.js and its voice from the local one. Loaded softly, so a checkout without npm
-// install still opens, with no Record button.
-let pageRecord=null,filming={available:false,busy:false,recording:false};
-const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record this page with its narration';
- return `<button type="button" class="icon-button page-record${filming.busy?' busy':''}" data-do="pageRecord" data-record-hide data-shot-hide ${filming.available?'':'hidden'} aria-label="${say}" title="${say}">${icon('record')}</button>`;};
-import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,button:false,
+// Record is playskin's Record, an action and not a style, so it films the page in whichever style is on. Its menu films
+// this page with its script from page-scripts.js, or the overview of every page; the voice is the local one. Loaded
+// softly, so a checkout without npm install still opens, with no Record button.
+let pageRecord=null,recordWhat='page',filming={available:false,busy:false,recording:false};
+const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record a narrated video';
+ return `<button type="button" class="icon-button page-record${filming.busy?' busy':''}" id="page-record" data-do="pageRecord" data-record-hide data-shot-hide aria-haspopup="menu" aria-controls="record-menu" aria-expanded="${recordMenu.isOpen()}" ${filming.available?'':'hidden'} aria-label="${say}" title="${say}">${icon('record')}</button>`;};
+// The script is read once, as a recording starts, so the overview is chosen just for that one start.
+const recordScript=()=>recordWhat==='overview'?overviewScript(ui.page):PAGE_SCRIPTS[ui.page]||null;
+const recordMenu=createRecordMenu({reducedMotion,icons:{page:`<span class="sm-icon" aria-hidden="true">${icon('record')}</span>`,overview:`<span class="sm-icon" aria-hidden="true">${icon('grid')}</span>`},
+ onPick:what=>{recordWhat=what;pageRecord?.start();recordWhat='page';}});
+import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
@@ -505,7 +510,7 @@ function render(){
  app.innerHTML=shell();
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
- receiptUI?.mounted();styleMenu.mounted();pageRecord?.refresh();
+ receiptUI?.mounted();styleMenu.mounted();recordMenu.mounted();pageRecord?.refresh();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
  journeyMount();receiptMount();rjMount();codemapMount();factoryMount();placeRowMenus();
@@ -650,7 +655,6 @@ function projectsPage(){
   ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
-  ${homeRecButton()}
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
@@ -4777,39 +4781,6 @@ function jlRecBounds(){
  return {left:0,width:innerWidth,top,bottom:card.bottom,height:card.bottom-top};
 }
 let jlRecTick=0;
-/* Record on the Projects page: a video of the page from this tab, through the same recorder as the Live journey. In the
-   cat style the cat puts on a show while it records, telling jokes and playing with its toys, and the file ends when
-   the show does; in other styles it records until Stop. The page's sounds, the bell ball's jingle among them, go in. */
-const HOME_SHOW_MS=60000;let homeRec=false,homeRecTick=0;
-/* A recording of the Projects page runs a minute and tours the page styles: a few seconds in each of the others, then
-   the rest in Kitty Cat, where the cat comes out for its show. The page is fitted again after each switch, as each
-   style lays the cards out a little differently. It stays in Kitty Cat afterwards. */
-const HOME_TOUR=[['normal',6000],['crayon',6000],['game',0]];let homeTour=[],homeTourAt=0;
-function tourHome(){stopTour();homeTourAt=Date.now();let at=0;
- for(const [style,ms] of HOME_TOUR){homeTour.push(setTimeout(()=>{if(!homeRec)return;if(pageStyle()!==style)setStyle(style);requestAnimationFrame(()=>homeFit(true));
-  if(style==='game')window.warpspeedCat?.perform?.(Math.max(1000,HOME_SHOW_MS-(Date.now()-homeTourAt)),{still:true});},at));at+=ms;}}
-function stopTour(){for(const t of homeTour)clearTimeout(t);homeTour=[];}
-// The recorder ends the file a moment after it is told the show is done, so it is told just short of the minute.
-const homeTourDone=()=>homeTourAt&&Date.now()-homeTourAt>=HOME_SHOW_MS-500;
-/* Filming the Projects page shows every project at once: the page goes to the top, the projects shrink just enough for
-   every row of cards to fit the window, and the page does not scroll until the recording ends. */
-// The fit is kept on the root, not on the page, so it holds through every re-render while filming.
-function homeFit(on){const root=document.documentElement;root.classList.remove('home-filming');root.style.removeProperty('--home-fit');
- if(!on)return;const main=document.querySelector('main.page-projects');if(!main)return;scrollTo({top:0,behavior:'instant'});
- root.classList.add('home-filming');
- // Shrunk, the grid takes more cards a row, so its height is measured again at each try; the largest fit that holds wins.
- const need=()=>{const m=document.querySelector('main.page-projects'),top=m.getBoundingClientRect().top,g=m.querySelector('.project-grid')?.getBoundingClientRect();return {room:innerHeight-top-16,h:(g?g.bottom:top+m.scrollHeight)-top};};
- let z=1,best=null;
- for(let i=0;i<8;i++){root.style.setProperty('--home-fit',String(z));const {room,h}=need();if(room<=0)break;
-  if(h<=room){best=Math.max(best??0,z);if(z>=1)break;z=Math.min(1,z*Math.min(1.2,room/h));if(z<=best+.005)break;}
-  else z=Math.max(.3,z*room/h*.995);}
- root.style.setProperty('--home-fit',String(best??.3));}
-function homeRecButton(){
- const rec=homeRec&&journeyRecording();
- return rec?`<button class="button ghost home-record jl-record on" data-do="recordHome" data-shot-hide title="Stop and save the recording"><i class="jl-rec-dot"></i>Stop <time>${rec.clock}</time></button>`
-  :`<button class="button ghost home-record" data-do="recordHome" data-shot-hide title="Record a one-minute video of this page: a quick tour of the page styles, then the cat's show in Kitty Cat">${icon('record')}Record</button>`;
-}
-function homeRecUi(){clearInterval(homeRecTick);const paint=()=>{const b=document.querySelector('.home-record');if(b)b.outerHTML=homeRecButton();};paint();if(homeRec&&journeyRecording())homeRecTick=setInterval(paint,1000);}
 function jlRecUi(){
  clearInterval(jlRecTick);const rec=journeyRecording();
  const paint=()=>{const acts=document.querySelector('#journey-live .jl-acts');const e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);if(acts&&e)acts.outerHTML=jlReplayButton(e);};
@@ -6444,19 +6415,6 @@ const actions={
  reloadReadiness:t=>loadReadiness(t.dataset.id),
  jlReplayCommits:t=>{document.activeElement?.blur();jlPlayCommits(Number(t.dataset.n)||1);},
  jlRefresh:()=>{document.activeElement?.blur();jlRefresh();},
- recordHome:()=>{
-  document.activeElement?.blur();
-  if(journeyRecording()&&!homeRec){toast('Another recording is running. Stop it first.','error');return;}
-  try{audioContext()?.resume?.();}catch{}
-  const d=new Date(),pad=n=>String(n).padStart(2,'0'),cat=()=>window.warpspeedCat;homeRec=true;
-  recordJourney({target:()=>null,bounds:()=>({top:0,left:0,right:innerWidth,bottom:innerHeight,width:innerWidth,height:innerHeight}),heading:()=>'Warp Speed · Projects',
-   play:()=>{homeFit(true);tourHome();},
-   done:()=>homeTourDone(),
-   title:`warpspeed-projects-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,
-   audio:()=>{const ctx=audioContext();if(!ctx||ctx.state!=='running')return null;const dest=ctx.createMediaStreamDestination();return {stream:dest.stream,off:music.attach({context:ctx,destination:dest})};},
-   onChange:()=>{if(!journeyRecording()){homeRec=false;stopTour();homeTourAt=0;homeFit(false);cat()?.perform?.(0);}homeRecUi();},
-   onError:m=>{homeRec=false;stopTour();homeTourAt=0;homeFit(false);cat()?.perform?.(0);homeRecUi();toast(m,'error');}});
- },
  jlRecord:t=>{
   const n=Number(t.dataset.n)||1,e=(jlLiveNow()||[]).find(x=>x.pr.id===jl.livePr);document.activeElement?.blur();
   const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
@@ -6824,7 +6782,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
  themeChoice:t=>setTheme(t.dataset.value),
  style:()=>styleMenu.toggle(),
- pageRecord:()=>pageRecord?.start(),
+ // While it films, the button stops it; otherwise it asks what to film.
+ pageRecord:()=>filming.busy||filming.recording?pageRecord?.stop():recordMenu.toggle(),
  styleChoice:t=>setStyle(t.dataset.value),
  music:()=>{if(music.waiting)music.gesture();else music.toggle();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},

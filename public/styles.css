@@ -204,7 +204,10 @@ p{margin:0}
 .nav-item.active{color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
 .nav-item.active .icon{color:var(--amethyst)}
 .nav-live{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:2px;transform:rotate(45deg);background:var(--amethyst);animation:gem-pulse 1.6s infinite;--tone-soft:var(--amethyst-soft)}
-.top-actions{margin-left:auto;display:flex;align-items:center;gap:4px}
+/* The header never runs wider than the window: the brand and nav keep their size and the running pill gives way. */
+.brand,.main-nav{flex:none}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:4px;min-width:0}
+.top-actions>*{flex:none}.top-actions>.live-pill{flex:0 1 auto;min-width:0}
 .live-pill{display:inline-flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;margin-right:8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--amethyst) 40%,transparent);background:var(--amethyst-soft);color:var(--amethyst-ink);font-weight:600;font-size:12.5px;max-width:280px}
 .live-pill span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-pill .gem-dot{--tone:var(--amethyst);--tone-soft:var(--amethyst-soft)}
@@ -1538,6 +1541,9 @@ body:has(.action-dock) #toast{bottom:96px}
  .main-nav{display:none}
  .topbar-inner{padding:0 16px;gap:12px}
  .live-pill{max-width:160px}
+ .brand-text{display:none}
+ .top-actions{gap:2px}.top-actions .icon-button,.top-actions .avatar{width:32px;height:32px}
+ .live-pill{padding:0 10px;margin-right:4px}.live-pill span:last-child{display:none}
  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
  .bottom-item{position:relative;display:grid;justify-items:center;gap:3px;padding:6px 0;border:0;background:none;color:var(--muted);font-size:11px;font-weight:600;border-radius:10px}
  .bottom-item.active{color:var(--amethyst-ink)}
@@ -1622,6 +1628,9 @@ body:has(.action-dock) #toast{bottom:96px}
 .sm-icon.is-game{font-size:20px;line-height:1}
 .sm-icon.is-normal{width:28px;height:28px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--ink);font:800 14px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .sm-icon.is-halloween svg{width:28px;height:28px;transform:rotate(5deg)}
+.record-menu{width:236px}
+.rm-item .sm-icon{color:var(--accent)}.rm-item .sm-icon svg{width:18px;height:18px}
+.rm-item small{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.3}
 .sm-check{width:18px;height:18px;color:var(--amethyst-ink);opacity:0;transform:scale(.4);transition:opacity .15s,transform .2s cubic-bezier(.3,1.6,.5,1)}
 .sm-item[aria-checked="true"] .sm-check{opacity:1;transform:none}
 @media (prefers-reduced-motion:no-preference){
@@ -1637,7 +1646,9 @@ body:has(.action-dock) #toast{bottom:96px}
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:1100px){.tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 12px;gap:6px}.tabs [role="tab"][aria-selected="true"]::after{bottom:0}}
 @media (max-width:620px){.tabs [role="tab"]{padding:0 10px}}
-@media (max-width:1000px){.topbar-inner{padding:0 20px;gap:14px}.main-nav .nav-item{white-space:nowrap}.brand-tag{display:none}}
+@media (max-width:1200px){.main-nav .nav-item{padding:0 10px;white-space:nowrap}.main-nav .nav-item>svg{display:none}}
+@media (max-width:900px){.main-nav .nav-item{padding:0 7px}.topbar-inner{gap:10px}.top-actions{gap:2px}}
+@media (max-width:1000px){.topbar-inner{padding:0 20px;gap:14px}.brand-tag,.brand-text{display:none}}
 @media print{
  body:has(.receipt-stage){background:#fff!important}
  body:has(.receipt-stage) :is(.topbar,.bottom-nav,.ws-header,.tabs,.callout,.action-dock,.receipt-controls,.rm-machine,.rm-tearbar,.rm-stub,#toast,#confetti){display:none!important}
@@ -2490,8 +2501,6 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .lane-others .link-button{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .lane-others .link-button .icon{width:15px;height:15px}
 /* While the Projects page is filmed it is fitted to the window and stays put. */
-html.home-filming,html.home-filming body{overflow:hidden;overscroll-behavior:none}
-html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 /* Review findings by push, below the Agent Timeline */
 .fr{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .fr-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}

@@ -14,6 +14,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "playskin": "github:deepujain/orbit#cd44915c44a582532d4aaee29e21cdada2be8235"
+    "playskin": "github:deepujain/orbit#4359b9c237a2ebf60cca2f7d8704173fd44baefb"
   }
 }
