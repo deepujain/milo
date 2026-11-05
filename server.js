@@ -199,7 +199,10 @@ function applyLiveStatus(items){
 }
 /* The latest selected-PR run decides the PR's agent step; a run that leaves none clears an older one. The step is tied to
    the head and GitHub state read after the run (agentStateKey), so it expires as soon as either changes. */
+// Testing only reports before-and-after pictures; it never decides what the PR needs next.
+const SIDE_RUNS=new Set(['testing']);
 function recordAgentNext(run,pr){
+  if(SIDE_RUNS.has(run.intent))return;
   const next=runNext(run,pr);
   if(!next){delete pr.agentNext;return;}
   pr.agentNext={...next,runId:run.id,at:run.finishedAt||new Date().toISOString(),head:pr.headRefOid,key:agentStateKey(pr)};
@@ -216,7 +219,7 @@ function stampRepairPush(pr,runs=store.state.runs){
 function backfillAgentNext(){
   for(const pr of store.state.prs.filter(p=>p.state==='OPEN'))stampRepairPush(pr);
   for(const pr of store.state.prs.filter(p=>p.state==='OPEN')){
-    const run=store.state.runs.find(r=>r.kind==='command'&&!r.issueTask&&r.status==='completed'&&(r.prIds||[]).includes(pr.id));
+    const run=store.state.runs.find(r=>r.kind==='command'&&!r.issueTask&&!SIDE_RUNS.has(r.intent)&&r.status==='completed'&&(r.prIds||[]).includes(pr.id));
     if(!run||(pr.agentNext&&pr.agentNext.runId!==run.id))continue;
     const r=run.prResults?.find(x=>x.prId===pr.id);
     if((r?.headAfter&&r.headAfter!==pr.headRefOid)||Date.parse(pr.updatedAt||0)>Date.parse(run.finishedAt||0)){delete pr.agentNext;continue;}

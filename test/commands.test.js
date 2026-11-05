@@ -140,6 +140,30 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(app,/intent:'testing',target:p\.id,prIds:\[pr\.id\],prUrls:'',publish:false/,'one tap starts it with posting off');
   assert.match(app,/data-do="openRequestReview"[^\n]*\$\{testBtn\}`[\s\S]*const testBtn=[^\n]*data-do="runEvidence"[^\n]*Start testing|const testBtn=[^\n]*data-do="runEvidence"[^\n]*Start testing[\s\S]*data-do="openRequestReview"[^\n]*\$\{testBtn\}/,'the ready-for-review action bar offers Start testing after Request review');
 });
+test('testing checks the machine first, proposes a priced Brev box instead of a substitute run, and uses only the approved type',()=>{
+  const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+  const spec=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1']},projects,'',known);
+  assert.equal(spec.gpu,null);
+  const p=commandPrompt(spec,'/lib',{testingDir:'/t'});
+  assert.match(p,/docker context show/,'the active Docker context, such as Colima, not the default socket');
+  assert.match(p,/do not run a substitute here/);assert.match(p,/create nothing/);assert.match(p,/next approve-gpu/);
+  assert.match(p,/not a nearby signal such as a health probe/,'it tests the promise the issue is about');
+  assert.match(p,/fails because of this machine \([^)]*\) is not: [^.]*save no pictures and no comment/,'an environment failure on both sides is not evidence');
+  assert.match(p,/every line that shows the problem or the fix must carry one/);
+  assert.match(p,/"next":"none\|wait-maintainer\|approve-gpu"[^\n]*"gpu":\{"type"/);
+  assert.doesNotMatch(p,/brev create/,'nothing is created without approval');
+  const ok=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known);
+  assert.equal(ok.gpu,'g2-standard-4:nvidia-l4:1');
+  const q=commandPrompt(ok,'/lib',{testingDir:'/t'});
+  assert.match(q,/one Brev instance of type g2-standard-4:nvidia-l4:1/);assert.match(q,/brev delete <name> before you finish, whether the run succeeds or fails/);assert.match(q,/Never create a second instance or touch any other one/);
+  assert.throws(()=>commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'l4; rm -rf /'},projects,'',known),/Approve a Brev instance type/);
+  assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known),/Approve a Brev instance type/,'only Testing takes a box');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(app,/e\?\.next==='approve-gpu'&&e\.gpu&&/);
+  assert.match(app,/approveGpu:t=>[^\n]*\n[^\n]*window\.confirm\(`Create \$\{gpuText\(g\)\}[^\n]*startTesting\(pr,g\.type\)/,'the user confirms the type and price before anything is created');
+  assert.match(app,/\.\.\.\(gpu&&\{gpu\}\)/);
+  assert.match(server,/function recordAgentNext\(run,pr\)\{\n  if\(SIDE_RUNS\.has\(run\.intent\)\)return;/,'a Testing proposal never becomes the PR next step');
+});
 
 test('user direction reaches the prompt for PR runs and is refused for read-only ones',()=>{
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];

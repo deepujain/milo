@@ -52,7 +52,9 @@ export function failingChecks(pr){
 // Write-capable runs; read-only runs (Reload, Explain, Learn) cannot push, so they get no per-PR outcome.
 const WRITES=['repair','goal','autopilot','chain'];
 export const PR_OUTCOMES=['nothing-to-fix','local','blocked','tooling','upstream'];
-export const PR_NEXTS=['retry-repair','comment','close','wait-upstream','wait-maintainer','wait-review','mark-ready','none'];
+export const PR_NEXTS=['retry-repair','comment','close','wait-upstream','wait-maintainer','wait-review','mark-ready','approve-gpu','none'];
+// A Brev instance type, as `brev search` prints it, that a Testing run proposes and the user approves.
+export const BREV_TYPE=/^[\w.:-]{1,64}$/;
 const OWNERS=['you','maintainer','reviewer','upstream'];
 export const PROOF_STEPS=['reproduce','fixed','exercised','acceptance','unchanged'];
 export const PROOF_STATES=['passed','failed','not-run','env-blocked'];
@@ -114,6 +116,9 @@ export function parsePrNext(output,numbers=[]){
     if(item.reason)e.reason=clip(item.reason,300);
     if(['comment','close'].includes(e.next)&&item.comment)e.comment=clip(item.comment,1500);
     if(e.next==='close'&&Number.isInteger(Number(item.by))&&Number(item.by)>0)e.by=Number(item.by);
+    if(e.next==='approve-gpu'){const g=item.gpu||{},price=Number(g.price);
+      if(!BREV_TYPE.test(String(g.type||''))||!(price>0&&price<100))delete e.next;
+      else e.gpu={type:String(g.type),price:Math.round(price*100)/100,gpu:clip(g.gpu,40),why:clip(g.why,200)};}
     // What the repair proved, as a review reports it: the regression test on the base, then on the head.
     const proof=(Array.isArray(item.proof)?item.proof:[]).filter(p=>PROOF_STEPS.includes(p?.step)&&PROOF_STATES.includes(p?.state)).slice(0,6).map(p=>({step:p.step,state:p.state,detail:clip(p.detail,240)}));
     if(proof.length)e.proof=proof;

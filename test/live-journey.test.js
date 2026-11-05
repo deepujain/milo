@@ -98,6 +98,10 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   const next=parsePrNext(block,[7,8,5]);
   assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
+  const box=parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"Needs an NVIDIA GPU.","gpu":{"type":"g2-standard-4:nvidia-l4:1","gpu":"1x L4","price":0.854,"why":"vLLM needs a GPU"}}]\n```',[7]);
+  assert.deepEqual(box[7].gpu,{type:'g2-standard-4:nvidia-l4:1',price:0.85,gpu:'1x L4',why:'vLLM needs a GPU'});
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"a b","price":1}}]\n```',[7])[7].next,undefined,'an unsafe type is not offered');
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"g6.xlarge"}}]\n```',[7])[7].next,undefined,'no price, no offer');
   const dup=parsePrNext('```warpspeed-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
   assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
   assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
