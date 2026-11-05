@@ -4,7 +4,7 @@ import {CRAYON_ICON} from 'orbit/crayon';
 // Halloween is out of season: its art stays, but it is not offered and a saved choice reads as Normal.
 // Record is not a style: it is the button beside T, and films the page in whichever style is on.
 export const STYLES=['normal','crayon','game'];
-export const STYLE_NAMES={normal:'Normal',crayon:'Crayon',game:'Kitty Cat'};
+export const STYLE_NAMES={normal:'Normal',crayon:'Crayon',game:'Whiskers'};
 
 const CHECK='<svg class="sm-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const ICONS={
