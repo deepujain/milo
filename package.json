@@ -14,6 +14,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "playskin": "github:deepujain/playskin#f6715dc0f7ca2520e939106882b536b419cbe0ae"
+    "playskin": "github:deepujain/playskin#a636796d52012c9b0e0bb788ac6589cf67d2c11a"
   }
 }
