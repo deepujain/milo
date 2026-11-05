@@ -23,6 +23,20 @@ export const PAGE_SCRIPTS={
   {target:'#main .panel',say:'Each run shows its result here: what the agent did, what passed, and what still blocks it. Details opens the full report.'},
   {target:'.ws-header',say:'Nothing is pushed unless you allow it for that run, and a person still decides what merges.'}
  ]},
+ // The Workspace's PR Journey tab. Record first picks the PR it films (journeyRecordPick in app.js); the presses play the
+ // orb from Issue, the timeline and the failures while their lines are spoken.
+ journey:{title:'Warp Speed PR Journey',steps:[
+  {target:'#journey-live .jl-picker',say:'This is PR Journey. Each chip is one of your PRs and where it stands. This one took the fewest repair rounds, so its whole path fits in one take.'},
+  {target:'#journey-live .jl-stage',press:'#journey-live .jl-station[data-station="0"]',restore:false,say:'The stations are the path every PR takes. The orb starts at the issue the agent researched, then moves through repair, commit and push.'},
+  {target:'#journey-live .jl-stage',say:'CI and Images run together, because one push starts both. Each station the orb passes says what happened there.'},
+  {target:'#journey-live .jl-stage',say:'The PR Advisor reviews once CI is done. Leaving draft starts CodeRabbit, and the E2E tests run beside it. A red station is where a check failed, and the orb goes back to repair for another round.'},
+  {target:'#journey-live .jl-stage',waitWhile:'#journey-live .jl-stage.replaying',say:'Once every gate is green, the PR waits for approval from people and merge rules, then lands on main. Click any station to replay from there.'},
+  {target:'#journey-live .jl-tl',press:'#journey-live [data-do="tlPlay"]',restore:false,say:'The Agent Timeline shows each repair round: when the agent worked, and when CI, images, the reviewers and E2E ran on each push.'},
+  {target:'#journey-live .jl-tl',say:'The totals at the top say where the time went, and stretches where nothing ran are marked idle.'},
+  {target:'#journey-live .fr',press:'#journey-live [data-do="frPlay"]',restore:false,say:'Failures by repair round lists what failed after each push: a new problem, one the last fix caused, or one that came back.'},
+  {target:'#journey-live .fr',say:'Read in order, it shows whether the repairs converge. Fewer failures each round means the agent is getting there.'},
+  {target:'#journey-live .jl-picker',say:'So PR Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
+ ]},
  prs:{title:'Warp Speed Pull requests',steps:[
   {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
   {target:'#main .toolbar',say:'Switch between open, merged and closed. Needs you and Quiet 30+ days pick out the PRs waiting on you or gone silent. Filter by project, or search.'},

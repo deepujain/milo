@@ -109,9 +109,25 @@ let pageRecord=null,recordWhat='page',filming={available:false,busy:false,record
 const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record a narrated video';
  return `<button type="button" class="icon-button page-record${filming.busy?' busy':''}" id="page-record" data-do="pageRecord" data-record-hide data-shot-hide aria-haspopup="menu" aria-controls="record-menu" aria-expanded="${recordMenu.isOpen()}" ${filming.available?'':'hidden'} aria-label="${say}" title="${say}">${icon('record')}</button>`;};
 // The script is read once, as a recording starts, so the overview is chosen just for that one start.
-const recordScript=()=>recordWhat==='overview'?overviewScript(ui.page):PAGE_SCRIPTS[ui.page]||null;
+const journeyTab=()=>ui.page==='workspace'&&ui.tab==='live';
+const recordScript=()=>recordWhat==='overview'?overviewScript(ui.page):PAGE_SCRIPTS[journeyTab()?'journey':ui.page]||null;
 const recordMenu=createRecordMenu({reducedMotion,icons:{page:`<span class="sm-icon" aria-hidden="true">${icon('record')}</span>`,overview:`<span class="sm-icon" aria-hidden="true">${icon('grid')}</span>`},
- onPick:what=>{recordWhat=what;pageRecord?.start();recordWhat='page';}});
+ onPick:async what=>{if(what==='page'&&journeyTab())await journeyRecordPick();recordWhat=what;pageRecord?.start();recordWhat='page';}});
+/* PR Journey films one PR end to end: a landed one first, so the orb runs from Issue to Land, with the fewest repair
+   rounds, so the timeline stays short. Among those it prefers one with failures by round to show, and waits for its
+   timeline and failures to load, since Record reads its script once, as it starts. */
+async function journeyRecordPick(){
+ const wait=async(test,ms)=>{const end=Date.now()+ms;while(!test()&&Date.now()<end)await new Promise(ok=>setTimeout(ok,150));};
+ const rounds=e=>prStarts(e.pr,null).length,done=e=>Number(landed(e.pr));
+ const ranked=(jlLiveNow()||[]).filter(e=>!e.issue&&e.pr&&rounds(e)>0).sort((a,b)=>done(b)-done(a)||rounds(a)-rounds(b)||Date.parse(b.pr.updatedAt||0)-Date.parse(a.pr.updatedAt||0));
+ if(!ranked.length)return;
+ const best=ranked.filter(e=>done(e)===done(ranked[0])&&rounds(e)===rounds(ranked[0])).slice(0,4);
+ best.forEach(e=>findingsFor(e.pr));
+ await wait(()=>best.every(e=>!findingsCache.get(e.pr.id)?.loading),10000);
+ const fails=e=>findingsCache.get(e.pr.id)?.data?.rounds?.some(r=>r.findings.length),pick=best.find(fails)||best[0];
+ if(jl.livePr!==pick.pr.id){jl.livePr=pick.pr.id;ui.focus=null;writeRoute(true);journeyRerender();}
+ await wait(()=>document.querySelector('#journey-live .jl-tl[data-tl-id]')&&(!fails(pick)||document.querySelector('#journey-live .fr')),10000);
+}
 import('orbit/record').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
@@ -5343,7 +5359,7 @@ function jlTimeline(pr,run=null){
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${(r=>r?`<button type="button" class="button ghost small jl-tl-halt" data-do="stopRun" data-id="${esc(r.id)}" title="Stop the Repair running on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop Repair</button>`:'')(!pr.issue&&prRunning(pr))}
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
-   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><button type="button" class="jl-tl-game jl-tl-shot" data-do="tlShot" data-shot-hide title="Copy a picture of this timeline to paste into Codex">${icon('camera')}Screenshot</button>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="${gameOn()}" aria-label="${gameOn()?'Stop game':'Play game'}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${icon('gamepad')}</button><button type="button" class="jl-tl-game jl-tl-icon" data-do="catNap" aria-pressed="${Boolean(window.warpspeedCat?.napping?.())}" aria-label="${window.warpspeedCat?.napping?.()?'Wake the cat':'Cat nap'}" title="${window.warpspeedCat?.napping?.()?'Wake the cat up':'Let the cat take a nap'}">${icon('moon')}</button></span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><button type="button" class="jl-tl-game" data-do="tlPlay" data-id="${esc(pr.id)}" data-shot-hide title="Replay the rounds from the first to the last">${icon('play')}Play</button><button type="button" class="jl-tl-game jl-tl-shot" data-do="tlShot" data-shot-hide title="Copy a picture of this timeline to paste into Codex">${icon('camera')}Screenshot</button>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="${gameOn()}" aria-label="${gameOn()?'Stop game':'Play game'}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${icon('gamepad')}</button><button type="button" class="jl-tl-game jl-tl-icon" data-do="catNap" aria-pressed="${Boolean(window.warpspeedCat?.napping?.())}" aria-label="${window.warpspeedCat?.napping?.()?'Wake the cat':'Cat nap'}" title="${window.warpspeedCat?.napping?.()?'Wake the cat up':'Let the cat take a nap'}">${icon('moon')}</button></span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   ${pr.issue?'':loopBanner(pr)}
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
@@ -6625,6 +6641,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  frPlay:t=>frPlay(t.dataset.id),
  frPick:t=>{clearTimeout(frPlay.t);frShow(t.dataset.id,Number(t.dataset.i));},
+ tlPlay:t=>jlTimelinePlay(t.dataset.id),
  tlShot:async t=>{
   const tl=t.closest('.jl-tl');if(!tl||t.disabled)return;t.disabled=true;
   const blob=import('./share-shot.js').then(m=>m.capturePage({clip:tl})),pr=tl.dataset.tlId?.match(/\d+$/)?.[0]||'pr';

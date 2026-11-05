@@ -14,7 +14,7 @@ const rendered=s=>s.heading?[`<h3>${s.heading}</h3>`,`title:'${s.heading}'`,`pag
  :(s.target.match(/\.[\w-]+/g)||[]).every(c=>APP.includes(c.slice(1)));
 
 test('every page has a script, and every line is read whole by the voice and names a part its page renders',()=>{
-  assert.deepEqual(Object.keys(PAGE_SCRIPTS).sort(),[...PAGES].sort(),'Record narrates every page');
+  assert.deepEqual(Object.keys(PAGE_SCRIPTS).sort(),[...PAGES,'journey'].sort(),'Record narrates every page, and the Workspace\'s PR Journey tab');
   for(const [page,script] of Object.entries(PAGE_SCRIPTS)){
     assert.ok(script.title&&script.steps.length,`${page} has a title and steps`);
     for(const s of script.steps){
@@ -34,7 +34,7 @@ test('every page opens with the same two lines about Warp Speed, then one line i
     const steps=scriptFor(page).steps;
     assert.deepEqual(steps.slice(0,2),INTRO,`${page} opens with the Warp Speed intro`);
     const top=steps[2];
-    assert.ok(top.heading?APP.includes(`pageHeader('${top.heading}'`):['.hero','.ws-header'].includes(top.target),`${page}'s third line is about the page, at its top`);
+    assert.ok(top.heading?APP.includes(`pageHeader('${top.heading}'`):['.hero','.ws-header','#journey-live .jl-picker'].includes(top.target),`${page}'s third line is about the page, at its top`);
     assert.equal(steps.at(-1).heading||steps.at(-1).target,top.heading||top.target,`${page} ends where it started`);
   }
 });
@@ -45,10 +45,28 @@ test('the Performance narration takes about two minutes and leaves the costs as 
   assert.equal(f.steps[2].heading,'Performance');assert.equal(f.steps.at(-1).heading,'Performance','it starts and ends at the top');
   const press=f.steps.filter(s=>s.press);
   assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
-  for(const [page,script] of Object.entries(PAGE_SCRIPTS))if(page!=='factory')assert.ok(script.steps.every(s=>!s.press),`${page} presses nothing`);
+  for(const [page,script] of Object.entries(PAGE_SCRIPTS))if(!['factory','journey'].includes(page))assert.ok(script.steps.every(s=>!s.press),`${page} presses nothing`);
   assert.match(APP,/data-do="factoryCosts" aria-pressed="\$\{money\}"/,'the pressed control carries aria-pressed');
   assert.equal(restoreOf(press[0]),'[data-do="factoryCosts"][aria-pressed="true"]','Record presses Hide costs back');
   assert.equal(scriptFor('nowhere'),null);
+});
+
+test('PR Journey films one landed PR with the fewest rounds, and plays its stations, timeline and failures as it speaks',()=>{
+  const j=scriptFor('journey'),press=j.steps.filter(s=>s.press);
+  assert.deepEqual(press.map(s=>s.press),['#journey-live .jl-station[data-station="0"]','#journey-live [data-do="tlPlay"]','#journey-live [data-do="frPlay"]'],'the orb from Issue, then the timeline, then the failures');
+  assert.ok(press.every(s=>restoreOf(s)===null),'a replay is never pressed again to undo it');
+  for(const [part,say] of [['.jl-stage',/stations/i],['.jl-tl',/Agent Timeline/],['.fr',/Failures by repair round/]])assert.ok(j.steps.some(s=>s.target.endsWith(part)&&say.test(s.say)),`it speaks about ${part}`);
+  const stage=j.steps.filter(s=>s.target.endsWith('.jl-stage'));
+  assert.equal(stage.length,4,'the stations get a line for each part of the path');
+  assert.deepEqual(stage.map(s=>s.waitWhile||null),[null,null,null,'#journey-live .jl-stage.replaying'],'the last one holds until the orb reaches where the PR stands');
+  assert.match(APP,/r\.querySelector\('\.jl-stage'\)\.classList\.remove\('replaying','diff-on'\)/,'the replay ends by dropping replaying');
+  assert.match(APP,/data-do="jlStationGo" data-station="\$\{i\}"/,'Issue is station 0 and replays from there');
+  assert.match(APP,/data-do="tlPlay" data-id="\$\{esc\(pr\.id\)\}"/);assert.match(APP,/ tlPlay:t=>jlTimelinePlay\(t\.dataset\.id\),/);
+  assert.match(APP,/data-do="frPlay" data-id="\$\{esc\(pr\.id\)\}"/);
+  const body=APP.slice(APP.indexOf('async function journeyRecordPick(){'),APP.indexOf('import(\'orbit/record\')'));
+  assert.match(body,/sort\(\(a,b\)=>done\(b\)-done\(a\)\|\|rounds\(a\)-rounds\(b\)/,'landed first, then the fewest repair rounds');
+  assert.match(body,/best\.find\(fails\)\|\|best\[0\]/,'one with failures to show, when there is one');
+  assert.match(body,/document\.querySelector\('#journey-live \.jl-tl\[data-tl-id\]'\)/,'it waits for the timeline before filming');
 });
 
 test('the page is called Performance, keeps its factory URL, and shows the settings as rows, not JSON',()=>{
@@ -74,8 +92,8 @@ test('the overview walks every page once, then goes back to the page it started 
 
 test('Record is a button beside T that asks what to film: this page or the whole product, in any style',()=>{
   assert.match(APP,/import\('orbit\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
-  assert.match(APP,/const recordScript=\(\)=>recordWhat==='overview'\?overviewScript\(ui\.page\):PAGE_SCRIPTS\[ui\.page\]\|\|null;/);
-  assert.match(APP,/onPick:what=>\{recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
+  assert.match(APP,/const recordScript=\(\)=>recordWhat==='overview'\?overviewScript\(ui\.page\):PAGE_SCRIPTS\[journeyTab\(\)\?'journey':ui\.page\]\|\|null;/);
+  assert.match(APP,/onPick:async what=>\{if\(what==='page'&&journeyTab\(\)\)await journeyRecordPick\(\);recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
   assert.doesNotMatch(APP,/pageStyle\(\)==='record'/,'no style turns it on');
   assert.doesNotMatch(APP,/recordHome|home-record|homeFit/,'the Projects page has no Record of its own');
   assert.match(APP,/\$\{recordButton\(\)\}\s*<button type="button" class="icon-button style-toggle"/,'the button sits beside T');
