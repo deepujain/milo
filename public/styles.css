@@ -2308,8 +2308,8 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-shot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;display:grid;place-items:center;border-radius:50%;background:#22c55e;color:#fff;font:900 11px/1 system-ui;font-style:normal;box-shadow:0 0 8px rgb(34 197 94/.9);pointer-events:none}
 .tl-shot::after{content:'';position:absolute;right:60%;top:5px;width:22px;height:6px;border-radius:3px;background:linear-gradient(270deg,rgb(34 197 94/.6),transparent);z-index:-1}
 .tl-shot.left::after{right:auto;left:60%;background:linear-gradient(90deg,rgb(34 197 94/.6),transparent)}
-.tl-boss-bar{display:block;width:64px;height:7px;margin-bottom:3px;border-radius:4px;border:1.5px solid #fff;background:rgb(30 20 50/.7);overflow:hidden;box-shadow:0 1px 2px rgb(0 0 0/.3)}
-.tl-boss-bar i{display:block;height:100%;background:linear-gradient(90deg,#ef4444,#f97316);transition:width .15s}
+.tl-boss-bar{display:block;width:64px;height:6px;margin-bottom:3px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-3);overflow:hidden}
+.tl-boss-bar i{display:block;height:100%;background:#3d8790;transition:width .15s}
 /* Treat boxes over the bars: bumped from below they jump, give what is inside and go plain. */
 .tl-box{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:4px;background:linear-gradient(#fbbf24,#d97706);box-shadow:inset 0 0 0 2px #92400e,inset 2px 2px 0 3px rgb(255 255 255/.35);pointer-events:none}
 .tl-box::after{content:'?';position:absolute;inset:0;display:grid;place-items:center;font:900 13px/1 system-ui;color:#fff;text-shadow:0 1px 0 #92400e}
@@ -2361,11 +2361,11 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 @keyframes kr-wave{from{rotate:-14deg}to{rotate:14deg}}
 .tl-foe.king .kr-mouth{transform-box:fill-box;transform-origin:50% 30%;transition:scale .12s}
 .tl-foe.king.breath .kr-mouth{scale:1.35 1.7}
-.tl-foe.king.angry .kraken{filter:drop-shadow(0 0 7px #ef4444) saturate(1.4);animation-duration:.5s}
+.tl-foe.king.angry .kraken{filter:drop-shadow(0 0 4px rgb(249 115 22/.55));animation-duration:.5s}
 .tl-foe.king.hurt .kraken{animation:tl-king-hurt .15s steps(2) infinite}
 .tl-foe.king.low .kraken{scale:1.12 .82;animation:none}.tl-foe.king.low.left .kraken{scale:-1.12 .82}
 .tl-foe.king.low .kr-eye{transform-box:fill-box;transform-origin:center;animation:kr-dizzy .5s linear infinite}
-.tl-foe.king.low::after{content:'\2726  \2726';position:absolute;top:22px;left:50%;translate:-50% 0;color:#facc15;font-size:11px;white-space:nowrap;animation:kr-dizzy-stars 1s linear infinite}
+.tl-foe.king.low::after{content:'\2726  \2726';position:absolute;top:22px;left:50%;translate:-50% 0;color:var(--muted);font-size:11px;white-space:nowrap;animation:kr-dizzy-stars 1s linear infinite}
 @keyframes kr-dizzy{to{rotate:360deg;translate:.6px 0}}
 @keyframes kr-dizzy-stars{50%{opacity:.4;translate:-50% -3px}}
 .tl-foe.king.gone{opacity:0;rotate:200deg;translate:-50% 60px;transition:opacity .9s .3s,rotate .9s,translate .9s ease-in}
@@ -2397,7 +2397,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .tl-game-card .gc-foes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 14px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2)}
 .tl-game-card .gc-foes span{display:flex;align-items:center;gap:3px;font-size:18px}
 .tl-game-card .gc-foes b{font-size:12px;font-weight:600;color:var(--ink-2)}
-.tl-game-card .gc-foes span:last-child b{color:#e11d48}
+.tl-game-card .gc-foes span:last-child b{color:var(--ink-2)}
 .tl-game-card .gc-spike{display:inline-block;width:16px;height:14px;background:#e11d48;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .tl-game-card .gc-keys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-size:11.5px;color:var(--muted)}
 .tl-game-card .gc-keys span{display:flex;align-items:center;gap:4px}
