@@ -13,4 +13,5 @@ test('a PR into a non-default branch names its issues in the description, since 
  assert.deepEqual(issues(5,'Fixes https://github.com/other/repo/issues/51 and #5\n<!-- Fixes #52 -->\n```\nFixes #53\n```'),[],'other repositories, the PR itself, comments and code do not count');
  assert.deepEqual(issues(6,'Fixes #61',{closingIssuesReferences:[{number:62,url:'u'}]}),['closes #62'],'GitHub links win when it has them');
  assert.equal(linkedIssues({number:7,repo:'acme/widget',body:'Fixes #71'})[0].fromBody,true);
+ assert.deepEqual(issues(8,'Refs #81. Advances #82.',{refPRs:[81]}),['advances #82'],'a #number that is a pull request is not an issue');
 });

@@ -3894,8 +3894,8 @@ function liveStep(pr){
 }
 /* An open PR with no run and no recent local work: its real GitHub stage, marked idle. Nothing here implies activity. */
 function idleFrame(pr,local){
- const f=liveFrame(pr,null,null,local),since=idleSince(pr,local),span=hostedRunning(pr)?'':idleSpan(since);
  const last=state.runs.find(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
+ const f=liveFrame(pr,null,null,local),since=idleSince(pr,local,last),span=hostedRunning(pr)?'':idleSpan(since);
  // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;

@@ -275,7 +275,19 @@ const issueQaCache=new Map();
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
-async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, refPRs: await refPRs(pr.repo, result), dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+// GitHub writes an issue and a pull request the same way, #number, so each one a description names is looked up once.
+const refKinds = new Map();
+async function refPRs(repo, result) {
+  if ((result.closingIssuesReferences || []).length) return [];
+  const out = [];
+  for (const { number } of linkedIssues({ ...result, repo, refPRs: [] }).slice(0, 10)) {
+    const key = `${repo.toLowerCase()}#${number}`;
+    if (!refKinds.has(key)) { try { refKinds.set(key, (await gh(['api', `repos/${repo}/issues/${number}`, '--jq', '.pull_request != null'])).trim() === 'true'); } catch { continue; } }
+    if (refKinds.get(key)) out.push(number);
+  }
+  return out;
+}
 // A dependency holds for the head it was noted on; a new head drops it, and one read from a comment keeps what Warp Speed knows.
 function keptDependency(pr, result) {
   const read = dependencyFrom(result.comments, result.headRefOid), had = pr.dependsOn?.head === result.headRefOid ? pr.dependsOn : null;

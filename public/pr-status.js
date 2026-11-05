@@ -413,7 +413,8 @@ export function effortSummary(pr){
 /* The issues a PR is for. GitHub links them only for a PR into the default branch, so a PR into another branch (a
    release or next-version line) lists none however its description names them. Then the description is read: an issue
    after a closing word (Fixes, Closes, Resolves) is one it closes, and one after a linking phrase (Advances, Part of,
-   slice of, Related to, Refs) is one it works toward and leaves open. Only this repository's issues count. */
+   slice of, Related to, Refs) is one it works toward and leaves open. Only this repository's issues count; a #number
+   GitHub resolves to a pull request (refPRs, read with the PR) is not an issue. */
 const ISSUE_REF=String.raw`(?:#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)(\d+)\b`;
 const CLOSES=new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+`+ISSUE_REF,'gi');
 const ADVANCES=new RegExp(String.raw`\b(?:advances|advancing|part of|(?:slice|portion|piece|part|step) of|related to|relates to|refs?|references|towards?|addresses|follow-?up (?:to|for|of))\b:?\s+(?:the\s+)?`+ISSUE_REF,'gi');
@@ -423,6 +424,7 @@ export function linkedIssues(pr){
  const body=String(pr?.body||'').replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?```/g,''),repo=String(pr?.repo||'').toLowerCase(),out=new Map();
  for(const [re,kind] of [[CLOSES,'closes'],[ADVANCES,'advances']])for(const m of body.matchAll(re)){
   if(m[1]&&m[1].toLowerCase()!==repo)continue;const number=Number(m[2]);if(number===pr.number||out.has(number))continue;
+  if(pr.refPRs?.includes(number))continue;
   out.set(number,{number,url:`https://github.com/${pr.repo}/issues/${number}`,kind,fromBody:true});}
  return [...out.values()];
 }

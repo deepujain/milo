@@ -17,9 +17,9 @@ export function orderLive(entries){
   return [...entries].sort((a,b)=>group(a)-group(b)||(ended(a)?ms(b.at)-ms(a.at):0)||String(a.pr.repo||'').localeCompare(String(b.pr.repo||''))||(a.pr.number||0)-(b.pr.number||0));
 }
 
-// The last observable sign of life for an idle PR: its GitHub update or its worktree's last change.
-export function idleSince(pr,local){
-  const at=Math.max(ms(pr?.updatedAt||pr?.observedAt),ms(local?.lastActivityAt));
+// The last observable sign of life for an idle PR: its GitHub update, its worktree's last change, or its last agent ending.
+export function idleSince(pr,local,run){
+  const at=Math.max(ms(pr?.updatedAt||pr?.observedAt),ms(local?.lastActivityAt),ms(run?.finishedAt||run?.lastActivityAt));
   return at?new Date(at).toISOString():null;
 }
 

@@ -42,9 +42,11 @@ test('running, then in-motion, then idle PRs, each group in a stable PR-number o
   assert.deepEqual(orderLive(ended).map(e=>e.pr.id),[13600,13355,13465,13158,13200],'open first, then landed newest first, then closed');
 });
 
-test('idle time is the later of the GitHub update and the last local change', ()=>{
+test('idle time is the latest of the GitHub update, the last local change and the last agent ending', ()=>{
   assert.equal(idleSince(pr(1,7*h),null),ago(7*h));
   assert.equal(idleSince(pr(1,7*h),{lastActivityAt:ago(3*h)}),ago(3*h));
+  assert.equal(idleSince(pr(1,9*h),null,{finishedAt:ago(8*h)}),ago(8*h),'an agent working after the last GitHub update is not idle time');
+  assert.equal(idleSince(pr(1,2*h),null,{finishedAt:ago(8*h)}),ago(2*h));
   // GitHub still running something on the head is activity.
   const head={headRefOid:'h',statusCheckRollup:[{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}]};
   assert.equal(hostedRunning(head),false);
