@@ -161,7 +161,7 @@ test('the timeline reads the push history again when a check settles or a round 
   assert.match(app, /const lapsKey=pr=>\{[^\n]*\n return `\$\{pr\.headRefOid\}:\$\{pr\.state\}:\$\{c\.length\}:\$\{done\}:\$\{bad\}:\$\{pr\.issue\?0:prStarts\(pr,null\)\.length\}`;\};/);
   assert.match(app, /if\(!c\?\.loading&&\(!c\|\|c\.head!==key\|\|Date\.now\(\)-c\.at>300000\)\)/);
 });
-test('a round is a repair attempt: a finished turn that only dispatched E2E or read checks opens none', () => {
+test('a round is a repair attempt: a turn that only dispatched E2E or read checks opens none, running or ended', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const src=/const TURN_PAUSE=[^\n]*\nfunction noCodeTurn[\s\S]*?\n return [^\n]*\}\n/.exec(app)[0];
   const noCode=new Function(src+'return noCodeTurn;')();
@@ -170,8 +170,22 @@ test('a round is a repair attempt: a finished turn that only dispatched E2E or r
   assert.equal(noCode(dispatch,10,Infinity),true);
   const repair={status:'running',progress:[p(10,'review','Round 3 of 12: resumed'),p(20,'repair','Fixing'),p(30,'checks','The agent is paused')]};
   assert.equal(noCode(repair,10,Infinity),false);
-  assert.equal(noCode({status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]},10,Infinity),false,'a turn still working keeps its round until it is clear it changed no code');
-  assert.match(app, /const kept=turns\.map\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity\)\)/);
+  const working={status:'running',progress:[p(10,'review','Round 4 of 12: resumed')]};
+  assert.equal(noCode(working,10,Infinity),true,'a turn still working opens no round until it repairs, so a number never appears and then goes');
+  assert.equal(noCode(working,10,Infinity,[{at:new Date(15).toISOString()}]),false,'a turn that pushed is a round');
+  assert.equal(noCode(working,10,Infinity,[{at:new Date(5).toISOString()}]),true,'a push before the turn is not its own');
+  assert.match(app, /const kept=turns\.map\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity,laps\)\)/);
+});
+test('a run that starts by watching checks it did not cause carries on the round before it, with no number of its own', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /if\(!pr\.issue\)base\.forEach\(\(s,i\)=>\{if\(i&&s\.n===1&&noCodeTurn\(s\.run,s\.a,base\.find\(\(x,j\)=>j>i&&x\.run===s\.run\)\?\.a\?\?Infinity,laps\)\)s\.cont=true;\}\);/);
+  const roundCount=new Function(`${/const roundCount=[^\n]*\n/.exec(app)[0]}return roundCount;`)();
+  assert.equal(roundCount([{a:1},{a:2,cont:true},{a:3}]),2);
+  assert.match(app, /no:Math\.max\(1,roundCount\(starts\.slice\(0,i\+1\)\)\)/,'a continued row keeps the number of the round it carries on');
+  assert.match(app, /Repair Round: \$\{r\.round\.no\}\$\{r\.round\.cont\?', continued':''\}/);
+  assert.match(app, /\$\{r\.round\.cont\?'Checks':'Repair'\}: /);
+  assert.match(app, /const frRound=\(pr,r\)=>roundCount\(prStarts\(pr,null\)/,'failures by round count the same rounds');
+  assert.match(app, /const starts=prStarts\(pr\);if\(!starts\.length\)return null;const no=roundCount\(starts\)\|\|1;/,'the PR chip numbers its round as the timeline does');
 });
 test('the Rounds view puts Repair in the middle row and branches each check from its push diamond', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');

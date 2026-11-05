@@ -118,7 +118,7 @@ const recordMenu=createRecordMenu({reducedMotion,icons:{page:`<span class="sm-ic
    timeline and failures to load, since Record reads its script once, as it starts. */
 async function journeyRecordPick(){
  const wait=async(test,ms)=>{const end=Date.now()+ms;while(!test()&&Date.now()<end)await new Promise(ok=>setTimeout(ok,150));};
- const rounds=e=>prStarts(e.pr,null).length,done=e=>Number(landed(e.pr));
+ const rounds=e=>roundCount(prStarts(e.pr,null)),done=e=>Number(landed(e.pr));
  const ranked=(jlLiveNow()||[]).filter(e=>!e.issue&&e.pr&&rounds(e)>0).sort((a,b)=>done(b)-done(a)||rounds(a)-rounds(b)||Date.parse(b.pr.updatedAt||0)-Date.parse(a.pr.updatedAt||0));
  if(!ranked.length)return;
  const best=ranked.filter(e=>done(e)===done(ranked[0])&&rounds(e)===rounds(ranked[0])).slice(0,4);
@@ -2869,7 +2869,7 @@ function repairInProgress(pr){
  const run=state.runs.find(r=>r.status==='running'&&r.kind==='command'&&!r.issueTask&&r.goal&&runCoversPR(r,pr));
  if(!run||run.goal.state!=='working')return null;
  const r=run.goal.rounds?.at(-1);if(r?.head&&r.head!==pr.headRefOid)return null;
- return {run,no:prStarts(pr).length||1};
+ return {run,no:roundCount(prStarts(pr))||1};
 }
 // The Repair, or the launch that opened it, working on a PR right now.
 const prRunning=pr=>state.runs.find(r=>['running','queued'].includes(r.status)&&!sideRun(r)&&runCoversPR(r,pr));
@@ -4658,7 +4658,7 @@ function liveFrame(pr,run,local,worktree=local){
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
-   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${prStarts(pr).length} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
+   return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   /* Warp Speed reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
      orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
   const last=run.progress?.at(-1),pre=!sent&&WARPSPEED_PREPUSH.test(String(last?.text||''))?last:null;
@@ -4852,7 +4852,7 @@ function frTrend(rs){
  return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'Failures are shrinking round by round.':'';
 }
 // The repair round a push belongs to, numbered as the timeline numbers them: 0 for a push before Warp Speed's first round.
-const frRound=(pr,r)=>prStarts(pr,null).filter(x=>x.a<=Date.parse(r.at)).length;
+const frRound=(pr,r)=>roundCount(prStarts(pr,null).filter(x=>x.a<=Date.parse(r.at)));
 const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Outside Warp Speed';};
 function frDetail(pr,r){
  const state={passed:'nothing failed',failed:plural(r.findings.length,'failure'),incomplete:'a PR Advisor reviewer crashed',running:'checks still running'}[r.state]||r.state;
@@ -5044,12 +5044,13 @@ const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" ari
 // Self-improve and its apply runs study a landed PR and change Warp Speed, not the PR, so they are not its rounds.
 const prWork=r=>!sideRun(r)&&!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
-/* A round is a repair attempt. A finished turn whose stage markers never reached repair (dispatching E2E, reading checks)
-   changed no code, so it stays in the round it served instead of opening one. */
+/* A round is a repair attempt. A turn that has not reached repair and pushed nothing (dispatching E2E, asking for a
+   review, reading checks) stays in the round it serves, whether it still runs or ended, so a round number never opens
+   and then disappears: it appears once the agent starts repairing. */
 const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so (?:Warp Speed|Kokoro) took the PR out of draft/;
-function noCodeTurn(r,a,b){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
- const ended=b<Infinity||r.status!=='running'||ps.some(p=>TURN_PAUSE.test(String(p.text||'')));
- return ended&&ps.length>0&&ps.every(p=>p.stage&&p.stage!=='repair');}
+function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
+ const pushed=laps.some(l=>{const t=Date.parse(l.at);return t>=a&&t<b;});
+ return !pushed&&!ps.some(p=>p.stage==='repair');}
 // Hooks that are running now, not ones a message recalls from an earlier push.
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
@@ -5067,13 +5068,19 @@ function tlHooks(run,a,b,pushTimes){
  return fail?{a:h,b:Date.parse(fail.at),why:String(fail.text).replace(/\s+/g,' ').trim().split(/(?<=\.)\s+/).slice(0,2).join(' ').slice(0,260)}:{a:h,b};
 }
 function prStarts(pr,run){
+ const laps=pr.issue?[]:lapsCache.get(pr.id)?.data?.laps||[];
  const base=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
   const marks=(r.progress||[]).map(p=>[Date.parse(p.at),/^Round (\d+) of (\d+): (?:resumed|started)/.exec(String(p.text||''))]).filter(([t,m])=>m&&Number.isFinite(t)).sort((p,q)=>p[0]-q[0]);
   const turns=[[Date.parse(r.startedAt),1,marks[0]?.[1][2]],...marks.map(([t,m])=>[t,+m[1],m[2]])].filter(([t],i,a)=>Number.isFinite(t)&&(!i||a[i][1]!==a[i-1][1])),at=turns.map(([t])=>t);
-  const kept=turns.map(([a],i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity));
+  const kept=turns.map(([a],i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity,laps));
   return turns.filter((t,i)=>kept[i]).map(([a,goal,of],i)=>({a,run:r,n:i+1,goal,of:+of||undefined}));}).sort((p,q)=>p.a-q.a);
+ /* A run keeps its own row, but one that begins by watching checks it did not cause carries on the round before it: it
+    takes no round number until it repairs or pushes. */
+ if(!pr.issue)base.forEach((s,i)=>{if(i&&s.n===1&&noCodeTurn(s.run,s.a,base.find((x,j)=>j>i&&x.run===s.run)?.a??Infinity,laps))s.cont=true;});
  return pr.issue?base:[...base,...pushRounds(pr,base)].sort((p,q)=>p.a-q.a);
 }
+// How many repair rounds the PR has had: a run carrying on the round before it is not one.
+const roundCount=starts=>starts.filter(s=>!s.cont).length;
 /* A round is one repair, its push and the checks on that push. A run whose progress lost the notes where its turns
    started still pushed once a round, so a push 15 minutes or more after the last, with no round start between them,
    opens its own round, from when the checks on the push before it finished. */
@@ -5129,7 +5136,7 @@ function jlTimeline(pr,run=null){
  // Start to finish: from the PR opening, or the Warp Speed run that opened it, to its landing. A landed PR shows all of it.
  const began=Math.min(Date.parse(pr.createdAt)||Infinity,starts[0]?.a??Infinity);
  const since=Math.min(Date.parse(d.since||0)||0,done&&Number.isFinite(began)?began:Infinity);
- const rounds=starts.map((s,i)=>({...s,no:i+1,to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
+ const rounds=starts.map((s,i)=>({...s,no:Math.max(1,roundCount(starts.slice(0,i+1))),to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
  const first=Math.min(...laps.map(l=>Date.parse(l.at)).filter(Number.isFinite),rounds[0]?.a??now);
  const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))];
  // A push made after the round's run had ended came from outside Warp Speed: it and its checks start a row of their own.
@@ -5231,9 +5238,9 @@ function jlTimeline(pr,run=null){
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
  // A push made outside Warp Speed after the latest round holds the head: the box says how its own checks stand, not the round.
- else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{no:starts.length,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
+ else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{no:roundCount(starts)||1,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}`:'Outside Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}${r.round.cont?', continued':''}`:'Outside Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
  // open PR; a landed one opens on its last two rounds.
  const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
@@ -5345,7 +5352,7 @@ function jlTimeline(pr,run=null){
   const roundAsked=r=>{const at=r.round?.a,p=(r.round?.run?.progress||[]).find(p=>Math.abs(Date.parse(p.at)-at)<2000&&/^Round \d+ of \d+: /.test(String(p.text||'')));return /\bFixing: (.+?)\.?$/.exec(String(p?.text||''))?.[1]||'';};
   const roundHead=(r,end)=>{const st=roundStatus(r,end),fails=roundFails(r),box=head(r)&&tlHeads.get(pr.id);if(st&&box?.outside)Object.assign(box,{kind:st[0],text:st[1]});const clear=roundClear(r,fails),fixed=r.round?roundAsked(r)||roundFixed(r):'',work=roundWork(r).replace(/^Did: /,''),repair=fixed||work;
    const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
-   return `<strong>${r.round?`Repair Round: ${r.round.no}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">Repair: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.advice&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: ${r.advice} minor</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
+   return `<strong>${r.round?`Repair Round: ${r.round.no}${r.round.cont?', continued':''}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">${r.round.cont?'Checks':'Repair'}: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.advice&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: ${r.advice} minor</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
    <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}">${roundHead(r,end)}</div>`;}).join('')}
@@ -5615,7 +5622,7 @@ function stationStatus(f){
    push history (the timeline loads that only for a PR it shows): running, interrupted, how its Goal ended, finished. */
 const tlHeads=new Map();
 function roundBox(pr){
- const starts=prStarts(pr),no=starts.length;if(!no)return null;
+ const starts=prStarts(pr);if(!starts.length)return null;const no=roundCount(starts)||1;
  const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text)return drawn;
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};

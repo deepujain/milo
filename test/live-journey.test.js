@@ -310,7 +310,8 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
   const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
-  const roundBox=new Function('prStarts','tlHeads','goalEndBox',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['done','Finished']);
+  const roundCount=new Function(/const roundCount=[^\n]*\n/.exec(app)[0]+';return roundCount;')();
+  const roundBox=new Function('prStarts','tlHeads','goalEndBox','roundCount',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['done','Finished'],roundCount);
   assert.equal(boxLabel(roundBox(pr)),'R104 Failed','without a drawn timeline the chip reads the last round');
   tlHeads.set('p',{no:104,outside:true,kind:'run',text:'Running'});
   assert.equal(boxLabel(roundBox(pr)),'Outside Running','the outside push holds the head, so R104 Failed is not claimed');
@@ -320,7 +321,7 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Warp Speed round newer than the push takes the chip back');
   tlHeads.set('p',{no:105,kind:'fail',text:'CI failed'});
   assert.equal(boxLabel(roundBox(pr)),'R105 CI failed');
-  assert.match(app,/else if\(!pr\.issue&&rows\.at\(-1\)\?\.outside\)tlHeads\.set\(pr\.id,\{no:starts\.length,outside:true,\.\.\.\(e=>\(\{kind:e\?\.kind\|\|'wait',text:e\?\.text\|\|'Pushed'\}\)\)\(endOf\(rows\.at\(-1\)\)\)\}\);/,'the timeline records the outside row\'s own end as the latest box');
+  assert.match(app,/else if\(!pr\.issue&&rows\.at\(-1\)\?\.outside\)tlHeads\.set\(pr\.id,\{no:roundCount\(starts\)\|\|1,outside:true,\.\.\.\(e=>\(\{kind:e\?\.kind\|\|'wait',text:e\?\.text\|\|'Pushed'\}\)\)\(endOf\(rows\.at\(-1\)\)\)\}\);/,'the timeline records the outside row\'s own end as the latest box');
   assert.match(app,/box=head\(r\)&&tlHeads\.get\(pr\.id\);if\(st&&box\?\.outside\)Object\.assign\(box,\{kind:st\[0\],text:st\[1\]\}\);/,'the chip takes the Rounds header\'s status, so the two cannot disagree');
   assert.match(app,/tone=e\.frame\.roundBox\?\.outside&&BOX_TONE\[e\.frame\.roundBox\.kind\]\|\|e\.frame\.tone/,'an Outside Running chip is not drawn red');
 });
