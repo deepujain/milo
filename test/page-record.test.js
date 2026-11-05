@@ -61,7 +61,7 @@ test('PR Journey films one landed PR with the fewest rounds, and plays its stati
   assert.deepEqual(stage.map(s=>s.waitWhile||null),[null,null,null,'#journey-live .jl-stage.replaying'],'the last one holds until the orb reaches where the PR stands');
   assert.match(APP,/r\.querySelector\('\.jl-stage'\)\.classList\.remove\('replaying','diff-on'\)/,'the replay ends by dropping replaying');
   assert.match(APP,/data-do="jlStationGo" data-station="\$\{i\}"/,'Issue is station 0 and replays from there');
-  assert.match(APP,/data-do="tlPlay" data-id="\$\{esc\(pr\.id\)\}"/);assert.match(APP,/ tlPlay:t=>jlTimelinePlay\(t\.dataset\.id\),/);
+  assert.match(APP,/data-do="tlPlay" data-id="\$\{esc\(pr\.id\)\}" hidden aria-hidden="true" tabindex="-1">/,'the replay is only for Record, so it never shows beside Clock and Rounds');assert.match(APP,/ tlPlay:t=>jlTimelinePlay\(t\.dataset\.id\),/);
   assert.match(APP,/data-do="frPlay" data-id="\$\{esc\(pr\.id\)\}"/);
   const body=APP.slice(APP.indexOf('async function journeyRecordPick(){'),APP.indexOf('import(\'orbit/record\')'));
   assert.match(body,/sort\(\(a,b\)=>done\(b\)-done\(a\)\|\|rounds\(a\)-rounds\(b\)/,'landed first, then the fewest repair rounds');

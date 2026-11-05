@@ -2256,6 +2256,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-game svg{width:12px;height:12px}
 .jl-tl-game:hover{color:var(--ink)}
 .jl-tl-game[aria-pressed="true"]{background:var(--amethyst,#7c6bd6);border-color:transparent;color:#fff}
+.jl-tl-game[hidden]{display:none}
 @media (pointer:coarse) and (hover:none){.jl-tl-game{display:none}}
 .tl-game{position:fixed;left:0;top:0;z-index:39;pointer-events:none;overflow:hidden}
 .tl-game[hidden],.tl-game-card[hidden]{display:none}
