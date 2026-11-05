@@ -101,10 +101,14 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
-// The Record style is playskin's Record: each page's script comes from page-scripts.js and its voice from the local one.
-// Loaded softly, so a checkout without npm install still opens, with Record off.
-let pageRecord=null;
-import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,show:()=>pageStyle()==='record',
+// Record is playskin's Record, an action and not a style, so it films the page in whichever style is on. Each page's
+// script comes from page-scripts.js and its voice from the local one. Loaded softly, so a checkout without npm
+// install still opens, with no Record button.
+let pageRecord=null,filming={available:false,busy:false,recording:false};
+const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record this page with its narration';
+ return `<button type="button" class="icon-button page-record${filming.busy?' busy':''}" data-do="pageRecord" data-record-hide data-shot-hide ${filming.available?'':'hidden'} aria-label="${say}" title="${say}">${icon('record')}</button>`;};
+import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:()=>PAGE_SCRIPTS[ui.page]||null,intro:INTRO,button:false,
+ onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
@@ -527,6 +531,7 @@ function shell(){
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-theme-toggle data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
+   ${recordButton()}
    <button type="button" class="icon-button style-toggle" id="style-toggle" data-do="style" aria-haspopup="menu" aria-controls="style-menu" aria-expanded="${styleMenu.isOpen()}" aria-label="${toggleLabel(pageStyle())}" title="Page style">${icon('type')}</button>
    ${musicButton(music,{still:reducedMotion()})}
    <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
@@ -6252,7 +6257,7 @@ function settingsPage(){
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
-   <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark. Record looks like Normal and adds a Record button to pages with a narration, which films the page while a voice explains it.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
+   <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark. Record is the round button beside T, not a style: on pages with a narration it films the page in whichever style is on while a voice explains it.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
     <label class="field-label" for="settings-worktrees">Worktree folder · all projects</label>
@@ -6819,6 +6824,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  theme:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'),
  themeChoice:t=>setTheme(t.dataset.value),
  style:()=>styleMenu.toggle(),
+ pageRecord:()=>pageRecord?.start(),
  styleChoice:t=>setStyle(t.dataset.value),
  music:()=>{if(music.waiting)music.gesture();else music.toggle();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},

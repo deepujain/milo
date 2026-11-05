@@ -1608,6 +1608,10 @@ body:has(.action-dock) #toast{bottom:96px}
    The T button's menu sits on <body> (style-menu.js places it under the button). It unfolds down from the T with a
    springy scale, and each choice drops in after the last. */
 .style-toggle[aria-expanded="true"]{background:var(--surface-3);color:var(--ink)}
+.page-record svg circle+circle{fill:#ef4444;stroke:none}
+.page-record.busy svg circle+circle{animation:page-record-pulse 1s ease-in-out infinite}
+@keyframes page-record-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.page-record.busy svg circle+circle{animation:none}}
 .style-menu{position:fixed;z-index:60;display:flex;flex-direction:column;gap:2px;width:208px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);transform-origin:var(--sm-origin,calc(100% - 18px)) 0}
 .style-menu[hidden]{display:none}
 .sm-item{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 10px 6px 6px;border:0;border-radius:10px;background:transparent;color:inherit;font-weight:600;font-size:14px;line-height:1.2;text-align:left}

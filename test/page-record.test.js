@@ -52,14 +52,18 @@ test('the page is called Performance, keeps its factory URL, and shows the setti
   assert.match(SERVER,/scorerNames:Object\.fromEntries\(Object\.entries\(SCORERS\)/,'scorers are named, not shown as ids');
 });
 
-test('the Record style is playskin Record from the playskin package, with the local voice',()=>{
-  assert.match(APP,/import\('playskin\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,show:\(\)=>pageStyle\(\)==='record'/);
+test('Record is a button beside T that films the page in any style, through playskin Record with the local voice',()=>{
+  assert.match(APP,/import\('playskin\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:\(\)=>PAGE_SCRIPTS\[ui\.page\]\|\|null,intro:INTRO,button:false,/);
+  assert.doesNotMatch(APP,/pageStyle\(\)==='record'/,'no style turns it on');
+  assert.match(APP,/\$\{recordButton\(\)\}\s*<button type="button" class="icon-button style-toggle"/,'the button sits beside T');
+  assert.match(APP,/data-do="pageRecord" data-record-hide data-shot-hide \$\{filming\.available\?'':'hidden'\}/,'it shows on pages with a narration and stays out of the video');
+  assert.match(APP,/pageRecord:\(\)=>pageRecord\?\.start\(\),/);
   assert.match(APP,/\}\)\.catch\(\(\)=>\{\}\);/,'a checkout without npm install still opens');
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
   assert.match(APP,/styleMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');
   const pkg=JSON.parse(read('package.json'));
-  assert.match(pkg.dependencies.playskin,/^github:deepujain\/playskin#[0-9a-f]{40}$/,'pinned to a playskin commit');
-  assert.match(read('package-lock.json'),/"resolved": "git\+https:\/\/github\.com\/deepujain\/playskin\.git#/,'fetched over HTTPS, so no SSH key is needed');
+  assert.match(pkg.dependencies.playskin,/^github:deepujain\/orbit#[0-9a-f]{40}$/,'pinned to a commit of the orbit repository');
+  assert.match(read('package-lock.json'),/"resolved": "git\+https:\/\/github\.com\/deepujain\/orbit\.git#/,'fetched over HTTPS, so no SSH key is needed');
   assert.ok(SERVER.includes(String.raw`const skin=/^\/playskin\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
   assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/playskin\/themes\/record\.css">/);
   assert.match(read('public/styles.css'),/--playskin-record-accent:var\(--accent\)/,'in Warp Speed colours');

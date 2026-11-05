@@ -1,20 +1,17 @@
-// The T button's page style menu: Normal, Crayon, Game or Record. The menu lives on <body>, outside #app, so the
+// The T button's page style menu: Normal, Crayon or Game. The menu lives on <body>, outside #app, so the
 // frequent app re-renders never close it or steal its focus; only the T button is re-rendered, and it reads isOpen().
 import {CRAYON_ICON} from 'playskin/crayon';
 // Halloween is out of season: its art stays, but it is not offered and a saved choice reads as Normal.
-// Record looks like Normal and adds a Record button to every page that has a narration script.
-export const STYLES=['normal','crayon','game','record'];
-export const STYLE_NAMES={normal:'Normal',crayon:'Crayon',game:'Kitty Cat',record:'Record'};
-export const LOOKS={record:'normal'};
-export const lookOf=style=>LOOKS[style]||style;
+// Record is not a style: it is the button beside T, and films the page in whichever style is on.
+export const STYLES=['normal','crayon','game'];
+export const STYLE_NAMES={normal:'Normal',crayon:'Crayon',game:'Kitty Cat'};
 
 const CHECK='<svg class="sm-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const ICONS={
  normal:'<span class="sm-icon is-normal" aria-hidden="true">Aa</span>',
  halloween:'<span class="sm-icon is-halloween" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.2 6.6c-.3-1.6.2-3 1.8-3.8" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="7.6" cy="14.2" rx="5.2" ry="6.6" fill="#ea580c"/><ellipse cx="16.4" cy="14.2" rx="5.2" ry="6.6" fill="#ea580c"/><ellipse cx="12" cy="14.2" rx="4.8" ry="7.1" fill="#f97316"/><path d="M7.6 12.6 9.6 10l1.3 2.6zM13.1 12.6 14.4 10l2 2.6z" fill="#1c1917"/><path d="M7.8 15.6c1.1 1.8 2.5 2.6 4.2 2.6s3.1-.8 4.2-2.6l-1.5.5-.8 1-.9-1-1 1-1-1-.9 1-.8-1z" fill="#1c1917"/></svg></span>',
  crayon:`<span class="sm-icon is-crayon" aria-hidden="true">${CRAYON_ICON}</span>`,
- game:'<span class="sm-icon is-game" aria-hidden="true">\u{1F43E}</span>',
- record:'<span class="sm-icon is-record" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.6" fill="#ef4444"/></svg></span>'
+ game:'<span class="sm-icon is-game" aria-hidden="true">\u{1F43E}</span>'
 };
 
 export const normalizeStyle=value=>STYLES.includes(value)?value:'normal';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {BED,CUES,PHRASES,LOOPS,MUSIC_KEY,MUSIC_STYLES,loopFor,savedMusic,compileLoop,createMusic,pageMusic,sharedContext,musicButton,musicState} from '../public/music.js';
-import {STYLES,lookOf} from '../public/style-menu.js';
+import {STYLES} from '../public/style-menu.js';
 
 function memory(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),map:m};}
 
@@ -24,9 +24,9 @@ const noTimers={setTimeout:()=>1,clearTimeout(){}};
 const settle=async()=>{await Promise.resolve();await Promise.resolve();};
 
 test('each page style has its own loop, Record plays its look\'s, and an unknown style plays Normal',()=>{
-  for(const s of STYLES.map(lookOf))assert.ok(MUSIC_STYLES.includes(s),`a loop for ${s}`);
+  for(const s of STYLES)assert.ok(MUSIC_STYLES.includes(s),`a loop for ${s}`);
   assert.ok(MUSIC_STYLES.includes('halloween'),'Halloween keeps its loop for next season');
-  for(const s of STYLES)assert.equal(loopFor(s),lookOf(s));
+  for(const s of STYLES)assert.equal(loopFor(s),s);
   assert.equal(loopFor('classic'),'normal');assert.equal(loopFor(undefined),'normal');
   const voices=name=>new Set(LOOPS[name].tracks.map(t=>t.voice));
   assert.ok(voices('halloween').has('harpsi')&&voices('halloween').has('theremin'),'a spooky harpsichord with a theremin');

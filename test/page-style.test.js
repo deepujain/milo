@@ -75,18 +75,18 @@ test('Crayon is paper in light and a chalkboard in dark, and persists like the o
   assert.deepEqual(next.writes,[]);
 });
 
-test('Record keeps Normal\'s palette and persists like the others',()=>{
-  const b=boot({'warpspeed-theme':'dark'});
-  assert.equal(b.api.set('record'),'record');
-  assert.equal(b.root.dataset.style,'record');
-  assert.equal(b.meta.content,'#0b0d14','the same window colour as Normal');
-  assert.equal(boot(b.stored()).api.get(),'record');
+test('Record is a button, not a style: a saved Record style reads, and is saved again, as Normal',()=>{
+  const b=boot({'warpspeed-style':'record','warpspeed-theme':'dark'});
+  assert.equal(b.api.get(),'normal');
+  assert.equal(b.root.dataset.style,undefined);
+  assert.equal(b.store.get('warpspeed-style'),'normal');
+  assert.equal(b.api.set('record'),'normal','it cannot be chosen as a style');
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/data-style="record"/,'no rule changes the look');
 });
 
-test('the menu offers Normal, Crayon, Game and Record as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','crayon','game','record'],'Halloween is out of season');
+test('the menu offers Normal, Crayon and Game as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','crayon','game'],'Halloween is out of season, and Record is a button');
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
@@ -99,7 +99,7 @@ test('the menu offers Normal, Crayon, Game and Record as radio items with only t
   assert.match(menuMarkup('normal'),/sm-icon is-crayon/);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-halloween/,'Halloween is not offered');
   assert.match(menuMarkup('normal'),/sm-icon is-game/);
-  assert.match(menuMarkup('normal'),/sm-icon is-record/);
+  assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-record/,'Record is not a style');
   assert.doesNotMatch(menuMarkup('crayon'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
 });

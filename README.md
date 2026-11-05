@@ -155,7 +155,7 @@ npm start
 ```
 
 Open [localhost:4317](http://localhost:4317). There is no build step. The one
-dependency is [playskin](https://github.com/deepujain/playskin), the page
+dependency is playskin from [orbit](https://github.com/deepujain/orbit), the page
 skins, pinned to a commit; without it Warp Speed still runs with the skins off.
 
 A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
