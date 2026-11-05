@@ -128,11 +128,11 @@ export function maintainerAsk(pr,now=Date.now()){
  const ask=(kind,title,text)=>({key:`${kind}:${head}`,title,text});
  let out=null;
  const agent=currentAgentNext(pr);
- if(agent?.next==='comment'&&agent.comment)out={key:`agent:${head}`,title:agentStep.owner==='Reviewer / maintainer'?'Ask a reviewer':'Ask a maintainer',text:agent.comment};
- else if(next.label==='Add required labels'){const checks=failingNames(pr);out=ask('labels','Ask a maintainer to add the required labels',`Could a maintainer add the required labels to this PR? ${checks.length===1?`${checks[0]} is the only failing check`:`${checks.join(' and ')} are the only failing checks`}, and adding labels needs triage access.`);}
- else if(next.label==='Approve CI workflows')out=ask('ci-approval','Ask a maintainer to approve CI',`Could a maintainer approve the CI workflows for the latest commit? They are waiting on approval before the checks can run.`);
+ if(agent?.next==='comment'&&agent.comment)out={key:`agent:${head}`,title:agentStep.owner==='Reviewer / maintainer'?'Ask a reviewer':'Ask for a decision',text:agent.comment};
+ else if(next.label==='Add required labels'){const checks=failingNames(pr);out=ask('labels','Ask for the required labels',`Could someone with triage access add the required labels to this PR? ${checks.length===1?`${checks[0]} is the only failing check`:`${checks.join(' and ')} are the only failing checks`}, since adding labels needs that access.`);}
+ else if(next.label==='Approve CI workflows')out=ask('ci-approval','Ask for CI approval',`Could someone with write access approve the CI workflows for the latest commit? They are waiting on approval before the checks can run.`);
  else if(next.label.startsWith('Fixes pushed'))out=ask('rereview','Ask for a re-review',`${changers.length?`${changers.join(' ')} `:''}I pushed fixes for the requested changes. Could you take another look when you have a chance?`);
- else if(['Await required review','Await a reviewer'].includes(next.label)&&!pr.isDraft&&now-(Date.parse(pr.updatedAt||'')||now)>=ASK_QUIET)out=ask('review','Ask for a review',`${users.length?`${users.join(' ')} `:''}${prSignals(pr).ci.label==='Passed'?'Checks are green on the latest commit. ':''}Could ${users.length?'you':'a maintainer'} review this when you have a chance?`);
+ else if(['Await required review','Await a reviewer'].includes(next.label)&&!pr.isDraft&&now-(Date.parse(pr.updatedAt||'')||now)>=ASK_QUIET)out=ask('review','Ask for a review',`${users.length?`${users.join(' ')} `:''}${prSignals(pr).ci.label==='Passed'?'Checks are green on the latest commit. ':''}Could ${users.length?'you':'someone'} review this when you have a chance?`);
  if(!out||pr.asks?.[out.key])return null;
  return out;
 }

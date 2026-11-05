@@ -2922,6 +2922,8 @@ function handoffComment(pr,x,{focus=''}={}){
 const PUSHING=['repair','goal','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
  if(pr.state!=='OPEN')return null;
+ // Ready for human review on its latest commit, it waits on reviewers, and runs that push nothing are expected.
+ if(pr.readiness?.state==='handoff'&&pr.readiness.head===pr.headRefOid)return null;
  const still=noProgressRuns(pr);
  if(still>=3)return `No progress across the last ${still} Reload and Repair runs: same commit, nothing pushed.`;
  const runs=state.runs.filter(r=>((r.prIds||[]).includes(pr.id)||r.prResults?.some(x=>x.prId===pr.id))&&PUSHING.includes(r.action)&&r.status!=='running'&&!r.intent);
@@ -4828,7 +4830,8 @@ function tlSyncStations(id,data){
 // The push history is read again when the head moves, a check on it settles or fails, or an agent starts a round, so a
 // round never starts on a failure the timeline does not show yet.
 const lapsKey=pr=>{const c=pr.statusCheckRollup||[],done=c.filter(x=>x.status==='COMPLETED'||x.state&&x.state!=='PENDING').length,bad=c.filter(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||'')).length;
- return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}`;};
+ const threads=pr.readinessFacts?.threads;
+ return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}:${threads?`${threads.unresolved}/${threads.rabbit}`:''}`;};
 /* Below the timeline: each repair round's failures (failed checks, CodeRabbit and the review gate), new, caused by the
    last fix, or back from an earlier round. Play steps through the rounds in place, so it shows whether repairs converge. */
 const findingsCache=new Map(),FR_STEP=1400;
@@ -5038,7 +5041,7 @@ function goalEndBox(end){
  if(end.kind==='blocked'&&/^Waiting for .+ for more than /.test(end.reason||''))return ['wait','Wait timed out'];
  return ['fail','Failed'];
 }
-const STOP_OWNER={you:'Next: you',maintainer:'Next: a maintainer',reviewer:'Next: a reviewer'};
+const STOP_OWNER={you:'Next: you',maintainer:'Next: someone else',reviewer:'Next: a reviewer'};
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
 // Self-improve and its apply runs study a landed PR and change Warp Speed, not the PR, so they are not its rounds.
@@ -5236,9 +5239,9 @@ function jlTimeline(pr,run=null){
  const rowCls=r=>[head(r)&&'head',r.round&&rows[rows.indexOf(r)-1]?.round?.run===r.round.run&&'cont',!r.round&&!r.self&&'pre',r.self&&'self'].filter(Boolean).join(' ');
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
- if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
+ if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{key:lapsCache.get(pr.id)?.head,no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
  // A push made outside Warp Speed after the latest round holds the head: the box says how its own checks stand, not the round.
- else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{no:roundCount(starts)||1,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
+ else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{key:lapsCache.get(pr.id)?.head,no:roundCount(starts)||1,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
  const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}${r.round.cont?', continued':''}`:'Outside Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
@@ -5623,7 +5626,7 @@ function stationStatus(f){
 const tlHeads=new Map();
 function roundBox(pr){
  const starts=prStarts(pr);if(!starts.length)return null;const no=roundCount(starts)||1;
- const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text)return drawn;
+ const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text&&drawn.key===lapsKey(pr))return drawn;
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};
  if(run.status==='stopped')return {no,kind:'interrupt',text:'Interrupted'};
