@@ -4881,30 +4881,7 @@ function roundFindingsStrip(pr){
   <div class="fr-detail">${frDetail(pr,rs[at])}</div>
  </div>`;
 }
-/* What the PR's repair rounds cost, from each run's own session log: the total, the average round and the costliest
-   rounds, so a round that was not worth its price shows up next to the failures it chased. */
-const costCache=new Map();
-function costFor(pr){
- const c=costCache.get(pr.id),key=lapsKey(pr);
- if(!c?.loading&&(!c||c.head!==key||Date.now()-c.at>120000)){
-  costCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/cost`).then(data=>{costCache.set(pr.id,{data,head:key,at:Date.now()});render();},()=>costCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
- }
- return c?.data||null;
-}
 const usd=v=>v==null?'unpriced':`$${v<10?v.toFixed(2):Math.round(v)}`;
-const mtok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n);
-function costStrip(pr){
- const d=costFor(pr);if(!d?.runs?.length)return '';
- const rounds=d.runs.filter(r=>r.measured).flatMap(r=>r.rounds.map(x=>({...x,run:r.run}))).filter(x=>x.tokens.input||x.tokens.output);
- const top=[...rounds].sort((a,b)=>(b.usd??0)-(a.usd??0)).slice(0,3);
- const estimate=d.runs.some(r=>r.measured&&r.estimate);
- return `<div class="cost-strip">
-  <header class="fr-head"><strong>${icon('clock')}Cost of this PR</strong><small class="fr-sources">${estimate?'Estimated from the Settings price table':'From the Settings price table'}${d.unmeasured?` · ${plural(d.unmeasured,'run')} not measured`:''}</small></header>
-  <p class="cost-sum"><b>${esc(usd(d.usd))}</b> across ${plural(d.runs.length,'run')} and ${plural(d.agentRounds,'repair round')}${d.perRound!=null?`, about ${esc(usd(d.perRound))} a round`:''} · ${esc(mtok(d.tokens.input))} input (${esc(mtok(d.tokens.cached))} cached), ${esc(mtok(d.tokens.output))} output</p>
-  ${top.length?`<ul class="cost-top">${top.map(x=>`<li><b>${esc(usd(x.usd))}</b> round ${x.round}${x.head?` on <code>${esc(x.head.slice(0,7))}</code>`:''}: ${esc(x.signature.slice(0,110)||'agent turn')}</li>`).join('')}</ul>`:''}
- </div>`;
-}
 function frShow(id,i,ahead=false){
  const box=[...document.querySelectorAll('.fr[data-fr]')].find(el=>el.dataset.fr===id),r=findingsCache.get(id)?.data?.rounds?.[i];if(!box||!r)return;
  box.querySelectorAll('.fr-col').forEach((c,j)=>{c.classList.toggle('on',j===i);c.classList.toggle('ahead',ahead&&j>i);});
@@ -5414,7 +5391,6 @@ function jlTimeline(pr,run=null){
    </div></div>
   </div>`}
   ${pr.issue?'':roundFindingsStrip(pr)}
-  ${pr.issue?'':costStrip(pr)}
  </section>`;
 }
 function jlLapsFact(pr,round=false){

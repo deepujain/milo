@@ -18,7 +18,8 @@ test('each push\'s findings are new, on text the push before added, or back from
 
 test('the timeline shows the findings strip with a play control, and the server serves it', () => {
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(app,/\$\{pr\.issue\?'':roundFindingsStrip\(pr\)\}\n  \$\{pr\.issue\?'':costStrip\(pr\)\}\n <\/section>/);
+ assert.match(app,/\$\{pr\.issue\?'':roundFindingsStrip\(pr\)\}\n <\/section>/);
+ assert.doesNotMatch(app,/costStrip|Cost of this PR/,'the journey shows no cost section');
  assert.match(app,/data-do="frPlay"/);
  assert.match(server,/\/\^\\\/api\\\/prs\\\/\(\[\\w-\]\+\)\\\/findings\$\//);
 });

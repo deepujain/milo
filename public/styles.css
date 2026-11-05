@@ -2499,11 +2499,6 @@ html.home-filming main.page-projects{zoom:var(--home-fit,1)}
 .fr-key span::before{content:"";width:9px;height:9px;border-radius:3px;background:currentColor}
 .fr .k-new{color:var(--ruby)}.fr .k-last{color:var(--amethyst)}.fr .k-again{color:var(--topaz)}
 .fr-trend{margin:8px 0 0;font-size:12px;color:var(--muted)}
-.cost-strip{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
-.cost-sum{margin:8px 0 0;font-size:12px;color:var(--muted)}
-.cost-sum b{font-size:14px;color:var(--text)}
-.cost-top{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
-.cost-top b{color:var(--text)}
 .fx-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 16px}
 .fx-grid.is-three{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:1240px){.fx-grid,.fx-grid.is-three{grid-template-columns:repeat(2,minmax(0,1fr))}}
