@@ -175,14 +175,16 @@ test('treat boxes: bumped from below they give a coin or the power-up for the ca
  assert.equal(bumpBox(p,boxes,y0),b,'the head bumps its underside');assert.equal(p.vy,0,'the jump stops');
  assert.deepEqual(openBox(b,'small'),{kind:'coin'});assert.equal(openBox(b,'small'),null,'a used box gives nothing');
  assert.equal(bumpBox({x:b.x,y:b.y+CAT_H-12,vx:0,vy:300},boxes,b.y+CAT_H-20),null,'falling past it is no bump');
- const pw=boxes.find(x=>x.kind==='power');assert.equal(openBox({...pw,used:false},'small').kind,'catnip');assert.equal(openBox({...pw,used:false},'big').kind,'laser');
+ const pw=boxes.find(x=>x.kind==='power');assert.equal(openBox({...pw,used:false},'small').kind,'laser','a power box gives the laser pointer even to a small cat');assert.equal(openBox({...pw,used:false},'big').kind,'laser');
  assert.equal(standingOn(boxes.map(x=>x.surf),b.x,b.top,3)?.box,true,'it can be stood on');
  const again=keepBoxes(placeBoxes(c),boxes);assert.equal(again.find(x=>x.id===b.id).used,true,'a re-read course keeps used boxes used');
 });
 
-test('power-ups: catnip makes the cat big, a laser lets it shoot, a hit shrinks it before it costs a life', ()=>{
+test('power-ups: a laser lets the cat shoot, a hit takes the laser and then the size before it costs a life', ()=>{
  assert.equal(powerAfter('small','catnip'),'big');assert.equal(powerAfter('big','laser'),'laser');assert.equal(powerAfter('laser','catnip'),'laser');assert.equal(powerAfter('big','fish'),'big');
- assert.equal(hurtPower('laser'),'small');assert.equal(hurtPower('big'),'small');assert.equal(hurtPower('small'),null);
+ assert.equal(hurtPower('laser'),'big','a hit only takes the laser');
+ const bars=Array.from({length:9},(_,i)=>({l:100+i*260,r:320+i*260,y:200,tone:'pass',kind:'ci'})),c=buildCourse(bars,{width:2700,height:320,inset:0}),flags=placeFlags(c),lasers=arenaPower(c).filter(x=>x.id.startsWith('pow:flag:'));
+ assert.equal(lasers.length,flags.length,'a laser pointer waits at every checkpoint flag');assert.ok(lasers.every((l,i)=>l.kind==='laser'&&l.y===flags[i].y&&l.x>flags[i].x&&l.x<flags[i].bar.r),'on the flag bar, just past the pole');assert.equal(hurtPower('big'),'small');assert.equal(hurtPower('small'),null);
  const p={x:100,y:200},items=[{id:'pow:1',kind:'catnip',x:110,y:190,alive:true}];assert.equal(grabPower(p,items),items[0]);assert.equal(grabPower({x:300,y:200},items),null);
  const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.match(cat,/keys\.fire&&shoot&&g\.power==='laser'/,'shooting takes the laser pointer');
@@ -209,7 +211,7 @@ test('stomps in a row score more each time and end in a life; coins and the cloc
 });
 
 test('the Merge Kraken can always be beaten: a laser waits on its bar, and up close it sinks onto the bar to be stomped', ()=>{
- const c=course(segs),[laser]=arenaPower(c);assert.equal(laser.kind,'laser');assert.equal(laser.y,c.goal.y,'on its bar');assert.ok(laser.x<c.end-40,'at the start of the bar, before the bowl');
+ const c=course(segs),laser=arenaPower(c).find(x=>x.id==='pow:arena');assert.equal(laser.kind,'laser');assert.equal(laser.y,c.goal.y,'on its bar');assert.ok(laser.x<c.end-40,'at the start of the bar, before the bowl');
  const d=placeFoes(c,{boss:{name:'CI',titles:['a','b']}}).find(f=>f.kind==='king'),cat={x:d.x-120,y:c.goal.y,vx:0,vy:0},foes=[d];
  let low=0,lowest=-Infinity,firedLow=false;for(let i=0;i<400;i++){const n=foes.length;stepFoes(foes,.02,cat);if(d.low){low++;lowest=Math.max(lowest,d.y);if(foes.length>n)firedLow=true;}}
  assert.ok(low>0,'it sinks');assert.ok(lowest>c.goal.y-3,'right onto its bar');assert.equal(firedLow,false,'and holds its fire meanwhile');

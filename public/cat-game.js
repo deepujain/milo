@@ -274,12 +274,12 @@ export function stepShots(shots,dt,foes){
 
 /* The rest of the platformer rules, with this game's own cast. Treat boxes float over the longer bars on the route, a
    jump's height up: bump one from below and it gives a coin, or on every BOX_POWER'th box and the last box before the
-   Merge Kraken a power-up, which is catnip when the cat is small (it grows big, and a hit then shrinks it instead of
-   costing a life) and a laser pointer when it is already big (it can shoot). On a long course one box holds a golden
+   Merge Kraken a laser pointer: the cat grows big and can shoot, a hit takes the laser and leaves it big, and a second
+   hit shrinks it instead of costing a life. A laser pointer also waits at each checkpoint flag. On a long course one box holds a golden
    fish: STAR s of being untouchable, knocking out whatever it runs into. Boxes are solid on top. Every COINS_LIFE
    coins give a life back; stomps in a row before touching down score more each time, the last ones a life; and
    each stage runs on a clock. */
-export const BOX_TOP=40,BOX=20,BOX_UP=CAT_H+28,BOX_MIN_W=110,BOX_EVERY=2,BOX_POWER=3,FISH_PATH=8,STAR=8,COINS_LIFE=25,CHAIN=[20,40,80,100,160,200,400,800];
+export const BOX_TOP=40,BOX=20,BOX_UP=CAT_H+28,BOX_MIN_W=110,BOX_EVERY=2,BOX_POWER=2,FISH_PATH=8,STAR=8,COINS_LIFE=25,CHAIN=[20,40,80,100,160,200,400,800];
 export function placeBoxes(c){
  const out=[],path=c.path.filter(b=>b!==c.goal),near=c.path.at(-2),ok=b=>{const x=(b.l+b.r)/2,top=b.y-BOX_UP-BOX;
   return b.r-b.l>=BOX_MIN_W&&top>=BOX_TOP&&!c.bars.some(o=>o!==b&&o.l<x+BOX/2+CAT_W&&o.r>x-BOX/2-CAT_W&&o.y<b.y&&o.y>top-CAT_H*1.5);};
@@ -289,8 +289,10 @@ export function placeBoxes(c){
   out.push({id,x,y:bottom,top:bottom-BOX,bar:b,kind:b===fish?'fish':b===near||i%BOX_POWER===BOX_POWER-1?'power':'coin',used:false,surf:{l:x-BOX/2,r:x+BOX/2,y:bottom-BOX,key:id,box:true}});});
  return out;
 }
-// A laser pointer that always waits at the start of the Merge Kraken's bar, so the fight can always be won.
-export const arenaPower=c=>c.goal&&c.path.length>1?[{id:'pow:arena',kind:'laser',x:c.goal.l+24,y:c.goal.y,alive:true}]:[];
+// A laser pointer at each checkpoint flag, so a cat that lost it can get it back, and one that always waits at the start
+// of the Merge Kraken's bar, so the fight can always be won.
+export const arenaPower=c=>[...placeFlags(c).map(f=>({id:`pow:${f.id}`,kind:'laser',x:f.x+28,y:f.y,alive:true})),
+ ...(c.goal&&c.path.length>1?[{id:'pow:arena',kind:'laser',x:c.goal.l+24,y:c.goal.y,alive:true}]:[])];
 // The boxes for a course read again as the live timeline grows, keeping the ones already bumped.
 export const keepBoxes=(next,prev=[])=>{const used=new Set(prev.filter(b=>b.used).map(b=>b.id));for(const b of next)b.used=used.has(b.id);return next;};
 // The box the cat's head bumps this step (y0: where its feet were before the step): rising into its underside from
@@ -300,15 +302,15 @@ export function bumpBox(p,boxes,y0){
  const b=boxes.find(b=>head<=b.y&&was>=b.y-2&&Math.abs(p.x-b.x)<BOX/2+CAT_W*.22);if(!b)return null;
  p.y=b.y+CAT_H;p.vy=0;p.cut=true;return b;
 }
-// What a bumped box gives: a coin, or the power-up for how big the cat is, or the fish. The box is used up.
-export function openBox(b,power){if(b.used)return null;b.used=true;
+// What a bumped box gives: a coin, a laser pointer or the fish. The box is used up.
+export function openBox(b){if(b.used)return null;b.used=true;
  if(b.kind==='coin')return {kind:'coin'};
- return {id:`pow:${b.id}`,kind:b.kind==='fish'?'fish':power==='small'?'catnip':'laser',x:b.x,y:b.top,alive:true};}
+ return {id:`pow:${b.id}`,kind:b.kind==='fish'?'fish':'laser',x:b.x,y:b.top,alive:true};}
 // A power-up the cat touches; what it then is. A fish leaves its size as it is.
 export const grabPower=(p,items)=>items.find(i=>i.alive&&Math.abs(i.x-p.x)<CAT_W/2&&i.y>p.y-CAT_H-10&&i.y<p.y+8)||null;
 export const powerAfter=(power,item)=>item==='catnip'?(power==='small'?'big':power):item==='laser'?'laser':power;
-// A hit: a big or laser cat shrinks and keeps its life, a small one loses it.
-export const hurtPower=power=>power==='small'?null:'small';
+// A hit: a laser cat loses the laser and stays big, a big one shrinks, and both keep their life; a small one loses it.
+export const hurtPower=power=>power==='laser'?'big':power==='big'?'small':null;
 // The points for the n-th stomp in a row, and whether it is worth a life instead.
 export const chainPoints=n=>n<CHAIN.length?{points:CHAIN[n],life:false}:{points:0,life:true};
 // The stage's clock: longer courses get longer, between STAGE_MIN and STAGE_MAX s.
