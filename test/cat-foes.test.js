@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CAT_W,CAT_H,standingOn} from 'playskin/whiskers/physics';
+import {CAT_W,CAT_H,standingOn} from 'orbit/whiskers/physics';
 import {buildCourse,cleared,placeFoes,stepFoes,touchFoes,stomp,bossLeft,placePickups,placeFood,shoot,stepShots,pickWords,goonName,placeFlags,flagReached,keepFoes,placeHazards,mouth,arenaPower,placeBoxes,keepBoxes,bumpBox,openBox,grabPower,powerAfter,hurtPower,chainPoints,kick,stageTime,CHAIN,STAGE_MIN,STAGE_MAX,SHELL_SPEED,HAZARD,MAX_HAZ,BOSS_MIN,BOSS_MAX,FOE_H,FOOD_MAX,GOLD_MAX} from '../public/cat-game.js';
 
 const segs=[{l:100,r:220,y:111,kind:'agent'},{l:260,r:380,y:111,tone:'fail',kind:'ci'},{l:420,r:560,y:83,tone:'fail',kind:'advisor'},{l:600,r:700,y:83,tone:'fail',kind:'rabbit'},{l:740,r:900,y:111,tone:'pass',kind:'agent'}];
@@ -107,7 +107,7 @@ test('the bowl does not count while the king lives, and a stomped king is safe f
 });
 
 test('the game reads each bar\'s kind and asks Warp Speed for the king from the last round\'s findings', ()=>{
- const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(cat,/kind:\(e\.className\.match\(\/\\bk-\(\\w\+\)\/\)\|\|\[\]\)\[1\]\|\|''/);
  assert.match(cat,/const foes=placeFoes\?placeFoes\(rc\.course,\{boss:boss\(tl\.dataset\.tlId\)\}\):\[\];/);
  assert.match(cat,/food:foodOf\(rc\.course,foes\)/);assert.match(cat,/x:'fire',X:'fire'/);assert.match(cat,/g\.balls\.push\(shoot\(g\.p,\+\+g\.thrown\)\)/);
@@ -122,7 +122,7 @@ test('checkpoint flags a third and two thirds along and before the king; out of 
  assert.deepEqual(placeFlags(course(bars.slice(0,3)),[]),[],'a short course has none');
  const seen=new Set(),on={ground:c.path[3],x:flags[0].x+2};assert.equal(flagReached(on,flags,seen),flags[0]);seen.add(flags[0].id);assert.equal(flagReached(on,flags,seen),null,'each flag counts once');
  assert.equal(flagReached({ground:c.path[3],x:flags[0].x-30},flags,new Set()),null,'not before the pole');
- const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
+ const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.match(cat,/else if\(k==='over'\)continueGame\(\);/);assert.match(cat,/function continueGame\(\)\{const at=g\.check\|\|\{\.\.\.g\.course\.start,score:g\.base\};\n  Object\.assign\(g,\{lives:LIVES,/);
 });
 
@@ -132,7 +132,7 @@ test('as the live timeline grows the king moves with the bowl, keeping its lives
  const grown=course([...segs,{l:950,r:1150,y:111,tone:'pass',kind:'agent'}]),after=keepFoes(placeFoes(grown,{boss}),before),d2=after.find(f=>f.kind==='king');
  assert.equal(d2.bar.key,grown.goal.key,'over the new bowl');assert.ok(d2.home>d.home);assert.equal(d2.hp,1);
  assert.equal(after.find(f=>f.kind==='glitch').alive,false);assert.ok(after.some(f=>f.id==='fire:1'));
- assert.match(readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
+ assert.match(readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8'),/g\.foes=keepFoes\(placeFoes\(r\.course,\{boss:boss\(g\.id\)\}\),g\.foes\)/);
 });
 
 test('long waits are not empty running: long passed bars get obstacles themed by what they were, spread over the course', ()=>{
@@ -161,7 +161,7 @@ test('every fireball leaves the Merge Kraken\'s mouth, aimed at the cat; nothing
   const t=(at.x-cat.x)/Math.abs(fire[0].vx),mid=fire[Math.floor(fire.length/2)];assert.ok(Math.abs(at.y+mid.vy*t-(cat.y-CAT_H*.5))<2,'aimed at the cat');}
  const far=[king()];for(let i=0;i<60;i++)stepFoes(far,.1,{x:far[0].x-2000,y:111,vx:0,vy:0},{view:900});
  assert.equal(far.length,1,'past a view\'s width it holds its fire');
- const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
+ const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.doesNotMatch(cat,/fireWord|tl-foe roll goon[^\n]*<small>/,'no words over goons or fireballs');
  assert.doesNotMatch(cat,/foe\.title/,'a fireball that hits the cat never shows its finding text, which can be raw markup or a link');
 });
@@ -184,7 +184,7 @@ test('power-ups: catnip makes the cat big, a laser lets it shoot, a hit shrinks 
  assert.equal(powerAfter('small','catnip'),'big');assert.equal(powerAfter('big','laser'),'laser');assert.equal(powerAfter('laser','catnip'),'laser');assert.equal(powerAfter('big','fish'),'big');
  assert.equal(hurtPower('laser'),'small');assert.equal(hurtPower('big'),'small');assert.equal(hurtPower('small'),null);
  const p={x:100,y:200},items=[{id:'pow:1',kind:'catnip',x:110,y:190,alive:true}];assert.equal(grabPower(p,items),items[0]);assert.equal(grabPower({x:300,y:200},items),null);
- const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
+ const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.match(cat,/keys\.fire&&shoot&&g\.power==='laser'/,'shooting takes the laser pointer');
 });
 
@@ -201,7 +201,7 @@ test('a stomped dillo is a shell: kicked it slides, bowls over what is on its ba
 test('stomps in a row score more each time and end in a life; coins and the clock follow the platformer rules', ()=>{
  const pts=Array.from({length:CHAIN.length},(_,i)=>chainPoints(i).points);assert.deepEqual(pts,[...pts].sort((a,b)=>a-b),'rising');assert.equal(chainPoints(CHAIN.length).life,true);
  assert.equal(stageTime({width:10}),STAGE_MIN);assert.equal(stageTime({width:1e7}),STAGE_MAX);
- const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
+ const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.match(cat,/if\(g\.p\.ground\|\|g\.p\.rope\)g\.chain=0/,'touching down ends the run of stomps');
  assert.match(cat,/Math\.floor\(g\.coins\/COINS_LIFE\)>Math\.floor\(was\/COINS_LIFE\)/,'every COINS_LIFE coins a life');
  assert.match(cat,/if\(g\.timeLeft<=0\)\{caption\('Time up!',1400\);loseLife\(\);\}/,'out of time costs a life');
@@ -215,7 +215,7 @@ test('the Merge Kraken can always be beaten: a laser waits on its bar, and up cl
  assert.ok(low>0,'it sinks');assert.ok(lowest>c.goal.y-3,'right onto its bar');assert.equal(firedLow,false,'and holds its fire meanwhile');
  d.low=true;d.y=c.goal.y;const top={x:d.x,y:d.y-FOE_H.king+6,vx:0,vy:300};assert.equal(touchFoes(top,[d])?.hit,'stomp','a jump lands on it');
  const far=placeFoes(c,{boss:{name:'CI',titles:['a']}}).find(f=>f.kind==='king');for(let i=0;i<400;i++)stepFoes([far],.02,{...cat,x:far.x-2000});assert.equal(far.low,false,'far away it never sinks');
- const cat2=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
+ const cat2=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
  assert.match(cat2,/pows:arenaPower\?arenaPower\(rc\.course\):\[\]/,'every stage starts with that laser');
  assert.doesNotMatch(cat2,/\\u\{1F41B\}|\\u\{1F987\}|\\u\{1F980\}|\\u\{1F407\}/,'no worm, bat, crab or rabbit emoji: the cast is drawn');
 });

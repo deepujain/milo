@@ -1,5 +1,5 @@
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
-// Styles: Normal (the default, no data-style), Crayon (also data-playskin="crayon", for playskin's theme) and Game. Retired values saved under the same key
+// Styles: Normal (the default, no data-style), Crayon (also data-orbit="crayon", for orbit's theme) and Game. Retired values saved under the same key
 // ("varsity", "classic", "halloween" out of season, "record" now that Record is a button, the old on and off toggle) are read, and saved again, as "normal".
 // Settings saved under the name from before the rename (kokoro-*, kokoro.*) move to warpspeed-*, warpspeed.* first.
 (() => {
@@ -24,8 +24,8 @@
   const apply = style => {
     if (style === 'normal') delete root.dataset.style;
     else root.dataset.style = style;
-    if (style === 'crayon') root.dataset.playskin = 'crayon';
-    else delete root.dataset.playskin;
+    if (style === 'crayon') root.dataset.orbit = 'crayon';
+    else delete root.dataset.orbit;
     paintMeta();
     return style;
   };

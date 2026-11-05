@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {restoreOf} from 'playskin/record';
+import {restoreOf} from 'orbit/record';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords,overviewScript,navTo} from '../public/page-scripts.js';
 import {RECORD_CHOICES,recordMenuMarkup} from '../public/record-menu.js';
 import {cleanLine} from '../lib/cat-speech.js';
@@ -73,7 +73,7 @@ test('the overview walks every page once, then goes back to the page it started 
 });
 
 test('Record is a button beside T that asks what to film: this page or the whole product, in any style',()=>{
-  assert.match(APP,/import\('playskin\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
+  assert.match(APP,/import\('orbit\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
   assert.match(APP,/const recordScript=\(\)=>recordWhat==='overview'\?overviewScript\(ui\.page\):PAGE_SCRIPTS\[ui\.page\]\|\|null;/);
   assert.match(APP,/onPick:what=>\{recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
   assert.doesNotMatch(APP,/pageStyle\(\)==='record'/,'no style turns it on');
@@ -89,11 +89,11 @@ test('Record is a button beside T that asks what to film: this page or the whole
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
   assert.match(APP,/styleMenu\.mounted\(\);recordMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');
   const pkg=JSON.parse(read('package.json'));
-  assert.match(pkg.dependencies.playskin,/^github:deepujain\/orbit#[0-9a-f]{40}$/,'pinned to a commit of the orbit repository');
+  assert.match(pkg.dependencies.orbit,/^github:deepujain\/orbit#[0-9a-f]{40}$/,'pinned to a commit of the orbit repository');
   assert.match(read('package-lock.json'),/"resolved": "git\+https:\/\/github\.com\/deepujain\/orbit\.git#/,'fetched over HTTPS, so no SSH key is needed');
-  assert.ok(SERVER.includes(String.raw`const skin=/^\/playskin\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
-  assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/playskin\/themes\/record\.css">/);
-  assert.match(read('public/styles.css'),/--playskin-record-accent:var\(--accent\)/,'in Warp Speed colours');
+  assert.ok(SERVER.includes(String.raw`const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
+  assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/orbit\/themes\/record\.css">/);
+  assert.match(read('public/styles.css'),/--orbit-record-accent:var\(--accent\)/,'in Warp Speed colours');
   assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
 
@@ -102,7 +102,7 @@ test('Performance charts build in on every view: when shown, again after leaving
   assert.match(mount,/intersectionRatio>=\.15&&x\.target\.classList\.contains\('fx-wait'\)\)show\(x\.target\)/,'a waiting part plays once it is partly on screen');
   assert.match(mount,/!x\.isIntersecting&&!x\.target\.classList\.contains\('fx-wait'\)\)hide\(x\.target\)/,'a part off the screen waits to play again');
   assert.match(mount,/if\(!all\.length\)\{fxPlay\.key='';return;\}/,'leaving the page starts it fresh next time');
-  assert.match(mount,/attributeFilter:\['data-playskin-recording'\]/,'a recording replays what is on screen');
+  assert.match(mount,/attributeFilter:\['data-orbit-recording'\]/,'a recording replays what is on screen');
   assert.doesNotMatch(mount,/unobserve/,'no part stops watching after its first play');
   assert.match(APP,/const k=still\|\|!box\.dataset\.at\?1:/,'a part waiting off screen keeps its real numbers, never zeros');
 });

@@ -2447,7 +2447,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-loop small{flex:none;font-size:11.5px;color:var(--muted)}
 .jl-tl-loop .button{flex:none}
 
-/* The cat itself, its toys and its trick panel are playskin's Whiskers (whiskers.css, linked before this file);
+/* The cat itself, its toys and its trick panel are orbit's Whiskers (whiskers.css, linked before this file);
    its colours come from the --kc-* variables set below. What follows is Warp Speed's own: the dark speech bubble, the
    cat's menu under the Play game button, and the Game style. */
 :root{--kc-font:var(--font,Inter,system-ui,sans-serif);--kc-ink:var(--ink);--kc-ink-2:var(--ink-2);--kc-muted:var(--muted);--kc-line:var(--line);--kc-surface:var(--surface);--kc-surface-2:var(--surface-2);--kc-surface-3:var(--surface-3);--kc-panel:var(--surface);
@@ -2902,5 +2902,5 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .fx-settings dd{margin:0;color:var(--ink);line-height:1.5}
 .fx-settings small{color:var(--muted)}
 @media (max-width:640px){.fx-settings{grid-template-columns:1fr;gap:2px}.fx-settings dd{margin-bottom:8px}}
-/* playskin Record, in Warp Speed's colours. */
-:root{--playskin-record-accent:var(--accent);--playskin-record-surface:var(--surface);--playskin-record-ink:var(--ink);--playskin-record-line:var(--line)}
+/* orbit Record, in Warp Speed's colours. */
+:root{--orbit-record-accent:var(--accent);--orbit-record-surface:var(--surface);--orbit-record-ink:var(--ink);--orbit-record-line:var(--line)}

@@ -79,8 +79,8 @@ import { catSpeech } from './lib/cat-speech.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
 const root = dirname(fileURLToPath(import.meta.url));
-const PLAYSKIN = join(root,'node_modules','playskin');
-if(!existsSync(PLAYSKIN)) console.warn('playskin is missing, so page styles and Record are off. Run npm install.');
+const ORBIT = join(root,'node_modules','orbit');
+if(!existsSync(ORBIT)) console.warn('orbit is missing, so page styles and Record are off. Run npm install.');
 const dataDir = resolve(process.env.WARPSPEED_DATA_DIR || stateDir(root));
 const store = createStore(dataDir);
 const catVoice = catSpeech({dir:resolve(process.env.WARPSPEED_VOICE_DIR||join(dataDir,'kokoro')),cache:join(dataDir,'cat-voice')});
@@ -2086,12 +2086,12 @@ const server = http.createServer(async(req,res)=>{
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
     const files = { '/':'index.html','/app.js':'app.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
-    // The page skins come from the playskin package: its scripts, stylesheets and sounds, nothing else in it.
-    const skin=/^\/playskin\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
+    // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
+    const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
-    if(skin&&!existsSync(join(PLAYSKIN,skin)))return json(res,404,{error:'Not found. Run npm install to fetch playskin.'});
+    if(skin&&!existsSync(join(ORBIT,skin)))return json(res,404,{error:'Not found. Run npm install to fetch orbit.'});
     // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
-    const path=skin?join(PLAYSKIN,skin):join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
+    const path=skin?join(ORBIT,skin):join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
     if(req.headers['if-none-match']===tag){res.writeHead(304,{ETag:tag,'Cache-Control':'no-cache'});return res.end();}
     const content=await readFile(path);
     // The page's import map is its one inline script, allowed by its hash and nothing else.

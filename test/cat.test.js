@@ -1,4 +1,4 @@
-// Warp Speed's cat is playskin's Whiskers (its engine is tested in playskin); these check what Warp Speed gives it and
+// Warp Speed's cat is orbit's Whiskers (its engine is tested in orbit); these check what Warp Speed gives it and
 // where Warp Speed's pages meet it: its scenes, jokes and game, the voice server, and the Projects page recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,8 +6,8 @@ import {readFileSync,existsSync,mkdtempSync,mkdirSync,writeFileSync} from 'node:
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {EventEmitter} from 'node:events';
-import {STATION_LINES,REVIEW_JOKES,catLine} from 'playskin/whiskers';
-import {TOY_SVG} from 'playskin/whiskers/physics';
+import {STATION_LINES,REVIEW_JOKES,catLine} from 'orbit/whiskers';
+import {TOY_SVG} from 'orbit/whiskers/physics';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
 import {homeScene,factoryScene,CAT_OPTIONS,JOKES} from '../public/cat-scenes.js';
 
@@ -49,30 +49,30 @@ test('its lines are read by the local neural voice, one worker kept loaded, each
   assert.equal(spawned,1);assert.equal(await v.speak(''),null);
   assert.equal(await catSpeech({dir:join(dir,'none'),cache,run}).speak('hi'),null,'without the Kokoro TTS model the page uses the browser voice');
   assert.equal(cleanLine('a'.repeat(400)).length,240);
-  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),voice=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat-voice.js',import.meta.url),'utf8');
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),voice=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat-voice.js',import.meta.url),'utf8');
   assert.match(server,/url\.pathname==='\/api\/cat\/say' && req\.method==='POST'/);assert.match(server,/'Content-Type':'audio\/wav'/);
   assert.match(voice,/\/\^audio\\\/\/\.test/,'only audio is played');assert.match(voice,/samantha/i);assert.doesNotMatch(voice,/u\.pitch=1\.6/);
 });
 
 test('no toy turns on its own: its rolling layer uses no class the page animates',()=>{
-  const css=['public/styles.css','public/crayon.css','public/halloween.css','node_modules/playskin/themes/crayon.css'].map(f=>readFileSync(new URL(`../${f}`,import.meta.url),'utf8')).join('\n');
+  const css=['public/styles.css','public/crayon.css','public/halloween.css','node_modules/orbit/themes/crayon.css'].map(f=>readFileSync(new URL(`../${f}`,import.meta.url),'utf8')).join('\n');
   const animated=new Set([...css.matchAll(/(?:^|[}\s,])\.([\w-]+)\{[^}]*\banimation:/gm)].map(m=>m[1]));
   for(const [kind,svg] of Object.entries(TOY_SVG))for(const [,cls] of svg.matchAll(/class="([^"]+)"/g))for(const c of cls.split(/\s+/))
     assert.ok(!animated.has(c),`${kind} uses .${c}, which the page animates`);
 });
 
-test('the cat is playskin Whiskers, loaded through the import map, out in the Game style with Warp Speed pages, jokes and game',()=>{
+test('the cat is orbit Whiskers, loaded through the import map, out in the Game style with Warp Speed pages, jokes and game',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
-  assert.equal(map['playskin/whiskers'],'/playskin/src/whiskers/index.js');assert.equal(map['playskin/whiskers/physics'],'/playskin/src/whiskers/cat-physics.js');assert.equal(map['playskin/record'],'/playskin/src/record.js');
+  assert.equal(map['orbit/whiskers'],'/orbit/src/whiskers/index.js');assert.equal(map['orbit/whiskers/physics'],'/orbit/src/whiskers/cat-physics.js');assert.equal(map['orbit/record'],'/orbit/src/record.js');
   assert.ok(html.indexOf('type="importmap"')<html.indexOf('type="module"'),'the map comes before any module');
-  assert.match(html,/<link rel="stylesheet" href="\/playskin\/themes\/whiskers\.css"><link rel="stylesheet" href="\/playskin\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'playskin first, so Warp Speed colours and its own cat tweaks win');
-  assert.match(app,/Promise\.all\(\[import\('playskin\/whiskers'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
-  assert.match(app,/import\('playskin\/record'\)\.then\(/);
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Warp Speed colours and its own cat tweaks win');
+  assert.match(app,/Promise\.all\(\[import\('orbit\/whiskers'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
+  assert.match(app,/import\('orbit\/record'\)\.then\(/);
   assert.match(server,/'\/cat-scenes\.js':'cat-scenes\.js'/);
-  for(const gone of ['timeline-cat','cat-physics','cat-voice','cat-3d']){assert.ok(!existsSync(new URL(`../public/${gone}.js`,import.meta.url)),`${gone}.js comes from playskin`);assert.doesNotMatch(server,new RegExp(`'/${gone}\\.js'`));}
-  assert.ok(!existsSync(new URL('../public/sounds/meow.m4a',import.meta.url)),'the meow is playskin\'s');
-  assert.match(readFileSync(new URL('../public/cat-game.js',import.meta.url),'utf8'),/from 'playskin\/whiskers\/physics';/);
+  for(const gone of ['timeline-cat','cat-physics','cat-voice','cat-3d']){assert.ok(!existsSync(new URL(`../public/${gone}.js`,import.meta.url)),`${gone}.js comes from orbit`);assert.doesNotMatch(server,new RegExp(`'/${gone}\\.js'`));}
+  assert.ok(!existsSync(new URL('../public/sounds/meow.m4a',import.meta.url)),'the meow is orbit\'s');
+  assert.match(readFileSync(new URL('../public/cat-game.js',import.meta.url),'utf8'),/from 'orbit\/whiskers\/physics';/);
 });
 
 test('Warp Speed sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
@@ -81,8 +81,8 @@ test('Warp Speed sets its cat up as its own: its pages instead of the room, no p
   assert.equal(CAT_OPTIONS.global,'warpspeedCat');assert.equal(CAT_OPTIONS.storage,'warpspeed.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
   assert.match(CAT_OPTIONS.label,/^A cat at work on the PR/);
   for(const j of JOKES)assert.doesNotMatch(j,/\u2014/);
-  const cat=readFileSync(new URL('../node_modules/playskin/src/whiskers/cat.js',import.meta.url),'utf8');
-  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the pinned playskin takes every option Warp Speed passes');
+  const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
+  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the pinned orbit takes every option Warp Speed passes');
 });
 
 // A page of boxes for the scenes, each element a rectangle on screen.
@@ -118,7 +118,7 @@ test('the timeline the cat climbs: the push lines and station links are drawn as
   assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);
   assert.match(css,/\.jl-tl-link::before\{[^}]*width:2\.5px;[^}]*background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)\}/,'a push\'s links look like the stations\' line');
   assert.match(css,/:root\{--kc-font:var\(--font,Inter,system-ui,sans-serif\);--kc-ink:var\(--ink\);/,'the Whiskers colours are Warp Speed\'s');
-  assert.doesNotMatch(css,/\.tl-cat\{position:/,'the cat itself is styled by playskin');
+  assert.doesNotMatch(css,/\.tl-cat\{position:/,'the cat itself is styled by orbit');
 });
 
 test('the cat\'s controls on the timeline and journey: nap, its menu, the ticket ride and the lines it reads',()=>{

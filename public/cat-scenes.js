@@ -1,5 +1,5 @@
-// What Warp Speed gives the playskin Whiskers cat (Game page style): its own pages to play on, its CI jokes and its
-// screen-reader label. The cat, its physics and its look come from playskin; the game it runs is cat-game.js.
+// What Warp Speed gives the orbit Whiskers cat (Game page style): its own pages to play on, its CI jokes and its
+// screen-reader label. The cat, its physics and its look come from orbit; the game it runs is cat-game.js.
 
 /* On the Projects page the project cards are its loose boxes, every row of them: it hops from card to card, leaps up
    and drops down between the rows, and shoves them along their row. The toolbar's buttons and the stat tiles above are

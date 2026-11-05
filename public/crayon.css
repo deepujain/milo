@@ -2,8 +2,8 @@
    <html data-style="crayon">: the page as a kid's drawing. Crayon Light is ruled paper in a box of crayons; Crayon Dark
    is a chalkboard with chalk colours and a wooden tray. Headings, buttons and tabs use a handwritten system face; body
    text, tables, PR lists and logs keep the Normal faces and AA contrast. Panels get wobbly hand-drawn edges and a
-   crayon shadow. The receipt paper and the machine keep their own colours. theme.js also sets data-playskin="crayon", so
-   playskin draws the rest on the marked header parts: the rainbow edge, bunting, a crayon per letter of the name, the
+   crayon shadow. The receipt paper and the machine keep their own colours. theme.js also sets data-orbit="crayon", so
+   orbit draws the rest on the marked header parts: the rainbow edge, bunting, a crayon per letter of the name, the
    sun or moon button, the hand-drawn nav, the doodles, the snail and the paper plane. */
 .jl-plane,.jl-lane-bug{display:none}
 

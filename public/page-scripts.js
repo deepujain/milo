@@ -1,4 +1,4 @@
-// Record's built-in narration, one script per page and one overview of the whole product, in playskin Record's format.
+// Record's built-in narration, one script per page and one overview of the whole product, in orbit Record's format.
 // A step names the heading it is about (an h1 or h3 on the page) or a target selector, for parts whose title changes
 // with the data; Record scrolls to it, rings it and speaks the line. press is a control to click before the line,
 // pressed back at the end; restore: false leaves it pressed. The local voice reads at most 240 characters a line.

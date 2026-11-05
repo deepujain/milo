@@ -5,7 +5,7 @@
    from the top of the timeline to catch, swing on and let go of. Cat food sits on and above the bars and at the ropes.
    Everything is in the course's own coordinates: x from the left of the scrolled content, y from the top of the view;
    inset is the width of the sticky lane labels on the left. */
-import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from 'playskin/whiskers/physics';
+import {CAT_W,CAT_H,G,RUN,ACCEL,FRICTION,landingOn,standingOn} from 'orbit/whiskers/physics';
 
 export const LIVES=9,JUMP_V=Math.sqrt(2*G*CAT_H*2.6),JUMP_CUT=.4,AIR_CTRL=.55,COYOTE=.09,BUFFER=.12,MAX_FALL=1500;
 // The farthest and highest a plain jump is asked to go, well inside a held running jump (about 167 and 109 px).

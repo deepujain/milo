@@ -19,7 +19,7 @@ import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
-import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'playskin/crayon';
+import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {mountCodeMap,focusCodeMap,indexMap,prView,overlapView,heatView,heatColor,chainOf,seedsOf,kindsOf,testReach,coverageView,testsFor,churnView,REACH_TEST,REACH_E2E,AREA_COLORS,PR_COLORS,HEAT,CHURN,CHURN_BADGE,CHANGED,REACHED,TESTED,E2E_ONLY,UNTESTED,TEST_FILE,RADIUS_HOPS} from './codemap.js';
@@ -102,7 +102,7 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
-// Record is playskin's Record, an action and not a style, so it films the page in whichever style is on. Its menu films
+// Record is orbit's Record, an action and not a style, so it films the page in whichever style is on. Its menu films
 // this page with its script from page-scripts.js, or the overview of every page; the voice is the local one. Loaded
 // softly, so a checkout without npm install still opens, with no Record button.
 let pageRecord=null,recordWhat='page',filming={available:false,busy:false,recording:false};
@@ -112,13 +112,13 @@ const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record
 const recordScript=()=>recordWhat==='overview'?overviewScript(ui.page):PAGE_SCRIPTS[ui.page]||null;
 const recordMenu=createRecordMenu({reducedMotion,icons:{page:`<span class="sm-icon" aria-hidden="true">${icon('record')}</span>`,overview:`<span class="sm-icon" aria-hidden="true">${icon('grid')}</span>`},
  onPick:what=>{recordWhat=what;pageRecord?.start();recordWhat='page';}});
-import('playskin/record').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
+import('orbit/record').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
-// playskin dresses the marked header parts while Crayon is on and takes them away when another style is chosen.
+// orbit dresses the marked header parts while Crayon is on and takes them away when another style is chosen.
 let crayon=null;
 const syncCrayon=()=>{const on=pageStyle()==='crayon';
  if(on&&!crayon)crayon=startCrayon({reducedMotion,anchor:()=>document.querySelector('[data-wordmark]')});
@@ -126,9 +126,9 @@ const syncCrayon=()=>{const on=pageStyle()==='crayon';
 window.warpspeedCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
-// The cat is playskin's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
+// The cat is orbit's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
-Promise.all([import('playskin/whiskers'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
+Promise.all([import('orbit/whiskers'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
  // The game's Goon King: the newest repair round that had findings, named after what found most of them.
  boss:id=>{const rounds=findingsCache.get(id)?.data?.rounds||[],r=[...rounds].reverse().find(r=>r.findings?.length);if(!r)return null;
   const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];
@@ -3133,9 +3133,9 @@ function factoryMount(){
  all.forEach(el=>{fxSeenObs.observe(el);fxGoneObs.observe(el);});
  tween();
 }
-new MutationObserver(()=>{if(!document.documentElement.hasAttribute('data-playskin-recording')||ui.page!=='factory')return;
+new MutationObserver(()=>{if(!document.documentElement.hasAttribute('data-orbit-recording')||ui.page!=='factory')return;
  fxSeen.clear();for(const el of app.querySelectorAll('[data-fx]')){delete el.dataset.at;el.classList.remove('fx-play');el.classList.add('fx-wait');}
- factoryMount();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-playskin-recording']});
+ factoryMount();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-orbit-recording']});
 function tween(){
  if(fxFrame)return;
  const step=()=>{fxFrame=0;let busy=false;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;

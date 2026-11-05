@@ -6,7 +6,7 @@ import {STYLES,STYLE_NAMES,menuMarkup,nextFocus,openFocus,toggleLabel,normalizeS
 
 test('the cat style is called Kitty Cat', () => {assert.equal(STYLE_NAMES.game,'Kitty Cat');});
 import {batFrames} from '../public/halloween.js';
-import {planeFrames} from 'playskin/crayon';
+import {planeFrames} from 'orbit/crayon';
 
 const THEME_JS=readFileSync(new URL('../public/theme.js',import.meta.url),'utf8');
 
@@ -144,18 +144,18 @@ test('the brand mark keeps the class its beams and rings spin around',()=>{
   assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
 });
 
-test('Crayon comes from playskin: Warp Speed marks its header parts and playskin draws the rest',()=>{
+test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws the rest',()=>{
   const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
   const html=read('public/index.html'),app=read('public/app.js'),css=read('public/crayon.css');
-  assert.equal(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports['playskin/crayon'],'/playskin/src/crayon.js');
-  assert.ok(html.indexOf('/playskin/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'playskin draws first, so the pages Warp Speed styles itself win');
-  assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from 'playskin\/crayon';$/m);
+  assert.equal(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports['orbit/crayon'],'/orbit/src/crayon.js');
+  assert.ok(html.indexOf('/orbit/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'orbit draws first, so the pages Warp Speed styles itself win');
+  assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from 'orbit\/crayon';$/m);
   assert.doesNotMatch(app,/from '\.\/crayon\.js'|CRAYON_TOGGLE|CRAYON_SKY/,'no Crayon parts of its own in the header');
-  assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'playskin\/crayon';$/m);
+  assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'orbit\/crayon';$/m);
   for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="main-nav" data-nav ','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
   assert.match(app,/if\(on&&!crayon\)crayon=startCrayon\(/);
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
-  assert.match(read('public/theme.js'),/if \(style === 'crayon'\) root\.dataset\.playskin = 'crayon';\n\s*else delete root\.dataset\.playskin;/,'set before first paint');
-  for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is playskin's`);
+  assert.match(read('public/theme.js'),/if \(style === 'crayon'\) root\.dataset\.orbit = 'crayon';\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
+  for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is orbit's`);
   assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Warp Speed accent');
 });
