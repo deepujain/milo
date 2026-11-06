@@ -328,7 +328,7 @@ function herdrRow(){
  if(!herdrAsked){herdrAsked=true;api('/api/herdr').then(x=>{herdrInfo=x;renderSoon();},()=>{herdrInfo={failed:true};renderSoon();});}
  const h=herdrInfo,on=state.settings?.herdr!==false,ready=h&&h.installed&&!h.failed;
  const why=!h?'Checking Herdr…':h.failed?'Could not check Herdr. Reload to try again.':!h.installed?'Herdr is not installed. Install it from herdr.dev, then reload this page.':!on?'Off. Runs do not open Herdr tabs.':
-  `Each run opens a tab in Herdr's Warp Speed space that follows its log live, then becomes a shell in the run's folder. ${h.open?`Herdr is open${h.tabs?` with ${plural(h.tabs,'run tab')}`:''}.`:'Herdr is closed, so runs start in background terminals you can attach to with hc attach.'}`;
+  `Each run opens a tab in its project's Herdr space that follows its log live and shows in Herdr's Agents list, then becomes a shell. ${h.open?`Herdr is open${h.tabs?` with ${plural(h.tabs,'run tab')}`:''}.`:'Herdr is closed, so runs start in background terminals you can attach to with hc attach.'}`;
  return `<div class="setting-row herdr-row"><span><strong>Watch runs in Herdr</strong><small>${esc(why)}</small></span><span class="herdr-actions"><button type="button" class="button ghost small" data-do="herdrOpen" ${ready?'':'disabled'}>Open Herdr</button><input type="checkbox" data-change="herdr" ${on?'checked':''} ${ready?'':'disabled'} aria-label="Watch runs in Herdr"></span></div>`;
 }
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');

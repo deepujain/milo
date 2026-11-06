@@ -957,7 +957,10 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
    {const one=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
-    if(store.state.settings.herdr!==false)void herdrOpen({run,pr:one,dataDir,folder:placed.length===1&&existsSync(placed[0].path)?placed[0].path:dirs[0]||root}).then(h=>{if(h){run.herdr=h;store.save();}});}
+    const issue=!one&&spec.issueUrls?.length===1?String(spec.issueUrls[0]).split('/').pop():null;
+    const previous=one?store.state.runs.filter(r=>r.id!==run.id&&r.herdr?.tab&&r.status!=='running'&&r.prIds?.includes(one.id)):[];
+    if(store.state.settings.herdr!==false)void herdrOpen({run,pr:one,issue,command:spec.command,repo:spec.scope.length===1?spec.scope[0].repo:'',dataDir,folder:placed.length===1&&existsSync(placed[0].path)?placed[0].path:dirs[0]||root,home:homes.length===1?homes[0]:'',previous:previous.map(r=>r.herdr.tab)})
+     .then(h=>{for(const r of previous)delete r.herdr;if(h)run.herdr=h;store.save();});}
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    // Applying Self-improve fixes commits in Warp Speed's own checkout, so its git metadata must be writable too.
