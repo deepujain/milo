@@ -183,3 +183,11 @@ test('a Codex stream retry is progress, not the run error; a real error still is
   assert.equal(agentEvent('codex',{type:'error',message:'stream disconnected before completion'}).kind,'error');
   assert.equal(agentEvent('codex',{type:'turn.failed',error:{message:'Reconnecting... 5/5'}}).kind,'error');
 });
+
+test('Codex runs unattended under a managed policy that forbids approval "never": its own reviewer approves, on fresh and resumed rounds', async ()=>{
+ const {githubAgentArgs,agentCommand,agentResumeCommand}=await import('../lib/agent-runtime.js');
+ for(const args of [githubAgentArgs(false),githubAgentArgs(true),agentCommand({cwd:'/w',prompt:'p'}).args,agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args]){
+  const s=args.join(' ');
+  assert.match(s,/approval_policy="on-request"/);assert.match(s,/approvals_reviewer="auto_review"/);assert.doesNotMatch(s,/approval_policy="never"/);
+ }
+});
