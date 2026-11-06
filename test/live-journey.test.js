@@ -416,7 +416,7 @@ test('Warp Speed never names the next owner, or asks GitHub readers, as "a maint
 test('Repair opens with a direction to make every applicable station green in as few rounds as possible, naming the failing ones', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=['REPAIR_STATIONS','REPAIR_EVIDENCE','REPAIR_RULES'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
-  let rows=[];const repairDirection=new Function('readyRows',src+';return repairDirection;')(()=>rows);
+  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id);
   rows=[{id:'checks:static',state:'passed'},{id:'checks:images',state:'passed'},{id:'checks:e2e',state:'passed'},{id:'checks:security',state:'skipped'},{id:'coderabbit',state:'failed'},{id:'signatures',state:'passed'},{id:'human',state:'pending'}];
   const d=repairDirection([{readinessFacts:{threadsRequired:true}}]);
   assert.match(d,/^Goal: every station green and the PR ready for human review, in as few repair rounds as possible\./);
@@ -434,6 +434,30 @@ test('Repair opens with a direction to make every applicable station green in as
   assert.match(repairDirection([{}]),/- CodeRabbit: it has not reviewed the latest head, so post one comment that says only @coderabbitai review/);
   assert.ok(d.length<4000);
   assert.match(app,/prefs\.direction\|\|\(action==='repair'\?repairDirection\(selected\):''\)/);
+});
+
+test('Repair names requested changes, says why each station fails now, and carries the last verdict on this head', ()=>{
+  return readFile(new URL('../public/app.js',import.meta.url),'utf8').then(app=>{
+  const src=['REPAIR_STATIONS','REPAIR_EVIDENCE','REPAIR_RULES'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
+  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id);
+  rows=[{id:'checks:ci',state:'passed'},{id:'findings',state:'failed'},{id:'human',state:'failed',reason:'Changes requested by cv.'}];
+  const h=repairDirection([{id:'a',headRefOid:'h1',readinessFacts:{threadsRequired:true}}]);
+  assert.match(h,/Failing now: Human review and Review threads\./);
+  assert.match(h,/- Human review: read the latest review from each person who requested changes, and every thread in it\. Now: Changes requested by cv\./);
+  assert.match(h,/leave resolving the thread to the reviewer/);
+  assert.match(h,/resolve a bot's thread yourself, and leave a person's thread for them to resolve/);
+  rows[2]={id:'human',state:'pending',reason:'No reviewer requested yet.'};
+  assert.doesNotMatch(repairDirection([{id:'a'}]),/Human review/,'a review nobody has given yet is not a station to repair');
+  rows=[{id:'dispatch',state:'failed',reason:'One selected E2E: 1 failed.'},{id:'gate:Advisor after CI',state:'failed',reason:'No code findings. E2E coverage unresolved in 4 areas.'}];
+  state.runs=[{prId:'b',finishedAt:'2026-11-06T16:00:00Z',goal:{end:{head:'h2',reason:'The planner rejected jobs=x before PR checkout.'}}},{prId:'b',finishedAt:'2026-11-06T17:00:00Z',goal:{end:{head:'old',reason:'stale verdict'}}}];
+  const e=repairDirection([{id:'b',headRefOid:'h2'}]);
+  assert.match(e,/The last round on this head concluded: The planner rejected jobs=x before PR checkout\. Check that against the evidence/);
+  assert.doesNotMatch(e,/stale verdict/,'a verdict on an older head is not carried');
+  assert.match(e,/- E2E: read the logs[^\n]*tested no PR code\. Now: One selected E2E: 1 failed\./);
+  assert.match(e,/- PR Advisor: [^\n]*Now: No code findings\. E2E coverage unresolved in 4 areas\./);
+  assert.match(e,/E2E: when a run failed on its own inputs[^\n]*dispatch it again with valid inputs and change no code for it\./);
+  assert.match(e,/When it reports no code findings and waits only on E2E coverage, change nothing for it/);
+  });
 });
 
 test('a testing run that needs a Brev box goes on to test there without asking, and the page uses no browser popups', async ()=>{

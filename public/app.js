@@ -1312,9 +1312,9 @@ function actionDock(p,selected){
 }
 /* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
    the selected PRs and the ones failing now, with where to read each failing station's evidence. */
-const REPAIR_STATIONS=['CI','Images','E2E','CodeRabbit','Review threads','PR Advisor','Signed commits','Merge conflicts'];
-const REPAIR_EVIDENCE={CI:'read the logs of each failed job.',Images:'read the logs of each failed job.',E2E:'read the logs of each failed job.',CodeRabbit:'read every open CodeRabbit thread.','Review threads':'read every open thread from people or other bots.','PR Advisor':"read each failed reviewer's findings.",'Signed commits':'find each unsigned commit.','Merge conflicts':'merge the base branch and resolve each conflict.'};
-const REPAIR_RULES={CodeRabbit:'CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.','Review threads':'Review threads: fix each valid finding in this push. If one is not valid, reply on the thread with the reason. Then resolve the thread.','PR Advisor':'PR Advisor: it reads no PR comments, so do not answer it on the PR. Fix what each finding needs in this push, or report why one does not apply to this change.'};
+const REPAIR_STATIONS=['CI','Images','E2E','CodeRabbit','Human review','Review threads','PR Advisor','Signed commits','Merge conflicts'];
+const REPAIR_EVIDENCE={CI:'read the logs of each failed job.',Images:'read the logs of each failed job.',E2E:'read the logs of each failed job, starting with the planner: a run that failed before it checked out the PR tested no PR code.',CodeRabbit:'read every open CodeRabbit thread.','Human review':'read the latest review from each person who requested changes, and every thread in it.','Review threads':'read every open thread from people or other bots.','PR Advisor':"read each failed reviewer's findings.",'Signed commits':'find each unsigned commit.','Merge conflicts':'merge the base branch and resolve each conflict.'};
+const REPAIR_RULES={E2E:'E2E: when a run failed on its own inputs, such as a selector the planner rejects, dispatch it again with valid inputs and change no code for it.',CodeRabbit:'CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.','Human review':'Human review: address every change each reviewer asked for in this push. Reply on each of their threads with the commit that addresses it, or with your evidence when you disagree, and leave resolving the thread to the reviewer.','Review threads':'Review threads: fix each valid finding in this push. If one is not valid, reply on the thread with the reason. Then resolve a bot\'s thread yourself, and leave a person\'s thread for them to resolve.','PR Advisor':'PR Advisor: it reads no PR comments, so do not answer it on the PR. Fix what each finding needs in this push, or report why one does not apply to this change. When it reports no code findings and waits only on E2E coverage, change nothing for it: it turns green when it judges the head again after that E2E passes.'};
 function repairStation(row){
  const id=row.id||'';
  if(id==='checks:images')return 'Images';
@@ -1322,27 +1322,33 @@ function repairStation(row){
  if(id.startsWith('checks:'))return 'CI';
  if(id==='coderabbit')return 'CodeRabbit';
  if(id==='findings')return 'Review threads';
+ if(id==='human')return 'Human review';
  if(id.startsWith('gate:'))return 'PR Advisor';
  if(id==='signatures')return 'Signed commits';
  if(id==='merge')return 'Merge conflicts';
  return null;
 }
 function repairDirection(prs){
- const applies=new Set(),failing=new Set();let unreviewed=false;
+ const applies=new Set(),failing=new Set(),now=new Map(),lastRound=[];let unreviewed=false;
+ const tag=pr=>prs.length>1?`#${pr.number}: `:'';
  for(const pr of prs){
-  for(const row of readyRows(pr)){const st=repairStation(row);if(!st||row.state==='skipped')continue;applies.add(st);
-   if(row.state==='failed')failing.add(st);else if(st==='CodeRabbit'&&row.state==='stale'){failing.add(st);unreviewed=true;}}
+  for(const row of readyRows(pr)){const st=repairStation(row);if(!st||row.state==='skipped'||st==='Human review'&&row.state!=='failed')continue;applies.add(st);
+   if(row.state==='failed'||st==='CodeRabbit'&&row.state==='stale'){failing.add(st);if(st==='CodeRabbit'&&row.state==='stale')unreviewed=true;
+    if(row.reason)now.set(st,[...(now.get(st)||[]),`${tag(pr)}${String(row.reason).trim()}`]);}}
   if(pr.readinessFacts?.threadsRequired)applies.add('Review threads');
+  const end=state.runs.filter(r=>r.goal?.end?.reason&&r.goal.end.head===pr.headRefOid&&runCoversPR(r,pr)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0]?.goal.end;
+  if(end)lastRound.push(`${tag(pr)}${String(end.reason).trim()}`);
  }
  const order=xs=>REPAIR_STATIONS.filter(x=>xs.has(x)),all=order(applies),bad=order(failing);
  if(!all.length)return '';
  const list=xs=>xs.length>1?`${xs.slice(0,-1).join(', ')} and ${xs.at(-1)}`:xs[0];
+ const said=x=>now.get(x)?.length?` Now: ${now.get(x).join(' ')}`:'';
  return `Goal: every station green and the PR ready for human review, in as few repair rounds as possible.
 
 Stations: ${list(all)}.${bad.length?` Failing now: ${list(bad)}.`:''}
-
+${lastRound.length?`\nThe last round on this head concluded: ${lastRound.join(' ')} Check that against the evidence before you act on it.\n`:''}
 Before you change anything, read every failing station's evidence, find the root cause of each, and fix all of them in one round: one commit, one push.
-${bad.map(x=>`- ${x}: ${x==='CodeRabbit'&&unreviewed?'it has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':REPAIR_EVIDENCE[x]}`).join('\n')}${bad.length?'\n':''}
+${bad.map(x=>`- ${x}: ${x==='CodeRabbit'&&unreviewed?'it has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':REPAIR_EVIDENCE[x]}${said(x)}`).join('\n')}${bad.length?'\n':''}
 Do not push a fix for one station while another is still unexplained.
 
 Before you push, run the same tests and linters those stations run, and make sure they pass locally. Keep each fix to what its station needs, so it does not cause new failures in the next round.
