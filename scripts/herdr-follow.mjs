@@ -14,7 +14,7 @@ const unwrap=c=>c.replace(/^\/bin\/(?:zsh|bash) -l?c /,'').replace(/^(['"])([\s\
 function show({at,kind,body}){
  const lines=body.replace(/\s+$/,'').split('\n'),t=C.dim(clock(at));
  if(kind==='message'){
-  const text=body.trim(),stage=/^\[(?:WARPSPEED|KOKORO)_STAGE:(\w+)\]\s*/.exec(text),say=stage?text.slice(stage[0].length):text;
+  const text=body.trim().replace(/```(?:warpspeed|kokoro)-([\w-]+)\n[\s\S]*?```/g,(_,k)=>C.dim(`[${k} result recorded]`)),stage=/^\[(?:WARPSPEED|KOKORO)_STAGE:(\w+)\]\s*/.exec(text),say=stage?text.slice(stage[0].length):text;
   process.stdout.write(`\n${t} ${C.bold('●')} ${stage?C.cyan(`[${stage[1]}] `):''}${say}\n`);status('working',say.split('\n')[0]);return;
  }
  if(kind==='prompt'){process.stdout.write(`\n${t} ${C.dim(`▸ prompt, ${lines.length} ${lines.length===1?"line":"lines"}: ${cut(lines[0]||'',100)}`)}\n`);return;}
