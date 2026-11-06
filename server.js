@@ -5,6 +5,7 @@ import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
+import {herdrOpen,herdrDone} from './lib/herdr.js';
 import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS} from './lib/factory.js';
@@ -955,6 +956,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(data.continuationMessage)prompt+='\nWARPSPEED CONTINUATION: '+data.continuationMessage;
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
+   {const one=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
+    void herdrOpen({run,pr:one,dataDir,folder:placed.length===1&&existsSync(placed[0].path)?placed[0].path:dirs[0]||root}).then(h=>{if(h){run.herdr=h;store.save();}});}
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    // Applying Self-improve fixes commits in Warp Speed's own checkout, so its git metadata must be writable too.
@@ -1073,7 +1076,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
+ finally{if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
  brevFollowUp(run,spec);
  return run;
 }
