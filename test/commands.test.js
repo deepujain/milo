@@ -220,3 +220,8 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote','origin',`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
  assert.doesNotMatch(fn,/--no-verify|--force/,'hooks always run and nothing is force-pushed');
 });
+
+test('testing rebuilds an expired pinned tool from the job that produces it instead of giving up or swapping versions',async()=>{
+ const src=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
+ assert.match(src,/When a pinned tool the setup downloads is gone[^\n]*following the CI job that produces it[^\n]*never swap in a different version/);
+});
