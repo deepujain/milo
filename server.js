@@ -16,7 +16,7 @@ import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runRep
 import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
-import {parseShortlist} from './lib/issue-shortlist.js';
+import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
@@ -42,7 +42,7 @@ import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
-import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
+import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,READY_TARGET,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
@@ -273,6 +273,14 @@ async function gh(args) {
   }
 }
 function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
+/* Ends a triage's screening and keeps what it found: at once when the user asks, and a grace period after it reaches
+   READY_TARGET ready issues, so the agent can still rank them and return its own block. */
+const SCREEN_GRACE_MS=180000;
+const screenedText=run=>{const ready=liveReady(run.output,run.scope?.[0]),quick=ready.filter(i=>i.quick).length;
+ return `${run.screenEnough==='user'?'You stopped screening':`Stopped screening at ${READY_TARGET} ready issues`}: ${ready.length} ready${quick?`, ${quick} of them quick wins`:''}.`;};
+function endScreening(run,why){if(run.screenEnough)return;run.screenEnough=why;store.save();broadcast();
+ const kill=()=>{if(run.status==='running')processes.get(run.id)?.kill('SIGTERM');};
+ if(why==='user')kill();else setTimeout(kill,SCREEN_GRACE_MS).unref();}
 function event(type, message, id, extra) { store.event(type, message, id, extra); broadcast(); }
 const issueQaCache=new Map();
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
@@ -958,7 +966,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     for(let n=0;;n++){
      const code=await turn(c,label);
      const why=String(run.error||run.diagnostics||'');
-     if(code===0||run.status==='stopped'||shuttingDown||!transientAgentError(why)||n>=AGENT_RETRY_MINUTES.length)return code;
+     if(code===0||run.screenEnough||run.status==='stopped'||shuttingDown||!transientAgentError(why)||n>=AGENT_RETRY_MINUTES.length)return code;
      const mins=AGENT_RETRY_MINUTES[n];
      addProgress(run,'review',`${worker.label} stopped on a model error: ${why.replace(/\s+/g,' ').slice(0,200)}. Warp Speed tries again in ${mins} minute${mins>1?'s':''} (try ${n+2} of ${AGENT_RETRY_MINUTES.length+1}), resuming the same conversation.`);store.save();broadcast();
      for(const until=Date.now()+mins*60000;Date.now()<until&&run.status!=='stopped'&&!shuttingDown;)await new Promise(r=>setTimeout(r,5000));
@@ -992,7 +1000,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;child.kill('SIGTERM');return;}
     if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[(?:WARPSPEED|KOKORO)_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[(?:WARPSPEED|KOKORO)_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
@@ -1010,9 +1018,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
-   if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
+   if(code!==0&&run.screenEnough)run.error=undefined;else if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){await noteSavedWork(run);await noteHandover(run);}}
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||(run.screenEnough?liveShortlist(run.output,spec.scope[0].repo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){await noteSavedWork(run);await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(()=>null);
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
@@ -2097,6 +2105,8 @@ const server = http.createServer(async(req,res)=>{
       const drop=new Set(gone.map(r=>r.id));store.state.runs=store.state.runs.filter(r=>!drop.has(r.id));
       store.save();broadcast();return json(res,200,{deleted:gone.length});
     }
+    const enough=/^\/api\/runs\/([\w-]+)\/enough$/.exec(url.pathname);
+    if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});

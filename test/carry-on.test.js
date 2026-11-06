@@ -12,7 +12,7 @@ test('a model service outage is worth another try; a failure of the work is not'
 
 test('an agent turn cut off by the model service resumes the same conversation after a wait', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/if\(code===0\|\|run\.status==='stopped'\|\|shuttingDown\|\|!transientAgentError\(why\)\|\|n>=AGENT_RETRY_MINUTES\.length\)return code;/);
+  assert.match(server,/if\(code===0\|\|run\.screenEnough\|\|run\.status==='stopped'\|\|shuttingDown\|\|!transientAgentError\(why\)\|\|n>=AGENT_RETRY_MINUTES\.length\)return code;/);
   assert.match(server,/if\(run\.threadId\)c=agentResumeCommand\(/);
 });
 

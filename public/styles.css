@@ -637,6 +637,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .issue-run-expanded td{background:var(--surface-2)}
 .issue-run-detail{display:grid;gap:12px}
 .issue-result-summary{color:var(--ink-2)}
+.issue-result-summary .button{margin-left:8px;vertical-align:middle}
 .issue-result-list{display:grid;gap:8px}
 .issue-result-table{table-layout:fixed}
 .issue-result-table td{overflow-wrap:anywhere}

@@ -129,9 +129,9 @@ test('a branch project triage, such as v1, ranks by its own branch rules; saved 
 });
 
 test('triage keeps screening until enough are ready, never stopping at a number screened',async()=>{
- const {poolPrompt,READY_TARGET,QUICK_TARGET}=await import('../lib/issue-pool.js');
+ const {poolPrompt,READY_TARGET}=await import('../lib/issue-pool.js');
  const pool={listed:700,assigned:660,hasPR:0,checkedBefore:0,candidates:Array.from({length:40},(_,i)=>({number:i+1,linked:[]})),blank:[],skipped:[]};
- assert.match(poolPrompt(pool),new RegExp(`until ${READY_TARGET} are ready, at least ${QUICK_TARGET} of them quick wins, or the candidates run out; never stop at a number screened`));
+ assert.match(poolPrompt(pool),new RegExp(`until ${READY_TARGET} are ready or the candidates run out; never stop at a number screened. Once ${READY_TARGET} are ready, stop screening`));
  assert.doesNotMatch(poolPrompt(pool),/are screened or/);
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib'),/are screened or/);
  const many=Array.from({length:120},(_,i)=>({...issue,url:`https://github.com/owner/repo/issues/${i+1}`}));
@@ -154,14 +154,15 @@ test('a launch that judged its issue blocked says Blocked with the reason, and o
  assert.match(server,/url\.pathname==='\/api\/issues\/since'[^]*?!c\.bot&&c\.login\.toLowerCase\(\)!==me/);
 });
 
-test('triage finds five ready issues, at least two of them quick wins it expects to reach ready for review in a round or two',async()=>{
- const {poolPrompt,READY_TARGET,QUICK_TARGET}=await import('../lib/issue-pool.js');
- assert.equal(READY_TARGET,5);assert.equal(QUICK_TARGET,2);
+test('triage stops at five ready issues and marks the quick wins among them',async()=>{
+ const {poolPrompt,READY_TARGET}=await import('../lib/issue-pool.js');
+ assert.equal(READY_TARGET,5);
  const pool={listed:10,assigned:0,hasPR:0,checkedBefore:0,candidates:[{number:1,linked:[]}],blank:[],skipped:[]};
  for(const p of [poolPrompt(pool),commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib')]){
-  assert.match(p,/at least 2 must be quick wins: ready issues you expect to reach ready for review in one or two repair rounds/);
+  assert.match(p,/Mark each ready issue that is a quick win: one you expect to reach ready for review in one or two repair rounds/);
+  assert.match(p,/never keep screening to find quick wins/);
   assert.match(p,/no GPU, DGX, Jetson or other physical hardware/,'hardware-only E2E is what kept earlier PRs going');
-  assert.match(p,/Never mark an issue quick to meet the count/);
+  assert.match(p,/Never mark an issue quick to fill a count/);
  }
  assert.match(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib'),/"quick":\{"rounds":1,"why":"only for a quick win, else omit"\}/);
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
@@ -173,4 +174,32 @@ test('triage finds five ready issues, at least two of them quick wins it expects
  assert.match(app,/const TRIAGE_READY=5;/);
  assert.match(app,/badge\(`Quick win · \$\{i\.quick\.rounds===1\?'1 round':'1–2 rounds'\}`,'green'\)/);
  assert.match(app,/return out\.sort\(\(a,b\)=>Boolean\(b\.quick\)-Boolean\(a\.quick\)\);/,'quick wins are listed first');
+});
+
+test('a triage stopped early keeps the issues it reported live, the last report of each',async()=>{
+ const {liveShortlist,liveReady}=await import('../lib/issue-shortlist.js');
+ const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
+ const line=(n,status,extra={})=>'[WARPSPEED_ISSUE] '+JSON.stringify({url:`https://github.com/owner/repo/issues/${n}`,title:`T${n}`,status,reason:'r',gates:pass,...extra});
+ const out=[line(1,'ready',{quick:{rounds:1,why:'One parser and its test.'}}),'noise [WARPSPEED_ISSUE] {bad',line(2,'ready'),line(2,'blocked',{gates:{...pass,competing:'fail'}}),line(3,'ready'),'[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/other/repo/issues/4',status:'ready'})].join('\n');
+ const s=liveShortlist(out,'owner/repo','You stopped screening');
+ assert.deepEqual(s.issues.map(i=>[i.number,i.status]),[[1,'ready'],[2,'blocked'],[3,'ready']]);
+ assert.equal(s.summary,'You stopped screening');assert.equal(s.error,null);
+ assert.deepEqual(s.issues[0].quick,{rounds:1,why:'One parser and its test.'},'quick survives from the live line');
+ assert.equal(liveReady(out,'owner/repo').length,2);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Warp Speed ends a triage that keeps screening past the target');
+ assert.match(server,/parseShortlist\(run\.output,spec\.scope\[0\]\.repo\)\|\|\(run\.screenEnough\?liveShortlist/,"the agent's own block wins when it returned one");
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/data-do="stopScreening"/);assert.match(app,/api\(`\/api\/runs\/\$\{t\.dataset\.id\}\/enough`/);
+});
+
+test('a triage cut off by a restart keeps the issues it reported live',async()=>{
+ const {keepScreened}=await import('../lib/issue-shortlist.js');
+ const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
+ const out='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
+ const run={issueTask:'discover',status:'interrupted',error:'Warp Speed restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
+ keepScreened(run);
+ assert.equal(run.status,'completed');assert.equal(run.error,undefined);assert.equal(run.issueShortlist.issues[0].number,1);
+ assert.match(run.issueShortlist.summary,/kept the 1 issue checked: 1 ready, 1 of them quick wins/);
+ const bare={issueTask:'discover',status:'interrupted',scope:['o/r'],output:'nothing'};keepScreened(bare);assert.equal(bare.status,'interrupted','nothing reported, nothing kept');
 });
