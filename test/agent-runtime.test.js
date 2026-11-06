@@ -191,3 +191,16 @@ test('Codex runs unattended under a managed policy that forbids approval "never"
   assert.match(s,/approval_policy="on-request"/);assert.match(s,/approvals_reviewer="auto_review"/);assert.doesNotMatch(s,/approval_policy="never"/);
  }
 });
+
+test('inference keys come from the Keychain only for a testing run and never leak into arguments or output',async()=>{
+ const {testSecrets,TEST_SECRETS,githubAgentArgs,cleanDiagnostic}=await import('../lib/agent-runtime.js');
+ const seen=[];const got=await testSecrets(async(bin,args)=>{seen.push([bin,...args].join(' '));if(args.includes('NVIDIA_API_KEY'))throw Error('not found');return {stdout:'nvapi-abc123\n'};});
+ assert.deepEqual(got,{NVIDIA_INFERENCE_API_KEY:'nvapi-abc123'});
+ assert.ok(seen.every(c=>c.startsWith('security find-generic-password -s warpspeed -a ')&&c.endsWith(' -w')));
+ const args=githubAgentArgs(false).join(' ');for(const k of TEST_SECRETS)assert.ok(args.includes(`"${k}"`),k);
+ assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const secrets=run\.intent==='testing'\?await testSecrets\(exec\):\{\};\n\s*const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
+ const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
+ assert.match(rt,/for\(const k of TEST_SECRETS\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
+});
