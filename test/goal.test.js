@@ -747,3 +747,17 @@ test('a base that requires resolved conversations keeps a green PR out of ready 
  assert.match(server,/const openThreads=pr\.readinessFacts\?\.threadsRequired\?await reviewThreads\(gh,pr\.repo,pr\.number\)/,'open threads are read fresh on every decision');
  assert.match(facts,/threadsRequired:list\.some\(r=>r\.type==='pull_request'&&r\.parameters\?\.required_review_thread_resolution\)\|\|Boolean\(p\.required_conversation_resolution\?\.enabled\)/);
 });
+
+test('a project that settles every CodeRabbit finding gives a minor one a round: challenged first, fixed when not accepted',()=>{
+ const green=pr([run('unit','SUCCESS')]),minor={kind:'comment',author:'coderabbitai[bot]',body:'_🟡 Minor_ | _⚡ Quick win_ **Name the env file.**',path:'a.md',line:3,url:'https://gh/c1'};
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minor],rabbitChallenge:true}).stop,'rfr','without the rule a minor finding starts nothing');
+ const d=goalDecision({entry:ready,pr:green,round:1,activity:[minor],rabbitChallenge:true,rabbitSettle:true});
+ assert.equal(d.resume,true);assert.match(d.message,/Name the env file/);
+ assert.match(d.message,/Do not change code or push for a CodeRabbit finding that has no reply from you yet/);
+ assert.match(d.message,/when CodeRabbit's answer accepts the challenge .* resolve the thread; when it does not accept it, or has not answered, fix it in this batch, reply with the commit that fixes it, and resolve the thread/);
+ assert.doesNotMatch(d.message,/otherwise leave it open/);
+ const open={count:1,url:'https://gh/files',items:[]},sig='resolve review threads on abc1234';
+ const once=goalDecision({entry:ready,pr:green,round:2,rounds:[{signature:sig}],openThreads:open,rabbitChallenge:true,rabbitSettle:true});
+ assert.equal(once.resume,true,'a second round fixes what the challenge did not settle');assert.match(once.message,/when it did not accept it or has not answered, fix it/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:3,rounds:[{signature:sig},{signature:sig}],openThreads:open,rabbitChallenge:true,rabbitSettle:true}).stop,'blocked');
+});

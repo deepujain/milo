@@ -25,6 +25,17 @@ files, then the Lifecycle suites and the Live Docker and Kind tests run on each
 platform the plan selects. A change that needs no suite, such as docs only,
 skips them all; that is not applicable, not missing.
 
+CodeRabbit: settle every finding. v1 requires every review conversation
+resolved before merge, so every CodeRabbit finding, minor and quick-win
+included, is worked in a repair round; this replaces the NemoClaw adapter's rule
+that a minor finding on a green head starts no round. A new finding is
+challenged first on its thread, as the NemoClaw adapter says, with no code
+change for it. When CodeRabbit accepts the challenge (it withdraws the finding,
+calls it optional, or agrees the code is right), reply that it stays as agreed
+and resolve the thread. When it does not accept it, or does not answer, fix it
+in the next push, reply with the commit that fixes it, and resolve the thread.
+A PR is not ready for review while a CodeRabbit thread is open.
+
 ## Orchestration and scope
 
 Read the live [warpspeed entrypoint](../../warpspeed/SKILL.md),
