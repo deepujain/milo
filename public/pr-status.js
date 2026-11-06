@@ -425,7 +425,14 @@ export function effortSummary(pr){
 const ISSUE_REF=String.raw`(?:#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)(\d+)\b`;
 const CLOSES=new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+`+ISSUE_REF,'gi');
 const ADVANCES=new RegExp(String.raw`\b(?:advances|advancing|part of|(?:slice|portion|piece|part|step) of|related to|relates to|refs?|references|towards?|addresses|follow-?up (?:to|for|of))\b:?\s+(?:the\s+)?`+ISSUE_REF,'gi');
+// Read on every render for every PR and issue pair, so each PR's answer is kept until its body or links change.
+const linkedMemo=new WeakMap();
 export function linkedIssues(pr){
+ if(!pr||typeof pr!=='object')return linkedIssuesOf(pr);
+ const hit=linkedMemo.get(pr);if(hit&&hit.body===pr.body&&hit.refs===pr.closingIssuesReferences&&hit.prs===pr.refPRs&&hit.repo===pr.repo&&hit.number===pr.number)return hit.out;
+ const out=linkedIssuesOf(pr);linkedMemo.set(pr,{body:pr.body,refs:pr.closingIssuesReferences,prs:pr.refPRs,repo:pr.repo,number:pr.number,out});return out;
+}
+function linkedIssuesOf(pr){
  const linked=(pr?.closingIssuesReferences||[]).filter(i=>i?.number!=null);
  if(linked.length)return linked.map(i=>({...i,kind:'closes'}));
  const body=String(pr?.body||'').replace(/<!--[\s\S]*?-->/g,'').replace(/```[\s\S]*?```/g,''),repo=String(pr?.repo||'').toLowerCase(),out=new Map();

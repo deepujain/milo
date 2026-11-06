@@ -134,7 +134,7 @@ test('Images takes the image jobs inside a CI workflow, as the timeline does; a 
 
 test('stations re-read the PR once the timeline shows a result newer than their readiness', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/render\(\);tlSyncStations\(pr\.id,data\);\}/,'every timeline load checks the stations');
+  assert.match(app,/renderSoon\(\);tlSyncStations\(pr\.id,data\);\}/,'every timeline load checks the stations');
   assert.match(app,/if\(!newest\|\|newest<=\(Date\.parse\(pr\.readiness\?\.at\|\|0\)\|\|0\)\)return;/,'only a result newer than the stored readiness');
   assert.match(app,/stationSynced\.get\(id\)===key\)return;stationSynced\.set\(id,key\);\n stationsRefresh\(id,\['ci','images','review','rabbit','e2e'\]\);/,'once per new result');
 });

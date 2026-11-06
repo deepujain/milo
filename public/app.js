@@ -518,7 +518,13 @@ function setProject(id){
 
 /* ───────────────────────── Rendering ───────────────────────── */
 
+// Background reads land in bursts (one per PR); they share one render on the next frame.
+let renderFrame=0;
+function renderSoon(){if(!renderFrame)renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
+// A PR that is not open needs its per-PR reads only while it is the one on screen.
+const readsFor=pr=>pr.state==='OPEN'||pr.id===jl.livePr;
 function render(){
+ if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
  applyFocus();
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
@@ -4542,9 +4548,9 @@ const testingCache=new Map();
 function testingFor(pr){
  const c=testingCache.get(pr.id);
  const ran=state.runs.some(r=>r.intent==='testing'&&r.prIds?.includes(pr.id)&&Date.parse(r.finishedAt||0)>(c?.at||0));
- if(!c?.loading&&(!c||ran||Date.now()-c.at>60000)){
+ if(readsFor(pr)&&!c?.loading&&(!c||ran||Date.now()-c.at>60000)){
   testingCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/testing`).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)render();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
+  api(`/api/prs/${pr.id}/testing`).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)renderSoon();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
  }
  return c?.data||null;
 }
@@ -4908,7 +4914,7 @@ function findingsFor(pr){
  const c=findingsCache.get(pr.id),key=lapsKey(pr);
  if(!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
   findingsCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/findings`).then(data=>{findingsCache.set(pr.id,{data,head:key,at:Date.now()});rabbitResync(pr,data);render();},()=>findingsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
+  api(`/api/prs/${pr.id}/findings`).then(data=>{findingsCache.set(pr.id,{data,head:key,at:Date.now()});rabbitResync(pr,data);renderSoon();},()=>findingsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
  }
  return c?.data||null;
 }
@@ -4980,9 +4986,9 @@ function frPlay(id){
 }
 function lapsFor(pr){
  const c=lapsCache.get(pr.id),key=lapsKey(pr);
- if(!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
+ if(readsFor(pr)&&!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
   lapsCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:key,at:Date.now()});render();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
+  api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:key,at:Date.now()});renderSoon();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
  }
  return c?.data||null;
 }
