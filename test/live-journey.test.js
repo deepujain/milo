@@ -407,7 +407,7 @@ test('Warp Speed never names the next owner, or asks GitHub readers, as "a maint
 
 test('Repair opens with a direction to make every applicable station green in as few rounds as possible, naming the failing ones', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  const src=['REPAIR_STATIONS','REPAIR_EVIDENCE'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
+  const src=['REPAIR_STATIONS','REPAIR_EVIDENCE','REPAIR_RULES'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
   let rows=[];const repairDirection=new Function('readyRows',src+';return repairDirection;')(()=>rows);
   rows=[{id:'checks:static',state:'passed'},{id:'checks:images',state:'passed'},{id:'checks:e2e',state:'passed'},{id:'checks:security',state:'skipped'},{id:'coderabbit',state:'failed'},{id:'signatures',state:'passed'},{id:'human',state:'pending'}];
   const d=repairDirection([{readinessFacts:{threadsRequired:true}}]);
@@ -416,6 +416,12 @@ test('Repair opens with a direction to make every applicable station green in as
   assert.match(d,/- CodeRabbit: read every open CodeRabbit thread\./);
   assert.doesNotMatch(d,/- CI:|PR Advisor|#\d/,'only failing stations get an evidence line, and no PR is named');
   assert.match(d,/Challenge a finding only when you have evidence it is wrong/);
+  rows=[{id:'checks:static',state:'passed'},{id:'coderabbit',state:'stale'}];
+  assert.doesNotMatch(d,/Review threads: fix|PR Advisor:/,'rules only for the stations failing now');
+  rows=[{id:'checks:images',state:'failed'},{id:'gate:advisor',state:'failed'},{id:'coderabbit',state:'passed'}];
+  const g=repairDirection([{}]);
+  assert.match(g,/Failing now: Images and PR Advisor\./);assert.match(g,/PR Advisor: it reads no PR comments/);
+  assert.doesNotMatch(g,/CodeRabbit:|Challenge|Review threads:/,'nothing about CodeRabbit when it is not failing');
   rows=[{id:'checks:static',state:'passed'},{id:'coderabbit',state:'stale'}];
   assert.match(repairDirection([{}]),/- CodeRabbit: it has not reviewed the latest head, so post one comment that says only @coderabbitai review/);
   assert.ok(d.length<4000);

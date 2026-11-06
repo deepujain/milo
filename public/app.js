@@ -1308,6 +1308,7 @@ function actionDock(p,selected){
    the selected PRs and the ones failing now, with where to read each failing station's evidence. */
 const REPAIR_STATIONS=['CI','Images','E2E','CodeRabbit','Review threads','PR Advisor','Signed commits','Merge conflicts'];
 const REPAIR_EVIDENCE={CI:'read the logs of each failed job.',Images:'read the logs of each failed job.',E2E:'read the logs of each failed job.',CodeRabbit:'read every open CodeRabbit thread.','Review threads':'read every open thread from people or other bots.','PR Advisor':"read each failed reviewer's findings.",'Signed commits':'find each unsigned commit.','Merge conflicts':'merge the base branch and resolve each conflict.'};
+const REPAIR_RULES={CodeRabbit:'CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.','Review threads':'Review threads: fix each valid finding in this push. If one is not valid, reply on the thread with the reason. Then resolve the thread.','PR Advisor':'PR Advisor: it reads no PR comments, so do not answer it on the PR. Fix what each finding needs in this push, or report why one does not apply to this change.'};
 function repairStation(row){
  const id=row.id||'';
  if(id==='checks:images')return 'Images';
@@ -1340,11 +1341,7 @@ Do not push a fix for one station while another is still unexplained.
 
 Before you push, run the same tests and linters those stations run, and make sure they pass locally. Keep each fix to what its station needs, so it does not cause new failures in the next round.
 
-CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.
-
-Other review threads: fix each valid finding in this push. If one is not valid, reply with the reason. Then resolve the thread.
-
-If a station fails for a reason this PR cannot fix, say which station and why, and change nothing for it.
+${bad.map(x=>REPAIR_RULES[x]?`${REPAIR_RULES[x]}\n\n`:'').join('')}If a station fails for a reason this PR cannot fix, say which station and why, and change nothing for it.
 
 Stop when every station is green on the latest head.`;
 }
