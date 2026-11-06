@@ -1673,7 +1673,7 @@ function liveAct(entry){
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // A reviewer is already asked, so the step left here is the before and after test, or running it again.
- if(prReady(pr)&&state.capabilities?.beforeAfter)return {kind:'testing',why:f.caption,head:'is ready for review'};
+ if(prReady(pr)&&state.capabilities?.beforeAfter&&!testingSettled(pr))return {kind:'testing',why:f.caption,head:'is ready for review'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
  if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
@@ -1681,7 +1681,7 @@ function liveAct(entry){
 }
 function liveDock(entry,a){
  const id=esc(entry.pr.id),busy=['repair','ready'].includes(a.kind)&&isBusy([entry.pr.repo],[entry.pr.id]),dis=busy?`disabled title="${esc(busyText([entry.pr.repo],[entry.pr.id]))}"`:'';
- const testBtn=state.capabilities?.beforeAfter?(t=>`<button class="dock-action${a.kind==='testing'?' primary':''}" data-do="runEvidence" data-id="${id}" ${t?'disabled':''} title="Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted.">${icon('camera')}<span>${t?'Testing…':(x=>x?.images?.length||x?.comment)(testingFor(entry.pr))?'Test again':'Start testing'}</span></button>`)(evidenceRun(entry.pr)):'';
+ const testBtn=state.capabilities?.beforeAfter?(t=>`<button class="dock-action${a.kind==='testing'?' primary':''}" data-do="runEvidence" data-id="${id}" ${t?'disabled':''} title="Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane to download and post. Nothing is posted.">${icon('camera')}<span>${t?'Testing…':testingSettled(entry.pr)?'Test again':'Start testing'}</span></button>`)(evidenceRun(entry.pr)):'';
  const main=a.kind==='testing'?testBtn:a.kind==='resumeLaunch'?launchRecovery(a.run,a.resume,'dock-action')
   :a.kind==='publish'?`<button class="dock-action primary" data-do="issuePublish" data-id="${esc(a.run)}" ${isBusy()?'disabled':''}>${icon(a.own?'message':'rocket')}<span>${a.own?'Write description &amp; publish':'Publish PR'}</span></button>`
   :a.kind==='ready'?`<button class="dock-action primary" data-do="retryRepair" data-id="${id}" ${dis} title="Take it out of draft, then carry it through CodeRabbit and E2E; ready for review only once every station through E2E is green">${icon('wrench')}<span>Repair</span></button><button class="dock-action" data-do="liveMarkReady" data-id="${id}" ${dis}>${icon('check')}<span>Mark ready only</span></button>`
@@ -4505,11 +4505,14 @@ function testingFor(pr){
 }
 const evidenceRun=pr=>state.runs.find(r=>r.intent==='testing'&&['running','queued'].includes(r.status)&&r.prIds?.includes(pr.id));
 // The Brev instance the latest finished Testing run asked for, when nothing has been saved since: the user approves it.
+const lastTesting=pr=>state.runs.filter(r=>r.intent==='testing'&&r.prIds?.includes(pr.id)&&r.finishedAt).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
 function gpuProposal(pr,t){
- const run=state.runs.filter(r=>r.intent==='testing'&&r.prIds?.includes(pr.id)&&r.finishedAt).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
- const e=run?.prNext?.[pr.number];
+ const run=lastTesting(pr),e=run?.prNext?.[pr.number];
  return e?.next==='approve-gpu'&&e.gpu&&!(t?.at&&Date.parse(t.at)>Date.parse(run.finishedAt))?e.gpu:null;
 }
+// A test that found nothing a user could see (a CI, test or docs change) saves only problem.md saying why; that is a result.
+const noVisibleChange=(pr,t)=>Boolean(t?.problem&&!t.images?.length&&!t.comment&&lastTesting(pr)?.prNext?.[pr.number]?.outcome==='nothing-to-fix');
+const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)))(testingFor(pr));
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
  try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on a Brev ${gpu}`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
@@ -4521,6 +4524,7 @@ function testingLane(pr){
  // The lane only reports; the test starts from Start testing in the ready-for-review action bar.
  if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once it is ready for review, Start testing in the action bar saves them here.`),info:true}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
+ if(!word&&noVisibleChange(pr,t))return [{...plainLane('q-testing','Testing','camera','skip','no visible change',`Nothing to picture for #${pr.number}: ${t.problem}`),info:true,act:'openTesting',prId:pr.id}];
  if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures or comment: ${t.problem}`),info:true}];
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
@@ -4536,7 +4540,7 @@ function testingDialog(pr){
  return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
  <div class="testing${t.images.length?'':' no-shots'}">
   <div class="testing-text">
-   ${t.problem?`<section class="testing-problem"><h3>The problem</h3><p>${esc(t.problem)}</p></section>`:''}
+   ${t.problem?`<section class="testing-problem"><h3>${t.images.length||t.comment?'The problem':'Why there are no pictures'}</h3><p>${esc(t.problem)}</p></section>`:''}
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
    <p class="hint">Warp Speed posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
   </div>

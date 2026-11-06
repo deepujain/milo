@@ -127,7 +127,9 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const prReady=pr=>pr\?\.state==='OPEN'&&!pr\.isDraft&&pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\?\.state==='handoff'/);
-  assert.match(app,/if\(prReady\(pr\)&&state\.capabilities\?\.beforeAfter\)return \{kind:'testing'/,'a ready PR that already has a reviewer still gets Start testing');
+  assert.match(app,/if\(prReady\(pr\)&&state\.capabilities\?\.beforeAfter&&!testingSettled\(pr\)\)return \{kind:'testing'/,'a ready PR that already has a reviewer still gets Start testing, until a test has settled it');
+  assert.match(app,/const noVisibleChange=\(pr,t\)=>Boolean\(t\?\.problem&&!t\.images\?\.length&&!t\.comment&&lastTesting\(pr\)\?\.prNext\?\.\[pr\.number\]\?\.outcome==='nothing-to-fix'\);/,'only problem.md from a nothing-to-fix run means no visible change');
+  assert.match(app,/noVisibleChange\(pr,t\)\)return \[\{\.\.\.plainLane\('q-testing','Testing','camera','skip','no visible change'/,'a CI or test-only PR is not shown as a failed test');
   assert.match(app,/const main=a\.kind==='testing'\?testBtn:/);
   assert.match(app,/function livePick\(e,on,attrs\)\{const s=prReady\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'a ready PR chip says Passed, not the station it stopped at');
   assert.match(app,/key=f=>f\.name\.replace\(\/-\(before\|after\)\(\?=\[-\.\]\)\/,''\)/,'the Testing window pairs each before picture with its after picture');
