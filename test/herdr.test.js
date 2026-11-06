@@ -17,6 +17,7 @@ test('each project gets its own space and each run a tab named by what it works 
   const run={id:'68c85967-a418-4ffc',command:'Warp Speed launch NemoClaw#14074'};
   assert.equal(herdrSpace('NVIDIA/NemoClaw'),'NemoClaw');assert.equal(herdrSpace(''),'Warp Speed');
   assert.equal(herdrTitle(run,{pr:{number:14253},command:'repair'}),'#14253 · repair');
+  assert.equal(herdrTitle(run,{pr:{number:944},command:'goal'}),'#944 · repair','the Repair button starts a goal run');
   assert.equal(herdrTitle(run,{issue:'14074',command:'launch'}),'issue #14074 · launch');
   assert.equal(herdrTitle({id:'abcdef123456'},{command:'status'}),'status · abcdef12');
   assert.match(herdrName(run,{number:14253}),/^[a-z0-9_-]{1,32}$/);

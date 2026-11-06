@@ -5787,10 +5787,14 @@ function roundChip(pr){
  const box=pr.state==='OPEN'&&!pr.issue&&!pr.watch?roundBox(pr):null;if(!box)return '';
  return `<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${badge(boxLabel(box),{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')}</button>`;
 }
+const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').map(k=>`${HEAD_NAMES[k]} failed`),...hs.blockers.map(b=>b.text)].join('. ')||hs.verdict.text;
 // Round status, time in round, then the journey and readiness links.
 function roundCells(pr){
  const chip=roundChip(pr);if(!chip)return '';
- const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live||headNow(pr)?.verdict.kind==='pass'?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
+ const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',hs=live?null:headNow(pr);
+ // The line under the chip explains the chip: a verdict on this head that the last round's ending no longer matches is told from the head.
+ const stale=hs&&(hs.verdict.kind==='pass'||PASSED_END.has(run.goal?.end?.kind)||run.goal?.end?.head!==pr.headRefOid);
+ const end=live||stale?null:run.goal?.end,why=end?.reason||(hs&&hs.verdict.kind!=='pass'?headWhy(hs):'')||(run.status==='failed'?run.error:'');
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const next=deps?`Next round when ${deps} lands`:STOP_OWNER[end?.owner]?esc(STOP_OWNER[end.owner]):why?esc(clipText(why,70)):'';
  return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>

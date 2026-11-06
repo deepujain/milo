@@ -347,7 +347,7 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   assert.equal(boxLabel(roundBox(open)),'Outside Waiting on CodeRabbit','a push after the run ended is outside Warp Speed, as the timeline draws it');
   starts.push({a:10,run:{status:'stopped'}});lapsCache.clear();
   assert.equal(boxLabel(roundBox(open)),'R2 Waiting on CodeRabbit','a stopped round on an open head reads the head too');
-  assert.match(app,/end=live\|\|headNow\(pr\)\?\.verdict\.kind==='pass'\?null:run\.goal\?\.end/,'the row stops quoting a goal end once the head is green');
+  assert.match(app,/stale=hs&&\(hs\.verdict\.kind==='pass'\|\|[^\n]*\n const end=live\|\|stale\?null:run\.goal\?\.end/,'the row stops quoting a goal end once the head is green');
 });
 
 test('the replay flies straight past stations the project does not have', async ()=>{

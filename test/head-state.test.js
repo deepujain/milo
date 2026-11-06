@@ -70,3 +70,11 @@ test('every view of the head draws the one reading, none its own',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/lapsMemo\(`\$\{pr\.id\}:\$\{pr\.state\}:\$\{all\}:\$\{headSignature\(pr\)\}`/,'the server reads history again when the stations change');
 });
+
+test('the line under the round chip explains the chip from this head when the last round ended on another verdict', async ()=>{
+  const app=(await import('node:fs')).readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  const cells=/function roundCells[\s\S]*?\n}\n/.exec(app)[0];
+  assert.match(cells,/stale=hs&&\(hs\.verdict\.kind==='pass'\|\|PASSED_END\.has\(run\.goal\?\.end\?\.kind\)\|\|run\.goal\?\.end\?\.head!==pr\.headRefOid\)/,'a passed ending or one on an older head is not the reason a head fails');
+  assert.match(cells,/hs&&hs\.verdict\.kind!=='pass'\?headWhy\(hs\)/);
+  assert.match(app,/const headWhy=hs=>\[\.\.\.HEAD_STATIONS\.filter\(k=>hs\.stations\[k\]\?\.state==='failed'\)\.map\(k=>`\$\{HEAD_NAMES\[k\]\} failed`\),\.\.\.hs\.blockers\.map\(b=>b\.text\)\]/);
+});
