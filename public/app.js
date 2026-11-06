@@ -1674,7 +1674,7 @@ function liveAct(entry){
  // A launch or Repair still on the PR can push again, so nothing is yours until it finishes.
  if(agentOnPR(pr))return null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
- if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
+ if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.head||(s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a comment')};
  // A reviewer is already asked, so the step left here is the before and after test, or running it again.
  if(prReady(pr)&&state.capabilities?.beforeAfter&&!testingSettled(pr))return {kind:'testing',why:f.caption,head:'is ready for review'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
@@ -3906,7 +3906,7 @@ function issueLiveEntry(run,url,repo){
 function liveStep(pr){
  if(pr.watch)return null;
  const ask=maintainerAsk(pr);
- if(ask)return {kind:'comment',title:ask.close?`${ask.title}. ${nextAction(pr).detail}`:ask.title,label:ask.close?'Close with comment':'Add comment'};
+ if(ask)return {kind:'comment',title:ask.close?`${ask.title}. ${nextAction(pr).detail}`:ask.title,label:ask.close?'Close with comment':ask.label||'Add comment',...(ask.head&&{head:ask.head})};
  const n=nextAction(pr);
  if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
  if(n.action==='request-review')return {kind:'review',title:n.detail,label:pr.maintainer?'Request review':'Ask for review'};
@@ -4720,6 +4720,8 @@ function liveFrame(pr,run,local,worktree=local){
    return {...base,station,status:`waiting on ${ready.dependsOn.map(n=>'#'+n).join(', ')}`,tone:'amethyst',caption:`${ready.label}.`,captionHtml:`Waiting on ${ready.dependsOn.map(link).join(', ')}`,detail:ready.detail,waiting:true,marks:[],note:checkNote,fresh};}
   // A gate red on E2E it recommends while that E2E runs: the orb is at E2E, and the gate stays red behind it.
   if(readyNow.coverage&&ready.owner==='CI')return {...base,station:JS.e2e,status:ready.label.toLowerCase(),tone:'amethyst',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
+  // A review not yet asked for is a step to take, not a failure.
+  if(ready.action==='ask-rabbit')return {...base,station,status:ready.label.toLowerCase(),tone:'topaz',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,marks:[],note:checkNote,fresh};
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
