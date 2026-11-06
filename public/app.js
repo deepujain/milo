@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -4896,7 +4896,7 @@ function tlSyncStations(id,data){
 // round never starts on a failure the timeline does not show yet.
 const lapsKey=pr=>{const c=pr.statusCheckRollup||[],done=c.filter(x=>x.status==='COMPLETED'||x.state&&x.state!=='PENDING').length,bad=c.filter(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||'')).length;
  const threads=pr.readinessFacts?.threads;
- return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}:${threads?`${threads.unresolved}/${threads.rabbit}`:''}`;};
+ return `${pr.headRefOid}:${pr.state}:${c.length}:${done}:${bad}:${pr.issue?0:prStarts(pr,null).length}:${threads?`${threads.unresolved}/${threads.rabbit}`:''}:${headSignature(pr)}`;};
 /* Below the timeline: each repair round's failures (failed checks, CodeRabbit and the review gate), new, caused by the
    last fix, or back from an earlier round. Play steps through the rounds in place, so it shows whether repairs converge. */
 const findingsCache=new Map(),FR_STEP=1400;
@@ -4917,15 +4917,21 @@ const FR_KINDS=[['new','New problem'],['last','Caused by the last fix'],['again'
    round read it. When a later round worked the head without pushing, the head's push keeps what it found and the
    current state is a column of its own. */
 const frKey=f=>`${f.source}:${f.title}`;
+const FR_STATION={CodeRabbit:'rabbit','PR Advisor':'advisor',CI:'ci',Images:'images',E2E:'e2e'};
 function frRounds(pr){
- const rs=findingsFor(pr)?.rounds||[],i=rs.findLastIndex(r=>r.oid===pr.headRefOid),now=i>=0?rabbitNow(pr):null;
- if(!now)return rs;
- if(!now.reviewed)return rs.map((r,j)=>j===i&&r.state==='passed'?{...r,state:'unreviewed'}:r);
- const head=rs[i],seen=new Set(rs.slice(0,i).flatMap(r=>r.findings.map(frKey))),had=new Map(head.findings.map(f=>[frKey(f),f.kind]));
- const rabbit=now.items.map(t=>({source:'CodeRabbit',title:t.title,path:t.path||'',line:t.line||null,url:t.url||''})).map(f=>({...f,kind:seen.has(frKey(f))?'again':had.get(frKey(f))||'new'}));
- const findings=[...head.findings.filter(f=>f.source!=='CodeRabbit'),...rabbit],cur={...head,findings,state:findings.length?'failed':head.state==='failed'?'passed':head.state};
- const same=findings.length===head.findings.length&&findings.every(f=>had.has(frKey(f)));
- if(same)return rs;
+ const rs=findingsFor(pr)?.rounds||[],i=rs.findLastIndex(r=>r.oid===pr.headRefOid),hs=i>=0?headNow(pr):null;
+ if(!hs)return rs;
+ // The head's column holds what its stations fail on now: a station that passed since drops its findings, and one that
+ // fails with none listed yet still counts.
+ const head=rs[i],st=hs.stations,seen=new Set(rs.slice(0,i).flatMap(r=>r.findings.map(frKey))),had=new Map(head.findings.map(f=>[frKey(f),f.kind]));
+ const kind=f=>({...f,kind:seen.has(frKey(f))?'again':had.get(frKey(f))||'new'});
+ const rabbit=st.rabbit.state==='failed'?(rabbitNow(pr)?.items||[]).map(t=>kind({source:'CodeRabbit',title:t.title,path:t.path||'',line:t.line||null,url:t.url||''})):[];
+ const kept=head.findings.filter(f=>f.source!=='CodeRabbit'&&st[FR_STATION[f.source]]?.state==='failed');
+ const missing=['ci','images','e2e','advisor','rabbit'].filter(k=>st[k].state==='failed'&&![...kept,...rabbit].some(f=>FR_STATION[f.source]===k)).map(k=>kind({source:HEAD_NAMES[k],title:`${HEAD_NAMES[k]} failed on this head`,path:'',line:null,url:''}));
+ const reviews=hs.blockers.map(b=>kind({source:'Reviews',title:b.reason?`${b.text}: ${b.reason}`:b.text,path:'',line:null,url:''}));
+ const findings=[...kept,...rabbit,...missing,...reviews],v=hs.verdict.kind;
+ const cur={...head,findings,state:findings.length?'failed':st.rabbit.state==='unreviewed'?'unreviewed':v==='run'?'running':head.state==='incomplete'&&st.advisor.state!=='passed'?'incomplete':'passed'};
+ if(cur.state===head.state&&findings.length===head.findings.length&&findings.every(f=>had.has(frKey(f))))return rs;
  const later=!state.prs.find(p=>p.id===pr.id)?.issue&&roundCount(prStarts(pr,null))>frRound(pr,head);
  return later?[...rs.slice(0,i+1),{...cur,now:true,at:new Date().toISOString()}]:[...rs.slice(0,i),cur,...rs.slice(i+1)];
 }
@@ -4952,7 +4958,7 @@ function roundFindingsStrip(pr){
  const rs=frRounds(pr);if(!rs.some(r=>r.findings.length))return '';
  const max=Math.max(1,...rs.map(r=>r.findings.length)),at=rs.length-1,trend=frTrend(rs);
  return `<div class="fr" data-fr="${esc(pr.id)}">
-  <header class="fr-head"><strong>${icon('alert')}Failures by repair round</strong><small class="fr-sources">CI, Images, E2E, CodeRabbit and PR Advisor</small><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
+  <header class="fr-head"><strong>${icon('alert')}Failures by repair round</strong><small class="fr-sources">CI, Images, E2E, CodeRabbit, PR Advisor and reviews</small><span class="fr-key">${FR_KINDS.map(([k,w])=>`<span class="k-${k}">${esc(w)}</span>`).join('')}</span>
    <button type="button" class="jl-tl-game" data-do="frPlay" data-id="${esc(pr.id)}" data-shot-hide>${icon('play')}Play</button></header>
   ${trend?`<p class="fr-trend">${esc(trend)}</p>`:''}
   <div class="fr-cols" style="--n:${rs.length}">${rs.map((r,i)=>{const srcs=[...new Set(r.findings.map(f=>f.source))].join(', ');return `<button type="button" class="fr-col state-${r.state} ${i===at?'on':''}" data-do="frPick" data-id="${esc(pr.id)}" data-i="${i}" title="${esc(`${frName(pr,r)}, ${r.oid.slice(0,7)}: ${r.findings.length?`${plural(r.findings.length,'failure')} (${srcs})`:r.state==='passed'?'nothing failed':r.state}`)}">
@@ -5200,16 +5206,23 @@ function rabbitNow(pr){
  if(cr.state==='passed')return {failed:0,advice:0,items:[],reviewed:true,state:'passed'};
  return {failed:0,advice:0,items:[],reviewed:false,state:['running','pending'].includes(cr.state)?'running':null};
 }
-function tlHeadRabbit(pr,l){
- const now=l.oid===pr.headRefOid?rabbitNow(pr):null;if(!now)return l;
- return {...l,hist:{rabbit:l.stations?.rabbit,findings:l.findings},stations:{...l.stations,rabbit:now.state},findings:now.reviewed?now.failed:null,open:now.failed,advice:now.advice};
+// The open head as its stations read it; every view of the head draws this and nothing else. See headState in readiness.js.
+function headNow(pr){return pr&&!pr.issue&&pr.state==='OPEN'?headState({pr,rows:readyRows(pr),rabbit:rabbitNow(pr)}):null;}
+// The head's push in the history takes the head's reading at every station; earlier pushes keep what they recorded.
+function tlHeadLap(pr,l){
+ const h=l.oid===pr.headRefOid?headNow(pr):null;if(!h)return l;
+ const st=h.stations,stations={...l.stations},fails={...l.fails};
+ for(const k of ['ci','images','e2e']){stations[k]=st[k].state;fails[k]=st[k].n;}
+ stations.advisor=st.advisor.state;stations.rabbit=st.rabbit.state==='unreviewed'?null:st.rabbit.state;
+ const reviewed=st.rabbit.state&&st.rabbit.state!=='unreviewed'&&st.rabbit.state!=='running';
+ return {...l,hist:{rabbit:l.stations?.rabbit,findings:l.findings},stations,fails,findings:reviewed?st.rabbit.n:null,open:st.rabbit.n,advice:st.rabbit.advice};
 }
 function jlTimeline(pr,run=null){
  const d=pr.issue?(run?.startedAt?{laps:[{oid:'',title:pr.title,at:run.startedAt}],since:run.startedAt}:null):headLap(pr,lapsFor(pr));if(!d?.laps?.length)return !pr.issue&&lapsCache.get(pr.id)?.loading?jlTimelineLoading():'';
  // A landed PR's timeline ends where it landed: nothing runs on past it and the view stops following the clock.
  const endAt=!pr.issue&&landed(pr)?Date.parse(landedAt(pr)):NaN,done=Number.isFinite(endAt);
  // A push GitHub delivered late ran its checks after newer pushes, on a head already replaced: they belong to no round.
- const now=done?endAt:Date.now(),laps=d.laps.map(l=>l.late?{...l,stations:{},spans:{}}:tlHeadRabbit(pr,l)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
+ const now=done?endAt:Date.now(),laps=d.laps.map(l=>l.late?{...l,stations:{},spans:{}}:tlHeadLap(pr,l)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),name=k=>JOURNEY_STATIONS[TL_ROWS.find(r=>r[1]===k)[0]][1];
  const seg=(s,tone,extra={})=>{const a=Date.parse(s.from),b=s.to==null?now:Date.parse(s.to);return Number.isFinite(a)?{a,b:Math.max(a,b||a),open:s.to==null,tone:s.to==null?'run':tone,...(/^https:\/\/github\.com\//.test(s.url||'')&&{url:s.url}),...extra}:null;};
  // Each push's checks, gates and E2E, and where that push stopped: the first station that failed on it.
  // The head's dispatched E2E as the PR reads it now, for a push history read before its jobs were.
@@ -5387,9 +5400,10 @@ function jlTimeline(pr,run=null){
  /* Rounds view: one equal column per round, oldest first, and one row per station, so a short round reads as clearly as a
     long one. Inside a column its bars keep that round's own clock; the bottom edge says when each round began. */
  // Each round's header: its number and status, which stations failed in it, and what it fixed from the round before.
- // A round that ended ready still reads failed while a station on the head fails now.
- const headFailing=r=>head(r)&&!pr.issue&&pr.state==='OPEN'&&readyRows(pr).some(x=>x.state==='failed');
- const roundStatus=(r,end)=>head(r)&&r.round?.run?.status==='running'?['run','Running']:head(r)&&end&&end.kind!=='run'&&headClear(pr)&&!roundFails(r).some(f=>f.n)?['pass','Passed']:roundFails(r).some(f=>f.n)||end?.kind==='fail'||end?.kind==='pass'&&headFailing(r)?['fail','Failed']:end?.kind==='pass'&&head(r)&&r.unreviewed?['wait','Waiting on CodeRabbit']:end?.kind==='pass'?['pass','Passed']:end?.kind==='run'?['run','Running']:end?['wait',end.kind==='done'?'Done':end.text]:null;
+ // The latest round on an open head reads the head as its stations do, whatever its goal last saw; earlier rounds keep
+ // how they ended.
+ const hs=headNow(pr);
+ const roundStatus=(r,end)=>head(r)&&r.round?.run?.status==='running'?['run','Running']:head(r)&&hs?[hs.verdict.kind,hs.verdict.text]:roundFails(r).some(f=>f.n)||end?.kind==='fail'?['fail','Failed']:end?.kind==='pass'?['pass','Passed']:end?.kind==='run'?['run','Running']:end?['wait',end.kind==='done'?'Done':end.text]:null;
  /* A round's failures are its last push's at each station: failed checks for CI and Images, CodeRabbit's findings, failed
     E2E jobs, failed PR Advisor runs. Each is set beside the round before's, so a glance says whether the fixes cut them. */
  const lapOf=new Map(laps.map(l=>[l.oid,l]));
@@ -5405,13 +5419,17 @@ function jlTimeline(pr,run=null){
   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){r.advice=minorOpen(l);r.rabbitOid=pushed;out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
   else if(!out.has('rabbit')&&l&&l.findings==null)r.unreviewed=true;
   return out;};
- const tallies=new Map(rows.map(r=>[r,tally(r)]));
+ // The head's row counts what the head's stations count now.
+ const headTally=r=>{const out=new Map();r.units={};r.rabbitOid=pr.headRefOid;r.advice=hs.stations.rabbit.advice;r.unreviewed=hs.stations.rabbit.state==='unreviewed';
+  for(const k of HEAD_STATIONS){const st=hs.stations[k];if(!st.state||k==='rabbit'&&r.unreviewed)continue;out.set(k,st.state==='failed'?Math.max(1,st.n):0);r.units[k]=st.unit;}
+  return out;};
+ const tallies=new Map(rows.map(r=>[r,head(r)&&hs?headTally(r):tally(r)]));
  // The latest round on the head reads CodeRabbit as it stands now; an earlier round on the same push keeps what it found.
  for(const [r,t] of tallies){const l=lapOf.get(r.rabbitOid);if(!l?.hist||!t.has('rabbit')||rows.filter(x=>x.rabbitOid===r.rabbitOid).at(-1)===r)continue;
   t.set('rabbit',l.hist.rabbit==='partial'?0:Number(l.hist.findings)||0);}
  const roundFails=r=>{const now=tallies.get(r),i=rows.indexOf(r),prev=rows.slice(0,i).reverse().find(x=>x.round&&tallies.get(x)?.size),was=prev?tallies.get(prev):new Map();
   const keys=[...new Set([...now.keys(),...was.keys()])].filter(k=>now.get(k)||now.has(k)&&was.get(k));
-  return keys.map(k=>{const n=now.get(k)||0,d=n-(was.get(k)||0);return {k,n,d,name:name(k),fresh:prev&&!was.get(k)};}).concat(r.hookFail?[{k:'hooks',n:1,d:0,name:'Push hooks'}]:[]);};
+  return keys.map(k=>{const n=now.get(k)||0,d=n-(was.get(k)||0);return {k,n,d,name:name(k),fresh:prev&&!was.get(k)};}).concat(r.hookFail?[{k:'hooks',n:1,d:0,name:'Push hooks'}]:[],head(r)&&hs?hs.blockers.map(b=>({k:`gate:${b.id}`,n:1,d:0,name:b.text})):[]);};
  // The PR's round chip reads the latest round as the timeline states it, failures included.
  if(!pr.issue&&(rows.at(-1)?.round||rows.at(-1)?.outside)&&tlHeads.has(pr.id)){const st=roundStatus(rows.at(-1),endOf(rows.at(-1)));if(st)tlHeads.set(pr.id,{...tlHeads.get(pr.id),kind:st[0],text:st[1]});}
  const roundGrid=()=>{
@@ -5729,27 +5747,18 @@ function stationStatus(f){
 /* The latest round box of the PR's timeline, {no,text}: what the timeline drew last, else the same rules without the
    push history (the timeline loads that only for a PR it shows): running, interrupted, how its Goal ended, finished. */
 const tlHeads=new Map();
-// Every station on the open head stands green and only a person is left: the latest round reads passed whatever its goal
-// last saw, as a round that ended ready reads failed once a station fails.
-function headClear(pr){
- if(pr.issue||pr.state!=='OPEN'||pr.readiness?.state!=='handoff'||pr.readiness.head!==pr.headRefOid)return false;
- return !readyRows(pr).some(x=>x.state==='failed'||x.id==='coderabbit'&&['stale','pending','running'].includes(x.state));
-}
 function roundBox(pr){
  const starts=prStarts(pr);if(!starts.length)return null;const no=roundCount(starts)||1;
  if(!pr.issue&&pr.state==='OPEN')lapsFor(pr);
  const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text&&drawn.key===lapsKey(pr))return drawn;
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};
+ // Without the drawn timeline, the same rules: a push after the run ended is outside Warp Speed, and an open head reads
+ // as its stations do.
+ const pushed=Date.parse((lapsCache.get(pr.id)?.data?.laps||[]).find(l=>l.oid===pr.headRefOid)?.at),outside=Number.isFinite(pushed)&&pushed>=starts.at(-1).a&&Date.parse(run.finishedAt)<pushed;
+ const hs=headNow(pr);if(hs)return {no,...(outside&&{outside:true}),kind:hs.verdict.kind,text:hs.verdict.text};
  if(run.status==='stopped')return {no,kind:'interrupt',text:'Interrupted'};
- // Without the drawn timeline, the same rules: a push after the run ended is outside Warp Speed, and a round that ended
- // ready reads failed, or waiting on CodeRabbit, while the head's stations say so.
- const rows=pr.state==='OPEN'?readyRows(pr):[],cr=rows.find(x=>x.id==='coderabbit');
- const now=rows.some(x=>x.state==='failed')?['fail','Failed']:['stale','pending'].includes(cr?.state)?['wait','Waiting on CodeRabbit']:null,clear=headClear(pr);
- const pushed=Date.parse((lapsCache.get(pr.id)?.data?.laps||[]).find(l=>l.oid===pr.headRefOid)?.at);
- if(Number.isFinite(pushed)&&pushed>=starts.at(-1).a&&Date.parse(run.finishedAt)<pushed){const ci=pr.statusCheckRollup||[],red=ci.some(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||''));
-  return {no,outside:true,...(now?{kind:now[0],text:now[1]}:red?{kind:'fail',text:'Failed'}:{kind:'pass',text:'Passed'})};}
- if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return kind==='pass'&&now?{no,kind:now[0],text:now[1]}:kind!=='pass'&&clear?{no,kind:'pass',text:'Passed'}:{no,kind,text};}
+ if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {no,kind,text};}
  return run.status==='failed'?{no,kind:'fail',text:'Failed'}:{no,kind:'done',text:'Finished'};
 }
 // The round box as a status chip, in the colors the timeline gives its kind.
@@ -5760,7 +5769,7 @@ function roundChip(pr){
 // Round status, time in round, then the journey and readiness links.
 function roundCells(pr){
  const chip=roundChip(pr);if(!chip)return '';
- const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live||headClear(pr)?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
+ const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live||headNow(pr)?.verdict.kind==='pass'?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const next=deps?`Next round when ${deps} lands`:STOP_OWNER[end?.owner]?esc(STOP_OWNER[end.owner]):why?esc(clipText(why,70)):'';
  return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>

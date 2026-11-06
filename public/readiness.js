@@ -3,7 +3,7 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition,realDate,prowTide,okToTest} from './pr-status.js';
+import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 const CATEGORIES=[
@@ -369,3 +369,58 @@ export function handoffStatus(rows){
  const cap=t=>t.replace(/^./,c=>c.toUpperCase());
  return [status.length?`${cap(list(status))}.`:'',skipped.length?`${cap(list(skipped))} did not run on this head: ${skipped.length===1?'its checks were':'their checks were'} skipped.`:''].filter(Boolean).join(' ');
 }
+
+/* The open head as one read of GitHub left it: the PR, its checks, its dispatched E2E and its readiness rows, all stored
+   together on the PR by the server. Every view of the head (its stations, the timeline's latest round in both modes, the
+   failures chart's head column and the round chip) draws from this one record, so none can disagree with another. Push
+   history only says what happened on earlier pushes and where the bars go. */
+
+export const HEAD_STATIONS=['ci','images','e2e','advisor','rabbit'];
+export const HEAD_NAMES={ci:'CI',images:'Images',e2e:'E2E',advisor:'PR Advisor',rabbit:'CodeRabbit'};
+const H_BAD=new Set(['failed','blocked']),H_ROW_BAD=new Set(['failed','blocked','missing','stale']),H_BUSY=new Set(['running','pending']);
+// What a failed row outside the five stations says on the round, in the words its own station uses.
+const H_ROW_WORD={human:'Changes requested',findings:'Open threads',merge:'Conflict with base','pull-ref':'Stale pull ref',signatures:'Unsigned commits'};
+
+// The station a readiness row belongs to, of the five a round counts failures at; null for the rest.
+export function rowStation(x){
+ if(x.id==='coderabbit')return 'rabbit';
+ if(x.id==='checks:images')return 'images';
+ if(x.id==='checks:e2e'||x.id==='dispatch')return 'e2e';
+ if(x.kind==='gate')return 'advisor';
+ if(x.kind==='checks'||x.id==='ok-to-test')return 'ci';
+ return null;
+}
+
+/* rows are the readiness rows as the stations show them; rabbit is CodeRabbit read from the same rows:
+   {state:'failed'|'partial'|'passed'|'running'|null, failed, advice, reviewed}. Null when there is no current read. */
+export function headState({pr,rows,rabbit}){
+ if(!pr||pr.issue||pr.state!=='OPEN'||!pr.headRefOid||pr.readiness?.head!==pr.headRefOid||!rows)return null;
+ const checks=ownChecks(pr),members=dispatchMembers(pr),stations={};
+ for(const k of ['ci','images','e2e']){
+  const own=checks.filter(c=>hostedStation(c)===k),mine=rows.filter(x=>rowStation(x)===k&&x.id!=='dispatch');
+  const runs=k==='e2e'?members:[],failed=own.filter(c=>H_BAD.has(checkState(c))).length+runs.filter(m=>H_BAD.has(m.state)).length;
+  const n=Math.max(failed,mine.some(x=>H_ROW_BAD.has(x.state))?1:0);
+  const busy=own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
+  const ran=own.length||runs.length||mine.some(x=>x.state==='passed');
+  stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks'};
+ }
+ const gates=rows.filter(x=>rowStation(x)==='advisor'),bad=gates.filter(x=>H_ROW_BAD.has(x.state));
+ stations.advisor={state:bad.length?'failed':gates.some(x=>H_BUSY.has(x.state))?'running':gates.some(x=>x.state==='passed')?'passed':null,n:bad.reduce((s,x)=>s+(Number(x.tally?.blocking)||1),0),unit:'findings'};
+ const cr=rabbit||{state:null,failed:0,advice:0,reviewed:false},hasRabbit=rows.some(x=>x.id==='coderabbit');
+ stations.rabbit={state:hasRabbit?cr.reviewed?cr.state:'unreviewed':null,n:cr.failed||0,advice:cr.advice||0,unit:'findings'};
+ const failedAt=HEAD_STATIONS.filter(k=>stations[k].state==='failed'),others=rows.filter(x=>!rowStation(x)&&x.state==='failed');
+ const blocked=rows.find(x=>!rowStation(x)&&H_ROW_BAD.has(x.state)&&x.state!=='failed');
+ const verdict=failedAt.length?{kind:'fail',text:'Failed'}
+  :others.length?{kind:'fail',text:others.length===1&&H_ROW_WORD[others[0].id]||'Failed'}
+  :stations.rabbit.state==='unreviewed'||stations.rabbit.state==='running'?{kind:'wait',text:'Waiting on CodeRabbit'}
+  :HEAD_STATIONS.some(k=>stations[k].state==='running')||pr.readiness.state==='review-running'?{kind:'run',text:'Checks running'}
+  :blocked?{kind:'wait',text:H_ROW_WORD[blocked.id]||`${blocked.name||'A gate'} ${blocked.state}`}
+  :pr.readiness.state==='handoff'?{kind:'pass',text:'Passed'}
+  :{kind:'wait',text:'Waiting'};
+ // Failed gates outside the five stations (a review, open threads, a conflict): the round and the chart count them too.
+ const blockers=others.map(x=>({id:x.id,text:H_ROW_WORD[x.id]||x.name||x.id,reason:x.reason||''}));
+ return {oid:pr.headRefOid,at:pr.readiness.at||'',stations,failedAt,blockers,verdict};
+}
+
+// Changes whenever any station on the head changes, so push history read for an older reading is read again.
+export const headSignature=pr=>`${pr?.headRefOid||''}:${(pr?.readiness?.rows||[]).map(x=>`${x.id}=${x.state}${x.tally?.open??''}`).join(',')}:${(pr?.statusCheckRollup||[]).map(c=>c.conclusion||c.state||c.status||'').join('')}`;

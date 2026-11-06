@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {headState,headSignature,rowStation} from '../public/readiness.js';
+
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const check=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,workflowName:'CI',conclusion,status,startedAt:'2026-11-06T10:00:00Z'});
+const pr=(rows,{checks=[check('build','SUCCESS')],state='handoff',evidence}={})=>({id:'p',state:'OPEN',headRefOid:'h',statusCheckRollup:checks,evidence,readiness:{head:'h',state,at:'2026-11-06T10:05:00Z',rows}});
+const rabbit=(state,n=0,advice=0)=>state==null?{state:null,failed:0,advice:0,reviewed:false}:{state,failed:n,advice,reviewed:state!=='running'};
+const ROWS={ci:{id:'checks:ci',kind:'checks',state:'passed'},img:{id:'checks:images',kind:'checks',state:'passed'},cr:{id:'coderabbit',kind:'review',state:'passed'},human:{id:'human',kind:'review',state:'pending'}};
+const green=[ROWS.ci,ROWS.img,ROWS.cr,ROWS.human];
+
+/* Every state a head can be in, read once. Each view (station, Clock and Rounds headers, chart column, chip) takes its
+   head status and counts from this reading, so the views agree in every case below by construction. */
+const CASES=[
+ ['all green, only a person left',pr(green),rabbit('passed'),{kind:'pass',text:'Passed'},{rabbit:'passed',ci:'passed'}],
+ ['a goal that stopped waiting on CodeRabbit, reviewed since',pr(green),rabbit('passed'),{kind:'pass',text:'Passed'},{}],
+ ['CodeRabbit has not reviewed this head',pr([ROWS.ci,{...ROWS.cr,state:'stale'},ROWS.human],{state:'blocked'}),rabbit(null),{kind:'wait',text:'Waiting on CodeRabbit'},{rabbit:'unreviewed'}],
+ ['CodeRabbit review running',pr([ROWS.ci,{...ROWS.cr,state:'running'},ROWS.human],{state:'blocked'}),rabbit('running'),{kind:'wait',text:'Waiting on CodeRabbit'},{}],
+ ['CodeRabbit findings open',pr([ROWS.ci,{...ROWS.cr,state:'failed',tally:{open:2}},ROWS.human],{state:'blocked'}),rabbit('failed',2),{kind:'fail',text:'Failed'},{rabbit:'failed'}],
+ ['minor CodeRabbit advice is not a failure',pr([ROWS.ci,{...ROWS.cr,state:'advisory'},ROWS.human]),rabbit('partial',0,3),{kind:'pass',text:'Passed'},{rabbit:'partial'}],
+ ['a CI check failed',pr(green,{checks:[check('build','FAILURE'),check('lint','FAILURE'),check('unit','SUCCESS')],state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Failed'},{ci:'failed'}],
+ ['CI still running',pr(green,{checks:[check('build',null,'IN_PROGRESS')],state:'blocked'}),rabbit('passed'),{kind:'run',text:'Checks running'},{ci:'running'}],
+ ['PR Advisor blocking findings',pr([...green,{id:'gate:Advisor after CI',kind:'gate',state:'failed',tally:{blocking:3}}],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Failed'},{advisor:'failed'}],
+ ['changes requested by a reviewer',pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Changes requested'},{}],
+ ['open human review threads',pr([ROWS.ci,ROWS.cr,{id:'findings',kind:'review',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Open threads'},{}],
+ ['conflict with base',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Conflict with base'},{}],
+];
+
+test('one reading of the head gives every view the same status in every head state',()=>{
+ for(const [name,p,cr,verdict,stations] of CASES){
+  const h=headState({pr:p,rows:p.readiness.rows,rabbit:cr});
+  assert.deepEqual(h.verdict,verdict,name);
+  for(const [k,v] of Object.entries(stations))assert.equal(h.stations[k].state,v,`${name}: ${k}`);
+  // A failed verdict from a station always names the station, so the round header and the chart column count it.
+  if(h.failedAt.length)assert.ok(h.failedAt.every(k=>h.stations[k].state==='failed'),name);
+ }
+ const rev=headState({pr:pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed',reason:'cv requested changes'},{id:'findings',kind:'review',state:'failed'}],{state:'blocked'}),rows:[ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed',reason:'cv requested changes'},{id:'findings',kind:'review',state:'failed'}],rabbit:rabbit('passed')});
+ assert.deepEqual(rev.blockers.map(b=>b.text),['Changes requested','Open threads'],'review blockers are part of the reading, so the chart and the round count them');
+ assert.equal(rev.verdict.text,'Failed');
+ const ci=headState({pr:pr(green,{checks:[check('build','FAILURE'),check('lint','FAILURE')]}),rows:green,rabbit:rabbit('passed')});
+ assert.equal(ci.stations.ci.n,2,'the round header and chart count each failed check');
+ assert.equal(headState({pr:{...pr(green),readiness:{...pr(green).readiness,head:'old'}},rows:green,rabbit:rabbit('passed')}),null,'no reading for a head the record has not read');
+ assert.equal(headState({pr:{...pr(green),state:'MERGED'},rows:green,rabbit:rabbit('passed')}),null,'a landed PR keeps its rounds as they ended');
+});
+
+test('rows map onto the five stations a round counts, and the signature moves with any station',()=>{
+ assert.equal(rowStation({id:'checks:governance',kind:'checks'}),'ci');
+ assert.equal(rowStation({id:'checks:images',kind:'checks'}),'images');
+ assert.equal(rowStation({id:'checks:e2e',kind:'checks'}),'e2e');
+ assert.equal(rowStation({id:'dispatch',kind:'e2e'}),'e2e');
+ assert.equal(rowStation({id:'gate:Advisor after CI',kind:'gate'}),'advisor');
+ assert.equal(rowStation({id:'coderabbit',kind:'review'}),'rabbit');
+ assert.equal(rowStation({id:'human',kind:'review'}),null);
+ const a=pr(green),b=pr([ROWS.ci,ROWS.img,{...ROWS.cr,state:'stale'},ROWS.human]);
+ assert.notEqual(headSignature(a),headSignature(b),'push history read before CodeRabbit reviewed is read again after');
+});
+
+test('every view of the head draws the one reading, none its own',()=>{
+ assert.match(app,/function headNow\(pr\)\{return pr&&!pr\.issue&&pr\.state==='OPEN'\?headState\(\{pr,rows:readyRows\(pr\),rabbit:rabbitNow\(pr\)\}\):null;\}/,'one reading, from the rows the stations show');
+ assert.match(app,/head\(r\)&&hs\?\[hs\.verdict\.kind,hs\.verdict\.text\]/,'Clock and Rounds headers');
+ assert.match(app,/const tallies=new Map\(rows\.map\(r=>\[r,head\(r\)&&hs\?headTally\(r\):tally\(r\)\]\)\);/,'the head round counts what the stations count');
+ assert.match(app,/const hs=headNow\(pr\);if\(hs\)return \{no,\.\.\.\(outside&&\{outside:true\}\),kind:hs\.verdict\.kind,text:hs\.verdict\.text\};/,'the chip');
+ assert.match(app,/function frRounds\(pr\)\{\n const rs=findingsFor\(pr\)\?\.rounds\|\|\[\],i=rs\.findLastIndex\(r=>r\.oid===pr\.headRefOid\),hs=i>=0\?headNow\(pr\):null;/,'the failures chart head column');
+ assert.match(app,/const reviews=hs\.blockers\.map\(b=>kind\(\{source:'Reviews'/,'the chart head column counts review blockers, so it never says cleared while the round says failed');
+ assert.match(app,/head\(r\)&&hs\?hs\.blockers\.map\(b=>\(\{k:`gate:\$\{b\.id\}`,n:1,d:0,name:b\.text\}\)\):\[\]/,'the round header names them');
+ assert.match(app,/tlHeadLap\(pr,l\)\)\.sort\(/,'the timeline head push takes the reading at every station');
+ assert.match(app,/:\$\{headSignature\(pr\)\}`;\};/,'push history is read again when a station changes');
+ assert.doesNotMatch(app,/function headClear|const headFailing|function tlHeadRabbit/,'no second set of head rules');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/lapsMemo\(`\$\{pr\.id\}:\$\{pr\.state\}:\$\{all\}:\$\{headSignature\(pr\)\}`/,'the server reads history again when the stations change');
+});

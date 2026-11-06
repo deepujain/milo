@@ -46,7 +46,7 @@ import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,READY_TARGET,invite
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
-import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers } from './public/readiness.js';
+import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -1676,14 +1676,14 @@ const server = http.createServer(async(req,res)=>{
     if(lapsMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===lapsMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      try{const all=settleAll(pr);return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}:${pr.state}:${all}`,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all})));}
+      try{const all=settleAll(pr);return json(res,200,await lapsMemo(`${pr.id}:${pr.state}:${all}:${headSignature(pr)}`,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all})));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s pushes and runs.'});}
     }
     const findingsMatch=/^\/api\/prs\/([\w-]+)\/findings$/.exec(url.pathname);
     if(findingsMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===findingsMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      try{const all=settleAll(pr),key=`${pr.id}:${pr.headRefOid}:${pr.state}:${all}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all}));
+      try{const all=settleAll(pr),key=`${pr.id}:${pr.state}:${all}:${headSignature(pr)}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all}));
         return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps,{settleAll:all})));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s review findings.'});}
     }
