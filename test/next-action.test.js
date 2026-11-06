@@ -181,13 +181,12 @@ test('open PRs group by who acts next and sort inside each group',async()=>{
  assert.deepEqual(g.you,['ci-red','conflict','draft'],'blocking first, then the rest by longest idle');
  assert.deepEqual(g.motion,['run','ci']);assert.deepEqual(g.waiting,['old-wait','new-wait'],'longest wait first');
 });
-test('a head CodeRabbit has not reviewed is a review to ask for, not findings to repair',()=>{
+test('a head CodeRabbit has not reviewed is Repair\'s: its Goal asks CodeRabbit, waits, and settles what it finds',()=>{
  const pr={state:'OPEN',headRefOid:'d7ff27bceeb5',isDraft:false,reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'test',conclusion:'SUCCESS'}]};
  const rows=state=>[{id:'coderabbit',kind:'review-tool',state,applicability:'required',reason:'Last review was on 785e6a1, not this head.'}];
  const at=s=>({...pr,readiness:{state:'blocked',gate:'coderabbit',detail:'CodeRabbit: Last review was on 785e6a1, not this head.',rows:rows(s),head:pr.headRefOid,key:agentStateKey(pr),at:'2026-11-06T05:00:00Z'}});
  const n=nextAction(at('stale'));
- assert.equal(n.label,'Ask CodeRabbit to review');assert.equal(n.action,'ask-rabbit');assert.match(n.detail,/reviews a new head only when asked/);
- assert.deepEqual(maintainerAsk(at('stale')),{key:'rabbit:d7ff27bceeb5',title:'Ask CodeRabbit to review',text:'@coderabbitai review',label:'Ask CodeRabbit',head:'has no CodeRabbit review on this head'});
- assert.equal(maintainerAsk({...at('stale'),asks:{'rabbit:d7ff27bceeb5':{at:'x'}}}),null,'asked once per head');
+ assert.equal(n.label,'Ask CodeRabbit to review');assert.equal(n.action,'repair');assert.equal(n.rabbitAsk,true);assert.match(n.detail,/Repair asks it, waits for its review, then settles each finding/);
+ assert.equal(maintainerAsk(at('stale')),null,'no one-off comment: the Repair Goal posts the ask');
  assert.equal(nextAction(at('failed')).action,'repair','findings that stand are still repaired');
 });

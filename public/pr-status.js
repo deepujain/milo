@@ -122,7 +122,7 @@ export function maintainerAsk(pr,now=Date.now()){
   return pr.asks?.[key]?null:{key,title:agentStep.label,text,close:true};
  }
  const next=nextAction(pr,{agent:false}),head=String(pr.headRefOid||'').slice(0,12);
- if(next.action==='ask-rabbit'){const key=`rabbit:${head}`;return pr.asks?.[key]?null:{key,title:'Ask CodeRabbit to review',text:'@coderabbitai review',label:'Ask CodeRabbit',head:'has no CodeRabbit review on this head'};}
+ if(next.rabbitAsk)return null;
  if(agentStep.fromRun&&!['Maintainer','Reviewer / maintainer'].includes(agentStep.owner))return null;
  const users=[...new Set((pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean))].map(l=>`@${l}`);
  const changers=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>`@${r.login}`);
@@ -202,8 +202,9 @@ const READINESS_STEPS={
    if(e2e&&['running','pending'].includes(e2e.state))return {owner:'CI',label:e2e.state==='running'?'E2E running':'Dispatch covering E2E',detail:`${r.detail} The E2E dispatched for this head covers it.`,action:null};
    if(e2e?.state==='passed'&&(Date.parse(e2e.at||0)||0)>judged)return {owner:'You',label:`Rerun ${who}`,detail:`${r.detail} The E2E dispatched for this head passed after ${who} ran, so ${who} is rerun on this head to judge with it.`,action:null};
    return {owner:'You',label:`Clear ${who} E2E coverage`,detail:`${r.detail} Repair what its unresolved recommendations ask of this change.`,action:'repair'};}
-  // No finding stands on a head CodeRabbit has not reviewed: it reviews only when asked, so the step is to ask, not repair.
-  if(gate==='coderabbit'&&['stale','pending'].includes(r.rows?.find(x=>x.id==='coderabbit')?.state))return {owner:'You',label:'Ask CodeRabbit to review',detail:`${why} Its automatic reviews are off or paused on this PR, so it reviews a new head only when asked.`,action:'ask-rabbit'};
+  // A head CodeRabbit has not reviewed is Repair's to carry: its Goal asks CodeRabbit, waits for the review, and settles
+  // each finding until the PR is ready for review.
+  if(gate==='coderabbit'&&['stale','pending'].includes(r.rows?.find(x=>x.id==='coderabbit')?.state))return {owner:'You',label:'Ask CodeRabbit to review',detail:`${why} Its automatic reviews are off or paused on this PR, so it reviews a new head only when asked. Repair asks it, waits for its review, then settles each finding until the PR is ready for review.`,action:'repair',rabbitAsk:true};
   if(gate==='coderabbit'||gate.startsWith('gate:')){const who=(r.gateName||'review gate').replace(/ after CI$/,''),n=r.blocking;return {owner:'You',label:n!=null?`Fix ${n} ${who} ${n===1?'finding':'findings'}`:`Fix ${who} findings`,detail:r.detail,action:'repair'};}
   if(gate==='signatures')return {owner:'You',label:'Sign the commits',detail:why,action:null};
   if(gate==='human')return {owner:'You',label:'Address requested changes',detail:why,action:'repair'};

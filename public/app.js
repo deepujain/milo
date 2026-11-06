@@ -3908,7 +3908,7 @@ function liveStep(pr){
  const ask=maintainerAsk(pr);
  if(ask)return {kind:'comment',title:ask.close?`${ask.title}. ${nextAction(pr).detail}`:ask.title,label:ask.close?'Close with comment':ask.label||'Add comment',...(ask.head&&{head:ask.head})};
  const n=nextAction(pr);
- if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair'};
+ if(n.action==='repair'&&(n.fromRun||n.owner==='You'))return {kind:'repair',title:n.detail,label:n.fromRun?'Retry Repair':'Repair',...(n.rabbitAsk&&{head:'has no CodeRabbit review on this head'})};
  if(n.action==='request-review')return {kind:'review',title:n.detail,label:pr.maintainer?'Request review':'Ask for review'};
  if(n.action==='rerun-gate')return {kind:'rerun',title:`${n.detail} Repair reruns its failed jobs without spending a repair round.`,label:'Repair'};
  if(!n.fromRun)return null;
@@ -4721,7 +4721,7 @@ function liveFrame(pr,run,local,worktree=local){
   // A gate red on E2E it recommends while that E2E runs: the orb is at E2E, and the gate stays red behind it.
   if(readyNow.coverage&&ready.owner==='CI')return {...base,station:JS.e2e,status:ready.label.toLowerCase(),tone:'amethyst',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
   // A review not yet asked for is a step to take, not a failure.
-  if(ready.action==='ask-rabbit')return {...base,station,status:ready.label.toLowerCase(),tone:'topaz',caption:ready.detail,detail:since+finished,marks:[],note:checkNote,fresh};
+  if(ready.rabbitAsk)return {...base,station,status:ready.label.toLowerCase(),tone:'topaz',caption:'Repair asks CodeRabbit to review this head, then settles what it finds.',detail:since+finished,marks:[],note:checkNote,fresh};
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
