@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -677,6 +677,14 @@ test('a round that leaves the head unchanged and gets the same problem back is w
  // A push in between is progress: the same check failing on a new head is a fresh round.
  const moved=goalDecision({entry:ready,pr:failing,round:3,rounds:[{...same,head:'0ld0ld0ld'},{...same,head:'0ld0ld0ld',round:2}]});
  assert.equal(moved.resume,true);assert.doesNotMatch(moved.message,/pushed nothing/);
+ // The same check still failing on the same head is the same problem, even when the checks around it change.
+ const sig=a=>({round:1,head:'abc1234def',signature:a,at:'2026-10-28T10:00:00Z',ended:'2026-10-28T10:20:00Z'});
+ assert.equal(sameProblem('checks, cli-test-shards (9), cli-tests, select-gpu','cli-test-shards (9), cli-tests'),true);
+ assert.equal(sameProblem('rerun failed jobs on 66f6924: cli-test-shards (9)','cli-test-shards (9), cli-tests'),true);
+ assert.equal(sameProblem('checks, unit','checks, lint'),false,'the aggregate checks alone is no shared failure');
+ assert.equal(sameProblem('local review of 3899fdb','cli-tests'),false);
+ const drifting=goalDecision({entry:ready,pr:failing,round:3,rounds:[sig(`checks, ${first.signature}, cli-tests`),{...sig(`${first.signature}, select-gpu`),round:2}]});
+ assert.equal(drifting.stop,'stuck','two rounds on one head with a shared failure stop the Goal');
  // Warp Speed's own reruns are not agent rounds.
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'warpspeed'},{...same,retryKeys:['k']}]}).message,first.message);
  // Turns a Warp Speed restart cut off did not finish: they neither warn, stop the Goal nor spend the budget.
