@@ -39,3 +39,15 @@ test('a CodeRabbit thread is named and judged as its station reads it, in the ol
  assert.equal(rabbitTitle(now),'Remove the stale instruction');assert.equal(rabbitBlocks(now),false,'a minor thread is advice, never a round failure');
  assert.equal(rabbitBlocks(now.replace('amber-16.svg','red-16.svg').replace(' Minor**',' Major**')),true);
 });
+
+test('a blocking CodeRabbit thread an earlier push started and still open fails the head in the chart, as on the timeline',async()=>{
+ const {roundFindings}=await import('../lib/round-findings.js');
+ const a='a'.repeat(40),b='b'.repeat(40),lap=oid=>({oid,at:'2026-11-06T02:00:00Z',stations:{ci:'passed',images:'passed'},failed:[]});
+ const thread=(oid,sev,isResolved=false,isOutdated=false)=>({isResolved,isOutdated,comments:{nodes:[{author:{login:'coderabbitai'},originalCommit:{oid},path:'SKILL.md',originalLine:84,body:`<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img alt=""></picture> ${sev}** · **Data Integrity & Integration** · **Quick win**\n\n**Name the path.**`,url:`https://gh/${sev}${isResolved}${isOutdated}`}]}});
+ const gh=async args=>{if(String(args[3]||'').includes('reviewThreads'))return JSON.stringify({data:{repository:{pullRequest:{reviewThreads:{nodes:[
+  thread(a,'Major'),thread(a,'Major',true),thread(a,'Major',false,true),thread(b,'Minor')]}}}}});throw new Error('none');};
+ const {rounds}=await roundFindings({repo:'o/r',number:1,headRefOid:b},gh,{laps:[lap(a),lap(b)]});
+ assert.deepEqual(rounds.map(r=>r.state),['failed','failed']);
+ assert.equal(rounds[0].findings.length,3,'its own push keeps every blocking thread it started');
+ assert.deepEqual(rounds[1].findings.map(f=>f.url),['https://gh/Majorfalsefalse'],'the head carries only the open, current one; a minor thread stays advice');
+});
