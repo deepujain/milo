@@ -1304,6 +1304,50 @@ function actionDock(p,selected){
   <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
+/* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
+   the selected PRs and the ones failing now, with where to read each failing station's evidence. */
+const REPAIR_STATIONS=['CI','Images','E2E','CodeRabbit','Review threads','PR Advisor','Signed commits','Merge conflicts'];
+const REPAIR_EVIDENCE={CI:'read the logs of each failed job.',Images:'read the logs of each failed job.',E2E:'read the logs of each failed job.',CodeRabbit:'read every open CodeRabbit thread.','Review threads':'read every open thread from people or other bots.','PR Advisor':"read each failed reviewer's findings.",'Signed commits':'find each unsigned commit.','Merge conflicts':'merge the base branch and resolve each conflict.'};
+function repairStation(row){
+ const id=row.id||'';
+ if(id==='checks:images')return 'Images';
+ if(id==='checks:e2e'||id==='dispatch')return 'E2E';
+ if(id.startsWith('checks:'))return 'CI';
+ if(id==='coderabbit')return 'CodeRabbit';
+ if(id==='findings')return 'Review threads';
+ if(id.startsWith('gate:'))return 'PR Advisor';
+ if(id==='signatures')return 'Signed commits';
+ if(id==='merge')return 'Merge conflicts';
+ return null;
+}
+function repairDirection(prs){
+ const applies=new Set(),failing=new Set();let unreviewed=false;
+ for(const pr of prs){
+  for(const row of readyRows(pr)){const st=repairStation(row);if(!st||row.state==='skipped')continue;applies.add(st);
+   if(row.state==='failed')failing.add(st);else if(st==='CodeRabbit'&&row.state==='stale'){failing.add(st);unreviewed=true;}}
+  if(pr.readinessFacts?.threadsRequired)applies.add('Review threads');
+ }
+ const order=xs=>REPAIR_STATIONS.filter(x=>xs.has(x)),all=order(applies),bad=order(failing);
+ if(!all.length)return '';
+ const list=xs=>xs.length>1?`${xs.slice(0,-1).join(', ')} and ${xs.at(-1)}`:xs[0];
+ return `Goal: every station green and the PR ready for human review, in as few repair rounds as possible.
+
+Stations: ${list(all)}.${bad.length?` Failing now: ${list(bad)}.`:''}
+
+Before you change anything, read every failing station's evidence, find the root cause of each, and fix all of them in one round: one commit, one push.
+${bad.map(x=>`- ${x}: ${x==='CodeRabbit'&&unreviewed?'it has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':REPAIR_EVIDENCE[x]}`).join('\n')}${bad.length?'\n':''}
+Do not push a fix for one station while another is still unexplained.
+
+Before you push, run the same tests and linters those stations run, and make sure they pass locally. Keep each fix to what its station needs, so it does not cause new failures in the next round.
+
+CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.
+
+Other review threads: fix each valid finding in this push. If one is not valid, reply with the reason. Then resolve the thread.
+
+If a station fails for a reason this PR cannot fix, say which station and why, and change nothing for it.
+
+Stop when every station is green on the latest head.`;
+}
 function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
  const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
@@ -1319,7 +1363,7 @@ function actionDialog(action,prefs={}){
    ${chain?'<p class="hint">The agent verifies real branch dependencies before editing.</p>':''}
    ${action==='repair'&&selected.length>1?`<p class="hint">${selected.length} agents in parallel, one per PR.</p>`:''}
   </section>
-  ${writes&&['repair','goal','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field direction-box" id="action-direction" name="direction" rows="12" maxlength="2000" placeholder="For example: port the fix to the initial prompt only and drop the edits to the removed reply flow.">${esc(prefs.direction||'')}</textarea></section>`:''}
+  ${writes&&['repair','goal','autopilot','chain','evidence'].includes(action)?`<section class="dialog-section"><label class="field-label" for="action-direction">Direction for the agent <small>optional</small></label><textarea class="field direction-box" id="action-direction" name="direction" rows="12" maxlength="4000" placeholder="For example: port the fix to the initial prompt only and drop the edits to the removed reply flow.">${esc(prefs.direction||(action==='repair'?repairDirection(selected):''))}</textarea></section>`:''}
   </div><div class="dialog-col">
   ${writes?`<section class="dialog-section"><h3>Permissions</h3>
    ${action==='evidence'?switchRow('publish',prefs.publish,'Post the evidence and start workflows','On: one evidence comment is posted on the PR as you, and if you maintain the repository, the workflows that cover other platforms are started at the PR head. Off: the comment and workflow commands are written in the report for you.')

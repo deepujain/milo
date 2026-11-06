@@ -404,3 +404,20 @@ test('Warp Speed never names the next owner, or asks GitHub readers, as "a maint
   assert.match(asks,/Could someone with triage access add the required labels/);
   assert.match(asks,/Could someone with write access approve the CI workflows/);
 });
+
+test('Repair opens with a direction to make every applicable station green in as few rounds as possible, naming the failing ones', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const src=['REPAIR_STATIONS','REPAIR_EVIDENCE'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
+  let rows=[];const repairDirection=new Function('readyRows',src+';return repairDirection;')(()=>rows);
+  rows=[{id:'checks:static',state:'passed'},{id:'checks:images',state:'passed'},{id:'checks:e2e',state:'passed'},{id:'checks:security',state:'skipped'},{id:'coderabbit',state:'failed'},{id:'signatures',state:'passed'},{id:'human',state:'pending'}];
+  const d=repairDirection([{readinessFacts:{threadsRequired:true}}]);
+  assert.match(d,/^Goal: every station green and the PR ready for human review, in as few repair rounds as possible\./);
+  assert.match(d,/Stations: CI, Images, E2E, CodeRabbit, Review threads and Signed commits\. Failing now: CodeRabbit\./);
+  assert.match(d,/- CodeRabbit: read every open CodeRabbit thread\./);
+  assert.doesNotMatch(d,/- CI:|PR Advisor|#\d/,'only failing stations get an evidence line, and no PR is named');
+  assert.match(d,/Challenge a finding only when you have evidence it is wrong/);
+  rows=[{id:'checks:static',state:'passed'},{id:'coderabbit',state:'stale'}];
+  assert.match(repairDirection([{}]),/- CodeRabbit: it has not reviewed the latest head, so post one comment that says only @coderabbitai review/);
+  assert.ok(d.length<4000);
+  assert.match(app,/prefs\.direction\|\|\(action==='repair'\?repairDirection\(selected\):''\)/);
+});
