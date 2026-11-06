@@ -83,6 +83,27 @@ test('an E2E job the base never runs, failing the same way after a rerun the age
  assert.equal(both([{signature:sig},{signature:sig}]).stop,'blocked');
 });
 
+test('E2E whose planner rejected its selectors is dispatched again with accepted inputs, not rerun or compared with the base',()=>{
+ const head='abc1234def',bad={id:1,url:'https://x/runs/1',conclusion:'failure',setup:true,phases:['setup'],startedAt:'2026-11-06T10:00:00Z',selection:{jobs:['shared-e2e'],targets:[]},failedSteps:['Generate E2E target matrix']};
+ const green=pr([run('unit','SUCCESS')],{baseRefName:'main',evidence:{head,dispatched:[bad]}});
+ const failed={state:'failed',members:[{name:'E2E PR',state:'failed'}]},base={state:'passed',jobs:{all:['generate-matrix'],failed:[]}};
+ const up={outcome:'upstream',next:'wait-review',owner:'upstream',reason:'main rejects jobs=shared-e2e'};
+ const now=Date.parse('2026-11-06T12:00:00Z'),at=(rounds,p=green)=>goalDecision({entry:up,pr:p,round:rounds.length+1,rounds,now,e2e:failed,baseE2E:base,e2eFailedJobs:['generate-matrix']});
+ const d=at([]);
+ assert.equal(d.resume,true);assert.match(d.signature,/redispatch E2E on .*jobs=shared-e2e rejected/);
+ assert.match(d.message,/failed at "Generate E2E target matrix" before it checked out the PR/);
+ assert.match(d.message,/do not rerun it: a rerun repeats the rejected inputs/);
+ assert.match(d.message,/leave jobs and targets empty/);assert.match(d.message,/not a repeat of the failed run/);
+ assert.doesNotMatch(d.message,/Compared with the same E2E/);
+ assert.equal(at([{signature:d.signature,ended:'2026-11-06T11:55:00Z'}]).wait,true,'the new dispatch gets time to show');
+ const s=at([{signature:d.signature,ended:'2026-11-06T11:00:00Z'}]);
+ assert.equal(s.stop,'blocked');assert.equal(s.owner,'you');assert.match(s.reason,/dispatched with jobs=shared-e2e, which its planner rejects/);
+ const tested=pr([run('unit','SUCCESS')],{baseRefName:'main',evidence:{head,dispatched:[{...bad,phases:['runtime']}]}});
+ assert.match(at([],tested).signature,/E2E fails only on this PR/,'a run that reached its tests is compared with the base as before');
+ const empty=pr([run('unit','SUCCESS')],{baseRefName:'main',evidence:{head,dispatched:[{...bad,selection:{jobs:[],targets:[]}}]}});
+ assert.doesNotMatch(at([],empty).signature||'',/redispatch/,'a setup failure on the default selection is not an input rejection');
+});
+
 test('failed E2E jobs that pass on the base go back to the agent to repair, even after it called them upstream',()=>{
  const base={state:'failed',at:'2026-10-19T20:50:00Z',url:'https://x/main',jobs:{all:['Install','MCP bridge','Perf'],failed:['Install','Perf']}};
  assert.deepEqual(e2eSplit(['Install','MCP bridge','Resume  setup'],base),{both:['Install'],passes:['MCP bridge'],unrun:['Resume  setup']});

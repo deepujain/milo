@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -1345,6 +1345,8 @@ function repairDirection(prs){
    if(row.state==='failed'||st==='CodeRabbit'&&row.state==='stale'){failing.add(st);if(st==='CodeRabbit'&&row.state==='stale')unreviewed=true;
     if(row.reason)now.set(st,[...(now.get(st)||[]),`${tag(pr)}${String(row.reason).trim()}`]);}}
   if(pr.readinessFacts?.threadsRequired)applies.add('Review threads');
+  const rj=rejectedDispatch(pr);
+  if(rj&&failing.has('E2E'))now.set('E2E',[`${tag(pr)}The latest E2E failed at "${rj.step}" before checking out the PR, because its planner rejected ${rj.inputs}. No PR code ran, so there is nothing to fix in code and a rerun repeats the same inputs. Dispatch a new E2E for this head with empty selectors, the repository's default selection, or ones its E2E procedure supports. A new dispatch with corrected inputs is not a repeat of the failed run.`]);
   const end=state.runs.filter(r=>r.goal?.end?.reason&&r.goal.end.head===pr.headRefOid&&runCoversPR(r,pr)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0]?.goal.end;
   if(end)lastRound.push(`${tag(pr)}${String(end.reason).trim()}`);
  }

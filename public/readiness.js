@@ -251,6 +251,17 @@ export function dispatchMembers(pr){
  const lastOld=Math.max(0,...all.filter(m=>m.earlier).map(m=>Date.parse(m.startedAt)||0));
  return [...seen.values()].filter(m=>!m.earlier||(Date.parse(m.startedAt)||0)>=lastOld-864e5).map(m=>m.earlier?{...m,ranState:m.state,state:'stale',note:`Not rerun on this head. Its last run, on an earlier head, ${m.state==='passed'?'passed':m.state==='failed'?'failed':`was ${m.state}`}: ${m.note}`}:m);
 }
+/* The newest E2E dispatched for this head failed in setup, before any test, on selectors it was given: the planner
+   rejected the inputs, so no PR code ran. A rerun repeats those inputs; only a new dispatch with inputs it accepts tests
+   the head. Null when no such run is the latest on the head. */
+export function rejectedDispatch(pr){
+ const ev=pr?.evidence;if(!ev||!pr.headRefOid||ev.head!==pr.headRefOid)return null;
+ const w=[...(ev.dispatched||[])].sort((a,b)=>(Date.parse(b.startedAt)||0)-(Date.parse(a.startedAt)||0))[0];
+ if(!w||!w.setup||String(w.conclusion||'').toLowerCase()!=='failure'||(w.phases||[]).some(p=>p!=='setup'))return null;
+ const jobs=w.selection?.jobs||[],targets=w.selection?.targets||[];
+ if(!jobs.length&&!targets.length)return null;
+ return {url:w.url||'',jobs,targets,step:w.failedSteps?.[0]||'setup',inputs:[jobs.length&&`jobs=${jobs.join(',')}`,targets.length&&`targets=${targets.join(',')}`].filter(Boolean).join(' ')};
+}
 function dispatchMember(w){
   const state=checkState({status:String(w.status||'').toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()}),j=w.jobs||{};
   const ph=w.phases||[],PHASE={runtime:'runtime assertions','image build':'the image build',cleanup:'cleanup'};
