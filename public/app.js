@@ -2918,7 +2918,7 @@ function handoffComment(pr,x,{focus=''}={}){
  const what=prOutcome(pr.body);if(what)lines.push('',what);
  const status=handoffStatus(rows);if(status)lines.push('',status);
  if(focus)lines.push('',`Worth a close look: ${focus.replace(/^worth a close look:\s*/i,'').replace(/\.?$/,'.')}`);
- lines.push('','Waiting on a maintainer review.');
+ lines.push('','Waiting on a review.');
  if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');
 }

@@ -321,12 +321,15 @@ test('the handoff names every green station, not just CI, and says what is not g
  assert.equal(handoffStatus(all.map(x=>x.id==='dispatch'?{...x,state:'running'}:x.id==='checks:images'?{...x,applicability:'n/a'}:x)).split(' are green')[0],'CI, the PR Review Advisor and CodeRabbit');
  assert.equal(handoffStatus([r('checks:ci','checks','passed')]),'CI is green on this head.');
  assert.match(handoffStatus(all.map(x=>x.id==='gate:advisor'?{...x,state:'advisory'}:x)),/E2E, the PR Review Advisor and CodeRabbit are green/);
+ const noE2E=handoffStatus([r('checks:ci','checks','passed'),r('checks:images','checks','passed'),r('checks:e2e','checks','skipped'),r('signatures','signatures','passed'),r('findings','findings','passed')]);
+ assert.equal(noE2E,'CI and the container images are green on this head, all commits are verified and no review threads are open. E2E did not run on this head: its checks were skipped.','a station whose every check was skipped is not called green');
+ assert.doesNotMatch(handoffStatus([r('checks:ci','checks','passed'),r('findings','findings','skipped')]),/no review threads/,'threads are claimed closed only when that was checked');
 });
 
 test('the handoff comment lists no advisory gate or merge-time row as unpassed and says it waits on a review',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/open=rows\.filter\(r=>r\.after!=='merge'&&!\['passed','skipped','advisory','n\/a'\]\.includes\(r\.state\)\)/);
- assert.match(app,/lines\.push\('','Waiting on a maintainer review\.'\);/);
+ assert.match(app,/lines\.push\('','Waiting on a review\.'\);/);
 });
 
 test('CodeRabbit\'s newer comment form, an HTML marker and an icon before the severity, still yields a plain title',async()=>{
