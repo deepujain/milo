@@ -731,3 +731,19 @@ test('a saved repair the agent did not push is pushed by Warp Speed, even when t
  const book=readFileSync(new URL('../library/playbooks/pr-maintenance.md',import.meta.url),'utf8');
  assert.match(book,/\*\*One push meets every gate\.\*\*/);assert.match(book,/report outcome `local`, so Warp Speed\n   pushes it with the hooks/);
 });
+
+test('a base that requires resolved conversations keeps a green PR out of ready for review while a thread is open, a minor one too',()=>{
+ const green=pr([run('unit','SUCCESS')]),open={count:1,url:'https://gh/pr/1/files',items:[{title:'Retain the report when publication fails',path:'.github/workflows/r.yml',line:80,url:'https://gh/t1'}]};
+ const minor={kind:'comment',author:'coderabbitai[bot]',body:'_🟡 Minor_ **Retain the report when publication fails.**',url:'https://gh/t1'};
+ const d=goalDecision({entry:ready,pr:green,round:1,activity:[minor],openThreads:open});
+ assert.equal(d.resume,true);assert.equal(d.signature,'resolve review threads on abc1234');
+ assert.match(d.message,/requires every review conversation resolved before merge and 1 is open: Retain the report when publication fails \(\.github\/workflows\/r\.yml:80\) https:\/\/gh\/t1/);
+ assert.match(d.message,/when it is not, reply on the thread with the reason\. Then resolve the thread/);
+ const again=goalDecision({entry:ready,pr:green,round:2,rounds:[{signature:'resolve review threads on abc1234',head:'abc1234def'}],openThreads:open});
+ assert.equal(again.stop,'blocked');assert.equal(again.owner,'you');assert.match(again.reason,/1 review thread is still open on abc1234/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minor]}).stop,'rfr','without the rule, a minor thread still starts nothing');
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,openThreads:null}).stop,'rfr');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),facts=readFileSync(new URL('../lib/readiness-facts.js',import.meta.url),'utf8');
+ assert.match(server,/const openThreads=pr\.readinessFacts\?\.threadsRequired\?await reviewThreads\(gh,pr\.repo,pr\.number\)/,'open threads are read fresh on every decision');
+ assert.match(facts,/threadsRequired:list\.some\(r=>r\.type==='pull_request'&&r\.parameters\?\.required_review_thread_resolution\)\|\|Boolean\(p\.required_conversation_resolution\?\.enabled\)/);
+});

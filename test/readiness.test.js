@@ -126,7 +126,11 @@ test('optional, not applicable and unknown are distinct',async()=>{
  assert.equal(x.summary.state,'eligible','an advisory failure does not block');assert.match(x.summary.detail,/Could not assess: CodeRabbit/);
  const unknownRules=readiness(basePR(),facts({required:null}));
  assert.equal(row(unknownRules,'checks:ci').applicability,'assumed');
- assert.deepEqual(await branchRules(async()=>{throw new Error('HTTP 403');},'o/r','main'),{required:null,signaturesRequired:null});
+ assert.deepEqual(await branchRules(async()=>{throw new Error('HTTP 403');},'o/r','main'),{required:null,signaturesRequired:null,threadsRequired:null});
+ const gh=(rules,protection)=>async args=>{if(args[1].endsWith('/protection')){if(!protection)throw new Error('HTTP 404 Not Found');return JSON.stringify(protection);}return JSON.stringify(rules);};
+ assert.equal((await branchRules(gh([{type:'pull_request',parameters:{required_review_thread_resolution:true}}]),'o/r','main')).threadsRequired,true,'a ruleset can require resolved conversations');
+ assert.equal((await branchRules(gh([],{required_conversation_resolution:{enabled:true}}),'o/r','main')).threadsRequired,true,'so can classic protection');
+ assert.equal((await branchRules(gh([{type:'pull_request',parameters:{required_review_thread_resolution:false}}]),'o/r','main')).threadsRequired,false);
 });
 
 test('a retried check appears once with its earlier attempts as history',()=>{
