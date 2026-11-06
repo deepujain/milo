@@ -4560,12 +4560,12 @@ const noVisibleChange=(pr,t)=>Boolean(t?.problem&&!t.images?.length&&!t.comment&
 const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)))(testingFor(pr));
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
- try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on a Brev ${gpu}`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
+ try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
  if(evidenceRun(pr))return [{...plainLane('q-testing','Testing','camera','run','testing',`Testing #${pr.number} before and after its change. The pictures and comment land here when it is done; nothing is posted.`),info:true}];
  const g=gpuProposal(pr,t);
- if(g)return [{...plainLane('q-testing','Testing','camera','wait','needs a GPU box',`This machine cannot run the scenario${g.why?`: ${g.why}`:''}. Click to test #${pr.number} on ${gpuText(g)}; Warp Speed deletes it when the test ends.`),info:true,act:'approveGpu',prId:pr.id}];
+ if(g)return [{...plainLane('q-testing','Testing','camera','wait','needs a GPU box',`This machine cannot run the scenario${g.why?`: ${g.why}`:''}. Warp Speed tests #${pr.number} on ${gpuText(g)} and deletes it when the test ends; click if it has not started.`),info:true,act:'approveGpu',prId:pr.id}];
  // The lane only reports; the test starts from Start testing in the ready-for-review action bar.
  if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once it is ready for review, Start testing in the action bar saves them here.`),info:true}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
@@ -6548,7 +6548,7 @@ const actions={
  openAction:t=>actionDialog(t.dataset.action),
  runEvidence:t=>startTesting(state.prs.find(p=>p.id===t.dataset.id)),
  approveGpu:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),g=pr&&gpuProposal(pr,testingFor(pr));
-  if(g&&window.confirm(`Create ${gpuText(g)} to test #${pr.number} before and after? Warp Speed deletes it when the test ends.`))startTesting(pr,g.type);},
+  if(g)startTesting(pr,g.type);},
  chainMove:t=>{const f=t.form?.elements,prefs={publish:f?.publish?.checked,merge:f?.merge?.checked,workspace:f?.workspace?.value};const ids=ui.selectedPRs,i=ids.indexOf(t.dataset.id),j=i+Number(t.dataset.dir);if(i>=0&&j>=0&&j<ids.length)[ids[i],ids[j]]=[ids[j],ids[i]];actionDialog('chain',prefs);},
  prDetail:t=>prDetail(t.dataset.id),
  reloadReadiness:t=>loadReadiness(t.dataset.id),

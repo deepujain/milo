@@ -811,6 +811,17 @@ function drainPRQueue(){
  }).catch(e=>console.error('PR queue stopped:',e.message)).finally(()=>{prQueueDrain=null;if(store.state.prQueue!==queue)drainPRQueue();});
 }
 // Top up runs belong to its batch but report through their own triage and launch results, not a warpspeed-project block.
+/* A testing run that finds this machine cannot run its scenario proposes one Brev instance; Warp Speed starts the same
+   test on it right away, without asking, and that run deletes the instance when it ends. A run on Brev never chains. */
+const BREV_AUTO_MAX=10;
+function brevFollowUp(run,spec){
+ if(run.intent!=='testing'||run.status!=='completed'||spec.gpu||!run.prIds?.length)return;
+ const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;
+ if(!g||!(Number(g.price)<=BREV_AUTO_MAX))return;
+ addProgress(run,'checks',`This machine cannot run the scenario, so Warp Speed tests it on one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${Number(g.price).toFixed(2)}/hr and deletes it when the test ends.`);store.save();broadcast();
+ setTimeout(()=>startCommand({command:'repair',intent:'testing',target:run.projectIds?.[0],prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type})
+  .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
+}
 async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
@@ -1061,6 +1072,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
  finally{if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});}})();
+ brevFollowUp(run,spec);
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to

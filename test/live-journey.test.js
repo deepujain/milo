@@ -427,3 +427,17 @@ test('Repair opens with a direction to make every applicable station green in as
   assert.ok(d.length<4000);
   assert.match(app,/prefs\.direction\|\|\(action==='repair'\?repairDirection\(selected\):''\)/);
 });
+
+test('a testing run that needs a Brev box goes on to test there without asking, and the page uses no browser popups', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/window\.(confirm|alert|prompt)\(/);
+  const fn=/function brevFollowUp[\s\S]*?\n}\n/.exec(server)[0];
+  const started=[],notes=[];
+  const follow=new Function('addProgress','store','broadcast','startCommand','setTimeout','BREV_AUTO_MAX',fn+';return brevFollowUp;')((r,k,t)=>notes.push(t),{save(){}},()=>{},d=>{started.push(d);return Promise.resolve();},f=>f(),10);
+  const run={intent:'testing',status:'completed',prIds:['p'],projectIds:['nvidia--nemoclaw'],permissions:{fullAccess:true},prNext:{14252:{next:'approve-gpu',gpu:{type:'n2d-standard-4',price:0.13,gpu:'None'}}}};
+  follow(run,{gpu:null});
+  assert.equal(started.length,1);assert.equal(started[0].gpu,'n2d-standard-4');assert.equal(started[0].intent,'testing');assert.deepEqual(started[0].prIds,['p']);
+  assert.match(notes[0],/one Brev n2d-standard-4 \(None\) at \$0\.13\/hr and deletes it when the test ends/);
+  follow(run,{gpu:'n2d-standard-4'});assert.equal(started.length,1,'a run on Brev never starts another');
+  follow({...run,prNext:{14252:{next:'approve-gpu',gpu:{type:'a100',price:40}}}},{gpu:null});assert.equal(started.length,1,'an expensive box is left for the user to start');
+});

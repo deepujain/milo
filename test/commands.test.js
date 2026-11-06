@@ -163,7 +163,7 @@ test('testing checks the machine first, proposes a priced Brev box instead of a 
   assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known),/Approve a Brev instance type/,'only Testing takes a box');
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/e\?\.next==='approve-gpu'&&e\.gpu&&/);
-  assert.match(app,/approveGpu:t=>[^\n]*\n[^\n]*window\.confirm\(`Create \$\{gpuText\(g\)\}[^\n]*startTesting\(pr,g\.type\)/,'the user confirms the type and price before anything is created');
+  assert.match(app,/approveGpu:t=>[^\n]*\n  if\(g\)startTesting\(pr,g\.type\);\},/,'the proposed box starts at once; the price is in the lane and the toast');
   assert.match(app,/\.\.\.\(gpu&&\{gpu\}\)/);
   assert.match(server,/function recordAgentNext\(run,pr\)\{\n  if\(SIDE_RUNS\.has\(run\.intent\)\)return;/,'a Testing proposal never becomes the PR next step');
 });
