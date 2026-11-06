@@ -51,3 +51,8 @@ test('a blocking CodeRabbit thread an earlier push started and still open fails 
  assert.equal(rounds[0].findings.length,3,'its own push keeps every blocking thread it started');
  assert.deepEqual(rounds[1].findings.map(f=>f.url),['https://gh/Majorfalsefalse'],'the head carries only the open, current one; a minor thread stays advice');
 });
+
+test('on the timeline, CodeRabbit findings closed since stay on the round that drew them and leave the later round on that push',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/if\(l\?\.stations\?\.rabbit!=='resolved'\|\|!t\.has\('rabbit'\)\)continue;\n   if\(rows\.filter\(x=>x\.rabbitOid===r\.rabbitOid\)\.at\(-1\)===r&&rows\.some\(x=>x!==r&&x\.rabbitOid===r\.rabbitOid\)\)t\.set\('rabbit',Number\(l\.open\)\|\|0\);/);
+});

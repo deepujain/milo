@@ -5354,14 +5354,17 @@ function jlTimeline(pr,run=null){
   const minorOpen=l=>l?.stations?.rabbit==='partial'?Number(l.advice??l.open??l.findings)||0:0;
   const tally=r=>{const out=new Map();for(const [k,c] of Object.entries(r.cells)){if(['agent','ready'].includes(k))continue;const segs=c.filter(s=>!s.open&&!s.point&&s.oid).sort((p,q)=>p.a-q.a),oid=segs.at(-1)?.oid;if(!oid)continue;
     const l=lapOf.get(oid),mine=segs.filter(s=>s.oid===oid),failed=mine.filter(s=>s.tone==='fail').length;
-    if(k==='rabbit')r.advice=minorOpen(l);
+    if(k==='rabbit'){r.advice=minorOpen(l);r.rabbitOid=oid;}
     const n=k==='rabbit'?(l?.stations?.rabbit==='partial'?0:l?.findings):k==='e2e'?l?.e2e?.failed:k==='advisor'?failed:l?.fails?.[k];out.set(k,Math.max(failed?1:0,Number.isFinite(n)?n:failed));
     (r.units||={})[k]=!Number.isFinite(n)||k==='advisor'?'runs':k==='rabbit'?'findings':k==='e2e'?'jobs':'checks';}
    const pushed=Object.values(r.cells).flat().filter(s=>s.oid&&!s.open).sort((p,q)=>p.a-q.a).at(-1)?.oid,l=lapOf.get(pushed);
-   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){r.advice=minorOpen(l);out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
+   if(!out.has('rabbit')&&l&&Number.isFinite(l.findings)&&l.stations?.rabbit){r.advice=minorOpen(l);r.rabbitOid=pushed;out.set('rabbit',l.stations.rabbit==='partial'?0:l.findings);(r.units||={}).rabbit='findings';}
    else if(!out.has('rabbit')&&l&&l.findings==null)r.unreviewed=true;
    return out;};
   const tallies=new Map(rows.map(r=>[r,tally(r)]));
+  // Findings closed since stay on the round that drew them; a later round on the same push counts only those still open.
+  for(const [r,t] of tallies){const l=lapOf.get(r.rabbitOid);if(l?.stations?.rabbit!=='resolved'||!t.has('rabbit'))continue;
+   if(rows.filter(x=>x.rabbitOid===r.rabbitOid).at(-1)===r&&rows.some(x=>x!==r&&x.rabbitOid===r.rabbitOid))t.set('rabbit',Number(l.open)||0);}
   const roundFails=r=>{const now=tallies.get(r),i=rows.indexOf(r),prev=rows.slice(0,i).reverse().find(x=>x.round&&tallies.get(x)?.size),was=prev?tallies.get(prev):new Map();
    const keys=[...new Set([...now.keys(),...was.keys()])].filter(k=>now.get(k)||now.has(k)&&was.get(k));
    return keys.map(k=>{const n=now.get(k)||0,d=n-(was.get(k)||0);return {k,n,d,name:name(k),fresh:prev&&!was.get(k)};}).concat(r.hookFail?[{k:'hooks',n:1,d:0,name:'Push hooks'}]:[]);};
