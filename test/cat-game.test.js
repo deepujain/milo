@@ -136,3 +136,9 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   assert.match(cat,/e\.key==='Escape'\)\{doc\.querySelector\('\[data-do="tlGame"\]\[aria-pressed="true"\]'\)\?\.click\(\)/);
   assert.match(css,/@media \(pointer:coarse\) and \(hover:none\)\{\.jl-tl-game\{display:none\}\}/,'without a keyboard there is no Game switch');
 });
+
+test('a big cat grows from its feet where it stands: the scale is on its drawing, not on the element its transform places', async ()=>{
+ const css=await (await import('node:fs/promises')).readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+ assert.match(css,/\.tl-cat\.big :is\(\.tl-cat-svg,\.tl-cat-3d\)\{scale:1\.3;transform-origin:50% 100%\}/);
+ assert.doesNotMatch(css,/\.tl-cat\.big\{[^}]*scale/);
+});
