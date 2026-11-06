@@ -190,3 +190,11 @@ test('a head CodeRabbit has not reviewed is Repair\'s: its Goal asks CodeRabbit,
  assert.equal(maintainerAsk(at('stale')),null,'no one-off comment: the Repair Goal posts the ask');
  assert.equal(nextAction(at('failed')).action,'repair','findings that stand are still repaired');
 });
+test('a newer readiness pass that finds a station Repair can fix outranks the last round handing the PR to a maintainer',()=>{
+ const pr={state:'OPEN',headRefOid:'c1417f9ace16',isDraft:false,statusCheckRollup:[{name:'test',conclusion:'SUCCESS'}],
+  agentNext:{head:'c1417f9ace16',next:'wait-maintainer',outcome:'blocked',reason:'Automatic approval review blocked the fix reply.',at:'2026-11-06T08:23:57Z'},
+  readiness:{state:'blocked',gate:'findings',detail:'Open inline threads: 1 open inline thread (1 from bots).',rows:[{id:'findings',state:'failed',tally:{rabbit:1,others:0}}],head:'c1417f9ace16',at:'2026-11-06T15:30:00Z'}};
+ pr.readiness.key=agentStateKey(pr);
+ const n=nextAction(pr);
+ assert.equal(n.action,'repair');assert.equal(n.label,'Resolve CodeRabbit findings');
+});

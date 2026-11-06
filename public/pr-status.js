@@ -250,7 +250,8 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // A dispatched E2E that finished after the verdict, such as the rerun the agent asked for, is a result it has not seen.
  const e2eSince=ready?.gate==='dispatch'&&agent&&(pr.evidence?.head===pr.headRefOid?pr.evidence.dispatched||[]:[]).some(w=>!w.earlier&&w.status==='completed'&&Date.parse(w.updatedAt)>Date.parse(agent.at||0));
  // A verdict that it is ready for reviewers is wrong once a newer read finds something on this head still to fix.
- const contradicted=agent?.next==='wait-review'&&ready?.state==='blocked'&&readyStep?.owner==='You'&&Date.parse(ready.at)>Date.parse(agent.at||0);
+ // A newer readiness pass that finds a station Repair can fix outranks the last round's handoff to review or to a maintainer.
+ const contradicted=ready?.state==='blocked'&&readyStep?.owner==='You'&&(agent?.next==='wait-review'||agent?.next==='wait-maintainer'&&readyStep.action==='repair')&&Date.parse(ready.at)>Date.parse(agent.at||0);
  if(readyStep&&(!step||contradicted||ready.incomplete||ready.coverage||e2eSince||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true,...(e2eSince&&agent.outcome==='upstream'&&!readyStep.dependsOn?{detail:`${readyStep.detail} The last round called these failures upstream: ${agent.reason}`}:{})};
  const parent=pr.parent;
  if(step&&parent&&['local','upstream'].includes(agent.outcome)&&['comment','wait-maintainer','wait-upstream'].includes(agent.next))

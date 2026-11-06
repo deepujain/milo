@@ -193,8 +193,9 @@ function findingsRow(pr,facts){
  if(changes)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'failed',owner:'You',reason:'A reviewer requested changes on this head.'};
  if(!t)return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:'needs-assessment',reason:'Review threads could not be read.'};
  const who=[t.bots&&`${t.bots} from bots`,t.humans&&`${t.humans} from people`].filter(Boolean).join(', ');
- // Open threads that are all CodeRabbit's and that it rates minor or below are advice, not a blocker.
- const minor=t.unresolved>0&&t.rabbit===t.unresolved&&t.rabbitItems?.length===t.unresolved&&t.rabbitItems.every(it=>MINOR_SEVERITY.test(String(it.severity||'')));
+ // Open threads that are all CodeRabbit's and that it rates minor or below are advice, not a blocker, unless the branch
+ // requires every conversation resolved before merge.
+ const minor=!facts.threadsRequired&&t.unresolved>0&&t.rabbit===t.unresolved&&t.rabbitItems?.length===t.unresolved&&t.rabbitItems.every(it=>MINOR_SEVERITY.test(String(it.severity||'')));
  return {id:'findings',name:'Open inline threads',kind:'findings',applicability:'required',draft:'required',after:'required',state:minor?'advisory':t.unresolved?'failed':'passed',owner:t.unresolved&&!minor?'You':null,
   reason:minor?`${t.unresolved} minor CodeRabbit ${t.unresolved===1?'thread':'threads'} still open. Advice, not a blocker, unless the branch rules require resolved conversations.`:t.unresolved?`${t.unresolved} open inline ${t.unresolved===1?'thread':'threads'} (${who}).`:`No open inline threads.${changers(pr).length?` A review from ${changers(pr).join(', ')} still requests changes; see Human review.`:''}`,url:t.url||'',
   ...(t.unresolved&&t.rabbit!=null?{tally:{rabbit:t.rabbit,others:t.unresolved-t.rabbit}}:{}),...(t.rabbitItems?.length?{rabbitItems:t.rabbitItems}:{})};

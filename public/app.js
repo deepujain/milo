@@ -4329,7 +4329,7 @@ function gateRun(pr,x){
 }
 function gateLanes(pr,station,{jobs=true}={}){
  return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
-  if(x.id==='coderabbit'&&(bad||['advisory','stale'].includes(x.state))&&x.items?.length)return [...x.items.map(findingLane),
+  if(x.id==='coderabbit'&&(bad||['advisory','stale'].includes(x.state))&&x.items?.length)return [...x.items.map((it,k)=>findingLane(it,k,x.state==='failed')),
    ...(x.coverage?[{...plainLane('coderabbit:coverage','Review of this head','scan','warn','incomplete',x.coverage.reason||'CodeRabbit has not fully reviewed this head.'),coverage:true,...at}]:[])];
   if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run,pr);
   if(run){const spec=run.specialists?.total?run.specialists:null,j=spec||run.jobs,good=Math.min(j.passed,j.total),fail=Math.min(j.failed||0,j.total-good),a=Date.parse(run.startedAt),b=Date.parse(run.updatedAt),rest=Math.max(0,j.total-good-fail);
@@ -4399,8 +4399,9 @@ const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
 // Each open CodeRabbit thread is its own lane: its title, where it is, and how severe CodeRabbit rated it.
-const findingLane=(it,k)=>{const sev=String(it.severity||'').toLowerCase(),at=it.path?`${it.path.split('/').pop()}${it.line?`:${it.line}`:''}`:'';
- return {...plainLane(`coderabbit:${k}`,it.title,'alert',['critical','major'].includes(sev)||!sev?'fail':'warn',sev||'finding',[`${it.title}.`,[it.category,it.severity,it.effort].filter(Boolean).join(' · '),it.path&&`${it.path}${it.line?` line ${it.line}`:''}`].filter(Boolean).join('\n')),
+// A finding that blocks the station (its branch requires every conversation resolved) fails whatever its severity.
+const findingLane=(it,k,blocks=false)=>{const sev=String(it.severity||'').toLowerCase(),at=it.path?`${it.path.split('/').pop()}${it.line?`:${it.line}`:''}`:'';
+ return {...plainLane(`coderabbit:${k}`,it.title,'alert',blocks||['critical','major'].includes(sev)||!sev?'fail':'warn',sev||'finding',[`${it.title}.`,[it.category,it.severity,it.effort].filter(Boolean).join(' · '),it.path&&`${it.path}${it.line?` line ${it.line}`:''}`].filter(Boolean).join('\n')),
   label:it.title.length>48?`${it.title.slice(0,47)}…`:it.title,finding:true,where:at,whereNote:it.path||''};};
 const plainLane=(id,name,icon,state,word,reason)=>({id,gate:true,name,label:name,icon,state,word,reason,passed:state==='pass'?1:0,failed:state==='fail'?1:0,running:state==='run'?1:0,skipped:state==='skip'?1:0,ran:state==='skip'?0:1,ticks:state==='pass'?[1]:[],fticks:state==='fail'?[1]:[],end:state==='skip'?0:1,mins:''});
 const AI_MENTION=/\b(?:AI|Codex|Claude|Copilot|Cursor|ChatGPT|GPT-?\d|Gemini|LLM|AI[- ]assisted|AI[- ]generated|coding agent)\b/;
