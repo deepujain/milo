@@ -5389,7 +5389,7 @@ function jlTimeline(pr,run=null){
  // Each round's header: its number and status, which stations failed in it, and what it fixed from the round before.
  // A round that ended ready still reads failed while a station on the head fails now.
  const headFailing=r=>head(r)&&!pr.issue&&pr.state==='OPEN'&&readyRows(pr).some(x=>x.state==='failed');
- const roundStatus=(r,end)=>head(r)&&r.round?.run?.status==='running'?['run','Running']:roundFails(r).some(f=>f.n)||end?.kind==='fail'||end?.kind==='pass'&&headFailing(r)?['fail','Failed']:end?.kind==='pass'&&head(r)&&r.unreviewed?['wait','Waiting on CodeRabbit']:end?.kind==='pass'?['pass','Passed']:end?.kind==='run'?['run','Running']:end?['wait',end.kind==='done'?'Done':end.text]:null;
+ const roundStatus=(r,end)=>head(r)&&r.round?.run?.status==='running'?['run','Running']:head(r)&&end&&end.kind!=='run'&&headClear(pr)&&!roundFails(r).some(f=>f.n)?['pass','Passed']:roundFails(r).some(f=>f.n)||end?.kind==='fail'||end?.kind==='pass'&&headFailing(r)?['fail','Failed']:end?.kind==='pass'&&head(r)&&r.unreviewed?['wait','Waiting on CodeRabbit']:end?.kind==='pass'?['pass','Passed']:end?.kind==='run'?['run','Running']:end?['wait',end.kind==='done'?'Done':end.text]:null;
  /* A round's failures are its last push's at each station: failed checks for CI and Images, CodeRabbit's findings, failed
     E2E jobs, failed PR Advisor runs. Each is set beside the round before's, so a glance says whether the fixes cut them. */
  const lapOf=new Map(laps.map(l=>[l.oid,l]));
@@ -5729,6 +5729,12 @@ function stationStatus(f){
 /* The latest round box of the PR's timeline, {no,text}: what the timeline drew last, else the same rules without the
    push history (the timeline loads that only for a PR it shows): running, interrupted, how its Goal ended, finished. */
 const tlHeads=new Map();
+// Every station on the open head stands green and only a person is left: the latest round reads passed whatever its goal
+// last saw, as a round that ended ready reads failed once a station fails.
+function headClear(pr){
+ if(pr.issue||pr.state!=='OPEN'||pr.readiness?.state!=='handoff'||pr.readiness.head!==pr.headRefOid)return false;
+ return !readyRows(pr).some(x=>x.state==='failed'||x.id==='coderabbit'&&['stale','pending','running'].includes(x.state));
+}
 function roundBox(pr){
  const starts=prStarts(pr);if(!starts.length)return null;const no=roundCount(starts)||1;
  if(!pr.issue&&pr.state==='OPEN')lapsFor(pr);
@@ -5739,11 +5745,11 @@ function roundBox(pr){
  // Without the drawn timeline, the same rules: a push after the run ended is outside Warp Speed, and a round that ended
  // ready reads failed, or waiting on CodeRabbit, while the head's stations say so.
  const rows=pr.state==='OPEN'?readyRows(pr):[],cr=rows.find(x=>x.id==='coderabbit');
- const now=rows.some(x=>x.state==='failed')?['fail','Failed']:['stale','pending'].includes(cr?.state)?['wait','Waiting on CodeRabbit']:null;
+ const now=rows.some(x=>x.state==='failed')?['fail','Failed']:['stale','pending'].includes(cr?.state)?['wait','Waiting on CodeRabbit']:null,clear=headClear(pr);
  const pushed=Date.parse((lapsCache.get(pr.id)?.data?.laps||[]).find(l=>l.oid===pr.headRefOid)?.at);
  if(Number.isFinite(pushed)&&pushed>=starts.at(-1).a&&Date.parse(run.finishedAt)<pushed){const ci=pr.statusCheckRollup||[],red=ci.some(x=>/FAIL|ERROR|TIMED_OUT/.test(x.conclusion||x.state||''));
   return {no,outside:true,...(now?{kind:now[0],text:now[1]}:red?{kind:'fail',text:'Failed'}:{kind:'pass',text:'Passed'})};}
- if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return kind==='pass'&&now?{no,kind:now[0],text:now[1]}:{no,kind,text};}
+ if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return kind==='pass'&&now?{no,kind:now[0],text:now[1]}:kind!=='pass'&&clear?{no,kind:'pass',text:'Passed'}:{no,kind,text};}
  return run.status==='failed'?{no,kind:'fail',text:'Failed'}:{no,kind:'done',text:'Finished'};
 }
 // The round box as a status chip, in the colors the timeline gives its kind.
@@ -5754,7 +5760,7 @@ function roundChip(pr){
 // Round status, time in round, then the journey and readiness links.
 function roundCells(pr){
  const chip=roundChip(pr);if(!chip)return '';
- const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
+ const last=prStarts(pr).at(-1),run=last.run,live=run.status==='running',end=live||headClear(pr)?null:run.goal?.end,why=end?.reason||(run.status==='failed'?run.error:'');
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const next=deps?`Next round when ${deps} lands`:STOP_OWNER[end?.owner]?esc(STOP_OWNER[end.owner]):why?esc(clipText(why,70)):'';
  return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>

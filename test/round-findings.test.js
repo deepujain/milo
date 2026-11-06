@@ -58,5 +58,5 @@ test('on the timeline, the latest round on the head reads CodeRabbit now and an 
  assert.match(app,/if\(!l\?\.hist\|\|!t\.has\('rabbit'\)\|\|rows\.filter\(x=>x\.rabbitOid===r\.rabbitOid\)\.at\(-1\)===r\)continue;\n  t\.set\('rabbit',l\.hist\.rabbit==='partial'\?0:Number\(l\.hist\.findings\)\|\|0\);/);
  assert.match(app,/\(r\.round\|\|r\.outside\?roundStatus\(r,end\):null\)/,'the clock view states a round the way the rounds view does');
  assert.match(app,/const st=roundStatus\(rows\.at\(-1\),endOf\(rows\.at\(-1\)\)\);if\(st\)tlHeads\.set/,'the round chip says what the latest round says');
- assert.match(app,/return kind==='pass'&&now\?\{no,kind:now\[0\],text:now\[1\]\}:\{no,kind,text\};/,'a chip for a PR not on screen applies the same rules');
+ assert.match(app,/return kind==='pass'&&now\?\{no,kind:now\[0\],text:now\[1\]\}:kind!=='pass'&&clear\?\{no,kind:'pass',text:'Passed'\}:\{no,kind,text\};/,'a chip for a PR not on screen applies the same rules');
 });

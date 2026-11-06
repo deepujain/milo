@@ -315,8 +315,9 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
   const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
   const roundCount=new Function(/const roundCount=[^\n]*\n/.exec(app)[0]+';return roundCount;')();
-  let ready=[];const lapsCache=new Map();
-  const roundBox=new Function('prStarts','tlHeads','goalEndBox','roundCount','lapsKey','lapsCache','lapsFor','readyRows',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['pass','Passed'],roundCount,()=>'k',lapsCache,()=>{},()=>ready);
+  let ready=[],endBox=['pass','Passed'];const lapsCache=new Map();
+  const headClear=new Function('readyRows',/function headClear[\s\S]*?\n}\n/.exec(app)[0]+';return headClear;')(()=>ready);
+  const roundBox=new Function('prStarts','tlHeads','goalEndBox','roundCount','lapsKey','lapsCache','lapsFor','readyRows','headClear',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>endBox,roundCount,()=>'k',lapsCache,()=>{},()=>ready,headClear);
   assert.equal(boxLabel(roundBox(pr)),'R104 Failed','without a drawn timeline the chip reads the last round');
   tlHeads.set('p',{key:'k',no:104,outside:true,kind:'run',text:'Running'});
   assert.equal(boxLabel(roundBox(pr)),'Outside Running','the outside push holds the head, so R104 Failed is not claimed');
@@ -340,6 +341,15 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   assert.equal(boxLabel(roundBox(open)),'R1 Waiting on CodeRabbit');
   lapsCache.set('q',{data:{laps:[{oid:'h',at:'1970-01-01T00:00:05Z'}]}});
   assert.equal(boxLabel(roundBox(open)),'Outside Waiting on CodeRabbit','a push after the run ended is outside Warp Speed, as the timeline draws it');
+  lapsCache.clear();endBox=['fail','Blocked'];
+  const green={...open,readiness:{state:'handoff',head:'h'}};
+  ready=[{id:'coderabbit',state:'passed'},{id:'findings',state:'passed'},{id:'human',state:'pending'}];
+  assert.equal(boxLabel(roundBox(green)),'R1 Passed','a goal that stopped waiting on CodeRabbit reads passed once every station on the head is green');
+  assert.equal(boxLabel(roundBox(open)),'R1 Blocked','without readiness on this head the goal\'s end stands');
+  ready=[{id:'coderabbit',state:'stale'}];
+  assert.equal(boxLabel(roundBox(green)),'R1 Blocked','a stale CodeRabbit review is not green');
+  assert.match(app,/const roundStatus=\(r,end\)=>head\(r\)&&r\.round\?\.run\?\.status==='running'\?\['run','Running'\]:head\(r\)&&end&&end\.kind!=='run'&&headClear\(pr\)&&!roundFails\(r\)\.some\(f=>f\.n\)\?\['pass','Passed'\]/,'the Clock and Rounds headers read the head round the same way');
+  assert.match(app,/end=live\|\|headClear\(pr\)\?null:run\.goal\?\.end/,'the row stops quoting a goal end the head has moved past');
 });
 
 test('the replay flies straight past stations the project does not have', async ()=>{
