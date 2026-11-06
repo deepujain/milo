@@ -5,7 +5,7 @@ import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
-import {herdrOpen,herdrDone} from './lib/herdr.js';
+import {herdrOpen,herdrDone,herdrStatus,herdrShow} from './lib/herdr.js';
 import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS} from './lib/factory.js';
@@ -957,7 +957,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
    {const one=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
-    void herdrOpen({run,pr:one,dataDir,folder:placed.length===1&&existsSync(placed[0].path)?placed[0].path:dirs[0]||root}).then(h=>{if(h){run.herdr=h;store.save();}});}
+    if(store.state.settings.herdr!==false)void herdrOpen({run,pr:one,dataDir,folder:placed.length===1&&existsSync(placed[0].path)?placed[0].path:dirs[0]||root}).then(h=>{if(h){run.herdr=h;store.save();}});}
    const gitDirs=[],branches=new Set(store.state.prs.filter(p=>p.state==='OPEN'&&(spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q)))).map(p=>p.headRefName).filter(Boolean));
    const saved=[];
    // Applying Self-improve fixes commits in Warp Speed's own checkout, so its git metadata must be writable too.
@@ -1648,6 +1648,7 @@ const server = http.createServer(async(req,res)=>{
       const data=await body(req);
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
+      if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
@@ -1657,6 +1658,8 @@ const server = http.createServer(async(req,res)=>{
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
+    if(url.pathname==='/api/herdr'&&req.method==='GET')return json(res,200,{...await herdrStatus(),on:store.state.settings.herdr!==false});
+    if(url.pathname==='/api/herdr/open'&&req.method==='POST'){await body(req);return json(res,200,await herdrShow());}
     if(url.pathname==='/api/share/image'&&req.method==='GET'){
       // Logos for the dashboard picture, limited to the hosts the page CSP allows in img-src.
       const target=shareImageURL(url.searchParams.get('url'));if(!target)return json(res,400,{error:'Image host not allowed.'});

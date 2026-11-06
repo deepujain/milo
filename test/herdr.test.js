@@ -30,8 +30,19 @@ test('the tab follows the run log and ends at a shell once the run is done', asy
   assert.equal(code,0);assert.match(out,/hello[\s\S]*world[\s\S]*Run completed\. This tab is now a shell/);
 });
 
+test('Settings shows Herdr under AI agents with its state, an on/off switch and an Open button', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/aria-label="Agents at once"><\/div>\n   \$\{herdrRow\(\)\}/);
+  assert.match(app,/<strong>Watch runs in Herdr<\/strong>/);
+  assert.match(app,/data-do="herdrOpen"/);assert.match(app,/data-change="herdr"/);
+  assert.match(app,/Herdr is not installed\. Install it from herdr\.dev/);
+  assert.match(app,/herdr:async t=>\{try\{state\.settings=await api\('\/api\/settings',\{herdr:t\.checked\}\)/);
+});
+
 test('every agent run opens its Herdr tab after the first prompt and marks it done when it ends', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/appendRunLog\(dataDir,run\.id,'prompt',prompt\);\n   \{const one=[^\n]*\n    void herdrOpen\(/);
+  assert.match(server,/appendRunLog\(dataDir,run\.id,'prompt',prompt\);\n   \{const one=[^\n]*\n    if\(store\.state\.settings\.herdr!==false\)void herdrOpen\(/,'a run opens its tab unless Herdr is off in Settings');
+  assert.match(server,/if\(typeof data\.herdr==='boolean'\)store\.state\.settings\.herdr=data\.herdr;/);
+  assert.match(server,/url\.pathname==='\/api\/herdr'&&req\.method==='GET'/);
   assert.match(server,/void archive\(run\);void herdrDone\(dataDir,run\);/);
 });

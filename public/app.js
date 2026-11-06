@@ -322,6 +322,15 @@ function checkoutList(){
  return `<details class="checkout-list"><summary>Project checkouts · ${plural(rows.length,'project')}${out?` · ${out} outside the worktree folder`:''}</summary><ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong> <code>${esc(d)}</code>${root&&!String(d).startsWith(root+'/')?' <small class="muted">outside the worktree folder</small>':''}</li>`).join('')}</ul></details>`;
 }
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
+// Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
+let herdrInfo=null,herdrAsked=false;
+function herdrRow(){
+ if(!herdrAsked){herdrAsked=true;api('/api/herdr').then(x=>{herdrInfo=x;renderSoon();},()=>{herdrInfo={failed:true};renderSoon();});}
+ const h=herdrInfo,on=state.settings?.herdr!==false,ready=h&&h.installed&&!h.failed;
+ const why=!h?'Checking Herdr…':h.failed?'Could not check Herdr. Reload to try again.':!h.installed?'Herdr is not installed. Install it from herdr.dev, then reload this page.':!on?'Off. Runs do not open Herdr tabs.':
+  `Each run opens a tab in Herdr's Warp Speed space that follows its log live, then becomes a shell in the run's folder. ${h.open?`Herdr is open${h.tabs?` with ${plural(h.tabs,'run tab')}`:''}.`:'Herdr is closed, so runs start in background terminals you can attach to with hc attach.'}`;
+ return `<div class="setting-row herdr-row"><span><strong>Watch runs in Herdr</strong><small>${esc(why)}</small></span><span class="herdr-actions"><button type="button" class="button ghost small" data-do="herdrOpen" ${ready?'':'disabled'}>Open Herdr</button><input type="checkbox" data-change="herdr" ${on?'checked':''} ${ready?'':'disabled'} aria-label="Watch runs in Herdr"></span></div>`;
+}
 const activeRuns=()=>state.runs.filter(r=>r.status==='running');
 const activeBatch=()=>(state.batches||[]).find(b=>b.status==='running');
 // Mirrors the server: a project run holds only its projects that have not finished; All projects views are held while it runs.
@@ -6390,6 +6399,7 @@ function settingsPage(){
    <div class="agent-list" role="radiogroup" aria-label="Agent Warp Speed runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
    <p class="hint pad">Both agents get the same permissions. Nothing is pushed unless you allow Push for that run.</p>
    <div class="setting-row"><span><strong>Agents at once</strong><small>The most agents Warp Speed runs together, 1 to 20. Others wait for a free slot.</small></span><input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once"></div>
+   ${herdrRow()}
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
@@ -6962,6 +6972,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  cursorRecheck:async()=>{try{state.settings=await api('/api/settings',{cursorWriteBlocked:false});render();toast('Warp Speed will try Cursor for the next write run.');}catch(e){toast(e.message,'error');}},
  agentSettings:()=>{modal.close();go('settings');},
+ herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close(),
  projectMenu:t=>{
@@ -6999,6 +7010,7 @@ const changes={
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(pickable).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
+ herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
