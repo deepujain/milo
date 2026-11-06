@@ -1496,9 +1496,11 @@ const issueWork=(p,url)=>state.runs.filter(r=>runInProject(r,p)&&['assess','impl
 function launchCandidates(p){
  if(issueLaunchBlock(p))return [];
  const out=[],seen=new Set(),gone=url=>droppedIssue(url)||Boolean(issuePR(url,p.repo))||issueWork(p,url).some(r=>r.issueTask==='implement'||r.status==='running');
- for(const r of issueRuns(p).filter(r=>r.issueTask==='assess'&&r.status==='completed'))for(const i of r.issueShortlist?.issues||[])if(!seen.has(i.url)&&seen.add(i.url)&&i.status==='ready'&&!gone(i.url))out.push({...i,plan:r.id});
- for(const i of eligibleIssues(p))if(!seen.has(i.url)&&seen.add(i.url))out.push(i);
- return out;
+ const triaged=eligibleIssues(p),quickOf=url=>triaged.find(i=>i.url===url)?.quick;
+ for(const r of issueRuns(p).filter(r=>r.issueTask==='assess'&&r.status==='completed'))for(const i of r.issueShortlist?.issues||[])if(!seen.has(i.url)&&seen.add(i.url)&&i.status==='ready'&&!gone(i.url))out.push({...i,...(quickOf(i.url)&&{quick:quickOf(i.url)}),plan:r.id});
+ for(const i of triaged)if(!seen.has(i.url)&&seen.add(i.url))out.push(i);
+ // Quick wins first: they are the ones likely to reach ready for review in a round or two.
+ return out.sort((a,b)=>Boolean(b.quick)-Boolean(a.quick));
 }
 const issueChecks=new Map(),issueChecking=new Set(),ISSUE_CHECK_MS=5*60*1000;
 const issueCheck=url=>{const c=issueChecks.get(url);return c&&Date.now()-c.at<ISSUE_CHECK_MS?c:null;};
@@ -1525,7 +1527,7 @@ function triageWorkspace(p){
  const row=(i,kind)=>{const key=`cand-${p.id}-${i.number}`,open=isOpen(key),err=issueCheck(i.url)?.error;
   const note=kind==='launch'?(i.plan?'Researched on current main':'Passed every triage check')+(err?' · GitHub recheck failed, Launch reads it again':''):kind==='checking'?'Checking on GitHub…':'Research first: triage could not confirm every check';
   const go=kind==='launch'?`<button class="button primary small" data-do="launchGood" data-urls="${esc(i.url)}" ${off}>${icon('rocket')}Launch</button>`:kind==='research'?`<button class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${off}>${icon('book')}Research</button>`:`<button class="button primary small" disabled>${icon('rocket')}Launch</button>`;
-  return `<li class="cand cand-${kind}${ticks.has(i.url)?' selected':''}"><span class="cand-tick">${kind==='launch'?`<input type="checkbox" data-change="tickLaunch" value="${esc(i.url)}" aria-label="Select #${esc(i.number)}" ${ticks.has(i.url)?'checked':''}>`:''}</span><a class="num" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><div class="cand-main"><span class="title" title="${esc(i.title||'')}">${esc(i.title||i.url)}</span><span class="cand-meta">${i.lane?badge(i.lane,/blocker/i.test(i.lane)?'red':'amber'):''}<span class="muted">${esc(note)}</span></span>${gateChecks(i,p.repo)}</div>${i.reason?`<button type="button" class="link-button cand-why" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}">${open?'Hide':'Why'}</button>`:'<span></span>'}${go}${open&&i.reason?`<div class="cand-more"><p class="muted">${esc(i.reason)}</p></div>`:''}</li>`;};
+  return `<li class="cand cand-${kind}${ticks.has(i.url)?' selected':''}"><span class="cand-tick">${kind==='launch'?`<input type="checkbox" data-change="tickLaunch" value="${esc(i.url)}" aria-label="Select #${esc(i.number)}" ${ticks.has(i.url)?'checked':''}>`:''}</span><a class="num" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a><div class="cand-main"><span class="title" title="${esc(i.title||'')}">${esc(i.title||i.url)}</span><span class="cand-meta">${i.quick?`<span title="${esc(i.quick.why||'Likely ready for review in one or two repair rounds')}">${badge(`Quick win · ${i.quick.rounds===1?'1 round':'1–2 rounds'}`,'green')}</span>`:''}${i.lane?badge(i.lane,/blocker/i.test(i.lane)?'red':'amber'):''}<span class="muted">${esc(note)}</span></span>${gateChecks(i,p.repo)}</div>${i.reason?`<button type="button" class="link-button cand-why" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}">${open?'Hide':'Why'}</button>`:'<span></span>'}${go}${open&&i.reason?`<div class="cand-more"><p class="muted">${esc(i.reason)}</p></div>`:''}</li>`;};
  const rows=[...good.map(i=>row(i,'launch')),...waiting.map(i=>row(i,'checking')),...research.map(i=>row(i,'research'))],count=good.length+waiting.length+research.length;
  const find=more?`<button class="button ${count?'ghost':'primary'} small" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${count?'ghost':'primary'} small" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${triage.length?'Triage again':'Triage'}</button>`;
  const picked=good.filter(i=>ticks.has(i.url)),bulk=picked.length?`<button class="button primary small" data-do="launchGood" data-urls="${esc(picked.map(i=>i.url).join(' '))}" ${off}>${icon('rocket')}Launch ${plural(picked.length,'selected issue')}</button><button class="link-button" data-do="clearLaunchTicks">Clear</button>`:good.length>1?`<button class="button ghost small" data-do="launchGood" ${off}>${icon('rocket')}Launch all ${good.length}</button>`:'';
@@ -1748,7 +1750,7 @@ function issuePickPanel(p,busy,block){
   ${card}
  </aside>`;
 }
-const TRIAGE_READY=3;
+const TRIAGE_READY=5;
 // Scan discards the issues settled at a glance; Screen checks the candidates left in depth.
 function screeningLine(pool,own,issues,done){
  const blank=new Set((pool?.blank||[]).map(b=>b.number)),ruled=own.filter(i=>i.skipped).length+blank.size,deep=own.filter(i=>!i.skipped&&!blank.has(i.number)).length;

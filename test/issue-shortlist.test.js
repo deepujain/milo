@@ -129,9 +129,9 @@ test('a branch project triage, such as v1, ranks by its own branch rules; saved 
 });
 
 test('triage keeps screening until enough are ready, never stopping at a number screened',async()=>{
- const {poolPrompt,READY_TARGET}=await import('../lib/issue-pool.js');
+ const {poolPrompt,READY_TARGET,QUICK_TARGET}=await import('../lib/issue-pool.js');
  const pool={listed:700,assigned:660,hasPR:0,checkedBefore:0,candidates:Array.from({length:40},(_,i)=>({number:i+1,linked:[]})),blank:[],skipped:[]};
- assert.match(poolPrompt(pool),new RegExp(`until ${READY_TARGET} are ready or the candidates run out; never stop at a number screened`));
+ assert.match(poolPrompt(pool),new RegExp(`until ${READY_TARGET} are ready, at least ${QUICK_TARGET} of them quick wins, or the candidates run out; never stop at a number screened`));
  assert.doesNotMatch(poolPrompt(pool),/are screened or/);
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib'),/are screened or/);
  const many=Array.from({length:120},(_,i)=>({...issue,url:`https://github.com/owner/repo/issues/${i+1}`}));
@@ -152,4 +152,25 @@ test('a launch that judged its issue blocked says Blocked with the reason, and o
  assert.match(app,/const canRelaunch=r=>[^\n]*\(\['failed','stopped','interrupted'\]\.includes\(r\.status\)\|\|launchBlocked\(r\)&&launchNews\.get\(r\.id\)\?\.data\?\.comments>0\)/);
  assert.match(app,/data-do="retryLaunch"/);
  assert.match(server,/url\.pathname==='\/api\/issues\/since'[^]*?!c\.bot&&c\.login\.toLowerCase\(\)!==me/);
+});
+
+test('triage finds five ready issues, at least two of them quick wins it expects to reach ready for review in a round or two',async()=>{
+ const {poolPrompt,READY_TARGET,QUICK_TARGET}=await import('../lib/issue-pool.js');
+ assert.equal(READY_TARGET,5);assert.equal(QUICK_TARGET,2);
+ const pool={listed:10,assigned:0,hasPR:0,checkedBefore:0,candidates:[{number:1,linked:[]}],blank:[],skipped:[]};
+ for(const p of [poolPrompt(pool),commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib')]){
+  assert.match(p,/at least 2 must be quick wins: ready issues you expect to reach ready for review in one or two repair rounds/);
+  assert.match(p,/no GPU, DGX, Jetson or other physical hardware/,'hardware-only E2E is what kept earlier PRs going');
+  assert.match(p,/Never mark an issue quick to meet the count/);
+ }
+ assert.match(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib'),/"quick":\{"rounds":1,"why":"only for a quick win, else omit"\}/);
+ const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
+ const ready={...issue,status:'ready',reason:'Small parser fix',gates:pass};
+ const out=parseShortlist(block([{...ready,quick:{rounds:1,why:'One function and its unit test.'}},{...ready,url:'https://github.com/owner/repo/issues/2',quick:{rounds:3}},{...issue,url:'https://github.com/owner/repo/issues/3',quick:{rounds:1}}]),'owner/repo').issues;
+ assert.deepEqual(out[0].quick,{rounds:1,why:'One function and its unit test.'});
+ assert.equal(out[1].quick,undefined,'three rounds is not quick');assert.equal(out[2].quick,undefined,'a blocked issue is never quick');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/const TRIAGE_READY=5;/);
+ assert.match(app,/badge\(`Quick win · \$\{i\.quick\.rounds===1\?'1 round':'1–2 rounds'\}`,'green'\)/);
+ assert.match(app,/return out\.sort\(\(a,b\)=>Boolean\(b\.quick\)-Boolean\(a\.quick\)\);/,'quick wins are listed first');
 });
