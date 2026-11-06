@@ -1663,6 +1663,7 @@ const canResumeLaunch=r=>Boolean(r?.threadId&&r.agent)&&r.status!=='running';
 const launchRecovery=(id,resume,cls)=>`${resume?`<button type="button" class="${cls} primary" data-do="resumeLaunch" data-id="${esc(id)}" title="Continue the same agent conversation from where it stopped">${icon('play')}<span>Resume</span></button>`:''}<button type="button" class="${cls}${resume?'':' primary'}" data-do="retryLaunch" data-id="${esc(id)}" title="Start a fresh launch on the same issues">${icon('refresh')}<span>Restart</span></button>`;
 // Live: once the orb lands, the PR's next step that is yours rises as an action bar, as Review does at Decision.
 let liveDockKey=null;const liveDockDismissed=new Set();
+const agentOnPR=pr=>state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id));
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
  if(entry.saved){const own=ownWordsRepo(pr.repo);return {kind:'publish',run:entry.run.id,own,why:f.caption,head:own?'needs your PR description':'is saved locally, not published'};}
@@ -1670,13 +1671,15 @@ function liveAct(entry){
  if(entry.issue)return null;
  // Another agent owns a watched PR, so Warp Speed offers only the read-only explanation.
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
+ // A launch or Repair still on the PR can push again, so nothing is yours until it finishes.
+ if(agentOnPR(pr))return null;
  if(pr.isDraft&&/mark ready/i.test(f.status||''))return {kind:'ready',why:f.caption,head:'is ready to leave draft'};
  if(s&&s.kind!=='note')return {kind:s.kind,label:s.label,why:s.title,head:s.kind==='repair'?'needs a repair':s.kind==='review'?'is ready for human review':s.kind==='rerun'?'has a gate run that crashed':'needs a maintainer comment'};
  // A reviewer is already asked, so the step left here is the before and after test, or running it again.
  if(prReady(pr)&&state.capabilities?.beforeAfter&&!testingSettled(pr))return {kind:'testing',why:f.caption,head:'is ready for review'};
  // During a local repair round the failure belongs to the pushed commit the repair started from, so there is nothing to explain yet.
  // An agent still on the PR, such as a Goal between rounds, will act on the failure, so the bar waits for it to finish.
- if(liveFailing(entry)&&!f.round&&!state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id)))return {kind:'explain',why:f.caption,head:'is failing'};
+ if(liveFailing(entry)&&!f.round)return {kind:'explain',why:f.caption,head:'is failing'};
  return null;
 }
 function liveDock(entry,a){
