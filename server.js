@@ -422,6 +422,8 @@ async function repoPermissions(repo){
 async function maintainerRole(repo){const p=await repoPermissions(repo);return p.admin?'admin':p.maintain?'maintain':'';}
 const repoProject=repo=>projectLines.repoProject(repo,store.state.projects);
 const prProject=pr=>projectLines.projectOf(pr,store.state.projects,store.state.prs);
+// Every open CodeRabbit thread fails a push, a minor one too, where the project settles every finding or the base requires every conversation resolved.
+const settleAll=pr=>Boolean(prProject(pr)?.rabbitSettle||pr.readinessFacts?.threadsRequired);
 const inProject=(pr,project)=>projectLines.inProject(pr,project,store.state.projects,store.state.prs);
 // One map build per repository at a time; a second tab asking while it builds waits for the same result.
 const mapBuilds=new Map(),prFiles=new Map();
@@ -1395,7 +1397,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.goal.rounds.at(-1).ended=new Date().toISOString();
    await refreshScoped();store.save();broadcast();continue;
   }
-  const openThreads=pr.readinessFacts?.threadsRequired?await reviewThreads(gh,pr.repo,pr.number).then(t=>t.unresolved?{count:t.unresolved,url:t.url,items:t.rabbitItems}:null).catch(()=>null):null;
+  const openThreads=pr.readinessFacts?.threadsRequired?await reviewThreads(gh,pr.repo,pr.number).then(({withOutdated:t})=>t.unresolved?{count:t.unresolved,url:t.url,items:t.rabbitItems}:null).catch(()=>null):null;
   await settleLocalClaim(run,pr);
   const waitingOn=await openDependency(pr);
   const shared=failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
@@ -1660,15 +1662,15 @@ const server = http.createServer(async(req,res)=>{
     if(lapsMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===lapsMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      try{return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}:${pr.state}`,()=>fetchLaps(pr,gh)));}
+      try{const all=settleAll(pr);return json(res,200,await lapsMemo(`${pr.id}:${pr.headRefOid}:${pr.state}:${all}`,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all})));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s pushes and runs.'});}
     }
     const findingsMatch=/^\/api\/prs\/([\w-]+)\/findings$/.exec(url.pathname);
     if(findingsMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===findingsMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      try{const key=`${pr.id}:${pr.headRefOid}:${pr.state}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh));
-        return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps)));}
+      try{const all=settleAll(pr),key=`${pr.id}:${pr.headRefOid}:${pr.state}:${all}`,laps=await lapsMemo(key,()=>fetchLaps(pr,gh,Date.now(),{settleAll:all}));
+        return json(res,200,await findingsMemo(`${key}:${JSON.stringify((laps.laps||[]).map(l=>l.spans?.advisor?.at(-1)?.to??'open'))}`,()=>roundFindings(pr,gh,laps,{settleAll:all})));}
       catch{return json(res,502,{error:'GitHub could not list this PR\'s review findings.'});}
     }
     const costMatch=/^\/api\/prs\/([\w-]+)\/cost$/.exec(url.pathname);

@@ -52,7 +52,11 @@ test('a blocking CodeRabbit thread an earlier push started and still open fails 
  assert.deepEqual(rounds[1].findings.map(f=>f.url),['https://gh/Majorfalsefalse'],'the head carries only the open, current one; a minor thread stays advice');
 });
 
-test('on the timeline, CodeRabbit findings closed since stay on the round that drew them and leave the later round on that push',()=>{
+test('on the timeline, the latest round on the head reads CodeRabbit now and an earlier round on that push keeps what it found',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/if\(l\?\.stations\?\.rabbit!=='resolved'\|\|!t\.has\('rabbit'\)\)continue;\n   if\(rows\.filter\(x=>x\.rabbitOid===r\.rabbitOid\)\.at\(-1\)===r&&rows\.some\(x=>x!==r&&x\.rabbitOid===r\.rabbitOid\)\)t\.set\('rabbit',Number\(l\.open\)\|\|0\);/);
+ assert.match(app,/hist:\{rabbit:l\.stations\?\.rabbit,findings:l\.findings\},stations:\{\.\.\.l\.stations,rabbit:now\.state\}/);
+ assert.match(app,/if\(!l\?\.hist\|\|!t\.has\('rabbit'\)\|\|rows\.filter\(x=>x\.rabbitOid===r\.rabbitOid\)\.at\(-1\)===r\)continue;\n  t\.set\('rabbit',l\.hist\.rabbit==='partial'\?0:Number\(l\.hist\.findings\)\|\|0\);/);
+ assert.match(app,/\(r\.round\|\|r\.outside\?roundStatus\(r,end\):null\)/,'the clock view states a round the way the rounds view does');
+ assert.match(app,/const st=roundStatus\(rows\.at\(-1\),endOf\(rows\.at\(-1\)\)\);if\(st\)tlHeads\.set/,'the round chip says what the latest round says');
+ assert.match(app,/return kind==='pass'&&now\?\{no,kind:now\[0\],text:now\[1\]\}:\{no,kind,text\};/,'a chip for a PR not on screen applies the same rules');
 });

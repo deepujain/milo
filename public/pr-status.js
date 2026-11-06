@@ -248,7 +248,9 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  // A crashed gate run or missing E2E coverage is read straight from the gate, so it names the step more exactly than a verdict.
  // A dispatched E2E that finished after the verdict, such as the rerun the agent asked for, is a result it has not seen.
  const e2eSince=ready?.gate==='dispatch'&&agent&&(pr.evidence?.head===pr.headRefOid?pr.evidence.dispatched||[]:[]).some(w=>!w.earlier&&w.status==='completed'&&Date.parse(w.updatedAt)>Date.parse(agent.at||0));
- if(readyStep&&(!step||ready.incomplete||ready.coverage||e2eSince||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true,...(e2eSince&&agent.outcome==='upstream'&&!readyStep.dependsOn?{detail:`${readyStep.detail} The last round called these failures upstream: ${agent.reason}`}:{})};
+ // A verdict that it is ready for reviewers is wrong once a newer read finds something on this head still to fix.
+ const contradicted=agent?.next==='wait-review'&&ready?.state==='blocked'&&readyStep?.owner==='You'&&Date.parse(ready.at)>Date.parse(agent.at||0);
+ if(readyStep&&(!step||contradicted||ready.incomplete||ready.coverage||e2eSince||ready.state!=='blocked'&&Date.parse(ready.at)>Date.parse(agent.at||0)))return {...readyStep,fromReadiness:true,...(e2eSince&&agent.outcome==='upstream'&&!readyStep.dependsOn?{detail:`${readyStep.detail} The last round called these failures upstream: ${agent.reason}`}:{})};
  const parent=pr.parent;
  if(step&&parent&&['local','upstream'].includes(agent.outcome)&&['comment','wait-maintainer','wait-upstream'].includes(agent.next))
   return {owner:'Upstream',label:`Waiting on parent #${parent.number}`,detail:`${agent.reason||'The last run stopped before publishing.'} This PR is stacked on #${parent.number}${parent.author?` by @${parent.author}`:''}, so it lands after that PR. Once #${parent.number} merges into ${parent.base||'the default branch'}, Goal can integrate it and push.`,action:null,fromRun:agent.runId,judgedAt:agent.at};

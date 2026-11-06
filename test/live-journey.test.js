@@ -315,7 +315,8 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
   const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
   const roundCount=new Function(/const roundCount=[^\n]*\n/.exec(app)[0]+';return roundCount;')();
-  const roundBox=new Function('prStarts','tlHeads','goalEndBox','roundCount','lapsKey',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['done','Finished'],roundCount,()=>'k');
+  let ready=[];const lapsCache=new Map();
+  const roundBox=new Function('prStarts','tlHeads','goalEndBox','roundCount','lapsKey','lapsCache','lapsFor','readyRows',/function roundBox[\s\S]*?\n}\n/.exec(app)[0]+';return roundBox;')(()=>starts,tlHeads,()=>['pass','Passed'],roundCount,()=>'k',lapsCache,()=>{},()=>ready);
   assert.equal(boxLabel(roundBox(pr)),'R104 Failed','without a drawn timeline the chip reads the last round');
   tlHeads.set('p',{key:'k',no:104,outside:true,kind:'run',text:'Running'});
   assert.equal(boxLabel(roundBox(pr)),'Outside Running','the outside push holds the head, so R104 Failed is not claimed');
@@ -330,6 +331,15 @@ test('a PR chip reads an Outside Warp Speed push that followed the latest round,
   assert.match(app,/else if\(!pr\.issue&&rows\.at\(-1\)\?\.outside\)tlHeads\.set\(pr\.id,\{key:lapsCache\.get\(pr\.id\)\?\.head,no:roundCount\(starts\)\|\|1,outside:true,\.\.\.\(e=>\(\{kind:e\?\.kind\|\|'wait',text:e\?\.text\|\|'Pushed'\}\)\)\(endOf\(rows\.at\(-1\)\)\)\}\);/,'the timeline records the outside row\'s own end as the latest box');
   assert.match(app,/box=head\(r\)&&tlHeads\.get\(pr\.id\);if\(st&&box\?\.outside\)Object\.assign\(box,\{kind:st\[0\],text:st\[1\]\}\);/,'the chip takes the Rounds header\'s status, so the two cannot disagree');
   assert.match(app,/tone=e\.frame\.roundBox\?\.outside&&BOX_TONE\[e\.frame\.roundBox\.kind\]\|\|e\.frame\.tone/,'an Outside Running chip is not drawn red');
+  const open={id:'q',state:'OPEN',headRefOid:'h'},ended=[{a:1,run:{status:'completed',goal:{end:{kind:'rfr'}},finishedAt:'1970-01-01T00:00:01Z'}}];
+  starts.length=0;starts.push(...ended);
+  assert.equal(boxLabel(roundBox(open)),'R1 Passed');
+  ready=[{id:'coderabbit',state:'failed'}];
+  assert.equal(boxLabel(roundBox(open)),'R1 Failed','a round that ended ready reads failed while a station on the head fails');
+  ready=[{id:'coderabbit',state:'stale'}];
+  assert.equal(boxLabel(roundBox(open)),'R1 Waiting on CodeRabbit');
+  lapsCache.set('q',{data:{laps:[{oid:'h',at:'1970-01-01T00:00:05Z'}]}});
+  assert.equal(boxLabel(roundBox(open)),'Outside Waiting on CodeRabbit','a push after the run ended is outside Warp Speed, as the timeline draws it');
 });
 
 test('the replay flies straight past stations the project does not have', async ()=>{
@@ -351,7 +361,8 @@ test('a failed timeline bar fills red by its failed share of the checks that ran
 test('CodeRabbit reads the same on its station and the timeline: shown once it reviewed, a minor thread is advice on both', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\[JS\.e2e,JS\.rabbit\]\.includes\(i\)/,'the station shows what CodeRabbit finished on this head before the orb gets there');
-  assert.match(app,/const TL_RABBIT=\{fail:'failed',warn:'partial',pass:'passed'\}/);
+  assert.match(app,/function rabbitNow\(pr\)\{[\s\S]{0,120}const cr=readyRows\(pr\)\.find\(r=>r\.id==='coderabbit'\)/,'the timeline and the chart read CodeRabbit from the station row itself');
+  assert.match(app,/minor=!settleAll&&n&&items\.length/,'when every thread must be resolved, a minor CodeRabbit thread fails the station');
   assert.match(app,/laps=d\.laps\.map\(l=>l\.late\?\{\.\.\.l,stations:\{\},spans:\{\}\}:tlHeadRabbit\(pr,l\)\)/,'the head takes CodeRabbit\'s result from its station lanes');
   assert.match(app,/k==='rabbit'\?\(l\?\.stations\?\.rabbit==='partial'\?0:l\?\.findings\)/,'a round does not count advice as a CodeRabbit failure');
 });
