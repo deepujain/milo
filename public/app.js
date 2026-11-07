@@ -3122,21 +3122,20 @@ function activityPage(){
     running first, so where things are happening is visible whichever project is open. */
  const tally=q=>{const xs=every.filter(e=>inP(e,q));return {all:xs.length,running:xs.filter(e=>e.status==='running').length,attention:xs.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};};
  const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
- const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(id)}" aria-current="${on?'true':'false'}">${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
- const all=tally(null);
+ const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const working=activeRuns().filter(r=>r.status==='running');
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
  const agent=r=>{const q=runProjects(r)[0];
   return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
- const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p&&!focus)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
+ const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
   <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${working.length?working.map(agent).join(''):'<p class="hint">No agent is working now.</p>'}</section></aside>`;
  if(focus){const [label,tone]=runState(focus);
   return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
  <div class="activity-layout">
   ${rail}
-  <section class="agent-focus tone-${tone}"><header class="agent-focus-head"><button class="button ghost small" data-do="unfocusRun">${icon('left')}All runs</button><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
+  <section class="agent-focus tone-${tone}"><header class="agent-focus-head"><span class="timeline-icon tone-${tone}">${icon(ACTIONS[runAction(focus)]?.icon||'sparkles')}</span><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
  </div>`;}
  return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
@@ -6813,7 +6812,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  focusRun:t=>{ui.activityAgent=t.dataset.id;render();window.scrollTo({top:0});},
- unfocusRun:()=>{ui.activityAgent=null;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  factoryCosts:()=>{ui.factoryCosts=!ui.factoryCosts;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
