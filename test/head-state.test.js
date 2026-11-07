@@ -23,6 +23,7 @@ const CASES=[
  ['CI still running',pr(green,{checks:[check('build',null,'IN_PROGRESS')],state:'blocked'}),rabbit('passed'),{kind:'run',text:'Checks running'},{ci:'running'}],
  ['PR Advisor blocking findings',pr([...green,{id:'gate:Advisor after CI',kind:'gate',state:'failed',tally:{blocking:3}}],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Failed'},{advisor:'failed'}],
  ['changes requested by a reviewer',pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Changes requested'},{}],
+ ['changes requested on an earlier commit, every other gate green',{...pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}]),readiness:{head:'h',state:'handoff',label:'Re-review needed',rereview:['rng1995'],rows:[ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}]}},rabbit('passed'),{kind:'wait',text:'Re-review needed'},{}],
  ['open human review threads',pr([ROWS.ci,ROWS.cr,{id:'findings',kind:'review',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Open threads'},{}],
  ['conflict with base',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Conflict with base'},{}],
 ];

@@ -262,6 +262,14 @@ export function rejectedDispatch(pr){
  if(!jobs.length&&!targets.length)return null;
  return {url:w.url||'',jobs,targets,step:w.failedSteps?.[0]||'setup',inputs:[jobs.length&&`jobs=${jobs.join(',')}`,targets.length&&`targets=${targets.join(',')}`].filter(Boolean).join(' ')};
 }
+/* E2E the PR Advisor's specialists ask for on this head that no selector covers, when they report no code findings: a
+   passing E2E does not clear them, so only a reviewer's decision or evidence outside E2E does. */
+export function advisorUncovered(pr){
+ const ev=pr?.evidence;if(!ev||!pr.headRefOid||ev.head!==pr.headRefOid)return [];
+ const outs=(ev.linked||[]).flatMap(l=>Object.entries(l.specialists?.outputs||{}));
+ if(outs.some(([,o])=>o.findings?.length))return [];
+ return outs.flatMap(([area,o])=>(o.unresolved||[]).filter(u=>!u.job).map(u=>({area,text:String(u.text||'').trim()})));
+}
 function dispatchMember(w){
   const state=checkState({status:String(w.status||'').toUpperCase(),conclusion:String(w.conclusion||'').toUpperCase()}),j=w.jobs||{};
   const ph=w.phases||[],PHASE={runtime:'runtime assertions','image build':'the image build',cleanup:'cleanup'};
@@ -419,12 +427,16 @@ export function headState({pr,rows,rabbit}){
  stations.advisor={state:bad.length?'failed':gates.some(x=>H_BUSY.has(x.state))?'running':gates.some(x=>x.state==='passed')?'passed':null,n:bad.reduce((s,x)=>s+(Number(x.tally?.blocking)||1),0),unit:'findings'};
  const cr=rabbit||{state:null,failed:0,advice:0,reviewed:false},hasRabbit=rows.some(x=>x.id==='coderabbit');
  stations.rabbit={state:hasRabbit?cr.reviewed?cr.state:'unreviewed':null,n:cr.failed||0,advice:cr.advice||0,unit:'findings'};
- const failedAt=HEAD_STATIONS.filter(k=>stations[k].state==='failed'),others=rows.filter(x=>!rowStation(x)&&x.state==='failed');
+ /* Changes requested on an earlier commit, with every other gate green on this head, wait on that reviewer's re-review:
+    the pushes since answered them, so the round is not failed on the review. */
+ const rereview=pr.readiness.rereview?.length?pr.readiness:null;
+ const failedAt=HEAD_STATIONS.filter(k=>stations[k].state==='failed'),others=rows.filter(x=>!rowStation(x)&&x.state==='failed'&&!(rereview&&x.id==='human'));
  const blocked=rows.find(x=>!rowStation(x)&&H_ROW_BAD.has(x.state)&&x.state!=='failed');
  const verdict=failedAt.length?{kind:'fail',text:'Failed'}
   :others.length?{kind:'fail',text:others.length===1&&H_ROW_WORD[others[0].id]||'Failed'}
   :stations.rabbit.state==='unreviewed'||stations.rabbit.state==='running'?{kind:'wait',text:'Waiting on CodeRabbit'}
   :HEAD_STATIONS.some(k=>stations[k].state==='running')||pr.readiness.state==='review-running'?{kind:'run',text:'Checks running'}
+  :rereview?{kind:'wait',text:rereview.label||'Re-review needed'}
   :blocked?{kind:'wait',text:H_ROW_WORD[blocked.id]||`${blocked.name||'A gate'} ${blocked.state}`}
   :pr.readiness.state==='handoff'?{kind:'pass',text:'Passed'}
   :{kind:'wait',text:'Waiting'};

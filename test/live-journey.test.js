@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
-import {rejectedDispatch} from '../public/readiness.js';
+import {rejectedDispatch,advisorUncovered} from '../public/readiness.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
@@ -417,7 +417,7 @@ test('Warp Speed never names the next owner, or asks GitHub readers, as "a maint
 test('Repair opens with a direction to make every applicable station green in as few rounds as possible, naming the failing ones', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=['REPAIR_STATIONS','REPAIR_EVIDENCE','REPAIR_RULES'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
-  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR','rejectedDispatch',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id,rejectedDispatch);
+  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR','rejectedDispatch','advisorUncovered',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id,rejectedDispatch,advisorUncovered);
   rows=[{id:'checks:static',state:'passed'},{id:'checks:images',state:'passed'},{id:'checks:e2e',state:'passed'},{id:'checks:security',state:'skipped'},{id:'coderabbit',state:'failed'},{id:'signatures',state:'passed'},{id:'human',state:'pending'}];
   const d=repairDirection([{readinessFacts:{threadsRequired:true}}]);
   assert.match(d,/^Goal: every station green and the PR ready for human review, in as few repair rounds as possible\./);
@@ -440,7 +440,7 @@ test('Repair opens with a direction to make every applicable station green in as
 test('Repair names requested changes, says why each station fails now, and carries the last verdict on this head', ()=>{
   return readFile(new URL('../public/app.js',import.meta.url),'utf8').then(app=>{
   const src=['REPAIR_STATIONS','REPAIR_EVIDENCE','REPAIR_RULES'].map(n=>new RegExp(`const ${n}=[^\\n]*\\n`).exec(app)[0]).join('')+/function repairStation[\s\S]*?\n}\n/.exec(app)[0]+/function repairDirection[\s\S]*?\n}\n/.exec(app)[0];
-  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR','rejectedDispatch',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id,rejectedDispatch);
+  let rows=[];const state={runs:[]};const repairDirection=new Function('readyRows','state','runCoversPR','rejectedDispatch','advisorUncovered',src+';return repairDirection;')(()=>rows,state,(r,pr)=>r.prId===pr.id,rejectedDispatch,advisorUncovered);
   rows=[{id:'checks:ci',state:'passed'},{id:'findings',state:'failed'},{id:'human',state:'failed',reason:'Changes requested by cv.'}];
   const h=repairDirection([{id:'a',headRefOid:'h1',readinessFacts:{threadsRequired:true}}]);
   assert.match(h,/Failing now: Human review and Review threads\./);
@@ -463,6 +463,13 @@ test('Repair names requested changes, says why each station fails now, and carri
   assert.match(r,/- E2E: [^\n]*Now: The latest E2E failed at "Generate E2E target matrix" before checking out the PR, because its planner rejected jobs=shared-e2e\./);
   assert.match(r,/Dispatch a new E2E for this head with empty selectors[^\n]*not a repeat of the failed run\./);
   assert.doesNotMatch(r,/Now: One selected E2E: 1 failed/,'the rejection replaces the generic E2E reason');
+  assert.doesNotMatch(r,/The last round on this head concluded/,'the rejection explains the last verdict, so it is not carried');
+  const specialists={outputs:{'delivery-flow':{findings:[],recommended:[],unresolved:[{job:'',text:'No supplied E2E selector covers this GitHub Actions boundary.'}]},'migration-completion':{findings:[],recommended:[],unresolved:[]}}};
+  const a=repairDirection([{id:'b',headRefOid:'h2',evidence:{head:'h2',dispatched:[bad],linked:[{specialists}]}}]);
+  assert.match(a,/- PR Advisor: [^\n]*E2E coverage that no E2E selector provides, in 1 area: delivery-flow: "No supplied E2E selector covers this GitHub Actions boundary\." A passing E2E does not clear these\./);
+  assert.match(a,/report each one, quoted, as needing a reviewer's decision/);
+  const found={outputs:{...specialists.outputs,'migration-completion':{findings:[{title:'x'}],unresolved:[]}}};
+  assert.match(repairDirection([{id:'b',headRefOid:'h2',evidence:{head:'h2',linked:[{specialists:found}]}}]),/Now: No code findings\. E2E coverage unresolved in 4 areas\./,'with code findings the gate reason stands');
   });
 });
 
