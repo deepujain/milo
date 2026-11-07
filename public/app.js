@@ -3099,25 +3099,26 @@ function activityPage(){
  if(!loaded)return loadingBlock('Loading activity…');
  const p=project(),batches=state.batches||[];
  const inBatch=new Set(batches.flatMap(b=>b.projects.map(x=>x.runId).filter(Boolean)));
- const matchesProject=entry=>!p||(entry.batch?entry.batch.projects.some(x=>x.projectId===p.id):runInProject(entry.run,p));
- let entries=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].filter(matchesProject).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+ const inP=(entry,q)=>!q||(entry.batch?entry.batch.projects.some(x=>x.projectId===q.id):runInProject(entry.run,q));
+ const every=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+ let entries=every.filter(e=>inP(e,p));
  const counts={all:entries.length,running:entries.filter(e=>e.status==='running').length,attention:entries.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};
  if(ui.activityFilter==='running')entries=entries.filter(e=>e.status==='running');
  if(ui.activityFilter==='attention')entries=entries.filter(e=>['failed','interrupted','blocked'].includes(e.status));
  const shown=entries.slice(0,ui.activityLimit);
- // The project picker can hide newer work started elsewhere; say so instead of looking like a missing run.
- const newest=Date.parse(entries[0]?.at||0)||0,elsewhere=p?state.runs.filter(r=>!runInProject(r,p)&&Date.parse(r.startedAt)>newest):[];
- const others=[...new Set(elsewhere.flatMap(r=>runProjects(r).map(x=>x.name)))];
- const hiddenNote=elsewhere.length?`<p class="hint activity-hidden" role="status">${icon('activity')}${plural(elsewhere.length,'newer run')} in ${esc(nameList(others))} ${elsewhere.length===1?'is':'are'} hidden by the ${esc(p.name)} filter. <button type="button" class="link-button" data-do="pickProject" data-value="all">Show all projects</button></p>`:'';
  let lastDay='';
  const timeline=shown.map(e=>{const day=dayLabel(e.at);const head=day!==lastDay?`<h4 class="day">${esc(day)}</h4>`:'';lastDay=day;return head+(e.batch?batchEntry(e.batch):runEntry(e.run));}).join('');
- const ids=new Set(state.prs.filter(pr=>!p||inProject(pr,p)).map(pr=>pr.id));
- const events=state.events.filter(ev=>!p||ids.has(ev.prId)||ev.projectId===p.id||(ev.type==='sync'&&ev.message.startsWith(p.name+':'))).slice(0,40);
- return `${pageHeader('Activity','Every run, what it did and what it found.',projectSelect('activity-project'))}
- <div class="toolbar">${segmented('activityFilter',[['all','All runs',counts.all],['running','Running',counts.running||''],['attention','Needs a look',counts.attention||'']],ui.activityFilter)}</div>
+ /* Projects down the left, as Herdr lists its spaces: each with its running and needs-a-look counts, projects with work
+    running first, so where things are happening is visible whichever project is open. */
+ const tally=q=>{const xs=every.filter(e=>inP(e,q));return {all:xs.length,running:xs.filter(e=>e.status==='running').length,attention:xs.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};};
+ const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
+ const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(id)}" aria-current="${on?'true':'false'}">${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
+ const all=tally(null);
+ const rail=`<nav class="activity-spaces panel" aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,p?.id===q.id)).join('')}</nav>`;
+ return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
-  <section class="timeline">${hiddenNote}${timeline||emptyState('activity',ui.activityFilter==='all'?'No runs yet':'Nothing here','Runs you start from a Workspace appear here with their reports.',ui.activityFilter==='all'?'<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>':'')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
-  <aside class="panel feed"><header class="panel-head"><h3>GitHub updates</h3><span class="live-label"><i></i>Live</span></header>${events.length?`<ol class="feed-list">${events.map(ev=>`<li class="feed-${esc(ev.type)}">${gemDot(ev.type==='merged'?'green':ev.type==='error'?'red':ev.type==='agent'?'purple':'muted')}<div><p>${esc(ev.message)}</p><time title="${esc(exactTime(ev.at))}">${relative(ev.at)}</time></div></li>`).join('')}</ol>`:'<p class="hint pad">Syncs, merges and new commits appear here.</p>'}</aside>
+  ${rail}
+  <section class="timeline"><div class="toolbar">${segmented('activityFilter',[['all','All runs',counts.all],['running','Running',counts.running||''],['attention','Needs a look',counts.attention||'']],ui.activityFilter)}</div>${timeline||emptyState('activity',ui.activityFilter==='all'?'No runs yet':'Nothing here','Runs you start from a Workspace appear here with their reports.',ui.activityFilter==='all'?'<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>':'')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
  </div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */

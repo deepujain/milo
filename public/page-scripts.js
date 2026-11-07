@@ -47,10 +47,10 @@ export const PAGE_SCRIPTS={
  ]},
  activity:{title:'Warp Speed Activity',steps:[
   {heading:'Activity',say:'This is Activity: every run Warp Speed has made, what it did, and what it found.'},
+  {target:'.activity-spaces',say:'Projects run down the left, the ones with work running first, each with how many runs are running and how many need a look. Pick one to see only its runs.'},
   {target:'#main .toolbar',say:'See all runs, only the ones running now, or the ones that need a look.'},
   {target:'.timeline',say:'Runs are grouped by day. A running one opens up to show its stages live, from prepare to ready for review, with the round it is on.'},
   {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
-  {heading:'GitHub updates',say:'GitHub updates is a live feed of what changed on GitHub: new commits, reviews, and the runs Warp Speed carried on.'},
   {heading:'Activity',say:'So Activity is the record of every run.'}
  ]},
  factory:{title:'Warp Speed Performance',steps:[
@@ -103,7 +103,7 @@ const OVERVIEW=[
  ['prs',{heading:'Pull requests',say:'Pull requests lists every PR you have authored, with its checks, what blocks it, and whose move it is.'}],
  [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
- [null,{heading:'GitHub updates',say:'Beside it, GitHub updates shows changes on GitHub as they happen.'}],
+ [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
  ['factory',{heading:'Performance',say:'Performance measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
  [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
  ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
