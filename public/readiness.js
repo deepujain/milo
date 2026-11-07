@@ -262,6 +262,19 @@ export function rejectedDispatch(pr){
  if(!jobs.length&&!targets.length)return null;
  return {url:w.url||'',jobs,targets,step:w.failedSteps?.[0]||'setup',inputs:[jobs.length&&`jobs=${jobs.join(',')}`,targets.length&&`targets=${targets.join(',')}`].filter(Boolean).join(' ')};
 }
+/* Each failure Repair has to fix on this head, one line per failed check, E2E run or CodeRabbit thread, keyed by the
+   station Repair names. A check that fails in the same workflow run as an image build failure is marked, since it may
+   only fail because of that build. */
+export function repairItems(pr){
+ const out={CI:[],Images:[],E2E:[],CodeRabbit:[]},KEY={ci:'CI',images:'Images',e2e:'E2E'};
+ const run=u=>/\/actions\/runs\/(\d+)/.exec(u||'')?.[1]||'';
+ const failed=ownChecks(pr).filter(c=>H_BAD.has(checkState(c))).map(c=>({k:KEY[hostedStation(c)]||'CI',name:c.name||c.context||'a check',url:c.detailsUrl||c.targetUrl||''}));
+ const builds=new Set(failed.filter(f=>f.k==='Images').map(f=>run(f.url)).filter(Boolean));
+ for(const f of failed)out[f.k].push(`"${f.name}" failed${f.url?` (${f.url})`:''}.${f.k!=='Images'&&builds.has(run(f.url))?' It ran in the same workflow run as an image build failure below, so it may only fail because of that build.':''}`);
+ for(const m of dispatchMembers(pr).filter(m=>H_BAD.has(m.state)))out.E2E.push(`${m.name}${m.url?` (${m.url})`:''}: ${m.jobs?.failedNames?.length?`failed ${m.jobs.failedNames.join(', ')}. `:''}${m.note||''}`.trim());
+ for(const t of pr?.readinessFacts?.threads?.rabbitItems||[])if(!t.outdated)out.CodeRabbit.push(`${t.title||'A finding'}${t.path?` (${t.path}${t.line?`:${t.line}`:''})`:''}${t.url?` ${t.url}`:''}`);
+ return out;
+}
 /* E2E the PR Advisor's specialists ask for on this head that no selector covers, when they report no code findings: a
    passing E2E does not clear them, so only a reviewer's decision or evidence outside E2E does. */
 export function advisorUncovered(pr){

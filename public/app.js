@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered} from './readiness.js';
+import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -1337,37 +1337,49 @@ function repairStation(row){
  if(id==='merge')return 'Merge conflicts';
  return null;
 }
+/* Repair's direction: what failed on the latest head first, then one section per failing station listing each of its
+   failures (every failed check, E2E run and CodeRabbit thread), so the agent fixes all of them in one batch. */
 function repairDirection(prs){
- const applies=new Set(),failing=new Set(),now=new Map(),lastRound=[];let unreviewed=false;
- const tag=pr=>prs.length>1?`#${pr.number}: `:'';
+ const applies=new Set(),failing=new Set(),now=new Map(),items=new Map(),lastRound=[],heads=[];let unreviewed=false;
+ const tag=pr=>prs.length>1?`#${pr.number}: `:'',add=(m,k,v)=>m.set(k,[...(m.get(k)||[]),v]);
  for(const pr of prs){
+  if(pr.headRefOid)heads.push(`${tag(pr)}${pr.headRefOid.slice(0,7)}`);
   for(const row of readyRows(pr)){const st=repairStation(row);if(!st||row.state==='skipped'||st==='Human review'&&row.state!=='failed')continue;applies.add(st);
    if(row.state==='failed'||st==='CodeRabbit'&&row.state==='stale'){failing.add(st);if(st==='CodeRabbit'&&row.state==='stale')unreviewed=true;
-    if(row.reason)now.set(st,[...(now.get(st)||[]),`${tag(pr)}${String(row.reason).trim()}`]);}}
+    if(row.reason)add(now,st,`${tag(pr)}${String(row.reason).trim()}`);}}
   if(pr.readinessFacts?.threadsRequired)applies.add('Review threads');
+  const each=repairItems(pr);
+  for(const [st,xs] of Object.entries(each))if(failing.has(st))for(const x of xs)add(items,st,`${tag(pr)}${x}`);
+  const threads=pr.readinessFacts?.threads;
+  if(failing.has('Review threads')&&threads?.url&&now.get('Review threads'))now.set('Review threads',now.get('Review threads').map(l=>`${l.replace(/\.$/,'')}, on the Files tab: ${threads.url}`));
   const rj=rejectedDispatch(pr);
-  if(rj&&failing.has('E2E'))now.set('E2E',[`${tag(pr)}The latest E2E failed at "${rj.step}" before checking out the PR, because its planner rejected ${rj.inputs}. No PR code ran, so there is nothing to fix in code and a rerun repeats the same inputs. Dispatch a new E2E for this head with empty selectors, the repository's default selection, or ones its E2E procedure supports. A new dispatch with corrected inputs is not a repeat of the failed run.`]);
+  if(rj&&failing.has('E2E')){items.delete('E2E');now.set('E2E',[`${tag(pr)}The latest E2E failed at "${rj.step}" before checking out the PR, because its planner rejected ${rj.inputs}. No PR code ran, so there is nothing to fix in code and a rerun repeats the same inputs. Dispatch a new E2E for this head with empty selectors, the repository's default selection, or ones its E2E procedure supports. A new dispatch with corrected inputs is not a repeat of the failed run.`]);}
   const gap=advisorUncovered(pr);
   if(gap.length&&failing.has('PR Advisor'))now.set('PR Advisor',[`${tag(pr)}No code findings. Its specialists ask for E2E coverage that no E2E selector provides, in ${gap.length} ${gap.length===1?'area':'areas'}: ${gap.map(g=>`${g.area}: "${g.text}"`).join(' ')} A passing E2E does not clear these. Add a test or PR evidence only where this PR can give what one asks for; otherwise change nothing for them and report each one, quoted, as needing a reviewer's decision.`]);
-  // A rejected E2E dispatch explains the last verdict on this head itself, so that verdict is not carried as a lead.
+  /* A rejected E2E dispatch explains the last verdict on this head itself, and a verdict that the head was green is
+     contradicted by the failures read since; neither is carried as a lead. */
   const end=rj?null:state.runs.filter(r=>r.goal?.end?.reason&&r.goal.end.head===pr.headRefOid&&runCoversPR(r,pr)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0]?.goal.end;
-  if(end)lastRound.push(`${tag(pr)}${String(end.reason).trim()}`);
+  if(end&&!(failing.size&&['rfr','ready','pass','passed'].includes(end.kind)))lastRound.push(`${tag(pr)}${String(end.reason).trim()}`);
  }
- const order=xs=>REPAIR_STATIONS.filter(x=>xs.has(x)),all=order(applies),bad=order(failing);
+ const order=xs=>REPAIR_STATIONS.filter(x=>xs.has(x)),all=order(applies),bad=order(failing),green=all.filter(x=>!failing.has(x));
  if(!all.length)return '';
  const list=xs=>xs.length>1?`${xs.slice(0,-1).join(', ')} and ${xs.at(-1)}`:xs[0];
- const said=x=>now.get(x)?.length?` Now: ${now.get(x).join(' ')}`:'';
+ const count=x=>{const n=items.get(x)?.length||0;return n>1?`${n} failures`:'';};
+ const head=heads.length?`Latest head ${heads.join(', ')}`:'The latest head';
+ const opening=bad.length?`${head} fails at ${bad.length} ${bad.length===1?'station':'stations'}: ${list(bad.map(x=>count(x)?`${x} (${count(x)})`:x))}.${green.length?` Green: ${list(green)}.`:''}`:`${head}: every station is green.`;
+ const section=x=>{
+  const lines=items.get(x)?.length&&!(x==='E2E'&&now.get('E2E')?.[0]?.includes('planner rejected'))?items.get(x):now.get(x)||[];
+  const evidence=x==='CodeRabbit'&&unreviewed?'It has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':`Evidence: ${REPAIR_EVIDENCE[x]}`;
+  return [`## ${x}${count(x)?`: ${count(x)}`:''}`,evidence,...lines.map(l=>`- ${l}`),...(REPAIR_RULES[x]?[`Rule: ${REPAIR_RULES[x].replace(/^[\w ]+: /,'')}`]:[])].join('\n');
+ };
  return `Goal: every station green and the PR ready for human review, in as few repair rounds as possible.
 
-Stations: ${list(all)}.${bad.length?` Failing now: ${list(bad)}.`:''}
-${lastRound.length?`\nThe last round on this head concluded: ${lastRound.join(' ')} Check that against the evidence before you act on it.\n`:''}
-Before you change anything, read every failing station's evidence, find the root cause of each, and fix all of them in one round: one commit, one push.
-${bad.map(x=>`- ${x}: ${x==='CodeRabbit'&&unreviewed?'it has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':REPAIR_EVIDENCE[x]}${said(x)}`).join('\n')}${bad.length?'\n':''}
-Do not push a fix for one station while another is still unexplained.
-
-Before you push, run the same tests and linters those stations run, and make sure they pass locally. Keep each fix to what its station needs, so it does not cause new failures in the next round.
-
-${bad.map(x=>REPAIR_RULES[x]?`${REPAIR_RULES[x]}\n\n`:'').join('')}If a station fails for a reason this PR cannot fix, say which station and why, and change nothing for it.
+${opening}
+${lastRound.length?`The last round on this head concluded: ${lastRound.join(' ')} Check that against the evidence before you act on it.\n`:''}
+Repair every failure below in one batch. Read the evidence of all of them first and find the root cause of each, then fix them together in one commit and one push. Do not push a fix for one station while another is still unexplained.${failing.has('Merge conflicts')?' Resolve the merge conflicts first, so you reproduce and fix the other failures on the merged code.':''}
+${bad.length?`\n${bad.map(section).join('\n\n')}\n`:''}
+## Before you push
+Run the same tests and linters those stations run, and make sure they pass locally. Keep each fix to what its station needs, so it does not cause new failures in the next round. If a station fails for a reason this PR cannot fix, say which station and why, and change nothing for it.
 
 Stop when every station is green on the latest head.`;
 }
