@@ -41,8 +41,18 @@ Apply these lessons before declaring a PR ready:
 
 Start with the narrowest relevant validation for the changed area, then widen to the adapter's pre-PR checks.
 
-- Route/component change: run the nearest Vitest tests and, when applicable, a browser smoke or screenshot check.
-- UI/badge/route change: run touched component/route Vitest tests plus `bun run ci:static`; include screenshots or DOM proof for visible changes.
+When relocating temporary/cache state or preparing a Linux fallback, preflight before broad validation:
+
+- Check the selected scripts' tools and CI's Node/Bun versions: Git, `jq`, and Go when scanner tests build binaries. Supply Git history when script tests inspect it.
+- Use a short, neutral `TMPDIR` in owned scratch. Keep temporary Node fixtures outside the root package's module scope, or give the scratch directory an empty `{}` package boundary; forcing `commonjs` or `module` breaks mixed fixtures.
+- Keep Vitest's default fork pool; threads cannot run fixtures that call `process.umask()`. Bound workers for runner capacity instead of changing pools for the full suite.
+- If macOS mounts or metadata cause Linux failures, stream a tracked-source snapshot of the candidate Git tree into the container's native filesystem. Verify files against Git blob hashes and exclude AppleDouble `._*` files; retain any Git history needed by tests.
+- Install Linux dependencies inside the container. Keep its caches there and host tools/caches in ignored paths excluded by Vitest, such as `.artifacts/`; inspect test discovery before coverage so vendored tests cannot enter the suite.
+- Prove the affected subprocess/module fixtures first, then run the same CI gate with unchanged tests and coverage thresholds. Record the tested tree and limitations.
+
+Evidence and pruning decision: [runner preflight learning record](learning-log.md#2026-11-06-isolated-validation-runner-preflight).
+
+- UI/component/badge/route change: run touched Vitest tests plus `bun run ci:static`; include a browser smoke, screenshots or DOM proof for visible changes.
 - CLI change in `packages/clawhub/`: run the package-local verify contract:
 
 ```bash
@@ -56,4 +66,4 @@ bun run --cwd packages/clawhub verify
 - Convex/backend change: run the targeted backend tests and, if local env is configured, push/check functions with `bunx convex dev --once` before relying on `convex run`.
 - API/security/moderation change: add tests for malformed/null/scalar bodies, negative auth/spoofing paths, capped/paginated data, and any public-doc examples. Run targeted backend Vitest, `bun run ci:unit`, `bun run ci:types-build`, and `git diff --check`.
 - Publish/install/search bug: use the flows in `docs/manual-testing.md` or `docs/quickstart.md` to reproduce the real workflow.
-- E2E or flake fix: provide pre-fix reproduction and post-fix repeated passes, preferably in an isolated local-auth/browser runner. If local ports or credentials block a check, say exactly what blocked it and what isolated runner covered instead.
+- E2E or flake fix: provide pre-fix reproduction and post-fix repeated passes. For local-auth/browser checks, record any port or credential blocker and the substitute evidence actually obtained; preflight a fallback runner as above.
