@@ -1506,10 +1506,11 @@ function fullEntry(run,log){
  if(!log.slim)return log;
  return fullProgress.get(run.id)?.find(f=>f.at===log.at&&f.stage===log.stage&&f.kind===log.kind)||log;
 }
+const tightLog=text=>String(text||'').replace(/[ \t]+$/gm,'').replace(/\n{2,}/g,'\n').trim();
 const clockTime=at=>new Date(at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
 function agentLogEntry(run,entry,key,{clock=true}={}){
  const log=fullEntry(run,entry),waiting=log.slim;
- const text=String(log.text||''),lines=text.split('\n'),time=`<time datetime="${esc(log.at||'')}"${clock?` title="${esc(exactTime(log.at))}"`:''}>${esc(clock?clockTime(log.at):exactTime(log.at))}</time>`;
+ const text=tightLog(log.text),lines=text.split('\n'),time=`<time datetime="${esc(log.at||'')}"${clock?` title="${esc(exactTime(log.at))}"`:''}>${esc(clock?clockTime(log.at):exactTime(log.at))}</time>`;
  if(!isCommandEntry(run,log)||!waiting&&lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
  const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
  const open=isOpen(key);if(open&&waiting)loadFullProgress(run.id);
@@ -1529,7 +1530,7 @@ function journeyStrip(run,{logs:withLogs=true}={}){
  const legacy=!run.progress?.length;
  const logs=chosen.logs.length?chosen.logs:legacy&&chosen.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
  return `<div class="journey ${band?'is-loop':''}" aria-label="Run stages" style="--steps:${steps.length}">${band?`<div class="journey-loop-back ${band.waiting?'is-waiting':''}" title="Review, repair and checks repeat in the same agent conversation until the PR is ready for review"><span>${icon('cycle')}${esc(band.text)}${band.waiting?` · ${esc(band.waiting)}`:''}</span></div>`:''}${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${esc(s.note||names[s.state])}</small></button>`).join('')}</div>${withLogs?`
- <div class="journey-logs"><div class="row-between"><strong>Log</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time datetime="${esc(log.at||'')}" title="${esc(exactTime(log.at))}">${esc(clockTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
+ <div class="journey-logs"><div class="row-between"><strong>Log</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time datetime="${esc(log.at||'')}" title="${esc(exactTime(log.at))}">${esc(clockTime(log.at))}</time><pre>${esc(tightLog(log.text))}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
 }
 /* One agent's whole log as a terminal; picking a stage in the diagram narrows it to that stage. */
 function agentTerminal(run){

@@ -486,7 +486,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .watch-checks a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
 .watch-checks .gem-dot{flex:none}
 .watch-checks em{font-style:normal;color:var(--muted);font-size:11.5px}
-.log-entry{margin-top:8px}
+.log-entry{margin-top:2px}
 .log-entry time{margin-right:8px;font:600 11.5px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--sapphire-ink);white-space:nowrap}
 .log-entry pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.55;color:var(--ink-2)}
 .log-entry>pre{display:inline}
@@ -784,7 +784,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .agent-focus-head strong{flex:1;min-width:0;font-size:15px}
 .agent-terminal-wrap{display:grid;gap:8px;min-width:0}
 .agent-terminal{height:calc(100vh - 400px);min-height:280px;overflow:auto;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace)}
-.agent-terminal .log-entry{display:block;padding:3px 0}
+.agent-terminal .log-entry{display:block;margin:0;padding:1px 0}
 .agent-terminal pre{margin:0;white-space:pre-wrap;word-break:break-word;color:inherit;background:none;font:inherit}
 .agent-terminal .log-entry.is-command>pre{color:var(--emerald-ink)}
 .agent-terminal .log-more{margin-top:2px}
