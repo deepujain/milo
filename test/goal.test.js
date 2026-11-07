@@ -83,6 +83,21 @@ test('an E2E job the base never runs, failing the same way after a rerun the age
  assert.equal(both([{signature:sig},{signature:sig}]).stop,'blocked');
 });
 
+test('a change request answered by later pushes gets one reply and a re-request, then the Goal ends waiting on that reviewer',()=>{
+ const cr={author:{login:'rng1995'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-03T17:00:00Z',commit:{oid:'af91a28'.padEnd(40,'0')},url:'https://gh/r1'};
+ const green=pr([run('unit','SUCCESS')],{number:944,repo:'NVIDIA/SkillSpector',reviewDecision:'CHANGES_REQUESTED',reviews:[cr],reviewRequests:[]});
+ const d=goalDecision({entry:ready,pr:green,round:1});
+ assert.equal(d.resume,true);assert.match(d.signature,/answer the change requests/);
+ assert.match(d.message,/rng1995 requested changes on af91a28 \(https:\/\/gh\/r1\) and has not been asked to review again/);
+ assert.match(d.message,/push nothing: post one short reply on the PR to @rng1995 in plain conversational sentences/);
+ assert.match(d.message,/gh pr edit 944 -R NVIDIA\/SkillSpector --add-reviewer rng1995/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:2,rounds:[{signature:d.signature}]}).owner,'you','asked once; still not requested, it is handed back');
+ const asked=goalDecision({entry:ready,pr:{...green,reviewRequests:[{login:'rng1995'}]},round:2});
+ assert.equal(asked.stop,'rfr');assert.match(asked.reason,/Waiting on rng1995 to re-review/);
+ assert.equal(goalDecision({entry:ready,pr:green,round:1,publish:false}).owner,'you','a Goal that may not publish posts nothing');
+ assert.equal(goalDecision({entry:ready,pr:{...green,reviews:[{...cr,commit:{oid:green.headRefOid}}]},round:1}).stop,'rfr','a request on this head is not answered by a push');
+});
+
 test('E2E whose planner rejected its selectors is dispatched again with accepted inputs, not rerun or compared with the base',()=>{
  const head='abc1234def',bad={id:1,url:'https://x/runs/1',conclusion:'failure',setup:true,phases:['setup'],startedAt:'2026-11-06T10:00:00Z',selection:{jobs:['shared-e2e'],targets:[]},failedSteps:['Generate E2E target matrix']};
  const green=pr([run('unit','SUCCESS')],{baseRefName:'main',evidence:{head,dispatched:[bad]}});
