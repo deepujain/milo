@@ -290,7 +290,7 @@ const ui={
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
- activityFilter:'all',activityLimit:25,factoryDays:28,factoryCosts:false,
+ activityLimit:25,factoryDays:28,factoryCosts:false,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
 };
@@ -3101,10 +3101,7 @@ function activityPage(){
  const inBatch=new Set(batches.flatMap(b=>b.projects.map(x=>x.runId).filter(Boolean)));
  const inP=(entry,q)=>!q||(entry.batch?entry.batch.projects.some(x=>x.projectId===q.id):runInProject(entry.run,q));
  const every=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
- let entries=every.filter(e=>inP(e,p));
- const counts={all:entries.length,running:entries.filter(e=>e.status==='running').length,attention:entries.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};
- if(ui.activityFilter==='running')entries=entries.filter(e=>e.status==='running');
- if(ui.activityFilter==='attention')entries=entries.filter(e=>['failed','interrupted','blocked'].includes(e.status));
+ const entries=every.filter(e=>inP(e,p));
  const shown=entries.slice(0,ui.activityLimit);
  let lastDay='';
  const timeline=shown.map(e=>{const day=dayLabel(e.at);const head=day!==lastDay?`<h4 class="day">${esc(day)}</h4>`:'';lastDay=day;return head+(e.batch?batchEntry(e.batch):runEntry(e.run));}).join('');
@@ -3114,11 +3111,17 @@ function activityPage(){
  const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(id)}" aria-current="${on?'true':'false'}">${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const all=tally(null);
- const rail=`<nav class="activity-spaces panel" aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,p?.id===q.id)).join('')}</nav>`;
+ const working=activeRuns().filter(r=>r.status==='running');
+ const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
+  return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
+ const agent=r=>{const q=runProjects(r)[0],batch=batches.find(b=>b.projects.some(x=>x.runId===r.id));
+  return `<button type="button" class="agent-row" data-do="focusRun" data-id="${esc(batch?.id||r.id)}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
+ const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,p?.id===q.id)).join('')}</nav>
+  <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${working.length?working.map(agent).join(''):'<p class="hint">No agent is working now.</p>'}</section></aside>`;
  return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
   ${rail}
-  <section class="timeline"><div class="toolbar">${segmented('activityFilter',[['all','All runs',counts.all],['running','Running',counts.running||''],['attention','Needs a look',counts.attention||'']],ui.activityFilter)}</div>${timeline||emptyState('activity',ui.activityFilter==='all'?'No runs yet':'Nothing here','Runs you start from a Workspace appear here with their reports.',ui.activityFilter==='all'?'<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>':'')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
+  <section class="timeline">${timeline||emptyState('activity','No runs yet','Runs you start from a Workspace appear here with their reports.','<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
  </div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
@@ -3365,13 +3368,13 @@ function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
 function runEntry(run){
  const [label,tone]=runState(run),expanded=expandedRuns.has(run.id)||run.status==='running';
  const sub=`${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
- return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
+ return `<article class="timeline-item tone-${tone}" id="entry-${esc(run.id)}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
 }
 function batchEntry(b){
  const [,tone]=runStatus(b.status),expanded=expandedRuns.has(b.id)||b.status==='running';
  const done=b.projects.filter(x=>['completed','blocked','failed','stopped','interrupted'].includes(x.status)).length;
  const sub=`${new Date(b.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${plural(b.projects.length,'project')} · ${done} done${b.publish?' · push allowed':' · local only'}`;
- return `<article class="timeline-item tone-${tone}">${entryHead(b.id,ACTIONS[b.command]?.icon||'layers',`${ACTIONS[b.command]?.label||b.command} · ${b.projects.length>2?plural(b.projects.length,'project'):b.projects.map(x=>x.name).join(', ')}`,sub,b.status,tone)}
+ return `<article class="timeline-item tone-${tone}" id="entry-${esc(b.id)}">${entryHead(b.id,ACTIONS[b.command]?.icon||'layers',`${ACTIONS[b.command]?.label||b.command} · ${b.projects.length>2?plural(b.projects.length,'project'):b.projects.map(x=>x.name).join(', ')}`,sub,b.status,tone)}
  ${expanded?`<div class="timeline-body">${b.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopBatch" data-id="${esc(b.id)}">${icon('stop')}Stop all</button></div>`:''}<ul class="batch-results">${b.projects.map(x=>{const run=x.runId&&state.runs.find(r=>r.id===x.runId),key=b.id+x.projectId,open=expandedBatchRows.has(key),[l,t]=runStatus(x.status);return `<li><div class="batch-result-head">${gemDot(t,x.status==='running'?'pulse':'')}<strong>${esc(x.name)}</strong>${badge(l,t)}<span class="batch-reason">${esc(x.reason||(x.status==='queued'?'Waiting to start':x.status==='running'?run?.phase||'Preparing…':''))}</span>${run?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${open}">${open?'Hide report':'Report'}</button>`:''}${['running','queued'].includes(x.status)&&b.status==='running'?`<button class="link-button" data-do="stopBatch" data-id="${esc(b.id)}" data-project="${esc(x.projectId)}">Stop</button>`:''}</div>${open&&run?`<div class="batch-result-body">${runBody(run)}</div>`:''}</li>`;}).join('')}</ul></div>`:''}</article>`;
 }
 
@@ -6787,7 +6790,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  bulkStart:()=>bulkDialog(),
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
- activityFilter:t=>{ui.activityFilter=t.dataset.value;render();},
+ focusRun:t=>{const id=t.dataset.id,at=()=>document.getElementById('entry-'+id);
+  if(!at()){if(project()){setProject('all');writeRoute();}ui.activityLimit=Math.max(ui.activityLimit,(state.runs||[]).length+(state.batches||[]).length);render();}
+  const el=at();if(!el)return;expandedRuns.add(id);el.scrollIntoView({behavior:'smooth',block:'start'});el.classList.add('is-flash');setTimeout(()=>el.classList.remove('is-flash'),1200);},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  factoryCosts:()=>{ui.factoryCosts=!ui.factoryCosts;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
