@@ -806,6 +806,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .timeline-item.tone-amethyst{border-color:color-mix(in srgb,var(--amethyst) 45%,transparent);box-shadow:0 0 0 3px var(--amethyst-soft)}
 .timeline-head{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;background:none;text-align:left}
 .timeline-head:hover{background:var(--surface-2)}
+div.timeline-head:hover{background:none}
 .timeline-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone-soft);color:var(--tone-ink);flex:none}
 .timeline-icon .icon{width:16px;height:16px}
 .timeline-title{display:grid;flex:1;min-width:0}
