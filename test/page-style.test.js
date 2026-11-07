@@ -30,7 +30,7 @@ function boot(stored={},{dark=false}={}){
   const context={localStorage,matchMedia:()=>({matches:dark}),document:{documentElement:root,querySelector:()=>meta}};
   context.window=context;
   vm.runInNewContext(THEME_JS,context);
-  return {root,meta,store,writes,api:context.warpspeedStyle,stored:()=>Object.fromEntries(store)};
+  return {root,meta,store,writes,context,api:context.warpspeedStyle,stored:()=>Object.fromEntries(store)};
 }
 
 test('retired style values migrate to Normal under the same key',()=>{
@@ -54,8 +54,9 @@ test('Normal stays the default and nothing is written until a style is chosen',(
   assert.equal(b.api.get(),'normal');
   assert.equal(b.root.dataset.style,undefined);
   assert.deepEqual(b.writes,[]);
-  assert.equal(b.meta.content,'#f6f5fb');
-  assert.equal(boot({},{dark:true}).meta.content,'#0b0d14');
+  assert.equal(b.root.dataset.themeMode,'auto','with nothing saved the theme follows the time of day');
+  assert.equal(b.root.dataset.theme,b.context.warpspeedTheme.byClock());
+  assert.equal(b.meta.content,b.root.dataset.theme==='dark'?'#0b0d14':'#f6f5fb');
 });
 
 test('a chosen style persists and is applied before first paint on the next load, in light and dark',()=>{
@@ -71,7 +72,7 @@ test('a chosen style persists and is applied before first paint on the next load
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
-  assert.deepEqual(Object.keys(next.root.dataset).sort(),['theme'],'Normal leaves only the theme on the root');
+  assert.deepEqual(Object.keys(next.root.dataset).sort(),['theme','themeMode'],'Normal leaves only the theme on the root');
   assert.equal(boot(next.stored()).api.get(),'normal');
   assert.equal(next.api.set('bogus'),'normal','unknown values fall back to Normal');
 });

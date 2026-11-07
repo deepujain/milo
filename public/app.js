@@ -511,6 +511,9 @@ function writeRoute(replace=false){
  if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
  if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
 }
+window.addEventListener('warpspeed-theme',()=>{window.warpspeedStyle?.paintMeta();render();});
+// Once per device, a theme saved before Auto existed moves to Auto.
+try{if(!localStorage.getItem('warpspeed-theme-auto')){localStorage.setItem('warpspeed-theme-auto','1');if(document.documentElement.dataset.themeMode!=='auto'){const root=document.documentElement;root.dataset.themeMode='auto';root.dataset.theme=window.warpspeedTheme?.byClock()||root.dataset.theme;localStorage.setItem('warpspeed-theme','auto');}}}catch{}
 window.addEventListener('popstate',()=>{readRoute();if(modal.open)modal.close();render();if(ui.page==='skills')loadSkills();if(ui.page==='settings')loadConnections();});
 function go(page,{replace=false}={}){
  ui.page=page;if(page!=='skills')ui.skillDocId='';
@@ -1504,7 +1507,7 @@ function fullEntry(run,log){
  return fullProgress.get(run.id)?.find(f=>f.at===log.at&&f.stage===log.stage&&f.kind===log.kind)||log;
 }
 const clockTime=at=>new Date(at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
-function agentLogEntry(run,entry,key,{clock=false}={}){
+function agentLogEntry(run,entry,key,{clock=true}={}){
  const log=fullEntry(run,entry),waiting=log.slim;
  const text=String(log.text||''),lines=text.split('\n'),time=`<time datetime="${esc(log.at||'')}"${clock?` title="${esc(exactTime(log.at))}"`:''}>${esc(clock?clockTime(log.at):exactTime(log.at))}</time>`;
  if(!isCommandEntry(run,log)||!waiting&&lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
@@ -1526,14 +1529,14 @@ function journeyStrip(run,{logs:withLogs=true}={}){
  const legacy=!run.progress?.length;
  const logs=chosen.logs.length?chosen.logs:legacy&&chosen.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
  return `<div class="journey ${band?'is-loop':''}" aria-label="Run stages" style="--steps:${steps.length}">${band?`<div class="journey-loop-back ${band.waiting?'is-waiting':''}" title="Review, repair and checks repeat in the same agent conversation until the PR is ready for review"><span>${icon('cycle')}${esc(band.text)}${band.waiting?` · ${esc(band.waiting)}`:''}</span></div>`:''}${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${esc(s.note||names[s.state])}</small></button>`).join('')}</div>${withLogs?`
- <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
+ <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time datetime="${esc(log.at||'')}" title="${esc(exactTime(log.at))}">${esc(clockTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
 }
 /* One agent's whole log as a terminal; picking a stage in the diagram narrows it to that stage. */
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
  const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
  return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?esc(step.label):'All stages'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
-  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`,{clock:true})).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
+  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
 }
 function blockCallout(run){
  const b=runBlock(run);if(!b)return '';
@@ -6445,7 +6448,7 @@ function settingsPage(){
    ${herdrRow()}
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
-   <div class="setting-row"><span><strong>Theme</strong><small>Saved on this device.</small></span>${segmented('themeChoice',[['light','Light'],['dark','Dark']],theme)}</div>
+   <div class="setting-row"><span><strong>Theme</strong><small>Auto is light from 7 AM to 7 PM and dark otherwise. Saved on this device.</small></span>${segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme)}</div>
    <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark. Record is the round button beside T, not a style: on pages with a narration it films the page in whichever style is on while a voice explains it.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
    <form id="settings-form" class="settings-form">
     <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
@@ -6549,8 +6552,9 @@ async function startCommand(data,success){
  await load();
  return run;
 }
-function setTheme(theme){
- document.documentElement.dataset.theme=theme;localStorage.setItem('warpspeed-theme',theme);
+function setTheme(mode){
+ const root=document.documentElement;
+ root.dataset.themeMode=mode;root.dataset.theme=mode==='auto'?window.warpspeedTheme?.byClock()||'light':mode;localStorage.setItem('warpspeed-theme',mode);
  window.warpspeedStyle?.paintMeta();
  render();
 }

@@ -30,9 +30,19 @@
     return style;
   };
 
-  let theme = read('warpspeed-theme');
-  if (!['light', 'dark'].includes(theme)) theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  root.dataset.theme = theme;
+  // Auto follows the time of day: light from 7 AM to 7 PM local time, dark otherwise.
+  const byClock = () => { const h = new Date().getHours(); return h >= 7 && h < 19 ? 'light' : 'dark'; };
+  let mode = read('warpspeed-theme');
+  if (!['light', 'dark', 'auto'].includes(mode)) mode = 'auto';
+  root.dataset.themeMode = mode;
+  root.dataset.theme = mode === 'auto' ? byClock() : mode;
+  window.warpspeedTheme = { byClock };
+  if (typeof setInterval === 'function') setInterval(() => {
+    if (root.dataset.themeMode !== 'auto' || root.dataset.theme === byClock()) return;
+    root.dataset.theme = byClock();
+    paintMeta();
+    window.dispatchEvent?.(new Event('warpspeed-theme'));
+  }, 60000);
   const saved = read(STYLE_KEY), style = normalize(saved);
   apply(style);
   if (saved !== null && saved !== style) write(STYLE_KEY, style);
