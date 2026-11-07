@@ -73,6 +73,10 @@ test('changes requested on an earlier commit read as a re-review, not a clear ha
  assert.equal(x.rows.find(r=>r.id==='human').reason,'Changes requested by rsliter.');
  const asked=readiness({...pr,reviewRequests:[{login:'rsliter'}]},facts);
  assert.equal(asked.summary.label,'Re-review requested');
+ const replied=readiness({...pr,author:{login:'me'},comments:[{author:{login:'me'},createdAt:'2026-10-02T08:00:00Z',url:'https://gh/c1'}]},facts);
+ assert.equal(replied.summary.label,'Replied, re-request review');assert.equal(replied.summary.replied,'https://gh/c1');
+ assert.match(replied.summary.detail,/The reply on the PR answers it \(https:\/\/gh\/c1\), but their review has not been requested again\. On the PR, click Re-request review next to rsliter under Reviewers\./);
+ assert.equal(readiness({...pr,author:{login:'me'},comments:[{author:{login:'me'},createdAt:'2026-09-30T08:00:00Z'}]},facts).summary.label,'Re-review needed','a comment before the review does not answer it');
 });
 
 test('the readiness banner reports review state, qualification, approval and merge separately',()=>{

@@ -92,6 +92,9 @@ test('a change request answered by later pushes gets one reply and a re-request,
  assert.match(d.message,/push nothing: post one short reply on the PR to @rng1995 in plain conversational sentences/);
  assert.match(d.message,/gh pr edit 944 -R NVIDIA\/SkillSpector --add-reviewer rng1995/);
  assert.equal(goalDecision({entry:ready,pr:green,round:2,rounds:[{signature:d.signature}]}).owner,'you','asked once; still not requested, it is handed back');
+ const posted={...green,author:{login:'me'},comments:[{author:{login:'me'},createdAt:'2026-11-07T04:58:36Z',url:'https://gh/c9'}]};
+ const denied=goalDecision({entry:{...ready,reason:'GitHub denied permission to request review'},pr:posted,round:2,rounds:[{signature:d.signature}]});
+ assert.equal(denied.owner,'you');assert.match(denied.reason,/The reply to rng1995 is on the PR \(https:\/\/gh\/c9\), but their review was not requested again: GitHub does not let this account request reviewers here\. On the PR, click Re-request review next to rng1995/);
  const asked=goalDecision({entry:ready,pr:{...green,reviewRequests:[{login:'rng1995'}]},round:2});
  assert.equal(asked.stop,'rfr');assert.match(asked.reason,/Waiting on rng1995 to re-review/);
  assert.equal(goalDecision({entry:ready,pr:green,round:1,publish:false}).owner,'you','a Goal that may not publish posts nothing');

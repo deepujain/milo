@@ -309,6 +309,14 @@ function protectionRow(pr){
 }
 // People whose latest review asks for changes, from the reviews themselves when GitHub's decision is all there is.
 const changers=pr=>{const latest=new Map();for(const r of [...(pr.reviews||[])].sort((a,b)=>String(a.submittedAt||'').localeCompare(String(b.submittedAt||''))))if(r.author?.login&&!rabbitName(r.author.login)&&!/\[bot\]$/.test(r.author.login)&&['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state))latest.set(r.author.login,r.state);return [...latest].filter(([,s])=>s==='CHANGES_REQUESTED').map(([l])=>l);};
+/* The PR author's newest comment after the latest change request from those reviewers: the answer to it. Null when the
+   author has said nothing on the PR since. */
+export function answerReply(pr,logins){
+ const at=Math.max(0,...(pr?.reviews||[]).filter(r=>logins.includes(r.author?.login)&&r.state==='CHANGES_REQUESTED').map(r=>Date.parse(r.submittedAt)||0));
+ const me=pr?.author?.login;if(!at||!me)return null;
+ const c=(pr.comments||[]).filter(c=>c.author?.login===me&&(Date.parse(c.createdAt)||0)>at).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+ return c?{url:c.url||'',at:c.createdAt}:null;
+}
 const askedOf=pr=>[...new Set((pr.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
 function humanRow(pr,facts){
  const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
@@ -363,8 +371,9 @@ export function readiness(pr,facts={}){
   const asked=askedOf(pr),human=rows.find(r=>r.id==='human');
   // Changes asked for on an earlier commit that this head answers: the gates are clear, but the reviewer has to look again.
   const again=human?.state==='failed'?(human.changers?.length?human.changers:['a reviewer']):null,askedAgain=again&&again.some(l=>asked.includes(l));
+  const replied=again&&!askedAgain?answerReply(pr,again):null;
   summary=open.length?{state:'review-running',label:'Not ready yet',...(asked.length?{asked}:{}),detail:`Waiting on ${open.map(r=>r.name).join(', ')}.${asked.length?` Review requested from ${asked.join(', ')}.`:''}${unread}`}
-   :again?{state:'handoff',label:askedAgain?'Re-review requested':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),detail:`Every other gate Warp Speed read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':'. Reply to each point, then request a re-review.'}${unread}`}
+   :again?{state:'handoff',label:askedAgain?'Re-review requested':replied?'Replied, re-request review':'Re-review needed',rereview:again,...(asked.length?{asked}:{}),...(replied?{replied:replied.url}:{}),detail:`Every other gate Warp Speed read passed on this head. ${again.join(', ')} requested changes on an earlier commit${askedAgain?' and has been asked to review again.':replied?`. The reply on the PR answers it${replied.url?` (${replied.url})`:''}, but their review has not been requested again. On the PR, click Re-request review next to ${again.join(', ')} under Reviewers.`:'. Reply to each point, then request a re-review.'}${unread}`}
    :askedOf(pr).length?{state:'handoff',label:'Review requested',asked:askedOf(pr),detail:`Every gate Warp Speed read passed on this head. Waiting on ${askedOf(pr).join(', ')}.${unread}`}
    :{state:'handoff',label:'Human-review handoff ready',detail:`Every gate Warp Speed read passed on this head. Human review is next.${unread}`};
  }
