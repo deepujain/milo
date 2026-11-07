@@ -1503,9 +1503,10 @@ function fullEntry(run,log){
  if(!log.slim)return log;
  return fullProgress.get(run.id)?.find(f=>f.at===log.at&&f.stage===log.stage&&f.kind===log.kind)||log;
 }
-function agentLogEntry(run,entry,key){
+const clockTime=at=>new Date(at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+function agentLogEntry(run,entry,key,{clock=false}={}){
  const log=fullEntry(run,entry),waiting=log.slim;
- const text=String(log.text||''),lines=text.split('\n'),time=`<time>${esc(exactTime(log.at))}</time>`;
+ const text=String(log.text||''),lines=text.split('\n'),time=`<time datetime="${esc(log.at||'')}"${clock?` title="${esc(exactTime(log.at))}"`:''}>${esc(clock?clockTime(log.at):exactTime(log.at))}</time>`;
  if(!isCommandEntry(run,log)||!waiting&&lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
  const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
  const open=isOpen(key);if(open&&waiting)loadFullProgress(run.id);
@@ -1532,7 +1533,7 @@ function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
  const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
  return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?esc(step.label):'All stages'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
-  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
+  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`,{clock:true})).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
 }
 function blockCallout(run){
  const b=runBlock(run);if(!b)return '';
