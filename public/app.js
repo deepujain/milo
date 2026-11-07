@@ -538,7 +538,9 @@ function render(){
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
  const hadDock=!!app.querySelector('.action-dock'),hadPick=app.querySelector('.pick-menu'),pickScroll=hadPick?.scrollTop||0;
+ const term=app.querySelector('.agent-terminal'),termRun=term?.dataset.run,termTop=term?.scrollTop,termPinned=!term||term.scrollHeight-term.scrollTop-term.clientHeight<24;
  app.innerHTML=shell();
+ const termNow=app.querySelector('.agent-terminal');if(termNow)termNow.scrollTop=termNow.dataset.run===termRun&&!termPinned?termTop:termNow.scrollHeight;
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
  receiptUI?.mounted();styleMenu.mounted();recordMenu.mounted();pageRecord?.refresh();
@@ -1513,7 +1515,7 @@ function agentLog(run,entries,key,openByDefault=false){
  const shown=entries.filter(e=>e.text).slice(-40);
  return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key,openByDefault)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
 }
-function journeyStrip(run){
+function journeyStrip(run,{logs:withLogs=true}={}){
  if(!run||run.issueTask||!['autopilot','goal','repair','chain'].includes(run.action))return '';
  const steps=journeySteps(run),active=steps.find(s=>['active','finished','failed','stopped'].includes(s.state));
  const chosen=steps.find(s=>s.id===journeySelection.get(run.id))||active||steps[0];
@@ -1522,8 +1524,15 @@ function journeyStrip(run){
  const icons={prepare:'terminal',review:'eye',repair:'wrench',checks:'check',delivery:'rocket',result:'gem'};
  const legacy=!run.progress?.length;
  const logs=chosen.logs.length?chosen.logs:legacy&&chosen.id===active?.id?[{text:run.error||run.output||'Waiting for agent activity.',at:run.lastActivityAt||run.startedAt}]:[];
- return `<div class="journey ${band?'is-loop':''}" aria-label="Run stages" style="--steps:${steps.length}">${band?`<div class="journey-loop-back ${band.waiting?'is-waiting':''}" title="Review, repair and checks repeat in the same agent conversation until the PR is ready for review"><span>${icon('cycle')}${esc(band.text)}${band.waiting?` · ${esc(band.waiting)}`:''}</span></div>`:''}${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${esc(s.note||names[s.state])}</small></button>`).join('')}</div>
- <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`;
+ return `<div class="journey ${band?'is-loop':''}" aria-label="Run stages" style="--steps:${steps.length}">${band?`<div class="journey-loop-back ${band.waiting?'is-waiting':''}" title="Review, repair and checks repeat in the same agent conversation until the PR is ready for review"><span>${icon('cycle')}${esc(band.text)}${band.waiting?` · ${esc(band.waiting)}`:''}</span></div>`:''}${steps.map(s=>`<button type="button" class="journey-step is-${s.state} ${s.id===chosen.id?'chosen':''}" data-do="journeyStage" data-run="${esc(run.id)}" data-stage="${s.id}" aria-pressed="${s.id===chosen.id}"><span class="journey-node">${icon(icons[s.id])}</span><strong>${s.label}</strong><small>${esc(s.note||names[s.state])}</small></button>`).join('')}</div>${withLogs?`
+ <div class="journey-logs"><div class="row-between"><strong>${chosen.label}</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time>${esc(exactTime(log.at))}</time><pre>${esc(log.text)}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
+}
+/* One agent's whole log as a terminal; picking a stage in the diagram narrows it to that stage. */
+function agentTerminal(run){
+ const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
+ const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
+ return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?esc(step.label):'All stages'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
+  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
 }
 function blockCallout(run){
  const b=runBlock(run);if(!b)return '';
@@ -3114,10 +3123,17 @@ function activityPage(){
  const working=activeRuns().filter(r=>r.status==='running');
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
- const agent=r=>{const q=runProjects(r)[0],batch=batches.find(b=>b.projects.some(x=>x.runId===r.id));
-  return `<button type="button" class="agent-row" data-do="focusRun" data-id="${esc(batch?.id||r.id)}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
- const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,p?.id===q.id)).join('')}</nav>
+ const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
+ const agent=r=>{const q=runProjects(r)[0];
+  return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
+ const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${space('all',`<span class="logo logo-sm space-all">${icon('layers')}</span>`,'All projects',all,!p&&!focus)}${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
   <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${working.length?working.map(agent).join(''):'<p class="hint">No agent is working now.</p>'}</section></aside>`;
+ if(focus){const [label,tone]=runState(focus);
+  return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
+ <div class="activity-layout">
+  ${rail}
+  <section class="agent-focus tone-${tone}"><header class="agent-focus-head"><button class="button ghost small" data-do="unfocusRun">${icon('left')}All runs</button><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop run</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
+ </div>`;}
  return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
   ${rail}
@@ -3368,13 +3384,13 @@ function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0]){
 function runEntry(run){
  const [label,tone]=runState(run),expanded=expandedRuns.has(run.id)||run.status==='running';
  const sub=`${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
- return `<article class="timeline-item tone-${tone}" id="entry-${esc(run.id)}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
+ return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label)}${expanded?`<div class="timeline-body">${run.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop run</button></div>`:''}${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
 }
 function batchEntry(b){
  const [,tone]=runStatus(b.status),expanded=expandedRuns.has(b.id)||b.status==='running';
  const done=b.projects.filter(x=>['completed','blocked','failed','stopped','interrupted'].includes(x.status)).length;
  const sub=`${new Date(b.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${plural(b.projects.length,'project')} · ${done} done${b.publish?' · push allowed':' · local only'}`;
- return `<article class="timeline-item tone-${tone}" id="entry-${esc(b.id)}">${entryHead(b.id,ACTIONS[b.command]?.icon||'layers',`${ACTIONS[b.command]?.label||b.command} · ${b.projects.length>2?plural(b.projects.length,'project'):b.projects.map(x=>x.name).join(', ')}`,sub,b.status,tone)}
+ return `<article class="timeline-item tone-${tone}">${entryHead(b.id,ACTIONS[b.command]?.icon||'layers',`${ACTIONS[b.command]?.label||b.command} · ${b.projects.length>2?plural(b.projects.length,'project'):b.projects.map(x=>x.name).join(', ')}`,sub,b.status,tone)}
  ${expanded?`<div class="timeline-body">${b.status==='running'?`<div class="row-actions"><button class="button ghost small" data-do="stopBatch" data-id="${esc(b.id)}">${icon('stop')}Stop all</button></div>`:''}<ul class="batch-results">${b.projects.map(x=>{const run=x.runId&&state.runs.find(r=>r.id===x.runId),key=b.id+x.projectId,open=expandedBatchRows.has(key),[l,t]=runStatus(x.status);return `<li><div class="batch-result-head">${gemDot(t,x.status==='running'?'pulse':'')}<strong>${esc(x.name)}</strong>${badge(l,t)}<span class="batch-reason">${esc(x.reason||(x.status==='queued'?'Waiting to start':x.status==='running'?run?.phase||'Preparing…':''))}</span>${run?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${open}">${open?'Hide report':'Report'}</button>`:''}${['running','queued'].includes(x.status)&&b.status==='running'?`<button class="link-button" data-do="stopBatch" data-id="${esc(b.id)}" data-project="${esc(x.projectId)}">Stop</button>`:''}</div>${open&&run?`<div class="batch-result-body">${runBody(run)}</div>`:''}</li>`;}).join('')}</ul></div>`:''}</article>`;
 }
 
@@ -6790,9 +6806,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  bulkStart:()=>bulkDialog(),
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
- focusRun:t=>{const id=t.dataset.id,at=()=>document.getElementById('entry-'+id);
-  if(!at()){if(project()){setProject('all');writeRoute();}ui.activityLimit=Math.max(ui.activityLimit,(state.runs||[]).length+(state.batches||[]).length);render();}
-  const el=at();if(!el)return;expandedRuns.add(id);el.scrollIntoView({behavior:'smooth',block:'start'});el.classList.add('is-flash');setTimeout(()=>el.classList.remove('is-flash'),1200);},
+ focusRun:t=>{ui.activityAgent=t.dataset.id;render();window.scrollTo({top:0});},
+ unfocusRun:()=>{ui.activityAgent=null;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  factoryCosts:()=>{ui.factoryCosts=!ui.factoryCosts;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
@@ -7008,7 +7023,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const menu=document.getElementById(id+'-menu');
   (menu?.querySelector('[aria-selected="true"]')||menu?.querySelector('.pick-option'))?.focus();
  },
- pickProject:t=>{const id=ui.projectMenu;ui.projectMenu=null;setProject(t.dataset.value);writeRoute();render();document.getElementById(id)?.focus();}
+ pickProject:t=>{const id=ui.projectMenu;ui.projectMenu=null;ui.activityAgent=null;setProject(t.dataset.value);writeRoute();render();document.getElementById(id)?.focus();}
 };
 document.addEventListener('click',async e=>{
  if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
