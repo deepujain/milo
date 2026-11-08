@@ -78,7 +78,7 @@ test('a chosen style persists and is applied before first paint on the next load
 });
 
 test('Crayon is paper in light and a chalkboard in dark, and persists like the others',()=>{
-  const b=boot();
+  const b=boot({'warpspeed-theme':'light'});
   assert.equal(b.api.set('crayon'),'crayon');
   assert.equal(b.root.dataset.style,'crayon');
   assert.equal(b.meta.content,'#fbf6ea');
