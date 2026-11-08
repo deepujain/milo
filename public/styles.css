@@ -765,7 +765,20 @@ input[type="radio"]{accent-color:var(--amethyst)}
 
 /* ── Activity ─────────────────────────────────────────── */
 .activity-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start}
-.activity-layout .timeline>.toolbar{margin-bottom:12px}
+/* Wide screens: Activity fills the window below the top bar like Herdr; the runs scroll in their own column. */
+@media (min-width:1101px){
+ .page-activity{padding-top:14px;padding-bottom:14px}
+ .page-activity .page-header{margin-bottom:10px}
+ .page-activity .page-header>div{display:flex;align-items:baseline;gap:12px;min-width:0}
+ .page-activity .page-header h1{font-size:22px}
+ .page-activity .page-header p{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .activity-layout{--activity-h:calc(100vh - 134px);height:var(--activity-h);align-items:stretch}
+ .activity-layout>.activity-spaces{position:static;height:100%;max-height:none}
+ .activity-layout>.timeline{height:100%;overflow:auto;padding-right:4px;overscroll-behavior:contain}
+ .activity-layout>.agent-focus{display:flex;flex-direction:column;height:100%;overflow:hidden}
+ .agent-focus>.agent-terminal-wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+ .agent-focus .agent-terminal{flex:1 1 auto;height:auto;min-height:160px}
+}
 .activity-spaces{position:sticky;top:80px;display:flex;flex-direction:column;padding:12px 8px;height:calc(100vh - 110px)}
 .activity-spaces nav{display:grid;gap:2px;align-content:start;flex:1 1 0;min-height:0;overflow:auto}
 .activity-spaces h3{font-size:12px;font-weight:600;color:var(--muted);margin:0 8px 6px}
