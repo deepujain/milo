@@ -41,7 +41,12 @@ Use this loop for both new Spark PRs and existing PR sweeps:
 
 1. **Prove the issue shape before editing.** Turn the JIRA/report into a concrete failing path, error class, golden-file expectation, test gap, or module-level behavior before changing code.
 2. **Match existing patterns.** Inspect nearby Spark tests/helpers/error classes/golden files for naming, compatibility, tags, SQLConf behavior, PySpark parity, and style before adding a new pattern.
-3. **Pre-answer reviewer and bot concerns.** Before opening or updating the PR, ask what reviewers, linters, and CI are likely to flag: missing test coverage, stale golden output, missed PySpark/Scala parity, broad scope, style/formatting, or touching generated docs without regeneration.
+3. **Verify configuration claims before publication.** Trace documented defaults,
+   effective conditions, fallback scope, and internal/public status through the
+   declaration and implementation callers. Check whether platform limits make a
+   default ineffective; distinguish compilation failure from runtime fallback.
+   Keep internal settings out of public configuration tables and state their
+   compatibility limits in advanced prose. A docs build proves rendering only.
 4. **Test the bug, the non-bug, and the edge seam.** Prefer a regression test for the reported failure, keep an existing happy path green, and cover one boundary/negative case when the fix changes SQL behavior, error classes, compatibility, config, or Python/Scala bridging.
 5. **Self-review before commit.** Run `git diff --check`, read the final diff as a reviewer, and remove accidental refactors, dead code, debug output, unrelated formatting, and untracked PR body files from the commit.
 6. **Close the loop after push.** Re-read live CI and review comments on the current head. If feedback is actionable, fix it. If a red check is stale/cancelled/unrelated, verify the current head and retrigger with the least-invasive safe action, usually an empty commit when direct rerun is unavailable.
@@ -122,7 +127,10 @@ Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-sta
 
 ## 8. Existing PR: user gives URL -> fetch latest, take actions
 
-When the user shares a PR URL, it means there is something to act on: reviewer comments, CI/CD failures, merge conflicts, or a requested rebase. **Read the PR page first** to find out what needs attention before assuming "just rebase". Check reviewer comments, commit/PR statuses, and any requested changes, then act on what you find. Read [references/pr-repair.md](references/pr-repair.md) for the fetch checklist, per-action steps, CI triage rules, and PR comment examples.
+For a PR URL, use the selected-field fetch checklist in
+[references/pr-repair.md](references/pr-repair.md) to identify current-head review,
+CI, conflict, or base-update actions before editing. It also owns per-action
+steps, CI triage, and PR comment examples.
 
 If the user shares a Spark author PR-list URL or says "open Spark PRs/MRs", treat that as a request to sweep every currently open PR for that author in `apache/spark`: list PRs, inspect review comments, CI checks, out-of-date state, and stale/cancelled statuses for each PR; fix actionable issues on existing branches; push follow-up commits directly; leave short PR status comments; then re-check and report green/rerunning/blocked status in a table with one row per PR.
 

@@ -5,24 +5,40 @@ pushing past hooks, or drafting the follow-up PR comment.
 
 ## Fetch PR state and reviewer comments (do this first)
 
-**Fetch the PR page** (e.g. with `gh`, web fetch, or web search using the URL
-the user gave). From the PR page obtain:
+Use authenticated `gh` with selected fields. Set `evidence` to an ignored
+directory inside the selected PR worktree; save responses there instead of
+printing whole PR pages or response bodies. Substitute the selected PR number:
 
-1. **PR details**
-   - **Head branch** (e.g. `{{you.github}}:SPARK-xxxxx-short-description`) → local
-     branch name = part after the colon.
-   - **Base branch** (usually `apache:master`).
-   - **CI status:** Failing checks (e.g. "Build failed", "Tests failed", job
-     names and log links).
-   - **Reviewer comments:** From the Conversation tab and "Files changed" →
-     Review: author, file/line if any, and the requested change or question.
-2. **List required actions**
-   - From CI: e.g. "Fix failing test X", "Fix compile error in Y", "Re-run after
-     rebase".
-   - From reviewers: e.g. "Use error class Z", "Add test for W", "Rename method
-     to V". Group by file so edits are done in one pass where possible.
-3. Check out and sync the branch, implement each action, then push and post a
-   summary comment.
+```bash
+gh pr view <number> --repo apache/spark \
+  --json state,baseRefName,baseRefOid,headRefName,headRefOid,headRepositoryOwner \
+  > "$evidence/pr.json"
+gh pr view <number> --repo apache/spark --json reviewDecision,statusCheckRollup \
+  > "$evidence/checks.json"
+gh api --paginate repos/apache/spark/pulls/<number>/comments \
+  --jq '.[] | {id,author:.user.login,commit_id,path,line,in_reply_to_id,body,html_url}' \
+  > "$evidence/review-comments.jsonl"
+gh api --paginate repos/apache/spark/pulls/<number>/reviews \
+  --jq '.[] | {id,author:.user.login,state,commit_id,body,html_url}' \
+  > "$evidence/reviews.jsonl"
+gh api --paginate repos/apache/spark/issues/<number>/comments \
+  --jq '.[] | {id,author:.user.login,body,html_url}' > "$evidence/comments.jsonl"
+```
+
+Query saved JSON for failing checks and current-head feedback; group required
+actions by file. Take the owning repository and run/job IDs from check links.
+Save each failed job's full log before extracting the first error and its setup:
+
+```bash
+gh run view <run-id> --repo <check-owner>/<check-repo> --job <job-id> --log \
+  > "$evidence/job-<job-id>.log"
+awk 'NR >= 120 && NR <= 180 {printf "%6d %s\n", NR, substr($0, 1, 230)}' \
+  "$evidence/job-<job-id>.log"
+```
+
+Locate relevant ranges with bounded searches, then print numbered excerpts of
+at most 80 lines and 240 characters per line. Keep the saved source intact;
+if an excerpt is cut, inspect another targeted range before drawing conclusions.
 
 ## Push despite failing pre-push hooks
 
@@ -59,8 +75,6 @@ For each CI failure or reviewer comment:
 
 ## CI triage rules
 
-- **Check statuses first, then logs.** Use PR/commit statuses to identify the
-  failing jobs before diving into comments or guessing at the failure.
 - **Handle stale/cancelled duplicate statuses deliberately.** If a newer check
   with the same name passed but an older cancelled/failing status still makes
   the PR red, verify the current head SHA. If direct rerun is unavailable, use a
