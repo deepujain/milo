@@ -752,7 +752,7 @@ async function loadSetup(){
  try{const [data,conn]=await Promise.all([api('/api/setup'),api('/api/connections')]);
   const a=setupState.answers;
   setupState.data=data;setupState.conn=conn;
-  setupState.answers={agent:a.agent??data.agent,model:a.model??data.model,name:a.name??data.profile.name,email:a.email??data.profile.email,checkouts:a.checkouts??data.profile.checkouts,projects:a.projects??data.projects.filter(p=>p.picked).map(p=>p.id)};
+  setupState.answers={agent:a.agent??data.agent,model:a.model??data.model,name:a.name??data.profile.name,email:a.email??data.profile.email,checkouts:a.checkouts??data.profile.checkouts,searchRoots:a.searchRoots??(data.profile.searchRoots||[]).join('\n'),projects:a.projects??data.projects.filter(p=>p.picked).map(p=>p.id)};
   setupState.error='';
  }catch(e){setupState.error=/not found/i.test(e.message)?'Restart Warp Speed to turn on setup.':e.message;}
  refreshModal();
@@ -760,7 +760,7 @@ async function loadSetup(){
 function setupCapture(){
  const form=modal.querySelector('#setup-form');if(!form)return;
  const f=new FormData(form),a=setupState.answers;
- for(const k of ['name','email','checkouts','model'])if(f.has(k))a[k]=String(f.get(k)).trim();
+ for(const k of ['name','email','checkouts','searchRoots','model'])if(f.has(k))a[k]=String(f.get(k)).trim();
  if(f.has('agent'))a.agent=f.get('agent');
  if(form.querySelector('[name="project"]'))a.projects=f.getAll('project');
 }
@@ -796,7 +796,10 @@ function setupDialog(){
  }else if(step===3){
   body=`<p class="hint">The folder that holds your clones. Warp Speed looks here for an existing checkout of each project, and otherwise clones one into its own data folder.</p>
    <label class="field-label" for="setup-checkouts">Checkout folder</label><input class="field" id="setup-checkouts" name="checkouts" value="${esc(a.checkouts||'')}" placeholder="/Users/you/code">
-   <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':`${icon('alert')}This folder does not exist yet. Create it, or enter another.`}</p>`;
+   <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':`${icon('alert')}This folder does not exist yet. Create it, or enter another.`}</p>
+   <label class="field-label" for="setup-search-roots">Also look in <small>optional · one full path per line</small></label>
+   <textarea class="field" id="setup-search-roots" name="searchRoots" rows="3" placeholder="/Users/you/src">${esc(a.searchRoots||'')}</textarea>
+   <p class="hint">Other folders with clones Warp Speed should reuse. Folders that do not exist are skipped.</p>`;
  }else{
   const picked=new Set(a.projects||[]);
   body=`<p class="hint">Projects with ready-made guidance. Pick any to start with; you can add more later with Discover or Add project.</p>
@@ -814,6 +817,7 @@ function profileCard(){
  return `<section class="panel"><header class="panel-head"><h3>You</h3></header><p class="hint pad">Agents commit, sign off and filter PRs as you. Saved answers stay on this machine; anything unanswered comes from your git config and GitHub sign-in.</p>
   <div class="setting-row"><span><strong>${esc(pr.name||'From git config')}</strong><small>${esc(pr.email||'Name and email from git config')}</small></span></div>
   <div class="setting-row"><span><strong>Checkout folder</strong><small>${esc(pr.checkouts||'Found automatically')}</small></span></div>
+  ${pr.searchRoots?.length?`<div class="setting-row"><span><strong>Also looks in</strong><small>${pr.searchRoots.map(esc).join('<br>')}</small></span></div>`:''}
   ${skip?`<div class="setting-row"><span><strong>Hidden projects</strong><small>${plural(skip,'project')} left out at setup</small></span></div>`:''}
   <div class="row-actions pad"><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></div></section>`;
 }
@@ -6444,6 +6448,7 @@ function agentCard(id,c){
  </div>`;
 }
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,p=project(),theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
@@ -6459,6 +6464,8 @@ function settingsPage(){
    <p class="hint pad">Both agents get the same permissions. Nothing is pushed unless you allow Push for that run.</p>
    <div class="setting-row"><span><strong>Agents at once</strong><small>The most agents Warp Speed runs together, 1 to 20. Others wait for a free slot.</small></span><input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once"></div>
    ${herdrRow()}
+   <div class="setting-row"><span><strong>Inference keys for testing</strong><small>Only testing runs get NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY. The Keychain reads them from service warpspeed; the environment reads the ones Warp Speed was started with.</small></span>
+    ${themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]})}</div>
   </section>
   <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
    <div class="setting-row"><span><strong>Theme</strong><small>Auto is light from 7 AM to 7 PM and dark otherwise. Saved on this device.</small></span>${segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme)}</div>
@@ -6627,7 +6634,7 @@ const actions={
  },
  setupFinish:async()=>{
   setupCapture();const a=setupState.answers;setupState.saving=true;setupState.error='';refreshModal();
-  try{await api('/api/setup',{name:a.name,email:a.email,checkouts:a.checkouts,agent:a.agent,...(a.agent==='cursor'?{model:a.model||''}:{}),projects:a.projects||[]});modal.close();toast('Warp Speed is set up.');await load();}
+  try{await api('/api/setup',{name:a.name,email:a.email,checkouts:a.checkouts,searchRoots:a.searchRoots||'',agent:a.agent,...(a.agent==='cursor'?{model:a.model||''}:{}),projects:a.projects||[]});modal.close();toast('Warp Speed is set up.');await load();}
   catch(e){setupState.error=e.message;}
   setupState.saving=false;refreshModal();
  },
@@ -7074,6 +7081,7 @@ const changes={
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
+ testKeys:async t=>{try{state.settings=await api('/api/settings',{testKeys:t.value});render();toast(t.value==='keychain'?'Testing runs now read their keys from the Keychain.':'Testing runs now read their keys from the environment.');}catch(e){toast(e.message,'error');}},
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{

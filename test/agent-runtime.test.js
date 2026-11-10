@@ -200,7 +200,15 @@ test('inference keys come from the Keychain only for a testing run and never lea
  const args=githubAgentArgs(false).join(' ');for(const k of TEST_SECRETS)assert.ok(args.includes(`"${k}"`),k);
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const secrets=run\.intent==='testing'\?await testSecrets\(exec\):\{\};\n\s*const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
+ assert.match(server,/const secrets=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\};\n\s*const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
  assert.match(rt,/for\(const k of TEST_SECRETS\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
+});
+
+test('where there is no Keychain, or Settings says so, testing keys come from the environment Warp Speed started with',async()=>{
+ const {testSecrets,testKeySource}=await import('../lib/agent-runtime.js');
+ assert.equal(testKeySource({},'darwin'),'keychain');assert.equal(testKeySource({},'linux'),'environment');
+ assert.equal(testKeySource({testKeys:'environment'},'darwin'),'environment');assert.equal(testKeySource({testKeys:'bogus'},'linux'),'environment');
+ const calls=[];const got=await testSecrets(async()=>{calls.push(1);return {stdout:'x'};},{source:'environment',env:{NVIDIA_API_KEY:'nvapi-env',OTHER:'y'}});
+ assert.deepEqual(got,{NVIDIA_API_KEY:'nvapi-env'});assert.equal(calls.length,0,'the environment source never runs security');
 });

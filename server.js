@@ -24,7 +24,7 @@ import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,go
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -38,7 +38,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_REC
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
-import {resolveProfile,profileNote,validProfile,fillProfile} from './lib/profile.js';
+import {resolveProfile,profileNote,validProfile,fillProfile,carryOverRoots} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -401,7 +401,8 @@ async function triagePool(repo,checked=[],only=''){
 }
 // Runs from before branch projects carry no project ids and belong to the repository's main project.
 const sameLine=(run,p)=>run.projectIds?run.projectIds.includes(p.id):!p.branchOf;
-let you=resolveProfile();
+{const carried=carryOverRoots(store.state.profile,{hasProjects:store.state.projects.length>0});if(carried){store.state.profile=carried;store.save();}}
+let you=resolveProfile(store.state.profile);
 // The person running Warp Speed, as agents and sweep scripts see them. Saved setup answers win over gh and git config.
 async function refreshYou(){
  const git=k=>exec('git',['config','--global',k],{timeout:5000}).then(r=>r.stdout.trim()).catch(()=>'');
@@ -912,7 +913,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    for(const h of homes)await mkdir(h,{recursive:true});
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
-   const secrets=run.intent==='testing'?await testSecrets(exec):{};
+   const secrets=run.intent==='testing'?await testSecrets(exec,{source:testKeySource(store.state.settings)}):{};
    const runtime=await agentRuntime(worker.agent,exec,secrets);
    if(run.intent==='testing')addProgress(run,'prepare',Object.keys(secrets).length?`Inference keys from the Keychain for this test: ${Object.keys(secrets).join(', ')}.`:'No inference key is saved in the Keychain, so a scenario that needs hosted inference cannot run.');
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
@@ -1658,6 +1659,7 @@ const server = http.createServer(async(req,res)=>{
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
       if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
        if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
+      if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
@@ -1912,7 +1914,7 @@ const server = http.createServer(async(req,res)=>{
       const skip=new Set(store.state.profile?.skip||[]),shown=new Set(store.state.projects.map(p=>p.id));
       const folder=await stat(you.checkouts).then(s=>s.isDirectory(),()=>false);
       return json(res,200,{needed:Boolean(store.state.setup?.needed),node:{version:process.version,ok:Number(process.versions.node.split('.')[0])>=22},git,gh:{...gh_,login:you.github},
-        profile:{name:you.name,email:you.email,github:you.github,checkouts:you.checkouts,checkoutsExists:folder,signingKey:you.signingKey,signingFormat:you.signingFormat},
+        profile:{name:you.name,email:you.email,github:you.github,checkouts:you.checkouts,checkoutsExists:folder,searchRoots:you.searchRoots.filter(r=>r!==you.checkouts),signingKey:you.signingKey,signingFormat:you.signingFormat},
         agent:selectedAgent(store.state.settings),model:store.state.settings.model||'',
         projects:available.map(p=>({...p,picked:store.state.setup?.needed?false:shown.has(p.id)&&!skip.has(p.id)}))});
     }
