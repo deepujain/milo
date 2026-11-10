@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {resolveProfile,fillProfile,profileNote,validProfile,carryOverRoots,defaultCheckoutRoots} from '../lib/profile.js';
+import {resolveProfile,fillProfile,profileNote,validProfile,defaultCheckoutRoots} from '../lib/profile.js';
 
 const home='/home/octo',exists=p=>p==='/home/octo/code';
 
@@ -45,7 +45,7 @@ test('tracked library files name no particular person, except the repositories W
   assert.deepEqual(hits,[]);
 });
 
-test('the folders searched for clones are generic, a setup answer, and carried over for an install that never answered',()=>{
+test('the folders searched for clones are generic or a setup answer',()=>{
   assert.deepEqual(defaultCheckoutRoots('/h'),['/h/code','/h/src','/h/projects','/h/workspace','/h/Developer','/h/git']);
   const p=resolveProfile({checkouts:'/main',searchRoots:['/extra']},{home,exists});
   assert.deepEqual([p.checkouts,p.searchRoots],['/main',['/main','/extra']]);
@@ -53,9 +53,4 @@ test('the folders searched for clones are generic, a setup answer, and carried o
   assert.deepEqual(validProfile({searchRoots:' /a/ \n\n/b\n/a'}),{searchRoots:['/a','/b']});
   assert.throws(()=>validProfile({searchRoots:'relative/path'}),/full path/);
   assert.throws(()=>validProfile({searchRoots:Array.from({length:11},(_,i)=>`/r${i}`)}),/at most 10/);
-  const there=new Set(['/h/nvidia/oss','/h/Documents/ChatGPT']),on=p=>there.has(p);
-  assert.deepEqual(carryOverRoots({},{hasProjects:true,home:'/h',exists:on}),{checkouts:'/h/nvidia/oss',searchRoots:['/h/Documents/ChatGPT']});
-  assert.deepEqual(carryOverRoots({checkouts:'/mine'},{hasProjects:true,home:'/h',exists:on}),{checkouts:'/mine',searchRoots:['/h/nvidia/oss','/h/Documents/ChatGPT']});
-  assert.equal(carryOverRoots({},{hasProjects:false,home:'/h',exists:on}),null,'a new install gets the generic folders');
-  assert.equal(carryOverRoots({searchRoots:[]},{hasProjects:true,home:'/h',exists:on}),null,'a saved answer, even empty, is kept');
 });

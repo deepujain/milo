@@ -38,7 +38,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_REC
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
-import {resolveProfile,profileNote,validProfile,fillProfile,carryOverRoots} from './lib/profile.js';
+import {resolveProfile,profileNote,validProfile,fillProfile} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -401,7 +401,6 @@ async function triagePool(repo,checked=[],only=''){
 }
 // Runs from before branch projects carry no project ids and belong to the repository's main project.
 const sameLine=(run,p)=>run.projectIds?run.projectIds.includes(p.id):!p.branchOf;
-{const carried=carryOverRoots(store.state.profile,{hasProjects:store.state.projects.length>0});if(carried){store.state.profile=carried;store.save();}}
 let you=resolveProfile(store.state.profile);
 // The person running Warp Speed, as agents and sweep scripts see them. Saved setup answers win over gh and git config.
 async function refreshYou(){
