@@ -112,6 +112,7 @@ test('a finished run saves its facts once to its project, a branch line to its p
  assert.match(text,/Docs build needs make docs-deps first\. \(seen in: docs job\)/);
 });
 
+const settled=async(run,ms=5000)=>{for(const end=Date.now()+ms;run.status==='running'&&Date.now()<end;)await new Promise(r=>setTimeout(r,10));};
 test('the tidy is a read-only run of its own that changes memory only from its answer',async()=>{
  const answer='```warpspeed-memory-tidy\n'+JSON.stringify({keep:[{ids:['f0','f1'],fact:'Merged fact about the e2e job.'}],drop:[{id:'f2',reason:'stale'}],proposals:[]})+'\n```';
  let turn=answer,prompt='';const progress=[],archived=[];
@@ -124,11 +125,11 @@ test('the tidy is a read-only run of its own that changes memory only from its a
  assert.equal(await tidyMemory(project),null,'not due with four facts');
  const run=await tidyMemory(project,{force:true});
  assert.deepEqual([run.intent,run.readOnly,run.scope],['memory',true,['NVIDIA/NemoClaw']]);assert.equal(store.state.runs[0],run);
- await new Promise(r=>setTimeout(r,30));
+ await settled(run);
  assert.equal(run.status,'completed');assert.match(prompt,/MEMORY TIDY for NemoClaw/);
  assert.equal(run.report,'Project memory tidied: 2 facts kept, 1 merged into others, 1 dropped.');assert.deepEqual(archived,[run.id]);
  const after=await readMemory(file);assert.deepEqual(after.facts.map(f=>f.fact),['Merged fact about the e2e job.','Memory fact 3 for the tidy.']);assert.ok(after.triedAt&&after.tidiedAt);
- turn='I could not decide.';const bad=await tidyMemory(project,{force:true});await new Promise(r=>setTimeout(r,30));
+ turn='I could not decide.';const bad=await tidyMemory(project,{force:true});await settled(bad);
  assert.equal(bad.status,'failed');assert.match(bad.error,/unchanged/);assert.equal((await readMemory(file)).facts.length,2);
 });
 

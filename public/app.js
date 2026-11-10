@@ -1601,18 +1601,25 @@ function statusPin(run,{compact=false}={}){
  const left=s.roundsLeft==null?'':s.roundsLeft?`about ${plural(s.roundsLeft,'round')} left`:'no rounds left';
  return `<div class="status-pin${s.blocked?' is-blocked':''}" role="status"><header><strong>${esc(STAGE_STATUS[s.station]||s.station||'Status')}</strong><small>${esc([left,run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`].filter(Boolean).join(' · '))}</small></header>${[['Done',s.done],['Next',s.next],['Blocked',s.blocked]].filter(([,v])=>v).map(([k,v])=>`<p><b>${k}</b> ${esc(v)}</p>`).join('')}</div>`;
 }
-/* The definition of done as the Goal sees it: every criterion from the start, each marked by the latest grade. The
-   grader runs only when the agent says the PR is ready, so the marks change then, not every round. */
+/* The definition of done as a meter: a ring with one segment per criterion, the criteria as chips, and the tries used.
+   The grader runs only when the agent says the PR is ready, so the marks change then, not every round. */
+function doneRing(states,size,label){
+ const n=states.length,r=size/2-3,c=2*Math.PI*r,seg=c/n,gap=n>1?Math.min(5,seg/3):0,h=size/2;
+ return `<svg class="dod-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${states.map((s,i)=>`<circle class="is-${s}" r="${r.toFixed(2)}" cx="${h}" cy="${h}" stroke-dasharray="${(seg-gap).toFixed(2)} ${(c-seg+gap).toFixed(2)}" stroke-dashoffset="${(-i*seg).toFixed(2)}"/>`).join('')}${label?`<text x="${h}" y="${h}">${label}</text>`:''}</svg>`;
+}
 function doneCard(run,{compact=false}={}){
  const d=run.goal?.done,grades=run.goal?.grades||[],last=grades.at(-1),rubric=d?.rubric||last?.criteria.map(c=>c.criterion)||[];
  if(!rubric.length)return '';
- const met=last?last.criteria.filter(c=>c.met).length:0,misses=grades.filter(g=>!g.met).length,tries=d?.tries||3;
- const summary=d?.grading?'checking now':last?`${met} of ${rubric.length} met`:'not checked yet';
- if(compact)return `<small class="status-pin-line done-line${last?.met?' is-met':''}">Definition of done: ${esc(summary)}</small>`;
- const when=d?.grading?'A separate read-only agent is checking the PR now.':last?`Checked ${esc(String(last.head||'').slice(0,7))} ${esc(relative(last.at))} · ${plural(misses,'miss','misses')} of ${tries} allowed`:'Checked when the agent says the PR is ready.';
- const rows=rubric.map((text,i)=>{const c=last?.criteria[i],state=d?.grading||!c?'wait':c.met?'met':'miss';
-  return `<li class="is-${state}"><span class="done-mark" aria-label="${state==='met'?'Met':state==='miss'?'Not met':'Not checked yet'}">${state==='met'?'✓':state==='miss'?'✗':'○'}</span><span><strong>${esc(text)}</strong>${c?.evidence&&!d?.grading?`<small>${esc(c.evidence)}</small>`:''}</span></li>`;}).join('');
- return `<section class="done-card${last?.met&&!d?.grading?' is-met':''}" aria-label="Definition of done"><header><strong>Definition of done · ${esc(summary)}</strong><small>${when}</small></header><ol>${rows}</ol>${last&&!last.met&&last.fix&&!d?.grading?`<p><b>To fix</b> ${esc(last.fix)}</p>`:''}</section>`;
+ const checking=Boolean(d?.grading),states=rubric.map((_,i)=>{const c=last?.criteria[i];return checking?'checking':!c?'wait':c.met?'met':'miss';});
+ const met=states.filter(s=>s==='met').length,n=rubric.length,misses=grades.filter(g=>!g.met).length,tries=d?.tries||3,all=!checking&&last?.met;
+ const word=checking?'checking now':!last?'not checked yet':all?'met':`${met} of ${n} met`;
+ if(compact)return `<span class="dod-mini${all?' is-done':''}" title="Definition of done: ${esc(word)}">${doneRing(states,16,'')}<small>${checking?'checking':last?`${met}/${n} done`:`${n} to check`}</small></span>`;
+ const chip=(text,i)=>{const c=last?.criteria[i],s=states[i];return `<li class="is-${s}" title="${esc(c&&!checking?`${c.met?'Met':'Not met'}: ${c.evidence}`:s==='checking'?'Checking now':'Not checked yet')}">${s==='met'?'✓':s==='miss'?'✗':''}<span>${esc(text)}</span></li>`;};
+ const dots=Array.from({length:tries},(_,i)=>`<i class="${i<misses?'is-used':''}"></i>`).join('');
+ const when=checking?'A separate read-only agent is checking the PR':last?`Checked ${esc(String(last.head||'').slice(0,7))} ${esc(relative(last.at))}`:'Checked when the agent says the PR is ready';
+ return `<section class="dod${all?' is-done':''}${checking?' is-checking':''}" aria-label="Definition of done: ${esc(word)}">${doneRing(states,44,checking?'…':last?`${met}/${n}`:`${n}`)}
+  <div class="dod-body"><header><strong>Definition of done</strong><span>${esc(word)}</span><small>${when}</small><span class="dod-tries" title="${plural(misses,'miss','misses')} of ${tries} allowed">${dots}<small>${misses?`${misses} of ${tries} tries used`:`${tries} tries`}</small></span></header>
+  <ul class="dod-chips">${rubric.map(chip).join('')}</ul>${last&&!last.met&&last.fix&&!checking?`<p class="dod-next"><b>Next</b>${esc(last.fix)}</p>`:''}</div></section>`;
 }
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);

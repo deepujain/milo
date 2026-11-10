@@ -3066,18 +3066,34 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .status-pin header small{color:var(--muted);font-size:11px}
 .status-pin p{margin:2px 0 0;color:var(--ink)}
 .status-pin p b{display:inline-block;min-width:56px;color:var(--muted);font-weight:600}
-.done-card{--c:var(--amethyst);margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--c) 5%,var(--surface));font-size:12px}
-.done-card.is-met{--c:var(--emerald)}
-.done-card header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:4px}
-.done-card header small{color:var(--muted);font-size:11px}
-.done-card ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
-.done-card li{display:grid;grid-template-columns:18px 1fr;gap:6px;align-items:start}
-.done-card li small{display:block;color:var(--muted)}
-.done-card li strong{font-weight:500}
-.done-mark{font-weight:700;text-align:center;color:var(--muted)}
-.done-card .is-met .done-mark{color:var(--emerald)}
-.done-card .is-miss .done-mark{color:var(--ruby)}
-.done-card p{margin:6px 0 0}
-.done-card p b{margin-right:6px;color:var(--muted);font-weight:600}
-.done-line.is-met{color:var(--emerald)}
+.dod{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.dod.is-done{background:color-mix(in srgb,var(--emerald) 7%,var(--surface));border-color:color-mix(in srgb,var(--emerald) 35%,var(--line))}
+.dod-ring{flex:none;transform:rotate(-90deg);overflow:visible}
+.dod-ring circle{fill:none;stroke-width:5;stroke-linecap:butt;stroke:color-mix(in srgb,var(--muted) 28%,transparent);transition:stroke .4s}
+.dod-ring circle.is-met{stroke:var(--emerald)}
+.dod-ring circle.is-miss{stroke:var(--ruby)}
+.dod-ring circle.is-checking{stroke:var(--amethyst);animation:dod-pulse 1.4s ease-in-out infinite}
+.dod-ring text{transform:rotate(90deg);transform-origin:center;text-anchor:middle;dominant-baseline:central;font:700 12px/1 var(--font,system-ui);fill:var(--ink)}
+@keyframes dod-pulse{50%{opacity:.35}}
+.dod-body{display:grid;gap:6px;min-width:0;flex:1}
+.dod header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px}
+.dod header>span:not(.dod-tries){font-weight:600;color:var(--muted)}
+.dod.is-done header>span:not(.dod-tries){color:var(--emerald)}
+.dod header small{color:var(--muted);font-size:11px}
+.dod-tries{display:inline-flex;align-items:center;gap:3px;margin-left:auto;align-self:center}
+.dod-tries small{margin-left:4px}
+.dod-tries i{width:7px;height:7px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--muted) 55%,transparent)}
+.dod-tries i.is-used{background:var(--ruby);border-color:var(--ruby)}
+.dod-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.dod-chips li{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:default;background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted)}
+.dod-chips li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.dod-chips li.is-met{background:color-mix(in srgb,var(--emerald) 13%,transparent);color:color-mix(in srgb,var(--emerald) 75%,var(--ink))}
+.dod-chips li.is-miss{background:color-mix(in srgb,var(--ruby) 12%,transparent);color:color-mix(in srgb,var(--ruby) 80%,var(--ink))}
+.dod-chips li.is-checking{background:color-mix(in srgb,var(--amethyst) 12%,transparent);color:color-mix(in srgb,var(--amethyst) 80%,var(--ink));animation:dod-pulse 1.4s ease-in-out infinite}
+.dod-next{display:flex;gap:8px;margin:0;font-size:12px;color:var(--ink)}
+.dod-next b{flex:none;padding:0 7px;border-radius:6px;font-size:11px;line-height:18px;background:color-mix(in srgb,var(--ruby) 12%,transparent);color:var(--ruby)}
+.dod-mini{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.dod-mini .dod-ring circle{stroke-width:3.5}
+.dod-mini.is-done small{color:var(--emerald)}
+@media (prefers-reduced-motion:reduce){.dod-ring circle.is-checking,.dod-chips li.is-checking{animation:none}}
 .status-pin-line{display:block;max-width:42ch;overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap}
