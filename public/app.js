@@ -1434,7 +1434,7 @@ function actionDialog(action,prefs={}){
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Warp Speed finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
   ${agentLine()}
-  ${blocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span></p>`:''}
+  ${blocked?`<p class="agent-blocked">${icon('shield')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy(undefined,selected.map(pr=>pr.id))?'disabled':''}>${icon('play')}${isBusy(undefined,selected.map(pr=>pr.id))?'Agent busy on this work':`Run ${meta.label}`}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
@@ -6393,7 +6393,7 @@ async function loadConnections(){try{connections=await api('/api/connections');r
 const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
 const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
 const cursorWriteBlocked=()=>selectedAgent()==='cursor'&&Boolean(state.settings?.cursorWriteBlocked);
-const CURSOR_BLOCKED_NOTE='Your Cursor team admin has turned off Run Everything, so Cursor edits and runs commands in its sandbox, and Warp Speed pushes its commits. Full access is not available with Cursor.';
+const CURSOR_BLOCKED_NOTE='Cursor runs in its sandbox because your team admin has turned off Run Everything. Warp Speed pushes its commits. Full access runs need Codex.';
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
@@ -6461,7 +6461,7 @@ function agentCard(id,c){
   </button>
   ${on?agentModelRow(id,c):''}
   ${on&&c&&!c.connected?`<p class="error-text agent-warning">${name} is not ready. Runs will fail until it is connected.</p>`:''}
-  ${id==='cursor'&&state.settings?.cursorWriteBlocked?`<p class="agent-blocked">${icon('alert')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><small>${state.settings.cursorWriteChecked?`Cursor said so ${relative(state.settings.cursorWriteChecked)}.`:`Seen in a run ${relative(state.settings.cursorWriteBlocked)}.`}</small><button type="button" class="link-button" data-do="cursorRecheck" ${ui.cursorChecking?'disabled':''} title="Asks Cursor for one unattended reply in an empty folder">${ui.cursorChecking?'Asking Cursor…':'Ask Cursor again'}</button></p>`:''}
+  ${id==='cursor'&&state.settings?.cursorWriteBlocked?`<p class="agent-blocked">${icon('shield')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><small>${state.settings.cursorWriteChecked?`Cursor said so ${relative(state.settings.cursorWriteChecked)}.`:`Seen in a run ${relative(state.settings.cursorWriteBlocked)}.`}</small><button type="button" class="link-button" data-do="cursorRecheck" ${ui.cursorChecking?'disabled':''} title="Asks Cursor for one unattended reply in an empty folder">${ui.cursorChecking?'Asking Cursor…':'Ask Cursor again'}</button></p>`:''}
   ${agentSetupSteps(id,c)}
  </div>`;
 }

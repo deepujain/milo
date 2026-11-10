@@ -1491,7 +1491,8 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .agent-model-select select{max-width:none;width:100%}
 .agent-card .steps-list{padding:0 14px 14px 70px}
 .agent-warning{padding:0 14px 10px 52px;margin:0}
-.agent-blocked{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--topaz) 40%,transparent);background:var(--topaz-soft);color:var(--topaz-ink);font-size:13px;line-height:1.45}
+.agent-blocked{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);font-size:13px;line-height:1.45}
+.agent-blocked small{flex:none;color:var(--muted)}
 .agent-blocked .icon{flex:none;width:16px;height:16px}
 .agent-blocked span{flex:1;min-width:0}
 .agent-blocked .button,.agent-blocked .link-button{flex:none}
