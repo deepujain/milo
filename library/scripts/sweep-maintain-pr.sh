@@ -20,7 +20,7 @@ case "$REPO" in
 esac
 LOG_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/scripts/sweep-log.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 PROJECT="${PROJECT:-nemoclaw}"
 SIGNING_KEY="${NEMOCLAW_SIGNING_KEY:-$HOME/.ssh/id_ed25519_github.pub}"
 SKILLSPECTOR_SIGNING_KEY="${SKILLSPECTOR_SIGNING_KEY:-$HOME/.ssh/id_ed25519.pub}"

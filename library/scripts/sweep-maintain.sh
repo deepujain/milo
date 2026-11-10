@@ -3,7 +3,7 @@
 set -euo pipefail
 . "$(dirname "$0")/warpspeed-user.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 PROJECT="${1:?usage: sweep-maintain.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-maintain}"
 MAINTAIN="$ROOT/scripts/sweep-maintain-pr.sh"

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 PROJECT="${1:?usage: sweep-tick-prompt.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-scheduled}"
 PRIVATE_GUIDANCE="$STATE/private/$PROJECT.md"

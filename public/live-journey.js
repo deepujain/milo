@@ -102,7 +102,7 @@ const clip=(s,n)=>String(s||'').replace(/\u2014/g,', ').replace(/\s+/g,' ').trim
    [{"number":123,"outcome":"nothing-to-fix|local|blocked|tooling|upstream","next":"retry-repair|...","owner":"you|...",
      "reason":"...","comment":"..."}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
 export function parsePrNext(output,numbers=[]){
-  const block=[...String(output||'').matchAll(/```(?:warpspeed|kokoro)-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
+  const block=[...String(output||'').matchAll(/```warpspeed-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
   let list;try{list=JSON.parse(block);}catch{return null;}
   if(!Array.isArray(list))return null;
   const out={};

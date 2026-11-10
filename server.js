@@ -1,5 +1,5 @@
-import './lib/legacy-env.js';
 import {stateDir,currentName} from './lib/state-dir.js';
+import {migrateOldInstall} from './lib/old-install.js';
 import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-guidance.js';
 import {batchPlan,executeBatch,projectResult} from './lib/project-batches.js';
 import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
@@ -26,6 +26,7 @@ import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from 
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
+import {moveCheckout,findCleanup,removeWorktrees} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
@@ -82,9 +83,10 @@ const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.cod
 const root = dirname(fileURLToPath(import.meta.url));
 const ORBIT = join(root,'node_modules','orbit');
 if(!existsSync(ORBIT)) console.warn('orbit is missing, so page styles and Record are off. Run npm install.');
+if(!process.env.WARPSPEED_DATA_DIR)migrateOldInstall(root,{log:m=>console.log(m)});
 const dataDir = resolve(process.env.WARPSPEED_DATA_DIR || stateDir(root));
 const store = createStore(dataDir);
-const catVoice = catSpeech({dir:resolve(process.env.WARPSPEED_VOICE_DIR||join(dataDir,'kokoro')),cache:join(dataDir,'cat-voice')});
+const catVoice = catSpeech({dir:resolve(process.env.WARPSPEED_VOICE_DIR||join(dataDir,'voice')),cache:join(dataDir,'cat-voice')});
 // A restart cannot know whether queued PR runs are still wanted.
 if(stopQueue(store.state.prQueue,'Warp Speed restarted before it started.'))store.save();
 // A Launch that committed but did not publish leaves its work in a worktree; the UI hands it to Review & publish.
@@ -663,6 +665,10 @@ const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start th
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
+// A write agent running in the repository, or any running agent whose worktree is this path, holds it.
+const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
+// The last disk-cleanup scan; only worktrees it offered can be removed.
+let cleanupScan=null;
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
@@ -1024,7 +1030,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;child.kill('SIGTERM');return;}
     if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[(?:WARPSPEED|KOKORO)_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
@@ -1664,6 +1670,25 @@ const server = http.createServer(async(req,res)=>{
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
+    }
+    if(url.pathname==='/api/checkouts/move'&&req.method==='POST'){
+      const data=await body(req),repo=String(data.repo||'').toLowerCase(),from=store.state.settings.workspaces?.[repo];
+      if(!from)throw new Error('That project has no saved checkout.');
+      if(writeBusy(repo))throw new Error(`An agent is working in ${repo}. Move its checkout when it finishes.`);
+      const to=await moveCheckout({repo,from,worktrees:worktreeBase(),exec});
+      store.state.settings.workspaces[repo]=to;store.save();broadcast();
+      return json(res,200,{repo,from,to,settings:store.state.settings});
+    }
+    if(url.pathname==='/api/cleanup'&&req.method==='GET'){
+      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+      return json(res,200,cleanupScan);
+    }
+    if(url.pathname==='/api/cleanup'&&req.method==='POST'){
+      const data=await body(req);
+      if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
+      const offers=cleanupScan.offers.filter(o=>!writeBusy(o.repo,o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
+      cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
+      return json(res,200,{...result,offers:cleanupScan.offers});
     }
     if(url.pathname==='/api/cursor-recheck'&&req.method==='POST'){
       const probe=await cursorWriteProbe(exec),s=store.state.settings,now=new Date().toISOString();

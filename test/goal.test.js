@@ -593,7 +593,7 @@ test('failures the agent judged outside the PR get one Warp Speed rerun before a
  assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
  const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
  assert.deepEqual(goalDecision({entry:handed,pr:fresh,round:1,now,rounds:both}).rerun,[{id:'44',name:'lint'}],'only jobs not yet rerun get their one rerun');
- assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so \(\?:Warp Speed\|Kokoro\) took the PR out of draft/,'the Repair bar ends when Warp Speed takes over after the turn');
+ assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Warp Speed took the PR out of draft/,'the Repair bar ends when Warp Speed takes over after the turn');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{
@@ -654,15 +654,6 @@ test('runs, PRs and queued work saved under loop load as Goal',async()=>{
  assert.equal(state.runs[1].action,'repair');
  assert.equal(state.prs[0].mode,'goal');assert.equal(state.prs[0].repairPush.action,'goal');
  assert.equal(state.prQueue.items[0].command,'goal');assert.equal(state.batches[0].command,'goal');
-});
-test('rounds, owners and skills saved under the old name load as Warp Speed, so its own rounds stay out of agent counts',async()=>{
- const {renameBrand}=await import('../lib/store.js');
- const state={runs:[{goal:{rounds:[{round:2,by:'kokoro'},{round:3}]},decision:{skills:['kokoro','nemoclaw-v1']}}],prs:[{ledger:{kokoroClearAt:'2026-11-01T00:00:00Z',readyAt:null},next:{owner:'kokoro'}}],note:'kokoro'};
- renameBrand(state);
- assert.deepEqual(state.runs[0].goal.rounds,[{round:2,by:'warpspeed'},{round:3}]);
- assert.deepEqual(state.runs[0].decision.skills,['warpspeed','nemoclaw-v1']);
- assert.deepEqual(state.prs[0].ledger,{readyAt:null,warpspeedClearAt:'2026-11-01T00:00:00Z'});
- assert.equal(state.prs[0].next.owner,'warpspeed');assert.equal(state.note,'kokoro');
 });
 test('a Goal blocked on another open PR names it once on the PR and carries on when it closes',()=>{
  assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);

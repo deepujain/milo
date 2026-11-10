@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 INTERVAL="${1:-1800}"
 PROJECTS=(skillspector inspect-ai hadoop airflow)
 SCHED_LOG="${WARPSPEED_SWEEP_LOG:-$STATE/sweep-scheduler.log}"

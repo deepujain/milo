@@ -5,7 +5,7 @@ set -euo pipefail
 
 : "${ROOT:?ROOT must be set before sourcing sweep-loop-lib.sh}"
 if [[ -z "${STATE:-}" ]]; then
-  STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+  STATE="$ROOT/.warpspeed"
 fi
 
 INTERVAL="${INTERVAL:-1800}"

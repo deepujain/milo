@@ -359,7 +359,7 @@ export function gatedVerdict(raw,status){
 // Issues the agent reported one by one while triage runs, each on a [WARPSPEED_ISSUE] line; the last report of an issue wins.
 export function liveIssues(output,repo){
  const out=new Map(),home=`https://github.com/${String(repo||'').toLowerCase()}/issues/`;
- for(const m of String(output||'').matchAll(/\[(?:WARPSPEED|KOKORO)_ISSUE\]\s*(\{[^\n]*\})/g)){
+ for(const m of String(output||'').matchAll(/\[WARPSPEED_ISSUE\]\s*(\{[^\n]*\})/g)){
   let i;try{i=JSON.parse(m[1]);}catch{continue;}
   const url=String(i?.url||''),n=/^\d+$/.test(url.toLowerCase().slice(home.length))?Number(url.slice(home.length)):0;
   if(!n||!url.toLowerCase().startsWith(home)||!['ready','blocked','needs-assessment'].includes(i.status))continue;
@@ -406,7 +406,7 @@ export function triageFrames(run,{brief=t=>t}={}){
  const said=String((run.progress||[]).filter(s=>s.kind==='message').at(-1)?.text||'').replace(/\s+/g,' ').trim();
  // The agent's per-issue lines are data for the table; the caption counts them instead of printing them.
  const seen=run.status==='running'?liveIssues(run.output,run.scope?.[0]):[],latest=seen.at(-1);
- const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:/\[(?:WARPSPEED|KOKORO)_ISSUE\]/.test(said)?'':brief(said);
+ const doing=latest?`${seen.length} screened so far. Latest: #${latest.number} ${latest.title}`:/\[WARPSPEED_ISSUE\]/.test(said)?'':brief(said);
  const pool=run.issuePool,dropped=pool?(pool.assigned||0)+(pool.hasPR||0)+(pool.blank?.length||0):null;
  const why0=pool?[pool.assigned&&`${pool.assigned} claimed by others`,pool.hasPR&&`${pool.hasPR} covered by another contributor's PR`,pool.blank?.length&&`${pool.blank.length} with no details`,pool.checkedBefore&&`${pool.checkedBefore} screened in an earlier triage`].filter(Boolean).join(', '):'';
  const scan=pool?[0,`${pool.listed} issues scanned`,`${dropped} discarded${why0?`: ${why0}`:''}. ${pool.candidates.length} left to screen.`,`${dropped} discarded`]:null;

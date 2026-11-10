@@ -5,7 +5,7 @@
 : "${WARPSPEED_EMAIL:=$(git config --global user.email)}"
 if [ -z "${WARPSPEED_CHECKOUTS:-}" ]; then
   ws_home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-  for ws_state in "${WARPSPEED_DATA_DIR:-/nonexistent}/state.json" "$ws_home/.warpspeed/state.json" "$ws_home/.kokoro/state.json"; do
+  for ws_state in "${WARPSPEED_DATA_DIR:-/nonexistent}/state.json" "$ws_home/.warpspeed/state.json"; do
     [ -f "$ws_state" ] || continue
     WARPSPEED_CHECKOUTS="$(node -e 'try{process.stdout.write(String(require(process.argv[1]).profile?.checkouts||""))}catch{}' "$ws_state" 2>/dev/null)"
     [ -n "$WARPSPEED_CHECKOUTS" ] && break

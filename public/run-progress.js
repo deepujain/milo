@@ -56,7 +56,7 @@ export function slimProgress(list){
  const out=list.map(slimEntry);
  return out.some((e,i)=>e!==list[i])?out:list;
 }
-export function stripStage(text){return String(text||'').replace(/\[(?:WARPSPEED|KOKORO)_STAGE:\w+\]\s*/g,'').trim();}
+export function stripStage(text){return String(text||'').replace(/\[WARPSPEED_STAGE:\w+\]\s*/g,'').trim();}
 // The final answer is the agent messages after the last tool call; command output never joins it.
 export function reportTracker(){
  let text='',fresh=true;
@@ -95,8 +95,8 @@ export function agentProgress(run,text){
  if(stage==='prepare')stage='review';
  // Explicit agent stage announcements, not keyword guesses from arbitrary tool output.
  const valid=new Set(['review','repair','checks',...(['autopilot','chain'].includes(run.action)?['delivery']:[])]);
- const parts=String(text).split(/(\[(?:WARPSPEED|KOKORO)_STAGE:(?:review|repair|checks|delivery)\])/g);
- for(const part of parts){const marker=/^\[(?:WARPSPEED|KOKORO)_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
+ const parts=String(text).split(/(\[WARPSPEED_STAGE:(?:review|repair|checks|delivery)\])/g);
+ for(const part of parts){const marker=/^\[WARPSPEED_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
 }
 
 const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[WARPSPEED_PR:)(\d+)\b/g)].map(m=>Number(m[1]));

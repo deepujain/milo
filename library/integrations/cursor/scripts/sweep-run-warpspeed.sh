@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 WORKSPACE="$(cd "$ROOT/.." && pwd)"
 PROJECT="${1:?usage: sweep-run-warpspeed.sh <project> [reason] [pushed_count]}"
 REASON="${2:-scheduled}"

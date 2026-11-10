@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import '../lib/legacy-env.js';
 import {spawn} from 'node:child_process';
 import {watch,readFileSync} from 'node:fs';
 import {dirname,join,relative} from 'node:path';

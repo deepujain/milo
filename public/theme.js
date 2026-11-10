@@ -1,15 +1,6 @@
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
 // Styles: Normal (the default, no data-style), Crayon (also data-orbit="crayon", for orbit's theme) and Game. Retired values saved under the same key
 // ("varsity", "classic", "halloween" out of season, "record" now that Record is a button, the old on and off toggle) are read, and saved again, as "normal".
-// Settings saved under the name from before the rename (kokoro-*, kokoro.*) move to warpspeed-*, warpspeed.* first.
-(() => {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      const now = key.replace(/^kokoro(?=[-.])/, 'warpspeed');
-      if (now !== key) { if (localStorage.getItem(now) === null) localStorage.setItem(now, localStorage.getItem(key)); localStorage.removeItem(key); }
-    }
-  } catch {}
-})();
 (() => {
   const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'crayon', 'game'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };

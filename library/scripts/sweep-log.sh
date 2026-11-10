@@ -4,7 +4,7 @@
 #        sweep-log.sh --push <project> <message>   # marks a git push (high visibility)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 PREFIX=""
 if [[ "${1:-}" == "--push" ]]; then
   PREFIX="*** GIT PUSH *** "

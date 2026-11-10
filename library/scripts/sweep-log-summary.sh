@@ -21,7 +21,7 @@ set -euo pipefail
 . "$(dirname "$0")/warpspeed-user.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 OUT="${WARPSPEED_SUMMARY_OUTPUT:-$STATE/sweep-output.log}"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"
 AUTHOR="$WARPSPEED_GITHUB"

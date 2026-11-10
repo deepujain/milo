@@ -2992,3 +2992,13 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .settings-grid>.panel>.row-actions.pad,.settings-grid .connection-foot,.settings-grid .settings-form{border-top:1px solid var(--line)}
 .settings-grid>.panel>.row-actions.pad{padding:14px 20px}
 .settings-grid .settings-form{padding-top:16px}
+.cleanup-note{padding:10px 20px 0;margin:0}
+.cleanup-list{list-style:none;margin:0;padding:8px 20px;display:grid;gap:2px;max-height:420px;overflow:auto}
+.cleanup-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.cleanup-row input{margin-top:3px;flex:none}
+.cleanup-row span{display:grid;gap:2px;min-width:0}
+.cleanup-row code{font-size:12px;color:var(--muted);word-break:break-all}
+.cleanup-keep{color:var(--topaz-ink)}
+.cleanup-actions{padding:12px 20px 16px;justify-content:flex-end;gap:16px;align-items:center}
+.cleanup-confirm{padding:0 20px 16px;margin:0;color:var(--topaz-ink);justify-content:flex-end}
+.checkout-list li .link-button{margin-left:6px}

@@ -314,12 +314,31 @@ const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(Strin
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
 // Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
-// Where each project's checkout is, the source every worktree branches from; one outside the worktree folder is marked.
+// Where each project's checkout is, the source every worktree branches from; one outside the worktree folder can move in.
+const outsideRoot=d=>{const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,'');return !!root&&!String(d).startsWith(root+'/');};
 function checkoutList(){
- const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,''),rows=Object.entries(state.settings.workspaces||{}).sort(([a],[b])=>a.localeCompare(b));
+ const rows=Object.entries(state.settings.workspaces||{}).sort(([a],[b])=>a.localeCompare(b));
  if(!rows.length)return '';
- const out=rows.filter(([,d])=>root&&!String(d).startsWith(root+'/')).length;
- return `<details class="checkout-list"><summary>Project checkouts · ${plural(rows.length,'project')}${out?` · ${out} outside the worktree folder`:''}</summary><ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong> <code>${esc(d)}</code>${root&&!String(d).startsWith(root+'/')?' <small class="muted">outside the worktree folder</small>':''}</li>`).join('')}</ul></details>`;
+ const out=rows.filter(([,d])=>outsideRoot(d)),moving=ui.movingCheckout;
+ const move=repo=>`<button type="button" class="link-button" data-do="moveCheckout" data-repo="${esc(repo)}" ${moving?'disabled':''}>${moving===repo?'Moving…':'Move into the worktree folder'}</button>`;
+ return `<details class="checkout-list" ${out.length?'open':''}><summary>Project checkouts · ${plural(rows.length,'project')}${out.length?` · ${out.length} outside the worktree folder`:''}</summary>
+  ${out.length>1?`<p class="hint">Each moves to &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/checkout, and its worktrees stay linked. <button type="button" class="link-button" data-do="moveCheckout" data-repo="*" ${moving?'disabled':''}>Move all ${out.length}</button></p>`:''}
+  <ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong> <code>${esc(d)}</code>${outsideRoot(d)?` <small class="muted">outside the worktree folder</small> ${move(repo)}`:''}</li>`).join('')}</ul></details>`;
+}
+const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
+/* Worktrees of merged and closed PRs, found on request. Clean ones start ticked; one with uncommitted changes or
+   commits that are not on the PR starts unticked and says why. */
+function cleanupPanel(){
+ const c=ui.cleanup||{},offers=c.offers||[],picked=c.picked||new Set(),chosen=offers.filter(o=>picked.has(o.path));
+ const total=chosen.reduce((n,o)=>n+(o.bytes||0),0),risky=chosen.filter(o=>o.keep).length;
+ const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><span><strong>${esc(o.repo)} #${esc(o.number)}</strong> <small class="muted">${o.state==='MERGED'?'merged':'closed'} · ${sizeText(o.bytes)}</small>${o.keep?` <small class="cleanup-keep">${esc(o.keep)}</small>`:''}<code>${esc(o.path)}</code></span></label></li>`).join('');
+ const note=c.offers?[c.offers.length?`${plural(offers.length,'worktree')} of merged or closed PRs, ${sizeText(offers.reduce((n,o)=>n+(o.bytes||0),0))} in all.`:'No worktrees of merged or closed PRs to delete.',c.reconnected?`Reconnected ${plural(c.reconnected,'moved worktree')} to its checkout.`:'',c.stale?`${plural(c.stale,'stale git entry','stale git entries')} for folders that are gone will be cleared.`:''].filter(Boolean).join(' '):'';
+ return `<section class="panel cleanup-panel"><header class="panel-head"><h3>Disk cleanup</h3></header>
+  <div class="setting-row"><span><strong>Worktrees of merged and closed PRs</strong><small>Project checkouts, worktrees a running agent is using, and work on open PRs are never offered.</small></span><button type="button" class="button ghost" data-do="cleanupScan" ${c.busy?'disabled':''}>${icon('search')}${c.busy==='scan'?'Looking… this can take a minute':c.offers?'Look again':'Find worktrees to delete'}</button></div>
+  ${note?`<p class="hint cleanup-note">${esc(note)}</p>`:''}
+  ${offers.length?`<ul class="cleanup-list">${rows}</ul><div class="row-actions cleanup-actions"><button type="button" class="link-button" data-do="cleanupAll" data-on="1" ${c.busy?'disabled':''}>Tick all</button><button type="button" class="link-button" data-do="cleanupAll" ${c.busy?'disabled':''}>Untick all</button><button type="button" class="button primary danger" data-do="cleanupRun" ${!chosen.length||c.busy?'disabled':''}>${icon('trash')}${c.busy==='run'?'Deleting…':!chosen.length?'Delete worktrees':c.confirming?`Confirm: delete ${plural(chosen.length,'worktree')}`:`Delete ${plural(chosen.length,'worktree')} · frees ${sizeText(total)}`}</button></div>
+  ${c.confirming&&chosen.length?`<p class="hint cleanup-confirm">${icon('alert')}${esc(`Click again to delete. Branches and the project checkouts stay.${risky?` ${plural(risky,'ticked worktree has','ticked worktrees have')} uncommitted changes or commits that are not on the PR, and that work is lost.`:''}`)}</p>`:''}`:''}
+ </section>`;
 }
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
@@ -402,7 +421,7 @@ function runProjects(run){
 const runInProject=(run,p)=>runProjects(run).some(x=>x.id===p.id);
 function runScopeName(run){
  if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?`${projectOf(pr)?.name||projectNameByRepo(pr.repo)} #${pr.number}`:'Pull request';}
- if(run.action==='bootstrap')return String(run.repository||run.command||'').replace(/^(?:Warp Speed|Kokoro) bootstrap /,'').replace('https://github.com/','').replace(/\/$/,'')+(run.branch?` ${run.branch}`:'');
+ if(run.action==='bootstrap')return String(run.repository||run.command||'').replace(/^Warp Speed bootstrap /,'').replace('https://github.com/','').replace(/\/$/,'')+(run.branch?` ${run.branch}`:'');
  const names=run.projectIds?.length?run.projectIds.map(id=>state.projects.find(p=>p.id===id)?.name||id):(run.scope||[]).map(projectNameByRepo);
  const prs=run.prIds?.length?` · ${plural(run.prIds.length,'PR')}`:'';
  return (names.length>2?`${names.length} projects`:names.join(', '))+prs;
@@ -2097,7 +2116,7 @@ function issueRunDetails(run,p){
  const halt=run.screenEnough?`<span class="muted">${run.screenEnough==='user'?'Stopping, keeping what it found…':`${TRIAGE_READY} ready: finishing up`}</span>`:`<button type="button" class="button ghost small" data-do="stopScreening" data-id="${esc(run.id)}" title="Stop screening and keep the issues checked so far">${icon('stop')}Stop screening</button>`;
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)} ${halt}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
- const said=out.split(/\n(?=\[(?:WARPSPEED|KOKORO)_STAGE:)/).filter(t=>/^\[(?:WARPSPEED|KOKORO)_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[(?:WARPSPEED|KOKORO)_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+ const said=out.split(/\n(?=\[WARPSPEED_STAGE:)/).filter(t=>/^\[WARPSPEED_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[WARPSPEED_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report and log stay folded until asked for.
  const lastSaid=said.at(-1)||'';
  const report=running||!run.issueShortlist?`<details class="report issue-fold" data-key="irep-${esc(run.id)}" ${isOpen('irep-'+run.id)?'open':''}><summary>Agent report${lastSaid?` <span class="muted clamp-1">· ${esc(lastSaid.slice(0,120))}</span>`:''}</summary><section class="issue-report">${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section></details>`:'';
@@ -2690,7 +2709,7 @@ function reviewRunDetails(run,number){
   return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button>${reviewInlinePreview(x)}</details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
- const said=out.split(/\n(?=\[(?:WARPSPEED|KOKORO)_STAGE:)/).filter(t=>/^\[(?:WARPSPEED|KOKORO)_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
+ const said=out.split(/\n(?=\[WARPSPEED_STAGE:)/).filter(t=>/^\[WARPSPEED_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
  const report=running||!res?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
  const log=out||running?`<details class="report issue-agent-log" data-key="rlog-${esc(run.id)}" ${isOpen('rlog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  return `${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="rdiag-${esc(run.id)}" ${isOpen('rdiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
@@ -3421,7 +3440,7 @@ function batchEntry(b){
 
 function skillGroupOf(doc){
  const id=doc.id;
- if(/^\.(?:warpspeed|kokoro)\//.test(id))return 'runs';
+ if(/^\.warpspeed\//.test(id))return 'runs';
  if(id.startsWith('projects/'))return 'project:'+(doc.projectId||id.split('/')[1]);
  if(id.startsWith('references/'))return 'references';
  if(id.startsWith('playbooks/'))return 'playbooks';
@@ -4105,7 +4124,7 @@ function humanCommand(line,pr){
  return c.total?`Reading GitHub CI results (${c.passed} of ${c.total} passed)`:'Reading GitHub CI results';
 }
 function humanStep(text,pr){
- const lines=String(text||'').replace(/\[(?:WARPSPEED|KOKORO)_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
+ const lines=String(text||'').replace(/\[WARPSPEED_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
  if(!lines.length)return '';
  return COMMAND_START.test(lines[0])?humanCommand(lines[0],pr):'';
 }
@@ -5111,7 +5130,7 @@ function tlAgent(pr,now){
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
    // A Goal that starts by waiting for running checks has no agent work before its wait.
    // Warp Speed's own steps after a turn (rerunning failed jobs, leaving draft) are waits too, not agent work.
-   if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so (?:Warp Speed|Kokoro) took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
+   if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Warp Speed took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
    else if(from==null&&/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   // A turn whose stage markers never reached repair changed no code, so it is named for what it did.
@@ -5223,7 +5242,7 @@ const prWork=r=>!sideRun(r)&&!['self-improve','self-apply'].includes(r.intent);
 /* A round is a repair attempt. A turn that has not reached repair and pushed nothing (dispatching E2E, asking for a
    review, reading checks) stays in the round it serves, whether it still runs or ended, so a round number never opens
    and then disappears: it appears once the agent starts repairing. */
-const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so (?:Warp Speed|Kokoro) took the PR out of draft/;
+const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Warp Speed took the PR out of draft/;
 function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
  const pushed=laps.some(l=>{const t=Date.parse(l.at);return t>=a&&t<b;});
  return !pushed&&!ps.some(p=>p.stage==='repair');}
@@ -5231,7 +5250,7 @@ function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
 // Warp Speed's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
-const WARPSPEED_PREPUSH=/^(?:Warp Speed|Kokoro) is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
+const WARPSPEED_PREPUSH=/^Warp Speed is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
 // The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
 // they let through, or to the message that says they failed. Warp Speed's checks before its push are drawn after them.
 function tlHooks(run,a,b,pushTimes){
@@ -5704,7 +5723,7 @@ const applyRuns=pr=>state.runs.filter(r=>r.intent==='self-apply'&&runCoversPR(r,
 /* What an apply run did with each fix, in the order it was given: its warpspeed-apply block, or the numbered
    "Applied" / "Skipped" lines of a report written before the block existed. */
 function applyOutcome(run){
- const text=runReport(run)||'',m=/```(?:warpspeed|kokoro)-apply\s*([\s\S]*?)```/.exec(text);let b=null;try{b=m&&JSON.parse(m[1]);}catch{}
+ const text=runReport(run)||'',m=/```warpspeed-apply\s*([\s\S]*?)```/.exec(text);let b=null;try{b=m&&JSON.parse(m[1]);}catch{}
  const commit=b?.commit||/Commit:\s*`?([0-9a-f]{7,40})/i.exec(text)?.[1]||'';
  const lines=[...text.matchAll(/^\s*(\d+)\.\s*\*\*\s*(Applied|Skipped)[^*]*\*\*:?\s*(.*)$/gim)].map(x=>({n:Number(x[1]),state:x[2].toLowerCase(),why:x[3].trim()}));
  const list=b?.fixes?.length?b.fixes:lines;
@@ -5742,7 +5761,7 @@ function selfFixTable(run,pr){
    <td class="self-cost">${selfCost(f,tokens(f),m,top)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
-const selfBlock=run=>{const m=/```(?:warpspeed|kokoro)-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
+const selfBlock=run=>{const m=/```warpspeed-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
 const FIX_WORD={library:'Warp Speed library',project:'Project',engine:'Warp Speed engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Warp Speed before the agent started, and what the agent found costing it. */
 const kTok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n||0);
@@ -6498,6 +6517,7 @@ function settingsPage(){
     <div class="row-actions"><button class="button primary" type="submit">${icon('check')}Save settings</button></div>
    </form>
   </section>
+  ${cleanupPanel()}
   ${profileCard()}
   <section class="panel"><header class="panel-head"><h3>Skill library</h3></header><p class="hint pad">Skills and project guidance live inside this Warp Speed installation and are shared with chat commands.</p><div class="row-actions pad"><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></div></section>
  </div>`;
@@ -6774,7 +6794,7 @@ const actions={
   const brief=issue?.brief||state.runs.find(x=>x.id===run?.planRunId)?.issueShortlist?.issues?.find(i=>i.url===url)?.brief;
   const stat=h.stat||(h.files||[]).map(file=>({file})),counted=stat.filter(s=>s.add!=null),sum=k=>counted.reduce((a,s)=>a+s[k],0);
   const told=[issue?.reason&&['Launch report',issue.reason],brief?.explain&&['Research brief',brief.explain]].filter(Boolean);
-  const notes=String(run?.output||'').split(/\n(?=\[(?:WARPSPEED|KOKORO)_STAGE:)/).filter(b=>/^\[(?:WARPSPEED|KOKORO)_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[(?:WARPSPEED|KOKORO)_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+  const notes=String(run?.output||'').split(/\n(?=\[WARPSPEED_STAGE:)/).filter(b=>/^\[WARPSPEED_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[WARPSPEED_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
   const shared=(run?.issueUrls||[]).length>1,last=run&&url?lastTry(run,url):null;
   openModal(`<form id="issue-commit-form" class="commit-sheet" data-run="${esc(t.dataset.id)}" data-issue="${esc(url)}" data-resume="${canResumeLaunch(run)}">
    <div class="commit-context" tabindex="-1">
@@ -7055,6 +7075,25 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
   await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
  },
+ moveCheckout:async t=>{
+  const repos=t.dataset.repo==='*'?Object.entries(state.settings.workspaces||{}).filter(([,d])=>outsideRoot(d)).map(([r])=>r):[t.dataset.repo],moved=[];
+  try{for(const repo of repos){ui.movingCheckout=repo;render();const r=await api('/api/checkouts/move',{repo});state.settings=r.settings;moved.push(r);}
+   toast(moved.length===1?`Moved ${moved[0].repo} to ${moved[0].to}.`:`Moved ${plural(moved.length,'checkout')} into the worktree folder.`);}
+  catch(e){toast(moved.length?`Moved ${plural(moved.length,'checkout')}, then: ${e.message}`:e.message,'error');}
+  ui.movingCheckout=null;render();},
+ cleanupScan:async()=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
+  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(r.offers.filter(o=>!o.keep).map(o=>o.path))};}
+  catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}
+  render();},
+ cleanupPick:t=>{const c=ui.cleanup;if(!c)return;const p=new Set(c.picked);t.checked?p.add(t.dataset.path):p.delete(t.dataset.path);ui.cleanup={...c,picked:p,confirming:false};render();},
+ cleanupAll:t=>{const c=ui.cleanup;if(!c)return;ui.cleanup={...c,picked:new Set(t.dataset.on?c.offers.map(o=>o.path):[]),confirming:false};render();},
+ cleanupRun:async()=>{const c=ui.cleanup,paths=c.offers.filter(o=>c.picked.has(o.path)).map(o=>o.path);
+  if(!c.confirming){ui.cleanup={...c,confirming:true};render();return;}
+  ui.cleanup={...c,busy:'run',confirming:false};render();
+  try{const r=await api('/api/cleanup',{paths});ui.cleanup={...c,busy:null,confirming:false,offers:r.offers,picked:new Set([...c.picked].filter(p=>r.offers.some(o=>o.path===p)))};
+   toast(r.failed.length?`Deleted ${plural(r.removed.length,'worktree')} (${sizeText(r.freed)}). ${plural(r.failed.length,'worktree')} could not be deleted: ${r.failed[0].error}`:`Deleted ${plural(r.removed.length,'worktree')} and freed ${sizeText(r.freed)}.`,r.failed.length?'error':'');}
+  catch(e){ui.cleanup={...c,busy:null,confirming:false};toast(e.message,'error');}
+  render();},
  cursorRecheck:async()=>{ui.cursorChecking=true;render();
   try{const r=await api('/api/cursor-recheck',{});state.settings=r.settings;toast(r.blocked?'Cursor still refuses unattended runs: your team admin has Run Everything turned off.':r.blocked===false?'Cursor allows unattended runs again, so it can repair and push.':`Cursor could not be checked: ${r.message}`,r.blocked===false?'':'error');}
   catch(e){toast(e.message,'error');}

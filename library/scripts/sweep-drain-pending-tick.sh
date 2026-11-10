@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"; [[ -d "$STATE" || ! -d "$ROOT/.kokoro" ]] || STATE="$ROOT/.kokoro"
+STATE="$ROOT/.warpspeed"
 PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
 
 if [[ ! -s "$PENDING" ]]; then
