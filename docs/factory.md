@@ -45,6 +45,8 @@ needed.
 | `improve.weekly` | Once a week, look for problems that recur across PRs. |
 | `benchmark.configs` | Model and effort pairs that a benchmark replays stored rounds with. Each needs a `name`. |
 | `done.rubric` | The definition of done: 1 to 20 criteria a Goal's PR must meet before the Goal may stop as ready for review. A separate read-only agent grades the PR head against them using the checks, threads, description and diff Warp Speed fetches. A miss goes back to the working agent as the next round, with the grader's evidence. |
+| `budget.run` | Spending limit for one run: `usd` (estimated at `prices`), `tokens` (as the agent reports them), or both. Usage is counted when each agent turn ends, for Codex and Cursor alike, and the turn that crosses the limit is stopped. A Goal stops with "Stopped at the spending limit". |
+| `budget.day` | The same limits for everything run on the project since midnight. Once reached, Warp Speed starts no more runs on the project that day and running Goals stop before their next round. |
 | `done.tries` | Failed grades a Goal may have, 1 to 5, default 3. After the last one the Goal stops with "the definition of done is not met" instead of ready for review. |
 
 ## Scorers

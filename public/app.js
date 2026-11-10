@@ -1591,7 +1591,7 @@ function journeyStrip(run,{logs:withLogs=true}={}){
 function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
- const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
+ const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
  return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 function agentTerminal(run){
@@ -6046,7 +6046,7 @@ function prHarness(pr){
 }
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
-const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',budget:'used the PR round budget',stuck:'hit the same failure again',unmet:'did not meet the definition of done',merged:'saw it merge',closed:'saw it close'};
+const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',budget:'used the PR round budget',stuck:'hit the same failure again',unmet:'did not meet the definition of done',spend:'hit the spending limit',merged:'saw it merge',closed:'saw it close'};
 const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.goal?.end?RUN_END[r.goal.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.

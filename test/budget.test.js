@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,spendLine} from '../lib/budget.js';
+import {checkFactory} from '../lib/factory.js';
+
+const prices={'*':{input:1.25,cachedInput:0.125,output:10}};
+// The usage each agent really reported for a one-word reply, captured from their JSON streams.
+const cursorResult={type:'result',subtype:'success',result:'OK',usage:{inputTokens:4,outputTokens:4,cacheReadTokens:16841,cacheWriteTokens:9593}};
+const codexTurn={type:'turn.completed',usage:{input_tokens:14718,cached_input_tokens:0,cache_write_input_tokens:0,output_tokens:5,reasoning_output_tokens:0}};
+
+test('limits live in the factory and are checked like every other key',()=>{
+ assert.deepEqual(checkFactory({version:1,budget:{run:{usd:5,tokens:2000000},day:{usd:40}}}),[]);
+ assert.match(checkFactory({version:1,budget:{run:{usd:0}}}).join(),/budget\.run\.usd/);
+ assert.match(checkFactory({version:1,budget:{run:{tokens:1.5}}}).join(),/budget\.run\.tokens/);
+ assert.match(checkFactory({version:1,budget:{week:{usd:1}}}).join(),/budget\.week: unknown key/);
+ assert.match(checkFactory({version:1,budget:{day:{dollars:1}}}).join(),/budget\.day\.dollars: unknown key/);
+ const errs=[];checkBudget([],p=>errs.push(p));assert.deepEqual(errs,['budget']);
+});
+
+test('both agents report usage when a turn ends, counted the same way',()=>{
+ assert.deepEqual(turnUsage('cursor',cursorResult),{input:4+16841+9593,cached:16841,output:4});
+ assert.deepEqual(turnUsage('codex',codexTurn),{input:14718,cached:0,output:5});
+ assert.equal(turnUsage('cursor',{type:'assistant'}),null);assert.equal(turnUsage('codex',{type:'item.completed'}),null);
+ assert.equal(turnUsage('cursor',{type:'result',result:'x'}),null,'a result without usage counts nothing');
+ const run={};addUsage(run,turnUsage('codex',codexTurn),'gpt-5.6');addUsage(run,turnUsage('codex',codexTurn));
+ assert.deepEqual(run.spend,{tokens:{input:29436,cached:0,output:10},turns:2,model:'gpt-5.6'});
+ assert.equal(tokensOf(run.spend.tokens),29446);
+ assert.equal(usdOf(run.spend,prices),0.04,'priced at the factory rate, cached input at its own rate');
+});
+
+test('a project day adds up every run on it since the day started, the running one too',()=>{
+ const since=Date.parse('2026-11-10T08:00:00Z');
+ const spend=n=>({tokens:{input:n,cached:0,output:0},turns:1,model:'m'});
+ const runs=[{scope:['O/R'],startedAt:'2026-11-10T09:00:00Z',spend:spend(400000)},{scope:['o/r'],startedAt:'2026-11-10T10:00:00Z',status:'running',spend:spend(600000)},
+  {scope:['o/r'],startedAt:'2026-11-09T23:00:00Z',spend:spend(9e6)},{scope:['x/y'],startedAt:'2026-11-10T09:00:00Z',spend:spend(9e6)},{scope:['o/r'],startedAt:'2026-11-10T09:30:00Z'}];
+ assert.deepEqual(daySpend(runs,'o/r',since,prices),{tokens:1000000,usd:1.25,runs:2});
+});
+
+test('the first limit reached is named, in words a person can act on',()=>{
+ const run={spend:{tokens:{input:1500000,cached:0,output:20000},turns:3,model:'m'}};
+ assert.equal(overBudget({},{run,prices}),null,'no budget, no limit');
+ assert.match(overBudget({budget:{run:{tokens:1000000}}},{run,prices}).text,/This run used 1\.5M tokens, its limit is 1\.0M\./);
+ assert.equal(overBudget({budget:{run:{tokens:1000000}}},{run,prices}).scope,'run');
+ assert.match(overBudget({budget:{run:{usd:2}}},{run,prices}).text,/about \$2\.08, its limit is \$2\.00/);
+ assert.equal(overBudget({budget:{run:{usd:3}}},{run,prices}),null);
+ const day={tokens:5e6,usd:12.5};
+ assert.equal(overBudget({budget:{day:{usd:10}}},{run,day,prices}).scope,'day');
+ assert.match(overBudget({budget:{day:{tokens:4e6}}},{run:null,day,prices}).text,/The project used 5\.0M tokens today/);
+ assert.equal(spendLine(run.spend,prices,{run:{usd:5}}),'1.5M tokens · about $2.08 over 3 turns · limit $5.00');
+ assert.equal(spendLine(null,prices),'');
+});
+
+// The server's countTurn, run with its collaborators stubbed.
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+function load(names,stubs){
+ const src=names.map(n=>new RegExp(`(?:async )?function ${n}\\(`).exec(server)&&(()=>{const i=server.search(new RegExp(`\\n(?:async )?function ${n}\\(`))+1;return server.slice(i,server.indexOf('\n}\n',i)+3);})()).join('\n');
+ const keys=Object.keys(stubs);return new Function(...keys,src+`return {${names.join(',')}};`)(...keys.map(k=>stubs[k]));
+}
+test('a turn that takes a run over its limit stops the agent and says which limit',async()=>{
+ const factory={budget:{run:{tokens:20000}},prices};let killed=0,saves=0;const progress=[];
+ const runs=[];const stubs={turnUsage,addUsage,spendLine,daySpend,overBudget,dayStart:()=>0,root:'/r',
+  loadFactory:async()=>({config:factory}),runProjectId:()=>'o--r',store:{state:{runs,projects:[]},save(){saves++;}},broadcast(){},addProgress:(r,s,t)=>progress.push(t)};
+ const {countTurn}=load(['spendingLimit','countTurn'],stubs);
+ const run={id:'r1',scope:['o/r'],startedAt:new Date().toISOString()};runs.push(run);
+ const child={kill:()=>killed++};
+ countTurn(run,{agent:'codex',model:''},codexTurn,child);await new Promise(r=>setTimeout(r,10));
+ assert.equal(killed,0,'14.7k tokens is under the 20k limit');assert.match(run.spendText,/^15k tokens · about \$0\.02 over 1 turn · limit 20k tokens$/);
+ countTurn(run,{agent:'codex',model:''},codexTurn,child);await new Promise(r=>setTimeout(r,10));
+ assert.equal(killed,1,'the turn that crosses the limit is stopped');
+ assert.match(run.error,/^Stopped at the spending limit\. This run used 29k tokens, its limit is 20k\.$/);assert.equal(progress.length,1);
+ countTurn(run,{agent:'codex',model:''},codexTurn,child);await new Promise(r=>setTimeout(r,10));
+ assert.equal(killed,1,'stopped once');
+ countTurn(run,{agent:'codex',model:''},{type:'item.completed'},child);assert.equal(run.spend.turns,3,'events without usage count nothing');
+});
+test('the server checks the day before a run starts and the limits before every Goal round',()=>{
+ assert.match(server,/\{const over=await spendingLimit\(null,pr\.repo\);if\(over\)throw new Error/);
+ assert.match(server,/for\(const p of spec\.scope\)\{const over=await spendingLimit\(null,p\.repo\);if\(over\)throw busyError/);
+ assert.equal((server.match(/if\(await spent\(\)\)return;\n\s+const release=await agentSlot\(run,stopped\);/g)||[]).length,2,'both kinds of Goal round');
+ assert.equal((server.match(/if\(code!==0&&run\.spendStop&&await spent\(\)\)return;/g)||[]).length,2);
+ assert.equal((server.match(/countTurn\(run,worker,m,child\);/g)||[]).length,3,'work turns, PR reviews and read-only turns');
+});

@@ -29,6 +29,7 @@ import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan}
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
+import {turnUsage,addUsage,daySpend,overBudget,spendLine} from './lib/budget.js';
 import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
@@ -723,6 +724,7 @@ async function startRun(pr, action) {
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
   assertAgentSlot([pr.repo],[pr.id]);
+  {const over=await spendingLimit(null,pr.repo);if(over)throw new Error(`${over.text} Warp Speed starts no more runs on this project today.`);}
   const worker=runAgent();
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
@@ -761,7 +763,7 @@ async function startRun(pr, action) {
       timer = setTimeout(()=>{ run.error='Run reached its 20-minute limit.'; child.kill('SIGTERM'); },20*60*1000);
       child.stdout.on('data',chunk=>{
         buffer+=chunk.toString(); const lines=buffer.split('\n'); buffer=lines.pop();
-        for(const line of lines) { try { const e=agentEvent(worker.agent,JSON.parse(line)); if(e?.text)appendRunLog(dataDir,run.id,e.kind,e.text); const report=track(e); if(report!=null)run.report=report; if(e?.kind==='final'&&!run.report)run.report=stripStage(e.text); if(e?.kind==='start'&&e.model){run.agentModel=e.model;store.save();} if(e?.kind==='message') { run.output += e.text+'\n\n'; store.save(); broadcast(); } } catch {} }
+        for(const line of lines) { try { const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child); if(e?.text)appendRunLog(dataDir,run.id,e.kind,e.text); const report=track(e); if(report!=null)run.report=report; if(e?.kind==='final'&&!run.report)run.report=stripStage(e.text); if(e?.kind==='start'&&e.model){run.agentModel=e.model;store.save();} if(e?.kind==='message') { run.output += e.text+'\n\n'; store.save(); broadcast(); } } catch {} }
       });
       child.stderr.on('data', chunk=> { errorText=(errorText+chunk.toString()).slice(-2000); if(cursorWriteBlocked(errorText))run.error=agentFailure(worker,action!=='fix',errorText); });
       child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
@@ -912,6 +914,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Warp Speed owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Warp Speed work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Warp Speed is shutting down.':agentLimitMessage());
+ for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent();
@@ -1058,7 +1061,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;child.kill('SIGTERM');return;}
     if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
+   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    child.stderr.on('data',chunk=>{appendRunLog(dataDir,run.id,'stderr',chunk.toString());run.diagnostics=cleanDiagnostic((run.diagnostics||'')+chunk.toString());store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
@@ -1358,7 +1361,7 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped}){
   appendRunLog(dataDir,run.id,'prompt',prompt);
   const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],cwd:dir});
   let buffer='',last='';const timer=setTimeout(()=>child.kill('SIGTERM'),LOCAL_REVIEW_MS),watch=setInterval(()=>{if(stopped())child.kill('SIGTERM');},5000);
-  child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
+  child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
   child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
   await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);}).finally(()=>{clearTimeout(timer);clearInterval(watch);});
   return last;
@@ -1384,7 +1387,7 @@ async function gradeDone({run,pr,factory,worker,dir,stopped}){
 // A final Goal verdict supersedes the agent's earlier waiting observation before the report is saved or archived.
 function finalizeGoalReport(run,pr){
  const end=run.goal?.end;if(run.goal?.state!=='done'||!end?.head)return;
- const labels={rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met'};
+ const labels={rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met',spend:'Stopped at the spending limit'};
  const ev=pr.headRefOid===end.head&&pr.evidence?.head===end.head?pr.evidence:null;
  const evidence=[...(ev?.linked||[]),...(ev?.dispatched||[]).filter(w=>!w.earlier)].map(w=>`- ${w.label||w.name}: ${w.status}${w.conclusion?` / ${w.conclusion}`:''}${w.url?` (${w.url})`:''}`);
  run.agentReport??=run.report||run.output||'';
@@ -1399,6 +1402,25 @@ function pastRounds(run,pr){
  return runs.slice(from+1).flatMap(r=>r.goal.rounds||[]);
 }
 const dayStart=(now=new Date())=>new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+const runProjectId=run=>run.projectIds?.[0]||store.state.projects.find(p=>(run.scope||[]).some(s=>s.toLowerCase()===p.repo.toLowerCase()))?.id||'';
+// The first spending limit the run or its project's day has reached, or null; with no run, only the day is checked.
+async function spendingLimit(run,repo){
+ const f=(await loadFactory(root,run?runProjectId(run):store.state.projects.find(p=>p.repo.toLowerCase()===String(repo).toLowerCase())?.id||'')).config;
+ if(!f.budget)return null;
+ const r=run?.scope?.[0]||repo,day=r?daySpend(store.state.runs,r,dayStart(),f.prices):null;
+ return overBudget(f,{run,day,prices:f.prices});
+}
+/* Each agent turn's reported usage is added to the run as it ends; a turn that takes the run or its project's day
+   over a limit is stopped there, and the run says which limit. */
+function countTurn(run,worker,m,child){
+ const u=turnUsage(worker.agent,m);if(!u)return;
+ addUsage(run,u,run.agentModel||worker.model||'');
+ void loadFactory(root,runProjectId(run)).then(async({config:f})=>{
+  run.spendText=spendLine(run.spend,f.prices,f.budget);store.save();broadcast();
+  const over=await spendingLimit(run);
+  if(over&&!run.spendStop){run.spendStop=over;run.error=`Stopped at the spending limit. ${over.text}`;addProgress(run,'result',run.error);store.save();broadcast();try{child?.kill('SIGTERM');}catch{}}
+ }).catch(()=>{});
+}
 function earlierRounds(run,pr){
  const from=dayStart();
  return pastRounds(run,pr).filter(r=>r.by!=='warpspeed'&&!r.retryKeys?.length&&!r.local&&!r.interrupted&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
@@ -1447,6 +1469,10 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
  const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
+ // A Goal that reached a spending limit stops between rounds, or right after the turn that reached it.
+ const spent=async()=>{const over=run.spendStop||await spendingLimit(run);if(!over)return false;
+  run.goal.state='done';run.goal.end={kind:'spend',reason:over.text,head:pr.headRefOid};delete run.error;finalizeGoalReport(run,pr);
+  addProgress(run,'result',`Stopped at the spending limit. ${over.text}`);store.save();broadcast();return true;};
  for(;;){
   if(stopped())return;
   // Live status replaces a PR's object in the store, so the Goal reads and writes the current one: evidence it reads
@@ -1467,10 +1493,12 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.goal.state='working';store.save();broadcast();
    const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message,local:true});
    appendRunLog(dataDir,run.id,'prompt',prompt);
+   if(await spent())return;
    const release=await agentSlot(run,stopped);if(!release)return;
    let code;try{code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} fixes what ${local.pushFailed?'stopped Warp Speed\'s push of':`the local ${local.tests?'test run':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
    if(stopped())return;
    run.exitCode=code;
+   if(code!==0&&run.spendStop&&await spent())return;
    if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
    run.goal.rounds.at(-1).ended=new Date().toISOString();
    await refreshScoped();store.save();broadcast();continue;
@@ -1509,7 +1537,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.stop){
    run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci};
    finalizeGoalReport(run,pr);
-   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met'}[d.stop]+`. ${d.reason}`);
+   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met',spend:'Stopped at the spending limit'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
    return;
@@ -1520,10 +1548,12 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
   const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message,local:Boolean((rules||tests)&&run.permissions?.publish)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
+  if(await spent())return;
   const release=await agentSlot(run,stopped);if(!release)return;
   let code;try{code=await once(run.threadId?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw),`Round ${run.goal.round} of ${cap}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
   if(stopped())return;
   run.exitCode=code;
+  if(code!==0&&run.spendStop&&await spent())return;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
   since=new Date().toISOString();run.goal.rounds.at(-1).ended=since;
   await refreshScoped();
