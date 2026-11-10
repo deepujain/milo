@@ -303,3 +303,12 @@ test('a run whose jobs cannot be read keeps the jobs last read for it, so the st
  assert.deepEqual(lastJobs(pr,10),[],'a run never read before has no jobs to keep');
  assert.match(src,/\(\)=>\(\{\.\.\.r,jobList:lastJobs\(pr,r\.id\)\}\)/,'a failed read falls back to them');
 });
+
+test('a dispatch rejected in setup is replaced by a later run on the head that got past setup, whatever each selected',()=>{
+ const rejected={name:'E2E PR #7 (a)',url:'u1',status:'completed',conclusion:'failure',startedAt:'2026-10-01T11:00:00Z',bound:'time',ref:'main',setup:true,phases:['setup'],failedSteps:['Generate E2E target matrix'],selection:{jobs:['shared-e2e'],targets:[]},label:'Setup failed before any test ran',jobs:{failedNames:['generate-matrix'],total:3,passed:1}};
+ const ran={name:'E2E PR #7 (b)',url:'u2',status:'completed',conclusion:'failure',startedAt:'2026-10-02T11:00:00Z',bound:'time',ref:'main',phases:['runtime'],selection:{jobs:[],targets:['vllm-docker']},label:'Shared E2E (vllm-docker)',jobs:{failedNames:['Shared E2E (vllm-docker)','Upgrade: keeps a sandbox'],total:5,passed:3}};
+ const members=dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:[ran,rejected]}});
+ assert.equal(members.length,1,'the rejected run is history, not a second failure');
+ assert.equal(members[0].url,'u2');assert.deepEqual(members[0].history.map(h=>h.url),['u1']);
+ assert.equal(dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:[rejected]}}).length,1,'with no later run it still counts');
+});

@@ -1328,7 +1328,7 @@ function actionDock(p,selected){
    the selected PRs and the ones failing now, with where to read each failing station's evidence. */
 const REPAIR_STATIONS=['CI','Images','E2E','CodeRabbit','Human review','Review threads','PR Advisor','Signed commits','Merge conflicts'];
 const REPAIR_EVIDENCE={CI:'read the logs of each failed job.',Images:'read the logs of each failed job.',E2E:'read the logs of each failed job, starting with the planner: a run that failed before it checked out the PR tested no PR code.',CodeRabbit:'read every open CodeRabbit thread.','Human review':'read the latest review from each person who requested changes, and every thread in it.','Review threads':'read every open thread from people or other bots.','PR Advisor':"read each failed reviewer's findings.",'Signed commits':'find each unsigned commit.','Merge conflicts':'merge the base branch and resolve each conflict.'};
-const REPAIR_RULES={E2E:'E2E: when a run failed on its own inputs, such as a selector the planner rejects, dispatch it again with valid inputs and change no code for it.',CodeRabbit:'CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.','Human review':'Human review: address every change each reviewer asked for in this push. Reply on each of their threads with the commit that addresses it, or with your evidence when you disagree, and leave resolving the thread to the reviewer. When the pushes since their review already address every point, push nothing: post one short reply on the PR saying what changed for each point and the commit that changed it, in plain conversational sentences, then request their review again with gh pr edit --add-reviewer.','Review threads':'Review threads: fix each valid finding in this push. If one is not valid, reply on the thread with the reason. Then resolve a bot\'s thread yourself, and leave a person\'s thread for them to resolve.','PR Advisor':'PR Advisor: it reads no PR comments, so do not answer it on the PR. Fix what each finding needs in this push, or report why one does not apply to this change. When it reports no code findings and waits only on E2E coverage, change nothing for it: it can turn green when it judges the head again after that E2E passes, unless it asks for coverage no E2E selector provides.'};
+const REPAIR_RULES={E2E:'E2E: before changing code for a failed job, compare it with the latest E2E run on the base branch. A job that fails there too, or tests nothing this PR changes, is not this PR\'s failure: report it and change nothing for it. When a run failed on its own inputs, such as a selector the planner rejects, dispatch it again with valid inputs and change no code for it.',CodeRabbit:'CodeRabbit: fix each finding that is valid in this push. Challenge a finding only when you have evidence it is wrong: reply on its thread with that evidence and push nothing for it. If CodeRabbit does not accept the challenge, fix it in the next push, reply with the commit, and resolve the thread.','Human review':'Human review: address every change each reviewer asked for in this push. Reply on each of their threads with the commit that addresses it, or with your evidence when you disagree, and leave resolving the thread to the reviewer. When the pushes since their review already address every point, push nothing: post one short reply on the PR saying what changed for each point and the commit that changed it, in plain conversational sentences, then request their review again with gh pr edit --add-reviewer.','Review threads':'Review threads: fix each valid finding in this push. If one is not valid, reply on the thread with the reason. Then resolve a bot\'s thread yourself, and leave a person\'s thread for them to resolve.','PR Advisor':'PR Advisor: it reads no PR comments, so do not answer it on the PR. Fix what each finding needs in this push, or report why one does not apply to this change. When it reports no code findings and waits only on E2E coverage, change nothing for it: it can turn green when it judges the head again after that E2E passes, unless it asks for coverage no E2E selector provides.'};
 function repairStation(row){
  const id=row.id||'';
  if(id==='checks:images')return 'Images';
@@ -1345,7 +1345,16 @@ function repairStation(row){
 /* Repair's direction: what failed on the latest head first, then one section per failing station listing each of its
    failures (every failed check, E2E run and CodeRabbit thread), so the agent fixes all of them in one batch. */
 function repairDirection(prs){
- const applies=new Set(),failing=new Set(),now=new Map(),items=new Map(),lastRound=[],heads=[];let unreviewed=false;
+ /* Commands take at most 4000 characters of direction; long evidence is clipped, then the longest lists are cut, until it fits. */
+ const DIRECTION_MAX=3900;
+ const fits=[{item:Infinity,quote:Infinity,lines:Infinity},{item:420,quote:220,lines:8},{item:280,quote:150,lines:5},{item:180,quote:90,lines:3},{item:120,quote:60,lines:2}];
+ let text='';
+ for(const fit of fits){text=repairDirectionFit(prs,fit);if(text.length<=DIRECTION_MAX)return text;}
+ return text.slice(0,DIRECTION_MAX-1)+'…';
+}
+function repairDirectionFit(prs,fit){
+ const clip=(t,n)=>t.length>n?`${t.slice(0,n-1).trimEnd()}…`:t;
+ const applies=new Set(),failing=new Set(),now=new Map(),items=new Map(),lastRound=[],heads=[];let unreviewed=false,advisorGap=false;
  const tag=pr=>prs.length>1?`#${pr.number}: `:'',add=(m,k,v)=>m.set(k,[...(m.get(k)||[]),v]);
  for(const pr of prs){
   if(pr.headRefOid)heads.push(`${tag(pr)}${pr.headRefOid.slice(0,7)}`);
@@ -1354,17 +1363,19 @@ function repairDirection(prs){
     if(row.reason)add(now,st,`${tag(pr)}${String(row.reason).trim()}`);}}
   if(pr.readinessFacts?.threadsRequired)applies.add('Review threads');
   const each=repairItems(pr);
-  for(const [st,xs] of Object.entries(each))if(failing.has(st))for(const x of xs)add(items,st,`${tag(pr)}${x}`);
+  for(const [st,xs] of Object.entries(each))if(failing.has(st))for(const x of xs)add(items,st,`${tag(pr)}${clip(x,fit.item)}`);
   const threads=pr.readinessFacts?.threads;
   if(failing.has('Review threads')&&threads?.url&&now.get('Review threads'))now.set('Review threads',now.get('Review threads').map(l=>`${l.replace(/\.$/,'')}, on the Files tab: ${threads.url}`));
   const rj=rejectedDispatch(pr);
   if(rj&&failing.has('E2E')){items.delete('E2E');now.set('E2E',[`${tag(pr)}The latest E2E failed at "${rj.step}" before checking out the PR, because its planner rejected ${rj.inputs}. No PR code ran, so there is nothing to fix in code and a rerun repeats the same inputs. Dispatch a new E2E for this head with empty selectors, the repository's default selection, or ones its E2E procedure supports. A new dispatch with corrected inputs is not a repeat of the failed run.`]);}
   const gap=advisorUncovered(pr);
-  if(gap.length&&failing.has('PR Advisor'))now.set('PR Advisor',[`${tag(pr)}No code findings. Its specialists ask for E2E coverage that no E2E selector provides, in ${gap.length} ${gap.length===1?'area':'areas'}: ${gap.map(g=>`${g.area}: "${g.text}"`).join(' ')} A passing E2E does not clear these. Add a test or PR evidence only where this PR can give what one asks for; otherwise change nothing for them and report each one, quoted, as needing a reviewer's decision.`]);
+  if(gap.length&&failing.has('PR Advisor')){advisorGap=true;now.set('PR Advisor',[`${tag(pr)}No code findings. Its specialists ask for E2E coverage that no E2E selector provides, in ${gap.length} ${gap.length===1?'area':'areas'}: ${gap.map(g=>`${g.area}: "${clip(g.text,fit.quote)}"`).join(' ')} A passing E2E does not clear these. Add a test or PR evidence only where this PR can give what one asks for; otherwise change nothing for them and report each one, quoted, as needing a reviewer's decision.`]);}
   /* A rejected E2E dispatch explains the last verdict on this head itself, and a verdict that the head was green is
      contradicted by the failures read since; neither is carried as a lead. */
-  const end=rj?null:state.runs.filter(r=>r.goal?.end?.reason&&r.goal.end.head===pr.headRefOid&&runCoversPR(r,pr)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0]?.goal.end;
-  if(end&&!(failing.size&&['rfr','ready','pass','passed'].includes(end.kind)))lastRound.push(`${tag(pr)}${String(end.reason).trim()}`);
+  const last=rj?null:state.runs.filter(r=>r.goal?.end?.reason&&r.goal.end.head===pr.headRefOid&&runCoversPR(r,pr)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0],end=last?.goal.end;
+  // E2E dispatched after that round ended is newer evidence than its verdict.
+  const newer=(pr.evidence&&pr.evidence.head===pr.headRefOid?pr.evidence.dispatched||[]:[]).some(w=>(Date.parse(w.status==='completed'?w.updatedAt||w.startedAt:w.startedAt)||0)>(Date.parse(last?.finishedAt)||Infinity));
+  if(end&&!newer&&!(failing.size&&['rfr','ready','pass','passed'].includes(end.kind)))lastRound.push(`${tag(pr)}${clip(String(end.reason).trim(),fit.item)}`);
  }
  const order=xs=>REPAIR_STATIONS.filter(x=>xs.has(x)),all=order(applies),bad=order(failing),green=all.filter(x=>!failing.has(x));
  if(!all.length)return '';
@@ -1375,7 +1386,9 @@ function repairDirection(prs){
  const section=x=>{
   const lines=items.get(x)?.length&&!(x==='E2E'&&now.get('E2E')?.[0]?.includes('planner rejected'))?items.get(x):now.get(x)||[];
   const evidence=x==='CodeRabbit'&&unreviewed?'It has not reviewed the latest head, so post one comment that says only @coderabbitai review, then read every thread it opens.':`Evidence: ${REPAIR_EVIDENCE[x]}`;
-  return [`## ${x}${count(x)?`: ${count(x)}`:''}`,evidence,...lines.map(l=>`- ${l}`),...(REPAIR_RULES[x]?[`Rule: ${REPAIR_RULES[x].replace(/^[\w ]+: /,'')}`]:[])].join('\n');
+  const shown=lines.length>fit.lines?[...lines.slice(0,fit.lines),`and ${lines.length-fit.lines} more of the same kind: read each one's evidence too.`]:lines;
+  const rule=x==='PR Advisor'&&advisorGap?'it reads no PR comments, so do not answer it on the PR.':REPAIR_RULES[x]?.replace(/^[\w ]+: /,'');
+  return [`## ${x}${count(x)?`: ${count(x)}`:''}`,evidence,...shown.map(l=>`- ${l}`),...(rule?[`Rule: ${rule}`]:[])].join('\n');
  };
  return `Goal: every station green and the PR ready for human review, in as few repair rounds as possible.
 

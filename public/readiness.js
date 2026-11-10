@@ -238,12 +238,15 @@ export function dispatchMembers(pr){
  const ev=pr.evidence;if(!ev||ev.head!==pr.headRefOid)return [];
  // One member per selected E2E: its newest run, with older runs as history. One whose newest run predates this head has
  // not qualified it, whatever that run concluded.
- const all=(ev.dispatched||[]).map(w=>({...dispatchMember(w),cancelled:String(w.conclusion||'').toLowerCase()==='cancelled'})),seen=new Map();
+ const all=(ev.dispatched||[]).map(w=>({...dispatchMember(w),cancelled:String(w.conclusion||'').toLowerCase()==='cancelled',rejected:Boolean(w.setup)&&String(w.conclusion||'').toLowerCase()==='failure'&&(w.phases||[]).every(p=>p==='setup')})),seen=new Map();
  // A finished run that never printed its selection and ran no tests matches no set. The next run on this head that names
  // its set superseded it, so it joins that lane's history; with no such run it stays a lane of its own.
  const at=m=>Date.parse(m.startedAt)||0,named=all.filter(m=>!m.unmatched&&!m.earlier);
  // A run cancelled on an earlier head tested nothing, so a run on this head replaces it whatever it selected.
- const successor=m=>m.unmatched?named.filter(n=>at(n)>at(m)).sort((a,b)=>at(a)-at(b))[0]:m.earlier&&m.cancelled?[...named].sort((a,b)=>at(b)-at(a))[0]||null:null;
+ const successor=m=>m.unmatched?named.filter(n=>at(n)>at(m)).sort((a,b)=>at(a)-at(b))[0]
+  :m.earlier&&m.cancelled?[...named].sort((a,b)=>at(b)-at(a))[0]||null
+  // A run that failed in setup on its own inputs tested nothing; a later run on this head that got past setup replaced it.
+  :m.rejected&&!m.earlier?named.filter(n=>!n.rejected&&at(n)>at(m)).sort((a,b)=>at(a)-at(b))[0]||null:null;
  const past=m=>({state:m.state,url:m.url,at:m.at,note:m.earlier?'earlier head':''});
  for(const m of all){if(successor(m))continue;const o=seen.get(m.name);if(!o)seen.set(m.name,m);else o.history.push(past(m));}
  for(const m of all){const s=successor(m);if(s)seen.get(s.name)?.history.push(past(m));}
@@ -271,7 +274,7 @@ export function repairItems(pr){
  const failed=ownChecks(pr).filter(c=>H_BAD.has(checkState(c))).map(c=>({k:KEY[hostedStation(c)]||'CI',name:c.name||c.context||'a check',url:c.detailsUrl||c.targetUrl||''}));
  const builds=new Set(failed.filter(f=>f.k==='Images').map(f=>run(f.url)).filter(Boolean));
  for(const f of failed)out[f.k].push(`"${f.name}" failed${f.url?` (${f.url})`:''}.${f.k!=='Images'&&builds.has(run(f.url))?' It ran in the same workflow run as an image build failure below, so it may only fail because of that build.':''}`);
- for(const m of dispatchMembers(pr).filter(m=>H_BAD.has(m.state)))out.E2E.push(`${m.name}${m.url?` (${m.url})`:''}: ${m.jobs?.failedNames?.length?`failed ${m.jobs.failedNames.join(', ')}. `:''}${m.note||''}`.trim());
+ for(const m of dispatchMembers(pr).filter(m=>H_BAD.has(m.state)))out.E2E.push(`${m.name}${m.url?` (${m.url})`:''}: ${m.note||(m.jobs?.failedNames?.length?`Failed ${m.jobs.failedNames.join(', ')}.`:'')}`.trim());
  for(const t of pr?.readinessFacts?.threads?.rabbitItems||[])if(!t.outdated)out.CodeRabbit.push(`${t.title||'A finding'}${t.path?` (${t.path}${t.line?`:${t.line}`:''})`:''}${t.url?` ${t.url}`:''}`);
  return out;
 }
