@@ -1610,12 +1610,21 @@ function spendGauge(run){
  const day=d?`<span class="spend-day tone-${spendTone(df)}" title="Everything run on this project since midnight"><small>Today ${usdText(d.usd)} of ${d.limit.usd?usdText(d.limit.usd):`${tokText(d.limit.tokens)} tokens`}</small><b><i style="width:${(100*df).toFixed(1)}%"></i></b></span>`:'';
  return `<div class="spend-gauge${run.spendStop?' is-stopped':''}" aria-label="Spent ${usdText(m.usd)}, ${of}">${dial}<span class="spend-read"><strong>${usdText(m.usd)}</strong><small>${esc(of)}${run.spendStop?' · stopped here':''}</small><small>${tokText(m.tokens)} tokens · ${plural(m.turns,'turn')}</small></span>${bars}${day}</div>`;
 }
-// The agent's latest status line: where it is, what is done, what comes next and about how many rounds are left.
+/* The agent's latest status line as a subway line: the stations of this kind of work, the train at the one the agent is
+   at, what it finished behind the train and what it does next ahead of it, and a stop for each round it expects. */
+const METRO_LINES={pr:['review','repair','checks','delivery'],issue:['research','implement','checks','delivery']};
+const METRO_NAMES={review:'Review',repair:'Repair',checks:'Checks',delivery:'Delivery',research:'Research',implement:'Implement'};
 function statusPin(run,{compact=false}={}){
  const s=run.agentStatus;if(!s)return '';
- if(compact)return `<small class="status-pin-line" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`].filter(Boolean).join('\n'))}">${esc(s.blocked?`Blocked: ${s.blocked}`:s.next?`Next: ${s.next}`:`Done: ${s.done}`)}</small>`;
- const left=s.roundsLeft==null?'':s.roundsLeft?`about ${plural(s.roundsLeft,'round')} left`:'no rounds left';
- return `<div class="status-pin${s.blocked?' is-blocked':''}" role="status"><header><strong>${esc(STAGE_STATUS[s.station]||s.station||'Status')}</strong><small>${esc([left,run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`].filter(Boolean).join(' · '))}</small></header>${[['Done',s.done],['Next',s.next],['Blocked',s.blocked]].filter(([,v])=>v).map(([k,v])=>`<p><b>${k}</b> ${esc(v)}</p>`).join('')}</div>`;
+ const line=METRO_LINES[['research','implement'].includes(s.station)?'issue':'pr'],at=line.indexOf(s.station),seen=new Set((run.statusLog||[]).map(x=>x.station));
+ const state=(st,k)=>k===at?'now':at>=0&&k<at||seen.has(st)&&k<at?'past':'next';
+ if(compact){const dots=line.map((st,k)=>`<i class="is-${state(st,k)}"></i>`).join('');
+  return `<span class="metro-mini${s.blocked?' is-blocked':''}" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`,s.blocked&&`Blocked: ${s.blocked}`].filter(Boolean).join('\n'))}"><span class="metro-mini-dots" aria-hidden="true">${dots}</span><small>${esc(s.blocked?`Blocked: ${s.blocked}`:s.next?`Next: ${s.next}`:`Done: ${s.done}`)}</small></span>`;}
+ const stops=line.map((st,k)=>`<li class="is-${state(st,k)}"><i aria-hidden="true"></i><span>${esc(METRO_NAMES[st])}</span></li>`).join('');
+ const left=s.roundsLeft==null?'':`<span class="metro-rounds" title="The agent expects about ${plural(s.roundsLeft,'more round')}">${Array.from({length:Math.min(6,s.roundsLeft)},()=>'<i></i>').join('')}<small>${s.roundsLeft?`${plural(s.roundsLeft,'round')} left`:'last round'}</small></span>`;
+ const off=at<0&&s.station?`<p class="metro-off">${esc(STAGE_STATUS[s.station]||s.station)}</p>`:'';
+ return `<div class="metro${s.blocked?' is-blocked':''}" role="status" aria-label="${esc(`${STAGE_STATUS[s.station]||s.station||'Status'}. ${s.next?`Next: ${s.next}`:''}`)}"><header><strong>${s.blocked?'Blocked':esc(STAGE_STATUS[s.station]||'Status')}</strong>${left}<small>${esc(run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`)}</small></header>${off}<ol class="metro-line" style="--stops:${line.length}">${stops}</ol>
+  <div class="metro-notes">${s.done?`<p class="metro-done"><b>Done</b>${esc(s.done)}</p>`:''}${s.blocked?`<p class="metro-block"><b>Blocked</b>${esc(s.blocked)}</p>`:s.next?`<p class="metro-next"><b>Next</b>${esc(s.next)}</p>`:''}</div></div>`;
 }
 /* The definition of done as a meter: a ring with one segment per criterion, the criteria as chips, and the tries used.
    The grader runs only when the agent says the PR is ready, so the marks change then, not every round. */
