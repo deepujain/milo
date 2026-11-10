@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pendingNotes,steerBlock,addNote,takeNotes,steerResume,NOTE_MAX,NOTES_WAITING} from '../lib/steer.js';
+
+test('a note goes only to a live run that can resume its conversation',()=>{
+ const run={status:'running',kind:'command',permissions:{publish:true}};
+ assert.equal(steerBlock(run,true),'');
+ assert.match(steerBlock(run,false),/finished/);
+ assert.match(steerBlock({...run,status:'completed'},true),/finished/);
+ assert.match(steerBlock({...run,readOnly:true},true),/only reads/);
+ assert.match(steerBlock({...run,kind:'review'},true),/only reads/);
+ const full={...run,notes:Array.from({length:NOTES_WAITING},(_,i)=>({id:String(i),state:'waiting'}))};
+ assert.match(steerBlock(full,true),/already waiting/);
+ assert.equal(steerBlock({...full,notes:full.notes.map(n=>({...n,state:'sent'}))},true),'');
+});
+
+test('notes are checked, kept in order, and every waiting one goes with the next turn once',()=>{
+ const run={};
+ assert.throws(()=>addNote(run,'   '),/Write the note first/);
+ assert.throws(()=>addNote(run,'x'.repeat(NOTE_MAX+1)),/under 2000/);
+ addNote(run,'  Leave the docs job, it is broken on main.\r\n',{id:'a',at:'t1'});
+ addNote(run,'Fix lint first.\nThen the test.',{id:'b',at:'t2',now:1});
+ assert.deepEqual(run.notes.map(n=>[n.id,n.text,n.now,n.state]),[['a','Leave the docs job, it is broken on main.',false,'waiting'],['b','Fix lint first.\nThen the test.',true,'waiting']]);
+ const text=takeNotes(run,'t3');
+ assert.match(text,/^\nNOTES FROM THE PERSON WHO STARTED THIS RUN/);
+ assert.match(text,/never widens what this run may do/);
+ assert.match(text,/- Leave the docs job, it is broken on main\.\n- Fix lint first\.\n  Then the test\.\n$/);
+ assert.deepEqual(run.notes.map(n=>[n.state,n.sentAt]),[['sent','t3'],['sent','t3']]);
+ assert.equal(takeNotes(run),'','a note is read once');assert.deepEqual(pendingNotes(run),[]);
+ addNote(run,'One more.',{id:'c'});assert.match(takeNotes(run),/^\nNOTE FROM .* It comes from them/);
+ assert.match(steerResume(true),/stopped your last turn.*check the state of your work/i);
+ assert.doesNotMatch(steerResume(false),/stopped/);
+});
+
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+test('the server attaches notes to the next turn, resumes for one, and can interrupt a turn for it',()=>{
+ assert.match(server,/const notes=takeNotes\(run\);\n\s+if\(notes\)\{if\(worker\.agent==='cursor'\)c\.args\[c\.args\.length-1\]\+=notes;else c\.input\+=notes;/,'every turn carries the waiting notes');
+ assert.match(server,/const code=await turn\(c,label\);\n\s+if\(run\.status!=='stopped'&&!shuttingDown&&run\.threadId&&\(run\.steerCut\|\|code===0&&pendingNotes\(run\)\.length\)\)\{/,'a finished or interrupted turn resumes for a note');
+ assert.match(server,/prompt:steerResume\(cut\)\}\);\n\s+label=`Resumed \$\{worker\.label\} in the same conversation with your note`;n--;continue;/,'and does not use up a model-error retry');
+ assert.match(server,/const why=steerBlock\(run,processes\.has\(run\.id\)\);if\(why\)return json\(res,409,\{error:why\}\);/);
+ assert.match(server,/if\(cut\)\{run\.steerCut=true;try\{child\.kill\('SIGTERM'\);\}catch\{\}\}/);
+ assert.match(server,/const nap=async ms=>\{for\(let t=0;t<ms&&!stopped\(\)&&!pendingNotes\(run\)\.length;/,'a note wakes a waiting Goal');
+ assert.match(server,/t<GOAL_POLL_MS&&run\.status!=='stopped'&&!shuttingDown&&!pendingNotes\(run\)\.length;/,'and the wait before the first round');
+});
+
+test('the turn loop resumes the same conversation for a note, after a finished turn or an interrupted one',async()=>{
+ const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
+ const {agentResumeCommand}=await import('../lib/agent-runtime.js');const {transientAgentError}=await import('../lib/agent-runtime.js');
+ for(const agent of ['codex','cursor']){
+  const run={threadId:'sess-1',status:'running',notes:[]},calls=[],labels=[];
+  const turn=async(c,label)=>{calls.push(c);labels.push(label);
+   if(calls.length===1){addNote(run,'Fix lint first.',{id:'a'});return 0;}
+   if(calls.length===2){takeNotes(run);addNote(run,'Now stop.',{id:'b',now:true});run.steerCut=true;run.error='killed';return null;}
+   takeNotes(run);return 0;};
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume);
+  assert.equal(await once({args:['first'],input:'initial'},'start'),0);
+  assert.equal(calls.length,3,`${agent}: the first turn, one for the note after it, one for the interrupting note`);
+  const prompt=c=>agent==='cursor'?c.args.at(-1):c.input;
+  assert.equal(prompt(calls[1]),steerResume(false));assert.equal(prompt(calls[2]),steerResume(true));
+  assert.ok(calls.slice(1).every(c=>agent==='cursor'?c.args.includes('--resume')&&c.args.includes('sess-1'):c.args.includes('resume')&&c.args.includes('sess-1')),'the same conversation');
+  assert.deepEqual(labels.slice(1),[`Resumed ${agent} in the same conversation with your note`,`Resumed ${agent} in the same conversation with your note`]);
+  assert.equal(run.error,undefined,'an interrupted turn is not an error');assert.equal(run.steerCut,false);
+ }
+ const stopped={threadId:'s',status:'stopped',notes:[{id:'x',state:'waiting'}]};let n=0;
+ const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume',body+'return once;')(
+  async()=>{n++;return 0;},stopped,false,()=>false,[1],()=>{},{agent:'codex',label:'Codex'},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume);
+ await once({args:[],input:''},'x');assert.equal(n,1,'a stopped run does not resume for a note');
+});
+
+test('a note turns a waiting or finishing Goal into a round that acts on it, not a merged or closed one',()=>{
+ const i=server.indexOf('  {const notes=pendingNotes(run);'),src=server.slice(i,server.indexOf('\n',i));
+ const decide=(d,run)=>new Function('pendingNotes','run','d',`${src}\nreturn d;`)(pendingNotes,run,d);
+ const run={threadId:'t',notes:[{id:'n1',state:'waiting'}]};
+ for(const d of [{wait:true,reason:'CI running'},{stop:'rfr',reason:'ready'},{rerun:[{id:1}]}])
+  assert.deepEqual(decide(d,run),{signature:'note n1',message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'});
+ for(const d of [{stop:'merged'},{stop:'closed'},{promote:true}])assert.equal(decide(d,run),d);
+ assert.deepEqual(decide({wait:true},{...run,threadId:''}),{wait:true},'a Goal with no conversation yet keeps the note for its first turn');
+ assert.deepEqual(decide({wait:true},{threadId:'t',notes:[{id:'n1',state:'sent'}]}),{wait:true});
+});
+
+test('the note box sits under the live log of a run that can take one',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const i=app.indexOf('\nfunction steerBox(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
+ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+ const {steerBox}=new Function('esc','relative','steerDrafts',src+'return {steerBox};')(esc,()=>'1m ago',new Map([['r1','half written']]));
+ assert.equal(steerBox({id:'r1',status:'completed'}),'');assert.equal(steerBox({id:'r1',status:'running',readOnly:true}),'');
+ const box=steerBox({id:'r1',status:'running',notes:[{text:'Fix <lint>',state:'sent',sentAt:'x'},{text:'Then docs',state:'waiting'}]});
+ assert.match(box,/>half written<\/textarea>/,'a draft survives a re-render');
+ assert.match(box,/data-do="steerSend" data-run="r1">Send with the next turn/);assert.match(box,/data-now="1"[^>]*>Interrupt and send now/);
+ assert.match(box,/<li class="is-sent"><span>Fix &lt;lint><\/span><small>read by the agent 1m ago<\/small>/);assert.match(box,/<li class="is-waiting"><span>Then docs<\/span><small>waiting for the next turn/);
+ assert.match(app,/<\/div>\$\{steerBox\(run\)\}<\/section>`;/);
+ assert.match(app,/if\(e\.target\.dataset\?\.steer\)\{steerDrafts\.set\(e\.target\.dataset\.steer,e\.target\.value\);return;\}/);
+});

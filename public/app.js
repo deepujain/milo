@@ -1605,9 +1605,19 @@ function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
  const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
  return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?`${esc(step.label)} log`:'Log'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
-  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${agentHeader(run)}${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
+  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${agentHeader(run)}${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div>${steerBox(run)}</section>`;
 }
-function blockCallout(run){
+/* A note to the running agent: it goes with the agent's next turn, or now, by stopping the current turn and resuming
+   the same conversation with it. Read-only runs cannot resume, so they have no box. */
+const steerDrafts=new Map();
+function steerBox(run){
+ if(run.status!=='running'||run.readOnly||run.kind==='review')return '';
+ const id=`steer-${run.id}`,notes=run.notes||[];
+ return `<div class="steer"><label class="field-label" for="${esc(id)}">Note to the agent <small>it reads the note at its next turn · a note never widens what the run may do</small></label>
+  <textarea class="field" id="${esc(id)}" data-steer="${esc(run.id)}" rows="2" maxlength="2000" placeholder="For example: the docs job is broken on main too, leave it and fix the lint failure first">${esc(steerDrafts.get(run.id)||'')}</textarea>
+  <div class="steer-actions"><button type="button" class="button" data-do="steerSend" data-run="${esc(run.id)}">Send with the next turn</button><button type="button" class="button ghost" data-do="steerSend" data-run="${esc(run.id)}" data-now="1" title="Stops the agent's current turn and resumes the same conversation with your note">Interrupt and send now</button></div>
+  ${notes.length?`<ul class="steer-notes">${notes.map(n=>`<li class="is-${esc(n.state)}"><span>${esc(n.text)}</span><small>${n.state==='sent'?`read by the agent ${esc(relative(n.sentAt))}`:'waiting for the next turn'}</small></li>`).join('')}</ul>`:''}</div>`;
+}function blockCallout(run){
  const b=runBlock(run);if(!b)return '';
  return `<div class="callout topaz run-blocked" role="status">${icon('alert')}<div><strong>${b.access?'GitHub access needed':'Blocked · nothing pushed'}</strong><p>${esc(b.reason||'The agent reported every selected PR as blocked.')}</p>${b.access?'<p>The agent stopped instead of switching access methods. Authorize the NVIDIA organization’s single sign-on for the GitHub connection the agent used (Codex’s GitHub connector, or Configure SSO on your gh token), then retry.</p>':''}</div></div>`;
 }
@@ -6916,6 +6926,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}
+  try{const r=await api(`/api/runs/${encodeURIComponent(id)}/note`,{text,now:Boolean(t.dataset.now)});steerDrafts.delete(id);toast(r.cut?'Stopping the current turn to send your note.':'Your note goes to the agent with its next turn.');await load();}catch(e){toast(e.message,'error');}render();},
  memoryForget:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{remove:[t.dataset.id]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  memoryDismiss:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{removeProposals:[Number(t.dataset.i)]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  memoryTidy:async()=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}/tidy`,{});toast('Tidying project memory with a read-only agent turn.');await load();}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
@@ -7195,6 +7207,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.dataset?.reviewEdit!==undefined){reviewEdits.set(e.target.id,e.target.value);return;}
+ if(e.target.dataset?.steer){steerDrafts.set(e.target.dataset.steer,e.target.value);return;}
  const key=e.target.dataset?.input;if(!key)return;
  ui[key]=e.target.value;
  if(key==='prQuery')ui.prLimit=30;

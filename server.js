@@ -30,6 +30,7 @@ import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/wor
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine} from './lib/budget.js';
+import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
 import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
@@ -1028,6 +1029,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const once=async(c,label)=>{
     for(let n=0;;n++){
      const code=await turn(c,label);
+     if(run.status!=='stopped'&&!shuttingDown&&run.threadId&&(run.steerCut||code===0&&pendingNotes(run).length)){
+      const cut=Boolean(run.steerCut);run.steerCut=false;run.error=undefined;run.diagnostics='';
+      c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
+      label=`Resumed ${worker.label} in the same conversation with your note`;n--;continue;
+     }
      const why=String(run.error||run.diagnostics||'');
      if(code===0||run.screenEnough||run.status==='stopped'||shuttingDown||!transientAgentError(why)||n>=AGENT_RETRY_MINUTES.length)return code;
      const mins=AGENT_RETRY_MINUTES[n];
@@ -1047,6 +1053,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(worker.agent==='cursor')c.args[c.args.length-1]=c.args.at(-1).replace(duplicate,'Apply the attached stage guidance.');else c.input=c.input.replace(duplicate,'Apply the attached stage guidance.');
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
+    const notes=takeNotes(run);
+    if(notes){if(worker.agent==='cursor')c.args[c.args.length-1]+=notes;else c.input+=notes;appendRunLog(dataDir,run.id,'prompt',notes);addProgress(run,run.progress?.at(-1)?.stage||'review','Your note goes to the agent with this turn.');store.save();broadcast();}
    const compute=(await loadFactory(root,spec.scope?.length===1?spec.scope[0].id:'')).config.compute||{};
    // The PR's own worktree, once the first turn has made it; until then the turn runs here.
    const remote=remoteFor(run,spec,worker,placed.map(x=>x.path).find(p=>existsSync(join(p,'.git'))),compute);
@@ -1255,7 +1263,7 @@ async function goalWaitFirst(run,spec){
   run.goal={round:1,max:GOAL_MAX_ROUNDS,state:'waiting',rounds:[],waitingFor:reason};run.phase=reason;
   if(!said){said=true;addProgress(run,'checks',`${reason}, and nothing has failed, so the agent starts once they finish. Until then Warp Speed checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
   store.save();broadcast();
-  for(let t=0;t<GOAL_POLL_MS&&run.status!=='stopped'&&!shuttingDown;t+=5000)await new Promise(r=>setTimeout(r,5000));
+  for(let t=0;t<GOAL_POLL_MS&&run.status!=='stopped'&&!shuttingDown&&!pendingNotes(run).length;t+=5000)await new Promise(r=>setTimeout(r,5000));
  }
 }
 /* An agent that reports its fix as kept locally while every worktree on the PR branch sits on the pushed head with no
@@ -1527,7 +1535,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const cap=run.goal.max||GOAL_MAX_ROUNDS;
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
- const nap=async ms=>{for(let t=0;t<ms&&!stopped();t+=5000)await new Promise(r=>setTimeout(r,5000));};
+ const nap=async ms=>{for(let t=0;t<ms&&!stopped()&&!pendingNotes(run).length;t+=5000)await new Promise(r=>setTimeout(r,5000));};
  // A Goal that reached a spending limit stops between rounds, or right after the turn that reached it.
  const spent=async()=>{const over=run.spendStop||await spendingLimit(run);if(!over)return false;
   run.goal.state='done';run.goal.end={kind:'spend',reason:over.text,head:pr.headRefOid};delete run.error;finalizeGoalReport(run,pr);
@@ -1571,6 +1579,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
   if(d.verdict)run.goal.settled=true;
+  // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
+  {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
   if(promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
@@ -2321,6 +2331,16 @@ const server = http.createServer(async(req,res)=>{
     }
     const enough=/^\/api\/runs\/([\w-]+)\/enough$/.exec(url.pathname);
     if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
+    const noteRoute=/^\/api\/runs\/([\w-]+)\/note$/.exec(url.pathname);
+    if(noteRoute&&req.method==='POST'){
+      const run=store.state.runs.find(r=>r.id===noteRoute[1]);if(!run)return json(res,404,{error:'Unknown run.'});
+      const why=steerBlock(run,processes.has(run.id));if(why)return json(res,409,{error:why});
+      const data=await body(req),note=addNote(run,data.text,{now:data.now,id:crypto.randomUUID().slice(0,8)}),child=processes.get(run.id);
+      const cut=Boolean(note.now&&child&&run.threadId);
+      addProgress(run,run.progress?.at(-1)?.stage||'review',`Note from you: ${note.text}${cut?' (stopping the current turn to send it now)':child?' (sent with the next turn)':''}`);
+      if(cut){run.steerCut=true;try{child.kill('SIGTERM');}catch{}}
+      store.save();broadcast();return json(res,200,{note,cut});
+    }
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});

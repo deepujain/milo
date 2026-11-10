@@ -3036,6 +3036,13 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .agent-header dd{margin:2px 0 0;color:var(--ink);overflow-wrap:anywhere}
 .status-pin{--c:var(--sapphire);position:sticky;top:0;z-index:1;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--c) 6%,var(--surface));font-size:12.5px}
 .status-pin.is-blocked{--c:var(--topaz)}
+.steer{display:grid;gap:6px;margin-top:10px}
+.steer textarea{resize:vertical;min-height:52px}
+.steer-actions{display:flex;flex-wrap:wrap;gap:8px}
+.steer-notes{display:grid;gap:4px;margin:4px 0 0;padding:0;list-style:none;font-size:12.5px}
+.steer-notes li{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.steer-notes li.is-waiting{border-style:dashed}
+.steer-notes small{flex:none;color:var(--muted)}
 .status-pin header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:2px}
 .status-pin header small{color:var(--muted);font-size:11px}
 .status-pin p{margin:2px 0 0;color:var(--ink)}
