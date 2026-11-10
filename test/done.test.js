@@ -107,3 +107,27 @@ test('a second miss with two tries stops the Goal as not done',async()=>{
  assert.match(server,/if\(DONE_STOPS\.includes\(d\.stop\)\)\{const g=await gradeDone\(/,'the grade runs before the stop is recorded');
  assert.ok(server.indexOf('if(DONE_STOPS.includes(d.stop))')<server.indexOf("run.goal.state='done';run.goal.end={kind:d.stop"));
 });
+
+test('the Definition of done card lists every criterion from the start and marks each by the latest grade',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),i=app.indexOf('\nfunction doneCard(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
+ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'),plural=(n,w,many=w+'s')=>`${n} ${n===1?w:many}`;
+ const {doneCard}=new Function('esc','plural','relative',src+'return {doneCard};')(esc,plural,()=>'2 min ago');
+ assert.equal(doneCard({goal:{rounds:[]}}),'','no rubric, no card');
+ const fresh=doneCard({goal:{done:{rubric,tries:2}}});
+ assert.match(fresh,/Definition of done · not checked yet/);assert.match(fresh,/Checked when the agent says the PR is ready\./);
+ assert.equal((fresh.match(/class="is-wait"/g)||[]).length,3,'every criterion shows before the first grade');
+ const miss={head,at:'x',met:false,fix:'Answer the open thread on server.js.',criteria:[{criterion:rubric[0],met:true,evidence:'All 14 checks pass.'},{criterion:rubric[1],met:false,evidence:'One thread is open.'},{criterion:rubric[2],met:true,evidence:'No skips.'}]};
+ const graded=doneCard({goal:{done:{rubric,tries:2},grades:[miss]}});
+ assert.match(graded,/Definition of done · 2 of 3 met/);assert.match(graded,/Checked c0ffee1 2 min ago · 1 miss of 2 allowed/);
+ assert.match(graded,/class="is-met"><span class="done-mark" aria-label="Met">✓[\s\S]*All 14 checks pass\./);assert.match(graded,/class="is-miss"><span class="done-mark" aria-label="Not met">✗[\s\S]*One thread is open\./);
+ assert.match(graded,/<b>To fix<\/b> Answer the open thread on server\.js\./);
+ const checking=doneCard({goal:{done:{rubric,tries:2,grading:true},grades:[miss]}});
+ assert.match(checking,/· checking now/);assert.doesNotMatch(checking,/To fix|One thread is open/,'old marks are not shown as current while it checks');
+ const passed=doneCard({goal:{grades:[miss,{...miss,met:true,criteria:miss.criteria.map(c=>({...c,met:true}))}]}});
+ assert.match(passed,/class="done-card is-met"[\s\S]*3 of 3 met · |3 of 3 met/);assert.match(passed,/1 miss of 3 allowed/,'an older run without the rubric saved still shows its grades');
+ assert.equal(doneCard({goal:{done:{rubric,tries:2},grades:[miss]}},{compact:true}),'<small class="status-pin-line done-line">Definition of done: 2 of 3 met</small>');
+ assert.match(app,/\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}/);assert.match(app,/\$\{statusPin\(run,\{compact:true\}\)\}\$\{doneCard\(run,\{compact:true\}\)\}/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(rubric\.length\)run\.goal\.done=\{rubric,tries:factory\.done\.tries\|\|DONE_TRIES\};else delete run\.goal\.done;/,'the rubric is on the Goal from its first round');
+ assert.match(server,/run\.goal\.done=\{rubric,tries:factory\.done\.tries\|\|DONE_TRIES,grading:true\};[\s\S]{0,700}finally\{release\(\);delete run\.goal\.done\.grading;\}/);
+});

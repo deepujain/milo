@@ -1339,7 +1339,7 @@ function prRowProgress(pr){
   if(!launch)return '<span class="muted">No runs yet</span>';
   const [label,tone]=launch.status==='running'?['Running','purple']:runState(launch);
   return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Research tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
- if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>${statusPin(run,{compact:true})}`;
+ if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>${statusPin(run,{compact:true})}${doneCard(run,{compact:true})}`;
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
@@ -1592,7 +1592,7 @@ function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
  const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
- return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${statusPin(run)}`;
+ return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${statusPin(run)}${doneCard(run)}`;
 }
 // The agent's latest status line: where it is, what is done, what comes next and about how many rounds are left.
 function statusPin(run,{compact=false}={}){
@@ -1600,6 +1600,19 @@ function statusPin(run,{compact=false}={}){
  if(compact)return `<small class="status-pin-line" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`].filter(Boolean).join('\n'))}">${esc(s.blocked?`Blocked: ${s.blocked}`:s.next?`Next: ${s.next}`:`Done: ${s.done}`)}</small>`;
  const left=s.roundsLeft==null?'':s.roundsLeft?`about ${plural(s.roundsLeft,'round')} left`:'no rounds left';
  return `<div class="status-pin${s.blocked?' is-blocked':''}" role="status"><header><strong>${esc(STAGE_STATUS[s.station]||s.station||'Status')}</strong><small>${esc([left,run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`].filter(Boolean).join(' · '))}</small></header>${[['Done',s.done],['Next',s.next],['Blocked',s.blocked]].filter(([,v])=>v).map(([k,v])=>`<p><b>${k}</b> ${esc(v)}</p>`).join('')}</div>`;
+}
+/* The definition of done as the Goal sees it: every criterion from the start, each marked by the latest grade. The
+   grader runs only when the agent says the PR is ready, so the marks change then, not every round. */
+function doneCard(run,{compact=false}={}){
+ const d=run.goal?.done,grades=run.goal?.grades||[],last=grades.at(-1),rubric=d?.rubric||last?.criteria.map(c=>c.criterion)||[];
+ if(!rubric.length)return '';
+ const met=last?last.criteria.filter(c=>c.met).length:0,misses=grades.filter(g=>!g.met).length,tries=d?.tries||3;
+ const summary=d?.grading?'checking now':last?`${met} of ${rubric.length} met`:'not checked yet';
+ if(compact)return `<small class="status-pin-line done-line${last?.met?' is-met':''}">Definition of done: ${esc(summary)}</small>`;
+ const when=d?.grading?'A separate read-only agent is checking the PR now.':last?`Checked ${esc(String(last.head||'').slice(0,7))} ${esc(relative(last.at))} · ${plural(misses,'miss','misses')} of ${tries} allowed`:'Checked when the agent says the PR is ready.';
+ const rows=rubric.map((text,i)=>{const c=last?.criteria[i],state=d?.grading||!c?'wait':c.met?'met':'miss';
+  return `<li class="is-${state}"><span class="done-mark" aria-label="${state==='met'?'Met':state==='miss'?'Not met':'Not checked yet'}">${state==='met'?'✓':state==='miss'?'✗':'○'}</span><span><strong>${esc(text)}</strong>${c?.evidence&&!d?.grading?`<small>${esc(c.evidence)}</small>`:''}</span></li>`;}).join('');
+ return `<section class="done-card${last?.met&&!d?.grading?' is-met':''}" aria-label="Definition of done"><header><strong>Definition of done · ${esc(summary)}</strong><small>${when}</small></header><ol>${rows}</ol>${last&&!last.met&&last.fix&&!d?.grading?`<p><b>To fix</b> ${esc(last.fix)}</p>`:''}</section>`;
 }
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);

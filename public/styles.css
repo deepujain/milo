@@ -3066,4 +3066,18 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .status-pin header small{color:var(--muted);font-size:11px}
 .status-pin p{margin:2px 0 0;color:var(--ink)}
 .status-pin p b{display:inline-block;min-width:56px;color:var(--muted);font-weight:600}
+.done-card{--c:var(--amethyst);margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--c) 5%,var(--surface));font-size:12px}
+.done-card.is-met{--c:var(--emerald)}
+.done-card header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:4px}
+.done-card header small{color:var(--muted);font-size:11px}
+.done-card ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.done-card li{display:grid;grid-template-columns:18px 1fr;gap:6px;align-items:start}
+.done-card li small{display:block;color:var(--muted)}
+.done-card li strong{font-weight:500}
+.done-mark{font-weight:700;text-align:center;color:var(--muted)}
+.done-card .is-met .done-mark{color:var(--emerald)}
+.done-card .is-miss .done-mark{color:var(--ruby)}
+.done-card p{margin:6px 0 0}
+.done-card p b{margin-right:6px;color:var(--muted);font-weight:600}
+.done-line.is-met{color:var(--emerald)}
 .status-pin-line{display:block;max-width:42ch;overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap}

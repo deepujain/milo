@@ -1400,10 +1400,11 @@ async function gradeDone({run,pr,factory,worker,dir,stopped}){
  const grades=run.goal.grades||=[];
  if(grades.some(g=>g.head===pr.headRefOid&&g.met))return null;
  const release=await agentSlot(run,stopped);if(!release)return null;
+ run.goal.done={rubric,tries:factory.done.tries||DONE_TRIES,grading:true};
  run.phase='Grading against the definition of done';addProgress(run,'delivery',`Checking ${String(pr.headRefOid).slice(0,7)} against the definition of done (${rubric.length} criteria) with a separate read-only ${worker.label} turn.`);store.save();broadcast();
  let text;try{
   const evidence=await gradeEvidence({gh,repo:pr.repo,number:pr.number,threads:()=>reviewThreads(gh,pr.repo,pr.number)}).catch(()=>null);
-  text=await readOnlyTurn({run,worker,dir,stopped,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head:pr.headRefOid,base:pr.baseRefName||'main',rubric,evidence})});}finally{release();}
+  text=await readOnlyTurn({run,worker,dir,stopped,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head:pr.headRefOid,base:pr.baseRefName||'main',rubric,evidence})});}finally{release();delete run.goal.done.grading;}
  if(stopped())return null;
  const grade=parseGrade(text,rubric),used=grades.filter(g=>!g.met).length,d=gradeDecision({grade,head:pr.headRefOid,used,tries:factory.done.tries||DONE_TRIES});
  grades.push({head:pr.headRefOid,at:new Date().toISOString(),met:Boolean(grade?.met),criteria:grade?.criteria||[],fix:grade?.fix||''});
@@ -1548,6 +1549,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const me=await githubIdentity().catch(()=>'');
  const factory=(await loadFactory(root,prProject(pr)?.id||'')).config;
  run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:roundsMax(factory,GOAL_MAX_ROUNDS),state:'working',rounds:[]};run.goalStage='rounds';
+ {const rubric=doneRubric(factory);if(rubric.length)run.goal.done={rubric,tries:factory.done.tries||DONE_TRIES};else delete run.goal.done;}
  const cap=run.goal.max||GOAL_MAX_ROUNDS;
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
