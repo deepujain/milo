@@ -654,7 +654,8 @@ const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.WARPSPEED
 store.state.settings.worktreeRoot||=worktreeBase();
 function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':'',effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};}
 configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
-const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked?`Your Cursor team admin has Run Everything turned off, so Cursor edits and runs commands in its sandbox${fullAccess?' (full access needs Run Everything)':''}, and Warp Speed pushes its commits.`:'';
+// Only a run that asked for full access is told it did not get it.
+const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&fullAccess&&store.state.settings.cursorWriteBlocked?'Full access is off for Cursor on your team, so this run uses Cursor\'s sandbox.':'';
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
@@ -700,7 +701,6 @@ async function startRun(pr, action) {
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null); store.state.runs.unshift(run); store.save();
-  if(sandboxNote(worker,action!=='fix'))event('agent',sandboxNote(worker,action!=='fix'),pr.id);
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
   (async()=>{
     let timer;

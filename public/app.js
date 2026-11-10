@@ -1429,7 +1429,7 @@ function actionDialog(action,prefs={}){
  const p=project();if(!p)return;
  const all=projectPRs(p),selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const meta=ACTIONS[action],writes=!meta.readOnly,chain=action==='chain',canLand=['autopilot','chain'].includes(action);
- const why=actionAvailability(action,selected,p),blocked=writes&&cursorWriteBlocked();
+ const why=actionAvailability(action,selected,p);
  const defaultOn=['repair','goal','autopilot','evidence'].includes(action);
  prefs={...prefs,publish:prefs.publish??defaultOn,fullAccess:prefs.fullAccess??defaultOn};
  openModal(`<form id="action-form" data-action="${action}" class="dialog-form">
@@ -1453,7 +1453,6 @@ function actionDialog(action,prefs={}){
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Warp Speed finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
   ${agentLine()}
-  ${blocked?`<p class="agent-blocked">${icon('shield')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span></p>`:''}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy(undefined,selected.map(pr=>pr.id))?'disabled':''}>${icon('play')}${isBusy(undefined,selected.map(pr=>pr.id))?'Agent busy on this work':`Run ${meta.label}`}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
@@ -6411,8 +6410,6 @@ function journeyMount(){
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
 const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
 const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
-const cursorWriteBlocked=()=>selectedAgent()==='cursor'&&Boolean(state.settings?.cursorWriteBlocked);
-const CURSOR_BLOCKED_NOTE='Cursor runs in its sandbox because your team admin has turned off Run Everything. Warp Speed pushes its commits. Full access runs need Codex.';
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
@@ -6480,7 +6477,6 @@ function agentCard(id,c){
   </button>
   ${on?agentModelRow(id,c):''}
   ${on&&c&&!c.connected?`<p class="error-text agent-warning">${name} is not ready. Runs will fail until it is connected.</p>`:''}
-  ${id==='cursor'&&state.settings?.cursorWriteBlocked?`<p class="agent-blocked">${icon('shield')}<span>${esc(CURSOR_BLOCKED_NOTE)}</span><small>${state.settings.cursorWriteChecked?`Cursor said so ${relative(state.settings.cursorWriteChecked)}.`:`Seen in a run ${relative(state.settings.cursorWriteBlocked)}.`}</small><button type="button" class="link-button" data-do="cursorRecheck" ${ui.cursorChecking?'disabled':''} title="Asks Cursor for one unattended reply in an empty folder">${ui.cursorChecking?'Asking Cursor…':'Ask Cursor again'}</button></p>`:''}
   ${agentSetupSteps(id,c)}
  </div>`;
 }
@@ -7094,10 +7090,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    toast(r.failed.length?`Deleted ${plural(r.removed.length,'worktree')} (${sizeText(r.freed)}). ${plural(r.failed.length,'worktree')} could not be deleted: ${r.failed[0].error}`:`Deleted ${plural(r.removed.length,'worktree')} and freed ${sizeText(r.freed)}.`,r.failed.length?'error':'');}
   catch(e){ui.cleanup={...c,busy:null,confirming:false};toast(e.message,'error');}
   render();},
- cursorRecheck:async()=>{ui.cursorChecking=true;render();
-  try{const r=await api('/api/cursor-recheck',{});state.settings=r.settings;toast(r.blocked?'Cursor still refuses unattended runs: your team admin has Run Everything turned off.':r.blocked===false?'Cursor allows unattended runs again, so it can repair and push.':`Cursor could not be checked: ${r.message}`,r.blocked===false?'':'error');}
-  catch(e){toast(e.message,'error');}
-  ui.cursorChecking=false;render();},
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
