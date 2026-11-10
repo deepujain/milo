@@ -6574,7 +6574,7 @@ function settingsPage(){
    <div class="agent-list" role="radiogroup" aria-label="Agent Warp Speed runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
    ${row('Agents at once','Up to 20. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
-   ${row('Keys for testing runs','Where testing runs read NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY. Other runs never get them.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
+   ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
   <section class="panel" id="settings-code"><header class="panel-head"><h3>Where your code lives</h3></header>
    <form id="settings-form" class="settings-form">

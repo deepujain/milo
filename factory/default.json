@@ -10,5 +10,6 @@
  },
  "improve": {"afterLand": true, "weekly": true},
  "memory": {"use": true, "weekly": true},
+ "secrets": {"real": false},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}, {"name": "xhigh", "effort": "xhigh"}]}
 }

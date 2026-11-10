@@ -49,6 +49,7 @@ needed.
 | `memory.weekly` | Once a week, from eight facts, a read-only run merges duplicate facts, drops stale ones and proposes guidance for facts that came back on three runs or more. Memory changes only from its fenced answer; a failed pass is tried again a day later. Proposals wait on the Performance page and are applied with Self-apply. |
 | `budget.run` | Spending limit for one run: `usd` (estimated at `prices`), `tokens` (as the agent reports them), or both. Usage is counted when each agent turn ends, for Codex and Cursor alike, and the turn that crosses the limit is stopped. A Goal stops with "Stopped at the spending limit". |
 | `budget.day` | The same limits for everything run on the project since midnight. Once reached, Warp Speed starts no more runs on the project that day and running Goals stop before their next round. |
+| `secrets.real` | Off by default: a testing run gets a placeholder for each inference key, and Warp Speed's local proxy puts the real key back only on requests to `integrate.api.nvidia.com` and `inference-api.nvidia.com`. Set it to `true` for a project whose tests need the key itself, such as a tool that calls NVIDIA from its own container; the key's value is then scrubbed from the run's output, log and report. |
 | `done.tries` | Failed grades a Goal may have, 1 to 5, default 3. After the last one the Goal stops with "the definition of done is not met" instead of ready for review. |
 
 ## Scorers

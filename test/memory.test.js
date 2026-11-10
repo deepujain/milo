@@ -134,7 +134,7 @@ test('the tidy is a read-only run of its own that changes memory only from its a
 
 test('every run prompt carries the memory; archive saves it; the ten-minute check starts the weekly pass',()=>{
  assert.match(server,/End with a concise Markdown report\.\$\{await memoryText\(\[prProject\(pr\)\?\.id\]\)\}/);
- assert.match(server,/prompt\+=await memoryText\(spec\.scope\.map\(p=>p\.id\)\)\+STATUS_NOTE;/);
+ assert.match(server,/prompt\+=await memoryText\(spec\.scope\.map\(p=>p\.id\)\)\+STATUS_NOTE\+keysNote;/);
  assert.match(server,/if\(await rememberRun\(run\)\.catch\(\(\)=>false\)\)store\.save\(\);/);
  assert.match(server,/cfg\.memory\?\.weekly!==false&&!memoryTidying\.size&&memoryDue\(await readMemory\(memoryFile\(dataDir,project\.id\)\),now\)\)\n\s+try\{if\(await tidyMemory\(project\)\)return;\}/);
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');

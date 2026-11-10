@@ -211,9 +211,10 @@ test('inference keys come from the Keychain only for a testing run and never lea
  const args=githubAgentArgs(false).join(' ');for(const k of TEST_SECRETS)assert.ok(args.includes(`"${k}"`),k);
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const secrets=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\};\n\s*const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
+ assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
+ assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,900}const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
- assert.match(rt,/for\(const k of TEST_SECRETS\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
+ assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
 });
 
 test('where there is no Keychain, or Settings says so, testing keys come from the environment Warp Speed started with',async()=>{
