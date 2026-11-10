@@ -30,6 +30,7 @@ import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/wor
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine} from './lib/budget.js';
+import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
 import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
@@ -839,6 +840,14 @@ async function closeUnanswered(data){
  store.save();broadcast();
  return {closed,skipped};
 }
+/* The queue's combined report is worked out again whenever one of its PRs moves on, and once every PR has ended the
+   batch says so in one event. */
+async function noteQueueReport(){
+ const q=store.state.prQueue;if(!q?.items?.length)return;
+ const {config}=await loadFactory(root,'');q.report=fanoutReport(q,store.state.runs,{prices:config.prices});
+ if(q.report?.done&&!q.reportedAt){q.reportedAt=new Date().toISOString();event('agent',`PR batch finished. ${q.report.summary}`);}
+ store.save();broadcast();
+}
 let prQueueDrain=null;
 function drainPRQueue(){
  const queue=store.state.prQueue;
@@ -846,7 +855,7 @@ function drainPRQueue(){
  prQueueDrain=drainQueue(queue,{
   start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true}),
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
-  full:()=>processes.size>=maxAgents(),save:()=>{store.save();broadcast();},
+  full:()=>processes.size>=maxAgents(),save:()=>{store.save();broadcast();void noteQueueReport().catch(()=>{});},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,
  }).catch(e=>console.error('PR queue stopped:',e.message)).finally(()=>{prQueueDrain=null;if(store.state.prQueue!==queue)drainPRQueue();});
 }
@@ -2056,8 +2065,12 @@ const server = http.createServer(async(req,res)=>{
      return json(res,202,store.state.prQueue);
     }
     if(url.pathname==='/api/pr-queue/stop'&&req.method==='POST'){
-     const n=stopQueue(store.state.prQueue);if(n){store.save();broadcast();}
+     const n=stopQueue(store.state.prQueue);if(n){store.save();broadcast();await noteQueueReport().catch(()=>{});}
      return json(res,200,{stopped:n});
+    }
+    if(url.pathname==='/api/pr-queue/report.txt'&&req.method==='GET'){
+     await noteQueueReport().catch(()=>{});const r=store.state.prQueue?.report;if(!r)return json(res,404,{error:'No PR batch has run yet.'});
+     res.writeHead(200,{'content-type':'text/plain; charset=utf-8','content-disposition':`attachment; filename="warpspeed-batch-${String(r.startedAt||'').slice(0,10)||'report'}.txt"`});return res.end(fanoutText(r));
     }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
@@ -2384,6 +2397,7 @@ async function backfillRepairSizes(){
   if(changed){store.save();broadcast();}
 }
 function archive(run){
+ if(store.state.prQueue?.items?.some(i=>i.runId===run.id))void noteQueueReport().catch(()=>{});
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(await rememberRun(run).catch(()=>false))store.save();
   if(run.agentStartedAt&&run.spend?.v!==2){const rec=await spendRecord(run);run.spend=rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};store.save();}

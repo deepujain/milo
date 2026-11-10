@@ -2920,8 +2920,16 @@ function missedRow(i){
  const why=/^Bootstrap each PR repository first\.?$/.test(i.reason||'')?'Warp Speed did not match this PR to its project. Fixed; run it again.':i.reason||'It did not start.';
  return `<li><strong>${esc(projectNameByRepo(i.repo)||i.repo||'')} #${i.number}</strong> <span>${esc(what)}: ${esc(why)}</span> ${action}</li>`;
 }
+// The batch's combined report once every PR in it has ended: one line for all, then each outcome with why.
+function batchReport(q){
+ const r=q.report,link=i=>i.prId&&state.prs.some(p=>p.id===i.prId)?`<button class="link-button" data-do="prDetail" data-id="${esc(i.prId)}">#${esc(i.number)}</button>`:`#${esc(i.number)}`;
+ const facts=[plural(r.rounds,'repair round'),r.usd!=null&&ui.factoryCosts?`about ${usd(r.usd)}`:'',r.endedAt?`finished ${relative(r.endedAt)}`:''].filter(Boolean).join(' · ');
+ return `<section class="batch-report panel" aria-label="PR batch report"><header class="row-between"><div><strong>${esc(r.summary)}</strong><small>${esc(facts)}</small></div><span class="toolbar"><a class="button ghost small" href="/api/pr-queue/report.txt" download>${icon('download')}Report .txt</a><button class="button ghost small" data-do="bulkDismiss">Dismiss</button></span></header>
+  <div class="batch-groups">${r.groups.map(g=>`<details class="batch-group is-${esc(g.tone)}"${['ready','merged','repaired','closed','asked'].includes(g.key)?'':' open'}><summary>${gemDot(g.tone)}<b>${g.items.length}</b> ${esc(g.label)}</summary><ul>${g.items.map(i=>`<li>${esc(projectNameByRepo(i.repo))} ${link(i)}${i.reason?` <span>${esc(i.reason)}</span>`:''}${i.rounds?` <small>${plural(i.rounds,'round')}</small>`:''}</li>`).join('')}</ul></details>`).join('')}</div></section>`;
+}
 function prQueueStrip(){
  const q=state.prQueue,items=q?.items||[],waiting=items.filter(i=>i.status==='queued');
+ if(q?.report?.done&&ui.queueSeen!==q.id&&items.some(i=>i.runId))return batchReport(q);
  const started=items.filter(i=>i.status==='started'&&state.runs.find(r=>r.id===i.runId)?.status==='running');
  const missed=items.filter(i=>['failed','skipped'].includes(i.status)),posted=items.filter(i=>i.status==='done'&&!i.runId);
  if(!waiting.length&&!started.length&&(!missed.length&&!posted.length||ui.queueSeen===q.id))return '';
@@ -2929,7 +2937,7 @@ function prQueueStrip(){
  const head=q.serial?`One agent in sequence${started.length?` · on ${list(started)}`:''}`:started.length?`${plural(started.length,'agent')} running`:'Queue';
  return `<div class="queue-strip panel" role="status">
   ${icon(busy?'cycle':'check',busy?'spin':'')}
-  <span><strong>${esc(head)}</strong>${waiting.length?` · ${waiting.length} ${q.serial?'next':'waiting for a free agent'}: ${esc(list(waiting))}`:''}${posted.length?` · commented on ${esc(list(posted))}`:''}${missed.length?` · <span class="error-text">${missed.length} not done</span>`:''}</span>
+  <span><strong>${esc(head)}</strong>${q.report&&!q.report.done&&items.length>1?` · ${esc(q.report.summary)}`:''}${waiting.length?` · ${waiting.length} ${q.serial?'next':'waiting for a free agent'}: ${esc(list(waiting))}`:''}${posted.length?` · commented on ${esc(list(posted))}`:''}${missed.length?` · <span class="error-text">${missed.length} not done</span>`:''}</span>
   <span class="toolbar-spacer"></span>
   ${missed.length?`<ul class="queue-missed">${missed.map(missedRow).join('')}</ul>`:''}
   ${waiting.length?`<button class="button ghost small" data-do="bulkStopQueue">${icon('stop')}Stop waiting</button>`:busy?'':`<button class="button ghost small" data-do="bulkDismiss">Dismiss</button>`}

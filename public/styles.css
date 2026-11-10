@@ -746,6 +746,14 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .bulk-fix{display:inline-flex;align-items:center;gap:8px}
 .bulk-fix small{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .queue-strip{display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:12px;font-size:13px;flex-wrap:wrap}
+.batch-report{display:grid;gap:10px;padding:12px 16px;margin-bottom:12px;font-size:13px}
+.batch-report>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.batch-report header small{display:block;margin-top:2px;color:var(--muted)}
+.batch-groups{display:grid;gap:6px}
+.batch-group summary{display:flex;align-items:center;gap:6px;cursor:pointer}
+.batch-group ul{display:grid;gap:4px;margin:6px 0 2px 20px;padding:0;list-style:none}
+.batch-group li span{color:var(--muted)}
+.batch-group li small{margin-left:6px;color:var(--muted)}
 .queue-missed{flex-basis:100%;list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
 .queue-missed li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .queue-missed li span{color:var(--muted)}
