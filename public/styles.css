@@ -2712,6 +2712,17 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .fx-queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin:0;padding:0;list-style:none}
 .fx-queue li{--c:var(--sapphire);display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--c) 5%,var(--surface))}
 .fx-queue li.is-library{--c:var(--amethyst)}
+.fx-schedules{display:grid;gap:8px;margin:0 0 14px;padding:0;list-style:none}
+.fx-schedules>li{padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.fx-schedules>li.is-paused{opacity:.65}
+.fx-schedules header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.fx-schedules header small{color:var(--muted)}
+.fx-schedules header .toolbar{margin-left:auto}
+.fx-sched-history{display:grid;gap:2px;margin:8px 0 0;padding:0;list-style:none;font-size:12px}
+.fx-sched-history li{display:flex;align-items:center;gap:8px}
+.fx-sched-history small{color:var(--muted)}
+.fx-sched-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.fx-sched-form>label,.fx-sched-form>div{display:grid;gap:4px;font-size:12px;color:var(--muted)}
 .fx-memory{display:grid;gap:6px;margin:0 0 12px;padding:0;list-style:none}
 .fx-memory li{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
 .fx-memory li span small{display:block;margin-top:2px;color:var(--muted)}

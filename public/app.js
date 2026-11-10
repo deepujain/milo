@@ -3393,6 +3393,22 @@ function fxMemory(mem,p,panel){
  const tidy=facts.length?`<p>${mem.tidying?'Tidying now…':`<button type="button" class="button ghost" data-do="memoryTidy">Tidy now</button> <small>A read-only agent turn merges duplicates and drops stale facts. It runs on its own once a week from 8 facts.</small>`}</p>`:'';
  return `${panel('memory')}${head}<div class="fx-compute">${list}${tidy}${proposals}</div></section>`;
 }
+// Scheduled runs for the project: what runs when, what each time did, and a pause switch.
+const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function fxSchedules(p,panel){
+ const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
+ const past=h=>{const run=h.runId&&state.runs.find(r=>r.id===h.runId),[label,tone]=run?run.status==='running'?['Running','purple']:runState(run):h.waiting?['Waiting for a free agent','amber']:['Did not start','red'];
+  return `<li title="${esc(h.error||'')}">${gemDot(tone)}<span>${esc(dayLabel(h.at))} ${esc(clock(h.at))}</span><small>${esc(label)}${h.now?' · run by hand':''}${h.error&&!run?` · ${esc(h.error.slice(0,120))}`:''}</small></li>`;};
+ const rows=mine.length?`<ul class="fx-schedules">${mine.map(s=>`<li class="${s.paused?'is-paused':''}"><header><strong>${esc(s.label)}${s.publish?' <small>may push</small>':''}</strong><span>${esc(s.when)}</span><small>${s.paused?'Paused':`Next ${esc(dayLabel(s.nextAt))} ${esc(clock(s.nextAt))}`}</small>
+   <span class="toolbar"><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="${s.paused?'resume':'pause'}">${s.paused?'Resume':'Pause'}</button><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="run">Run now</button><button type="button" class="link-button" data-do="schedAct" data-id="${esc(s.id)}" data-act="delete">${ui.schedConfirm===s.id?'Delete it and its history':'Delete'}</button></span></header>
+   ${s.history.length?`<ol class="fx-sched-history">${[...s.history].reverse().slice(0,5).map(past).join('')}</ol>`:'<p class="hint">Not run yet.</p>'}</li>`).join('')}</ul>`:'<p class="hint pad">No scheduled runs. A schedule starts its command on time, with the same agent limit and spending limit as a run you start yourself.</p>';
+ const pick=(key,label,value,options)=>`<div><span>${esc(label)}</span>${themedPick({id:`sched-${key}`,change:'schedPick',label,value,options:options.map(([v,l])=>({value:v,label:l}))})}</div>`;
+ const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
+  ${f.every==='hours'?`<label>Hours<input class="field" id="sched-hours" type="number" min="1" max="168" value="${esc(f.hours)}" data-input="schedHours"></label>`:`${f.every==='week'?pick('day','Day',f.day,WEEKDAYS.map((d,i)=>[String(i),d])):''}<label>At<input class="field" id="sched-at" type="time" value="${esc(f.at)}" data-input="schedAt"></label>`}
+  ${f.kind==='repair'?pick('publish','Push fixes',f.publish,[['no','No, leave them local'],['yes','Yes, push and update the PR']]):''}
+  <button type="button" class="button" data-do="schedAdd">Add schedule</button></div>`;
+ return `${panel('schedules')}<header class="panel-head"><h3>Scheduled runs</h3><small>${plural(mine.length,'schedule')} · times are this machine's local time · a time missed while Warp Speed was off runs once when it is back</small></header><div class="fx-compute">${rows}${form}</div></section>`;
+}
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading performance…');
  const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
@@ -3461,6 +3477,7 @@ function factoryPage(){
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
  const improve=im?fxImprove(im,p,panel):'';
  const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
+ const schedules=p?fxSchedules(p,panel):'';
  const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
  const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
@@ -3475,7 +3492,7 @@ function factoryPage(){
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- ${scorers}${improve}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ ${scorers}${improve}${memory}${schedules}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
  const expanded=expandedRuns.has(id)||status==='running',inner=`<span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}`;
@@ -6934,6 +6951,11 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ schedAdd:async()=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
+  const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
+  try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes'});toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
+ schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
+  try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},
  steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}
   try{const r=await api(`/api/runs/${encodeURIComponent(id)}/note`,{text,now:Boolean(t.dataset.now)});steerDrafts.delete(id);toast(r.cut?'Stopping the current turn to send your note.':'Your note goes to the agent with its next turn.');await load();}catch(e){toast(e.message,'error');}render();},
  memoryForget:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{remove:[t.dataset.id]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
@@ -7205,6 +7227,7 @@ const changes={
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
+ schedPick:t=>{const key={'sched-kind':'schedKind','sched-every':'schedEvery','sched-day':'schedDay','sched-publish':'schedPublish'}[t.id];if(key){ui[key]=t.value;render();}},
  testKeys:async t=>{try{state.settings=await api('/api/settings',{testKeys:t.value});render();toast(t.value==='keychain'?'Testing runs now read their keys from the Keychain.':'Testing runs now read their keys from the environment.');}catch(e){toast(e.message,'error');}},
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };

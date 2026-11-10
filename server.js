@@ -31,6 +31,7 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
+import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused} from './lib/schedules.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
 import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
@@ -924,7 +925,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Warp Speed owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Warp Speed work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
- if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Warp Speed is shutting down.':agentLimitMessage());
+ if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw shuttingDown?new Error('Warp Speed is shutting down.'):busyError(agentLimitMessage());
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
@@ -2344,6 +2345,20 @@ const server = http.createServer(async(req,res)=>{
     }
     const enough=/^\/api\/runs\/([\w-]+)\/enough$/.exec(url.pathname);
     if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
+    if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
+    if(url.pathname==='/api/schedules'&&req.method==='POST'){
+      const list=store.state.schedules||=[],next=checkSchedule(await body(req),{projects:store.state.projects.filter(p=>!p.branchOf),schedules:list,id:()=>crypto.randomUUID().slice(0,8)});
+      const at=list.findIndex(x=>x.id===next.id);if(at>=0)list[at]=next;else list.push(next);store.save();broadcast();return json(res,200,next);
+    }
+    const schedRoute=/^\/api\/schedules\/([\w-]+)\/(pause|resume|run|delete)$/.exec(url.pathname);
+    if(schedRoute&&req.method==='POST'){
+      const list=store.state.schedules||[],sch=list.find(x=>x.id===schedRoute[1]);if(!sch)return json(res,404,{error:'That schedule no longer exists.'});
+      const act=schedRoute[2];
+      if(act==='delete')store.state.schedules=list.filter(x=>x!==sch);
+      else if(act==='run'){const run=await startCommand({...scheduleData(sch)});run.scheduleId=sch.id;sch.history.push({at:new Date().toISOString(),runId:run.id,now:true});if(sch.history.length>20)sch.history.shift();}
+      else setPaused(sch,act==='pause');
+      store.save();broadcast();return json(res,200,{schedules:store.state.schedules});
+    }
     const noteRoute=/^\/api\/runs\/([\w-]+)\/note$/.exec(url.pathname);
     if(noteRoute&&req.method==='POST'){
       const run=store.state.runs.find(r=>r.id===noteRoute[1]);if(!run)return json(res,404,{error:'Unknown run.'});
@@ -2703,6 +2718,17 @@ async function resumeGoals() {
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();
 setInterval(() => { void resumeGoals(); }, GOAL_POLL_MS).unref();
+/* Scheduled runs come round on a one-minute check, and each starts as the same command would from the project page,
+   with the same limits: the agent cap, the project's spending limit and paused contributions. */
+async function scheduleTick(now=Date.now()){
+ for(const s of dueSchedules(store.state.schedules,now)){
+  if(shuttingDown)return;
+  try{const run=await startCommand({...scheduleData(s)});run.scheduleId=s.id;recordFire(s,{now,runId:run.id});}
+  catch(e){recordFire(s,{now,error:String(e.message||e).slice(0,300),busy:Boolean(e.busy)});}
+  store.save();broadcast();
+ }
+}
+setInterval(()=>{void scheduleTick().catch(e=>console.error('Schedules:',e.message));},60000).unref();
 // Self-improve runs from before context totals were kept read them back from their PR's timeline.
 void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='self-improve'&&r.selfTimeline?.ledger&&!r.selfTimeline.context)){const pr=store.state.prs.find(p=>r.prIds?.includes(p.id));if(!pr)continue;
  try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();

@@ -63,6 +63,17 @@ needed.
 | `round-cap` | ran out of rounds |
 | `cost-heavy` | cost at least $15 and at least three times the median run |
 
+## Scheduled runs
+
+The Performance page can start a status refresh, an issue triage or a repair of
+the project's open PRs every day, every week, or every 1 to 168 hours, at this
+machine's local time. A scheduled run goes through the same checks as one you
+start yourself: the agent limit, the spending limit and paused contributions.
+When every agent is busy, the schedule tries again five minutes later. A time
+missed while Warp Speed was off runs once when it is back. A repair pushes only
+when the schedule says so. Each schedule keeps its last 20 starts and can be
+paused, run now or deleted.
+
 ## Remote compute
 
 A remote round pushes the worktree's commit and uncommitted changes to the
