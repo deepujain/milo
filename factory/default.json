@@ -9,5 +9,6 @@
   "judge": {"enabled": false, "sample": 0.1, "maxRuns": 5, "effort": "high"}
  },
  "improve": {"afterLand": true, "weekly": true},
+ "memory": {"use": true, "weekly": true},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}, {"name": "xhigh", "effort": "xhigh"}]}
 }

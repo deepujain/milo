@@ -2704,6 +2704,10 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .fx-queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin:0;padding:0;list-style:none}
 .fx-queue li{--c:var(--sapphire);display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--c) 5%,var(--surface))}
 .fx-queue li.is-library{--c:var(--amethyst)}
+.fx-memory{display:grid;gap:6px;margin:0 0 12px;padding:0;list-style:none}
+.fx-memory li{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.fx-memory li span small{display:block;margin-top:2px;color:var(--muted)}
+.fx-memory li>small{color:var(--muted);font-size:11px;white-space:nowrap}
 .fx-queue header{display:flex;align-items:center;gap:6px;font-size:11px}
 .fx-queue header code{margin-left:auto;overflow:hidden;max-width:50%;color:var(--muted);font-size:10.5px;text-overflow:ellipsis;white-space:nowrap}
 .fx-queue strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.4}

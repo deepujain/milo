@@ -3359,6 +3359,15 @@ function fxImprove(im,p,panel){
  const head=`<header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR ${im.afterLand?'on':'off'} · Weekly ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}${im.error?` · last problem: ${esc(im.error)}`:''}</small></header>`;
  return `${panel('improve')}${head}<div class="fx-imp">${stats}${engine||queue?`<div class="fx-imp-cols">${engine}${queue}</div>`:''}${runs}${!im.afterLand?'<p class="hint">Turn on improve.afterLand in the settings file to improve after each landed PR.</p>':''}</div></section>`;
 }
+// Project memory: the facts runs left for the next one, what the weekly pass did, and the guidance it proposed.
+function fxMemory(mem,p,panel){
+ const facts=[...(mem.facts||[])].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)),x=mem.tidy,props=mem.proposals||[];
+ const head=`<header class="panel-head"><h3>Project memory</h3><small>${mem.on?`${plural(facts.length,'fact')} every run reads first${x?` · last tidied ${esc(dayLabel(x.at))}: ${x.merged} merged, ${x.dropped} dropped`:''}`:'Off · turn on memory.use in the settings file'}</small></header>`;
+ const list=facts.length?`<ul class="fx-memory">${facts.map(f=>`<li><span>${esc(f.fact)}${f.evidence?` <small>${esc(f.evidence)}</small>`:''}</span><small>${f.seen>1?`×${f.seen} · `:''}${esc(dayLabel(f.at))}</small><button type="button" class="link-button" data-do="memoryForget" data-id="${esc(f.id)}" aria-label="Forget this fact">Forget</button></li>`).join('')}</ul>`:'<p class="hint pad">No facts yet. Runs add durable facts about this project here as they finish: a check that flakes, a setup step a build needs, how reviewers want changes.</p>';
+ const proposals=props.length?`<div class="fx-imp-col"><h4>Guidance the weekly pass proposed <small>applied as one signed local commit, never pushed</small></h4><ul class="fx-queue">${props.map((q,i)=>`<li class="is-${esc(q.fix)}" title="${esc(q.proposal)}"><header><span class="fx-chip">${esc(q.fix)}</span>${q.file?`<code>${esc(q.file.split('/').pop())}</code>`:''}</header><strong>${esc(q.problem)}</strong><small>${esc(q.proposal)}</small><p><button type="button" class="button ghost" data-do="memoryApply" data-i="${i}"${mem.anchor?'':` disabled title="Self-apply needs a landed PR on this project"`}>Apply</button> <button type="button" class="link-button" data-do="memoryDismiss" data-i="${i}">Dismiss</button></p></li>`).join('')}</ul></div>`:'';
+ const tidy=facts.length?`<p>${mem.tidying?'Tidying now…':`<button type="button" class="button ghost" data-do="memoryTidy">Tidy now</button> <small>A read-only agent turn merges duplicates and drops stale facts. It runs on its own once a week from 8 facts.</small>`}</p>`:'';
+ return `${panel('memory')}${head}<div class="fx-compute">${list}${tidy}${proposals}</div></section>`;
+}
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading performance…');
  const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
@@ -3426,6 +3435,7 @@ function factoryPage(){
  </div></section>`:'';
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
  const improve=im?fxImprove(im,p,panel):'';
+ const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
  const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
  const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
@@ -3440,7 +3450,7 @@ function factoryPage(){
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- ${scorers}${improve}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ ${scorers}${improve}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
  const expanded=expandedRuns.has(id)||status==='running',inner=`<span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}`;
@@ -6899,6 +6909,11 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ memoryForget:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{remove:[t.dataset.id]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ memoryDismiss:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{removeProposals:[Number(t.dataset.i)]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ memoryTidy:async()=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}/tidy`,{});toast('Tidying project memory with a read-only agent turn.');await load();}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
+ memoryApply:async t=>{const p=project(),mem=p&&factoryCache.get(`/api/memory/${encodeURIComponent(p.id)}`)?.data,i=Number(t.dataset.i),fix=mem?.proposals?.[i];if(!fix||!mem.anchor)return;
+  try{await api('/api/commands',{command:'learn',target:p.id,prIds:[mem.anchor.id],intent:'self-apply',fixes:[fix]});await api(`/api/memory/${encodeURIComponent(p.id)}`,{removeProposals:[i]});toast(`Applying the proposed guidance, anchored on #${mem.anchor.number}.`);await load();}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  benchStop:async()=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,stop:true});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  toggleRun:t=>{const id=t.dataset.id;expandedRuns.has(id)?expandedRuns.delete(id):expandedRuns.add(id);render();},
  moreActivity:()=>{ui.activityLimit+=25;render();},
