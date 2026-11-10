@@ -183,7 +183,7 @@ test('the PR a Launch opened keeps that Launch, so its timeline starts with the 
 test('Settings sets one worktree folder for every project, not one project checkout',async()=>{
  const {readFileSync}=await import('node:fs');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(app,/Worktree folder · all projects/);assert.doesNotMatch(app,/Local checkout\$\{p\?/,'no per-project checkout field in Settings');
+ assert.match(app,/Worktree folder<\/label>/);assert.doesNotMatch(app,/Local checkout\$\{p\?/,'no per-project checkout field in Settings');
  assert.match(app,/api\('\/api\/settings',\{worktreeRoot:data\.get\('worktreeRoot'\)/);
  assert.match(server,/store\.state\.settings\.worktreeRoot\|\|=worktreeBase\(\);/);
  assert.equal((server.match(/dataDir,worktrees:worktreeBase\(\),/g)||[]).length,3,'every checkout lookup clones under the worktree folder');

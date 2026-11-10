@@ -315,15 +315,18 @@ const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
 // Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
 // Where each project's checkout is, the source every worktree branches from; one outside the worktree folder can move in.
+const homePath=p=>String(p||'').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/,'~');
+// A path under the worktree folder reads relative to it; others start at ~.
+const shortPath=p=>{const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,'');return root&&String(p).startsWith(root+'/')?String(p).slice(root.length+1):homePath(p);};
 const outsideRoot=d=>{const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,'');return !!root&&!String(d).startsWith(root+'/');};
 function checkoutList(){
  const rows=Object.entries(state.settings.workspaces||{}).sort(([a],[b])=>a.localeCompare(b));
  if(!rows.length)return '';
  const out=rows.filter(([,d])=>outsideRoot(d)),moving=ui.movingCheckout;
  const move=repo=>`<button type="button" class="link-button" data-do="moveCheckout" data-repo="${esc(repo)}" ${moving?'disabled':''}>${moving===repo?'Moving…':'Move into the worktree folder'}</button>`;
- return `<details class="checkout-list" ${out.length?'open':''}><summary>Project checkouts · ${plural(rows.length,'project')}${out.length?` · ${out.length} outside the worktree folder`:''}</summary>
+ return `<details class="checkout-list" ${out.length?'open':''}><summary>Project checkouts <small class="muted">${plural(rows.length,'project')}${out.length?` · ${out.length} outside the worktree folder`:''}</small></summary>
   ${out.length>1?`<p class="hint">Each moves to &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/checkout, and its worktrees stay linked. <button type="button" class="link-button" data-do="moveCheckout" data-repo="*" ${moving?'disabled':''}>Move all ${out.length}</button></p>`:''}
-  <ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong> <code>${esc(d)}</code>${outsideRoot(d)?` <small class="muted">outside the worktree folder</small> ${move(repo)}`:''}</li>`).join('')}</ul></details>`;
+  <ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong><code title="${esc(d)}">${esc(shortPath(d))}</code>${outsideRoot(d)?`<small class="muted">outside the worktree folder</small> ${move(repo)}`:''}</li>`).join('')}</ul></details>`;
 }
 const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
 /* Worktrees of merged and closed PRs, found on request. Clean ones start ticked; one with uncommitted changes or
@@ -331,14 +334,14 @@ const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round
 function cleanupPanel(){
  const c=ui.cleanup||{},offers=c.offers||[],picked=c.picked||new Set(),chosen=offers.filter(o=>picked.has(o.path));
  const total=chosen.reduce((n,o)=>n+(o.bytes||0),0),risky=chosen.filter(o=>o.keep).length;
- const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><span><strong>${esc(o.repo)} #${esc(o.number)}</strong> <small class="muted">${o.state==='MERGED'?'merged':'closed'} · ${sizeText(o.bytes)}</small>${o.keep?` <small class="cleanup-keep">${esc(o.keep)}</small>`:''}<code>${esc(o.path)}</code></span></label></li>`).join('');
+ const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><span><strong>${esc(o.repo)} #${esc(o.number)}</strong> <small class="muted">${o.state==='MERGED'?'merged':'closed'} · ${sizeText(o.bytes)}</small>${o.keep?` <small class="cleanup-keep">${esc(o.keep)}</small>`:''}<code title="${esc(o.path)}">${esc(shortPath(o.path))}</code></span></label></li>`).join('');
  const note=c.offers?[c.offers.length?`${plural(offers.length,'worktree')} of merged or closed PRs, ${sizeText(offers.reduce((n,o)=>n+(o.bytes||0),0))} in all.`:'No worktrees of merged or closed PRs to delete.',c.reconnected?`Reconnected ${plural(c.reconnected,'moved worktree')} to its checkout.`:'',c.stale?`${plural(c.stale,'stale git entry','stale git entries')} for folders that are gone will be cleared.`:''].filter(Boolean).join(' '):'';
- return `<section class="panel cleanup-panel"><header class="panel-head"><h3>Disk cleanup</h3></header>
-  <div class="setting-row"><span><strong>Worktrees of merged and closed PRs</strong><small>Project checkouts, worktrees a running agent is using, and work on open PRs are never offered.</small></span><button type="button" class="button ghost" data-do="cleanupScan" ${c.busy?'disabled':''}>${icon('search')}${c.busy==='scan'?'Looking… this can take a minute':c.offers?'Look again':'Find worktrees to delete'}</button></div>
+ return `<div class="cleanup-panel">
+  <div class="setting-row"><span><strong>Disk cleanup</strong><small>Deletes worktrees of merged and closed PRs. Checkouts, open PRs and running agents are left alone.</small></span><button type="button" class="button ghost" data-do="cleanupScan" ${c.busy?'disabled':''}>${icon('search')}${c.busy==='scan'?'Looking… this can take a minute':c.offers?'Look again':'Find worktrees to delete'}</button></div>
   ${note?`<p class="hint cleanup-note">${esc(note)}</p>`:''}
   ${offers.length?`<ul class="cleanup-list">${rows}</ul><div class="row-actions cleanup-actions"><button type="button" class="link-button" data-do="cleanupAll" data-on="1" ${c.busy?'disabled':''}>Tick all</button><button type="button" class="link-button" data-do="cleanupAll" ${c.busy?'disabled':''}>Untick all</button><button type="button" class="button primary danger" data-do="cleanupRun" ${!chosen.length||c.busy?'disabled':''}>${icon('trash')}${c.busy==='run'?'Deleting…':!chosen.length?'Delete worktrees':c.confirming?`Confirm: delete ${plural(chosen.length,'worktree')}`:`Delete ${plural(chosen.length,'worktree')} · frees ${sizeText(total)}`}</button></div>
   ${c.confirming&&chosen.length?`<p class="hint cleanup-confirm">${icon('alert')}${esc(`Click again to delete. Branches and the project checkouts stay.${risky?` ${plural(risky,'ticked worktree has','ticked worktrees have')} uncommitted changes or commits that are not on the PR, and that work is lost.`:''}`)}</p>`:''}`:''}
- </section>`;
+ </div>`;
 }
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
@@ -834,12 +837,12 @@ function setupDialog(){
 }
 function profileCard(){
  const pr=state.profile||{},skip=(pr.skip||[]).length;
- return `<section class="panel"><header class="panel-head"><h3>You</h3></header><p class="hint pad">Agents commit, sign off and filter PRs as you. Saved answers stay on this machine; anything unanswered comes from your git config and GitHub sign-in.</p>
+ return `<section class="panel"><header class="panel-head"><h3>You</h3><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></header><p class="hint pad">Agents commit and sign off as you. Saved on this machine; anything left blank comes from git and your GitHub sign-in.</p>
   <div class="setting-row"><span><strong>${esc(pr.name||'From git config')}</strong><small>${esc(pr.email||'Name and email from git config')}</small></span></div>
-  <div class="setting-row"><span><strong>Checkout folder</strong><small>${esc(pr.checkouts||'Found automatically')}</small></span></div>
-  ${pr.searchRoots?.length?`<div class="setting-row"><span><strong>Also looks in</strong><small>${pr.searchRoots.map(esc).join('<br>')}</small></span></div>`:''}
+  <div class="setting-row"><span><strong>Checkout folder</strong><small>${esc(pr.checkouts?homePath(pr.checkouts):'Found automatically')}</small></span></div>
+  ${pr.searchRoots?.length?`<div class="setting-row"><span><strong>Also looks in</strong><small>${pr.searchRoots.map(r=>esc(homePath(r))).join('<br>')}</small></span></div>`:''}
   ${skip?`<div class="setting-row"><span><strong>Hidden projects</strong><small>${plural(skip,'project')} left out at setup</small></span></div>`:''}
-  <div class="row-actions pad"><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></div></section>`;
+  </section>`;
 }
 function onboardingDialog(){
  const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
@@ -6483,39 +6486,41 @@ function agentCard(id,c){
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 function settingsPage(){
- const gh=connections.github,cx=connections.codex,cu=connections.cursor,p=project(),theme=document.documentElement.dataset.theme;
+ const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
- return `${pageHeader('Settings','Tools, AI agents, appearance and where your code lives.')}
- <div class="settings-grid">
-  <section class="panel"><header class="panel-head"><h3>Tools</h3></header>
+ const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
+ return `${pageHeader('Settings','Connections, the AI agent, where your code lives, and how the page looks.')}
+ <div class="settings-stack">
+  <section class="panel"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
-   <div class="connection-foot"><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button><small>${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Rechecks GitHub and both agents. No agent is started and no tokens are used.</small></div>
+   <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Check again rechecks GitHub and both agents without starting one.</p>
   </section>
-  <section class="panel"><header class="panel-head"><h3>AI agents</h3></header>
-   <p class="hint pad agent-intro">Pick the agent Warp Speed starts for reviews, fixes and commands. The choice applies to new runs.</p>
+  <section class="panel"><header class="panel-head"><h3>AI agent</h3></header>
+   <p class="hint pad agent-intro">Warp Speed starts this agent for reviews, repairs and commands. A change applies to new runs.</p>
    <div class="agent-list" role="radiogroup" aria-label="Agent Warp Speed runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
-   <p class="hint pad">Both agents get the same permissions. Nothing is pushed unless you allow Push for that run.</p>
-   <div class="setting-row"><span><strong>Agents at once</strong><small>The most agents Warp Speed runs together, 1 to 20. Others wait for a free slot.</small></span><input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once"></div>
+   ${row('Agents at once','Up to 20. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
-   <div class="setting-row"><span><strong>Inference keys for testing</strong><small>Only testing runs get NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY. The Keychain reads them from service warpspeed; the environment reads the ones Warp Speed was started with.</small></span>
-    ${themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]})}</div>
+   ${row('Keys for testing runs','Where testing runs read NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY. Other runs never get them.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
-  <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
-   <div class="setting-row"><span><strong>Theme</strong><small>Auto is light from 7 AM to 7 PM and dark otherwise. Saved on this device.</small></span>${segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme)}</div>
-   <div class="setting-row"><span><strong>Page style</strong><small>Halloween is pumpkin colours with a jack-o'-lantern and bats. Crayon is a kid's drawing: paper and crayons, or a chalkboard in dark. Record is the round button beside T, not a style: on pages with a narration it films the page in whichever style is on while a voice explains it.</small></span>${segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle())}</div>
+  <section class="panel"><header class="panel-head"><h3>Where your code lives</h3></header>
    <form id="settings-form" class="settings-form">
-    <label class="switch-row"><input type="checkbox" name="reducedMotion" role="switch" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span><span><strong>Reduce motion</strong><small>Calmer animations and a static merge celebration.</small></span></label>
-    <label class="field-label" for="settings-worktrees">Worktree folder · all projects</label>
-    <input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees">
-    <p class="hint">Every run gets its own worktree at &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/pr-N or issue-N, and a project Warp Speed has to clone goes to &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/checkout.</p>
-    ${checkoutList()}
+    <label class="field-label" for="settings-worktrees">Worktree folder</label>
+    <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
+    <p class="hint">Each project gets a folder here: <code>owner/repo/checkout</code> for its clone, and <code>pr-N</code> or <code>issue-N</code> for each run.</p>
     <p class="error-text" role="alert" data-form-error></p>
-    <div class="row-actions"><button class="button primary" type="submit">${icon('check')}Save settings</button></div>
    </form>
+   ${checkoutList()}
+   ${cleanupPanel()}
   </section>
-  ${cleanupPanel()}
   ${profileCard()}
-  <section class="panel"><header class="panel-head"><h3>Skill library</h3></header><p class="hint pad">Skills and project guidance live inside this Warp Speed installation and are shared with chat commands.</p><div class="row-actions pad"><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></div></section>
+  <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
+   ${row('Theme','Auto is light from 7 AM to 7 PM. Saved on this device.',segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme))}
+   ${row('Page style','Crayon looks hand drawn. Whiskers adds the cat.',segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle()))}
+   <label class="setting-row switch-setting"><span><strong>Reduce motion</strong><small>Calmer animations and a still merge celebration.</small></span><input type="checkbox" role="switch" data-change="reducedMotion" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  </section>
+  <section class="panel"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>
+   <p class="hint pad settings-foot">Skills and project guidance that agents and chat commands share.</p>
+  </section>
  </div>`;
 }
 
@@ -7130,6 +7135,7 @@ const changes={
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
+ reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
@@ -7268,7 +7274,7 @@ const submits={
  }),
  'settings-form':form=>submitForm(form,async()=>{
   const data=new FormData(form);
-  await api('/api/settings',{worktreeRoot:data.get('worktreeRoot'),reducedMotion:data.has('reducedMotion')});
+  await api('/api/settings',{worktreeRoot:data.get('worktreeRoot')});
   await api('/api/projects/discover',{});await load();toast('Settings saved.');
   form.querySelector('[type="submit"]').disabled=false;
  })

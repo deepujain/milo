@@ -83,11 +83,12 @@ export const PAGE_SCRIPTS={
   {heading:'Guide',say:'So the Guide is the map. Every action here can also be run from chat.'}
  ]},
  settings:{title:'Warp Speed Settings',steps:[
-  {heading:'Settings',say:'This is Settings: your tools, your AI agents, how the pages look, and where your code lives.'},
-  {heading:'Tools',say:'Tools checks that GitHub and the other command line tools are connected and signed in.'},
-  {heading:'AI agents',say:'AI agents picks which agent Warp Speed starts for reviews, fixes and research, with its model and effort.'},
-  {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
+  {heading:'Settings',say:'This is Settings: your connections, the AI agent, where your code lives, and how the pages look.'},
+  {heading:'Connections',say:'Connections checks that GitHub and both agents are signed in.'},
+  {heading:'AI agent',say:'AI agent picks which agent Warp Speed starts for reviews, repairs and research, with its model and effort.'},
+  {heading:'Where your code lives',say:'Where your code lives sets the one worktree folder for every project, lists each checkout, and cleans up worktrees of merged and closed PRs.'},
   {heading:'You',say:'You is who the agents commit, sign off and filter PRs as.'},
+  {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
   {heading:'Skill library',say:'Skill library is where the shared skills and the project guidance live.'},
   {heading:'Settings',say:'So Settings holds the choices every run follows.'}
  ]}

@@ -46,7 +46,7 @@ test('the tab follows the run log and ends at a shell once the run is done', asy
 
 test('Settings shows Herdr under AI agents with its state, an on/off switch and an Open button', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/aria-label="Agents at once"><\/div>\n   \$\{herdrRow\(\)\}/);
+  assert.match(app,/aria-label="Agents at once">`\)\}\n   \$\{herdrRow\(\)\}/);
   assert.match(app,/<strong>Watch runs in Herdr<\/strong>/);
   assert.match(app,/data-do="herdrOpen"/);assert.match(app,/data-change="herdr"/);
   assert.match(app,/Herdr is not installed\. Install it from herdr\.dev/);
