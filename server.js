@@ -24,7 +24,7 @@ import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,go
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -1661,6 +1661,13 @@ const server = http.createServer(async(req,res)=>{
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
+    }
+    if(url.pathname==='/api/cursor-recheck'&&req.method==='POST'){
+      const probe=await cursorWriteProbe(exec),s=store.state.settings,now=new Date().toISOString();
+      if(probe.blocked===null)return json(res,200,{...probe,settings:s});
+      s.cursorWriteChecked=now;
+      if(probe.blocked)s.cursorWriteBlocked=now;else{delete s.cursorWriteBlocked;s.cursorWriteCleared=now;}
+      store.save();broadcast();return json(res,200,{blocked:probe.blocked,settings:s});
     }
     if(url.pathname==='/api/herdr'&&req.method==='GET')return json(res,200,{...await herdrStatus(),on:store.state.settings.herdr!==false});
     if(url.pathname==='/api/herdr/open'&&req.method==='POST'){await body(req);return json(res,200,await herdrShow());}

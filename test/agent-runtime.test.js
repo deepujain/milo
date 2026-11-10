@@ -212,3 +212,15 @@ test('where there is no Keychain, or Settings says so, testing keys come from th
  const calls=[];const got=await testSecrets(async()=>{calls.push(1);return {stdout:'x'};},{source:'environment',env:{NVIDIA_API_KEY:'nvapi-env',OTHER:'y'}});
  assert.deepEqual(got,{NVIDIA_API_KEY:'nvapi-env'});assert.equal(calls.length,0,'the environment source never runs security');
 });
+
+test('asking Cursor again reads the Run Everything setting from Cursor itself, with the flags write runs use',async()=>{
+ const {cursorWriteProbe}=await import('../lib/agent-runtime.js');
+ const rt=async()=>({binary:'/bin/cursor-agent',env:{}}),calls=[];
+ const refuse=async(bin,args)=>{calls.push(args);const e=new Error('Command failed');e.stderr="Error: Your team administrator has disabled the 'Run Everything' option.";throw e;};
+ assert.deepEqual(await cursorWriteProbe(refuse,rt),{blocked:true});
+ assert.ok(calls[0].includes('--force')&&calls[0].includes('--sandbox')&&calls[0][calls[0].indexOf('--sandbox')+1]==='enabled','it asks the way a write run does, sandboxed');
+ assert.deepEqual(await cursorWriteProbe(async()=>({stdout:'OK\n',stderr:''}),rt),{blocked:false});
+ const other=await cursorWriteProbe(async()=>{const e=new Error('x');e.stderr='network down';throw e;},rt);
+ assert.equal(other.blocked,null,'any other failure leaves the setting unknown, not cleared');assert.match(other.message,/network down/);
+ assert.equal((await cursorWriteProbe(refuse,async()=>{throw new Error('Cursor CLI could not be found.');})).blocked,null);
+});
