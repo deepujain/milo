@@ -72,6 +72,7 @@ const ICONS={
  github:'<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
  back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
  arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+ send:'<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
  gem:'<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>',
@@ -1657,12 +1658,16 @@ function agentTerminal(run){
 const steerDrafts=new Map();
 function steerBox(run){
  if(run.status!=='running'||run.readOnly||run.kind==='review')return '';
- const id=`steer-${run.id}`,notes=run.notes||[];
- return `<div class="steer"><label class="field-label" for="${esc(id)}">Note to the agent <small>it reads the note at its next turn · a note never widens what the run may do</small></label>
-  <textarea class="field" id="${esc(id)}" data-steer="${esc(run.id)}" rows="2" maxlength="2000" placeholder="For example: the docs job is broken on main too, leave it and fix the lint failure first">${esc(steerDrafts.get(run.id)||'')}</textarea>
-  <div class="steer-actions"><button type="button" class="button" data-do="steerSend" data-run="${esc(run.id)}">Send with the next turn</button><button type="button" class="button ghost" data-do="steerSend" data-run="${esc(run.id)}" data-now="1" title="Stops the agent's current turn and resumes the same conversation with your note">Interrupt and send now</button></div>
-  ${notes.length?`<ul class="steer-notes">${notes.map(n=>`<li class="is-${esc(n.state)}"><span>${esc(n.text)}</span><small>${n.state==='sent'?`read by the agent ${esc(relative(n.sentAt))}`:'waiting for the next turn'}</small></li>`).join('')}</ul>`:''}</div>`;
-}function blockCallout(run){
+ const id=`steer-${run.id}`,notes=run.notes||[],who=AGENT_NAMES[run.agent]||'Agent';
+ const reply=n=>n.state==='sent'&&(run.progress||[]).find(p=>p.kind==='message'&&p.at>=n.sentAt);
+ const thread=notes.map(n=>{const r=reply(n),tick=r?'replied':n.state==='sent'?'sent':n.now?'cutting':'queued';
+  const label={queued:'Waiting for the agent\'s next turn',cutting:'Stopping the current turn to send it',sent:`Read by ${who} ${relative(n.sentAt)}`,replied:`${who} answered`}[tick];
+  return `<li class="steer-you is-${tick}"><p>${esc(n.text)}</p><small>${esc(relative(n.at))}<span class="steer-tick" title="${esc(label)}" aria-label="${esc(label)}">${tick==='queued'||tick==='cutting'?'<i></i>':tick==='sent'?'✓':'✓✓'}</span></small></li>${r?`<li class="steer-agent"><span class="steer-avatar" aria-hidden="true">${esc(who[0])}</span><p>${esc(stripStage(r.text).slice(0,280))}${r.text.length>280?'…':''}</p></li>`:''}`;}).join('');
+ return `<div class="steer"><header><strong>Talk to ${esc(who)}</strong><small>it reads a note at its next turn · a note never widens what the run may do</small></header>${notes.length?`<ol class="steer-thread">${thread}</ol>`:''}
+  <div class="steer-compose"><textarea class="field" id="${esc(id)}" data-steer="${esc(run.id)}" rows="1" maxlength="2000" aria-label="Note to the agent" placeholder="For example: the docs job is broken on main too, leave it and fix the lint failure first">${esc(steerDrafts.get(run.id)||'')}</textarea>
+  <button type="button" class="button steer-send" data-do="steerSend" data-run="${esc(run.id)}" title="Send with the agent's next turn">${icon('send')}<span>Send</span></button><button type="button" class="button ghost steer-now" data-do="steerSend" data-run="${esc(run.id)}" data-now="1" title="Stops the agent's current turn and resumes the same conversation with your note">Interrupt and send</button></div></div>`;
+}
+function blockCallout(run){
  const b=runBlock(run);if(!b)return '';
  return `<div class="callout topaz run-blocked" role="status">${icon('alert')}<div><strong>${b.access?'GitHub access needed':'Blocked · nothing pushed'}</strong><p>${esc(b.reason||'The agent reported every selected PR as blocked.')}</p>${b.access?'<p>The agent stopped instead of switching access methods. Authorize the NVIDIA organization’s single sign-on for the GitHub connection the agent used (Codex’s GitHub connector, or Configure SSO on your gh token), then retry.</p>':''}</div></div>`;
 }

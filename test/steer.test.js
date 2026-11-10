@@ -84,12 +84,17 @@ test('the note box sits under the live log of a run that can take one',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const i=app.indexOf('\nfunction steerBox(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
- const {steerBox}=new Function('esc','relative','steerDrafts',src+'return {steerBox};')(esc,()=>'1m ago',new Map([['r1','half written']]));
+ const {steerBox}=new Function('esc','relative','AGENT_NAMES','steerDrafts','stripStage','icon',src+'return {steerBox};')(esc,()=>'1m ago',{codex:'Codex'},new Map([['r1','half written']]),t=>t,()=>'');
  assert.equal(steerBox({id:'r1',status:'completed'}),'');assert.equal(steerBox({id:'r1',status:'running',readOnly:true}),'');
- const box=steerBox({id:'r1',status:'running',notes:[{text:'Fix <lint>',state:'sent',sentAt:'x'},{text:'Then docs',state:'waiting'}]});
+ const box=steerBox({id:'r1',status:'running',agent:'codex',notes:[{text:'Fix <lint>',state:'sent',sentAt:'2'},{text:'Then docs',state:'waiting'},{text:'Rebase',state:'waiting',now:true}],
+  progress:[{kind:'message',at:'1',text:'before the note'},{kind:'message',at:'3',text:'On <it>'}]});
  assert.match(box,/>half written<\/textarea>/,'a draft survives a re-render');
- assert.match(box,/data-do="steerSend" data-run="r1">Send with the next turn/);assert.match(box,/data-now="1"[^>]*>Interrupt and send now/);
- assert.match(box,/<li class="is-sent"><span>Fix &lt;lint><\/span><small>read by the agent 1m ago<\/small>/);assert.match(box,/<li class="is-waiting"><span>Then docs<\/span><small>waiting for the next turn/);
+ assert.match(box,/Talk to Codex/);
+ assert.match(box,/data-do="steerSend" data-run="r1" title="[^"]*">(<[^>]*>)*<span>Send<\/span>/);assert.match(box,/data-now="1"[^>]*>Interrupt and send/);
+ assert.match(box,/<li class="steer-you is-replied"[^>]*><p>Fix &lt;lint><\/p>/,'a note the agent answered shows as replied');
+ assert.match(box,/<li class="steer-agent"[^>]*>.*<p>On &lt;it><\/p>/s,'the reply is the first agent message after the note was read');
+ assert.doesNotMatch(box,/before the note/);
+ assert.match(box,/<li class="steer-you is-queued"[^>]*><p>Then docs<\/p>/);assert.match(box,/<li class="steer-you is-cutting"[^>]*><p>Rebase<\/p>/);
  assert.match(app,/<\/div>\$\{steerBox\(run\)\}<\/section>`;/);
  assert.match(app,/if\(e\.target\.dataset\?\.steer\)\{steerDrafts\.set\(e\.target\.dataset\.steer,e\.target\.value\);return;\}/);
 });
