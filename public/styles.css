@@ -2985,3 +2985,9 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .pick-empty{margin:0;padding:10px 12px;color:var(--muted);font-size:13px}
 .model-pick .pick-option .pick-check{order:2;margin-left:auto}
 .model-pick .pick-option[aria-selected="true"]{font-weight:500}
+/* Settings panels: one line between every two sections, none under the last one, and the same spacing around actions. */
+.settings-grid .setting-row,.settings-grid .connection{border-bottom:0;border-top:1px solid var(--line)}
+.settings-grid .panel-head+.setting-row,.settings-grid .panel-head+.connection{border-top:0}
+.settings-grid>.panel>.row-actions.pad,.settings-grid .connection-foot,.settings-grid .settings-form{border-top:1px solid var(--line)}
+.settings-grid>.panel>.row-actions.pad{padding:14px 20px}
+.settings-grid .settings-form{padding-top:16px}
