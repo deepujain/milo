@@ -1,4 +1,4 @@
-import {modelGroups} from './model-catalog.js';
+import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
@@ -626,7 +626,7 @@ function themedPick({id,name='',change='',label,value,options,small=false,wide=f
 function tpickSet(box,open){
  const menu=box.querySelector('.pick-menu'),btn=box.querySelector('[data-tpick-toggle]');
  menu.hidden=!open;box.classList.toggle('is-open',open);btn.setAttribute('aria-expanded',String(open));pickOpen=open?box.dataset.tpick:null;
- if(open)(menu.querySelector('[aria-selected="true"]:not(:disabled)')||menu.querySelector('.pick-option:not(:disabled)'))?.focus();
+ if(open)(menu.querySelector('.pick-search input')||menu.querySelector('[aria-selected="true"]:not(:disabled)')||menu.querySelector('.pick-option:not(:disabled)'))?.focus();
 }
 // The map's legend colors light their files while pointed at or focused, without re-rendering the page.
 for(const [on,off] of [['pointerover','pointerout'],['focusin','focusout']]){
@@ -641,13 +641,14 @@ document.addEventListener('click',e=>{
  const opt=e.target.closest('[data-pick-value]');if(!opt||opt.disabled)return;
  const input=box.querySelector('input[type="hidden"]');
  for(const o of box.querySelectorAll('[data-pick-value]'))o.setAttribute('aria-selected',String(o===opt));
- box.querySelector('.pick-label').textContent=opt.textContent;
+ const name=opt.querySelector('.pick-name');if(name)box.querySelector('.pick-label').innerHTML=name.innerHTML;else box.querySelector('.pick-label').textContent=opt.textContent;
  tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();
  if(input.value!==opt.dataset.pickValue){input.value=opt.dataset.pickValue;input.dispatchEvent(new Event('change',{bubbles:true}));}
 },true);
 document.addEventListener('keydown',e=>{
  const box=e.target.closest?.('[data-tpick]');if(!box)return;
- const menu=box.querySelector('.pick-menu'),opts=[...box.querySelectorAll('.pick-option:not(:disabled)')];
+ const menu=box.querySelector('.pick-menu'),opts=[...box.querySelectorAll('.pick-option:not(:disabled):not([hidden])')];
+ if(e.key==='Enter'&&e.target.closest('.pick-search')){e.preventDefault();opts[0]?.click();return;}
  if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();return;}
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(menu.hidden){tpickSet(box,true);return;}const k=opts.indexOf(document.activeElement);opts[(k+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
  if(e.key==='Tab'&&!menu.hidden)tpickSet(box,false);
@@ -6398,18 +6399,36 @@ function cursorModels(){
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
  return list;
 }
-const modelLabel=id=>id?cursorModels().find(m=>m.id===id)?.label||id:'';
+const modelLabel=id=>{if(!id)return '';const m=cursorModels().find(x=>x.id===id);if(!m)return id;const r=modelRow(m);return r.effort?`${r.name} ${r.effort}`:r.name;};
 function agentSummary(){
  const model=state.settings?.model||'';
  return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${connections?.codex?.model||'Codex default model'} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
 }
 function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
-function modelOptions(){
- const model=state.settings?.model||'',all=cursorModels(),groups=modelGroups(all,{query:ui.modelFilter||''});
- const auto=!model||model==='auto',shown=groups.flatMap(([,list])=>list).some(m=>m.id===model);
- const current=!auto&&!shown?[{value:model,label:`Current: ${modelLabel(model)} (outside this list)`,disabled:true}]:[];
- return [{value:'',label:'Auto (Cursor default)'},...current,...groups.filter(([,list])=>list.length).flatMap(([name,list])=>list.map(m=>({value:m.id,label:String(m.label).replace(/\s+/g,' '),group:name})))];
+function modelPick(){
+ const sel=state.settings?.model&&state.settings.model!=='auto'?state.settings.model:'',q=ui.modelQuery||'',open=pickOpen==='agent-model';
+ const {featured,rest}=modelRows(cursorModels()),top=new Set(featured.map(r=>r.id));
+ const cur=[...featured,...rest].find(r=>r.id===sel);
+ const text=r=>`<span>${esc(r.name)}</span>${r.effort?` <span class="pick-effort">${esc(r.effort)}</span>`:''}`;
+ const row=r=>`<button type="button" role="option" class="pick-option" data-pick-value="${esc(r.id)}" data-search="${esc(r.search)}"${top.has(r.id)?' data-featured':''} aria-selected="${r.id===sel}"${modelShown(r,{query:q,featured:top.has(r.id),selected:r.id===sel})?'':' hidden'}><span class="pick-name">${text(r)}</span>${icon('check','pick-check')}</button>`;
+ const auto={search:'auto cursor default'};
+ return `<div class="select-pill tpick wide model-pick${open?' is-open':''}" data-tpick="agent-model"><input type="hidden" id="agent-model" data-change="agentModel" value="${esc(sel)}">
+  <button type="button" class="pick-button" id="agent-model-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Cursor model: ${esc(cur?`${cur.name} ${cur.effort}`:sel||'Auto')}"><span class="pick-label">${cur?text(cur):sel?esc(sel):'<span>Auto</span> <span class="pick-effort">Cursor default</span>'}</span>${icon('down','select-caret')}</button>
+  <div class="pick-menu" role="listbox" aria-label="Cursor model"${open?'':' hidden'}>
+   <label class="pick-search">${icon('search')}<input id="model-search" type="search" placeholder="Search models" value="${esc(q)}" autocomplete="off" aria-label="Search models"></label>
+   <button type="button" role="option" class="pick-option" data-pick-value="" data-search="${auto.search}" data-featured aria-selected="${!sel}"${modelShown(auto,{query:q,featured:true})?'':' hidden'}><span class="pick-name"><span>Auto</span> <span class="pick-effort">Cursor default</span></span>${icon('check','pick-check')}</button>
+   <hr class="pick-sep">
+   ${featured.map(row).join('')}${rest.map(row).join('')}
+   <p class="pick-empty"${q&&![...featured,...rest].some(r=>modelShown(r,{query:q}))&&!modelShown(auto,{query:q})?'':' hidden'}>No models match.</p>
+  </div></div>`;
 }
+function modelSearch(menu,q){
+ let any=false;
+ for(const o of menu.querySelectorAll('.pick-option')){const show=modelShown({search:o.dataset.search||''},{query:q,featured:o.hasAttribute('data-featured'),selected:o.getAttribute('aria-selected')==='true'});o.hidden=!show;if(show)any=true;}
+ menu.querySelector('.pick-empty').hidden=any||!q.trim();
+ menu.querySelector('.pick-sep').hidden=Boolean(q.trim());
+}
+document.addEventListener('input',e=>{if(e.target.id!=='model-search')return;ui.modelQuery=e.target.value;modelSearch(e.target.closest('.pick-menu'),ui.modelQuery);});
 function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
  const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
@@ -6425,10 +6444,9 @@ function agentModelRow(id,c){
   ${themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:effort,options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))})}
   <small>Higher effort takes longer per round and needs fewer rounds. Reviews keep the Codex default.</small></div>`;
  }
- const note=!c?'Checking models…':c.modelSource==='cli'?'High or medium recommendations, plus other releases from the last six months. Unverified release dates are hidden.':'Cursor could not list models, so a default list is shown.';
+ const note=!c?'Checking models…':c.modelSource==='cli'?'Search to see every model and effort the Cursor CLI can run.':'Cursor could not list models, so a default list is shown.';
  return `<div class="agent-model"><label class="agent-model-label" for="agent-model-button">Model</label>
-  ${modelGroups(cursorModels()).flatMap(([,list])=>list).length>12?`<input id="model-filter" class="field agent-model-filter" type="search" placeholder="Filter models, for example opus" data-input="modelFilter" value="${esc(ui.modelFilter||'')}" aria-label="Filter Cursor models" autocomplete="off">`:''}
-  ${themedPick({id:'agent-model',change:'agentModel',label:'Cursor model',value:state.settings?.model&&state.settings.model!=='auto'?state.settings.model:'',options:modelOptions()})}
+  ${modelPick()}
   <small>${esc(note)}</small></div>`;
 }
 function agentCard(id,c){

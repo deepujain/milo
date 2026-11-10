@@ -2974,3 +2974,14 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 @media (max-width:640px){.fx-settings{grid-template-columns:1fr;gap:2px}.fx-settings dd{margin-bottom:8px}}
 /* orbit Record, in Warp Speed's colours. */
 :root{--orbit-record-accent:var(--accent);--orbit-record-surface:var(--surface);--orbit-record-ink:var(--ink);--orbit-record-line:var(--line)}
+
+.pick-search{position:sticky;top:-5px;z-index:1;display:flex;align-items:center;gap:8px;margin:-5px -5px 4px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.pick-search input,.pick-search input:focus,.pick-search input:focus-visible{flex:1;min-width:0;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font:inherit;font-size:14px;outline:none}
+.pick-option[hidden],.pick-sep[hidden],.pick-empty[hidden]{display:none}
+.pick-search input::-webkit-search-cancel-button{display:none}
+.pick-sep{margin:4px 8px;border:0;border-top:1px solid var(--line)}
+.pick-name{flex:1;min-width:0}
+.pick-effort{color:var(--muted);font-weight:400}
+.pick-empty{margin:0;padding:10px 12px;color:var(--muted);font-size:13px}
+.model-pick .pick-option .pick-check{order:2;margin-left:auto}
+.model-pick .pick-option[aria-selected="true"]{font-weight:500}
