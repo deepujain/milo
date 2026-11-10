@@ -689,7 +689,7 @@ async function tidyPlans(){
   const running=store.state.runs.filter(r=>processes.has(r.id)&&r.workspace).map(r=>r.workspace);
   return Promise.all(Object.entries(store.state.settings.workspaces||{}).map(async([repo,checkout])=>{
     try{
-      const plan=await planTidy({repo,checkout,worktrees:worktreeBase(),exec:tidyExec});
+      const plan=await planTidy({repo,checkout,worktrees:worktreeBase(),prs:store.state.prs.filter(p=>p.repo.toLowerCase()===repo),exec:tidyExec});
       const paths=[plan.home,plan.repoDir,plan.main?.from,...plan.moves.map(m=>m.was)].filter(Boolean),inside=(p,d)=>p===d||p.startsWith(d+'/');
       return {...plan,busy:writeBusy(repo)||running.some(w=>paths.some(p=>inside(w,p)||inside(p,w)))};
     }catch(e){return {repo,error:String(e.stderr||e.message).trim().split('\n').pop(),moves:[],kept:[]};}

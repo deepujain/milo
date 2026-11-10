@@ -596,7 +596,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','gauge','Performance']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','gauge','Performance'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -611,7 +611,7 @@ function shell(){
    ${recordButton()}
    <button type="button" class="icon-button style-toggle" id="style-toggle" data-do="style" aria-haspopup="menu" aria-controls="style-menu" aria-expanded="${styleMenu.isOpen()}" aria-label="${toggleLabel(pageStyle())}" title="Page style">${icon('type')}</button>
    ${musicButton(music,{still:reducedMotion()})}
-   <button class="avatar ${ui.page==='settings'?'active':''}" data-do="nav" data-page="settings" aria-label="Settings${login?' · '+esc(login):''}" title="Settings${login?' · '+esc(login):''}">${userInitials()?esc(userInitials()):icon('user')}</button>
+   <span class="avatar" role="img" aria-label="${login?`Signed in to GitHub as ${esc(login)}`:'Not signed in to GitHub'}" title="${login?`Signed in to GitHub as ${esc(login)}`:'Not signed in to GitHub'}">${userInitials()?esc(userInitials()):icon('user')}</span>
   </div></div>${SPIDERS}</header>
  <main class="page page-${ui.page}" id="main">${pageBody()}</main>
  <nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`;
@@ -6507,15 +6507,11 @@ function agentCard(id,c){
 }
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
-const SETTINGS_SECTIONS=[['connections','Connections'],['agent','AI agent'],['code','Where your code lives'],['you','You'],['appearance','Appearance'],['skills','Skill library']];
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
- const nav=SETTINGS_SECTIONS.map(([id,name])=>`<button type="button" data-do="settingsJump" data-to="${id}">${name}</button>`).join('');
  return `${pageHeader('Settings','Connections, the AI agent, where your code lives, and how the page looks.')}
- <div class="settings-layout">
- <nav class="settings-nav" aria-label="Settings sections">${nav}</nav>
  <div class="settings-stack">
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
@@ -6547,7 +6543,6 @@ function settingsPage(){
   <section class="panel" id="settings-skills"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>
    <p class="hint pad settings-foot">Skills and project guidance that agents and chat commands share.</p>
   </section>
- </div>
  </div>`;
 }
 
@@ -7103,7 +7098,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
   await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
  },
- settingsJump:t=>document.getElementById(`settings-${t.dataset.to}`)?.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'}),
  tidyRun:async()=>{const t=ui.tidy||{},repos=(t.plans||[]).filter(p=>tidyCount(p)&&!p.busy&&!p.error).map(p=>p.repo);
   if(!t.confirming){ui.tidy={...t,confirming:true};render();return;}
   ui.tidy={...t,busy:true,confirming:false};render();

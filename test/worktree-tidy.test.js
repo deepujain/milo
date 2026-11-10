@@ -71,3 +71,12 @@ test('a checkout whose project folder would sit inside it steps aside and moves 
  assert.deepEqual((await applyTidy(p2,{exec})).failed,[]);
  git(join(base,'w2','leaflet','leaflet','checkout'),'status');
 });
+
+test('tidied worktrees take the name a run gives them: pr-N for a PR, issue-N for an issue',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-tidy3-'))),worktrees=join(base,'worktrees'),main=repo(join(base,'old'));
+ git(main,'worktree','add','-q','-b','fix-x',join(base,'issue-77'));
+ git(main,'worktree','add','-q','-b','other',join(base,'proj-repair-812-20261001'));
+ git(main,'worktree','add','-q','-b','plain',join(base,'scratch'));
+ const plan=await planTidy({repo:'o/r',checkout:main,worktrees,prs:[{number:90,headRefName:'fix-x'},{number:812,headRefName:'elsewhere'}],exec});
+ assert.deepEqual(plan.moves.map(m=>m.to.split('/').pop()).sort(),['pr-812','pr-90','scratch']);
+});
