@@ -5,24 +5,13 @@ import {execFile,execFileSync} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {moveCheckout,findCleanup,removeWorktrees,parseWorktrees,worktreePR} from '../lib/worktree-tidy.js';
+import {findCleanup,removeWorktrees,parseWorktrees,worktreePR,planTidy,applyTidy,relocate} from '../lib/worktree-tidy.js';
 
 const env={...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_AUTHOR_NAME:'t',GIT_AUTHOR_EMAIL:'t@t',GIT_COMMITTER_NAME:'t',GIT_COMMITTER_EMAIL:'t@t'};
 const run=promisify(execFile),exec=(c,a,o={})=>run(c,a,{...o,env});
 const git=(dir,...args)=>execFileSync('git',['-C',dir,...args],{encoding:'utf8',env}).trim();
 function repo(dir,remote='https://github.com/o/r'){mkdirSync(dir,{recursive:true});git(dir,'init','-q','-b','main');git(dir,'remote','add','origin',remote);writeFileSync(join(dir,'a'),'a');git(dir,'add','a');git(dir,'commit','-q','-m','a');return dir;}
 const commit=(dir,name)=>{writeFileSync(join(dir,name),name);git(dir,'add',name);git(dir,'commit','-q','-m',name);return git(dir,'rev-parse','HEAD');};
-
-test('a checkout outside the worktree folder moves in and its worktrees stay linked',async()=>{
- const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-move-'))),from=repo(join(base,'nat')),worktrees=join(base,'worktrees');mkdirSync(worktrees);
- git(from,'worktree','add','-q','-b','side',join(base,'nat-side'));
- const to=await moveCheckout({repo:'o/r',from,worktrees,exec});
- assert.equal(to,join(worktrees,'o','r','checkout'));
- assert.equal(existsSync(from),false);
- assert.equal(git(join(base,'nat-side'),'rev-parse','--abbrev-ref','HEAD'),'side');
- assert.doesNotMatch(git(to,'worktree','list','--porcelain'),/prunable/);
- await assert.rejects(moveCheckout({repo:'o/r',from:join(base,'nat-side'),worktrees,exec}),/already exists/);
-});
 
 test('cleanup offers worktrees of merged and closed PRs, and never the checkout, open PRs or busy ones',async()=>{
  const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-clean-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
@@ -49,4 +38,36 @@ test('a worktree is matched to its PR by branch, head or the PR number in its fo
  assert.equal(worktreePR({path:'/w/repo-345-20261001'},prs).number,345);
  assert.equal(worktreePR({path:'/w/issue-9'},prs),null);
  assert.deepEqual(parseWorktrees('worktree /a\nHEAD '+'1'.repeat(40)+'\nbranch refs/heads/m\n\nworktree /b\nHEAD '+'2'.repeat(40)+'\ndetached\nprunable gitdir file points to non-existent location\n').map(t=>[t.path,t.branch,t.prunable]),[['/a','m',false],['/b',null,true]]);
+});
+
+test('tidying puts the checkout at owner/repo/checkout and every worktree beside it, even when the checkout was the project folder',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-tidy-'))),worktrees=join(base,'worktrees'),home=join(worktrees,'o','r');
+ const main=repo(home);writeFileSync(join(main,'.gitignore'),'issue-*\n');
+ git(main,'worktree','add','-q','-b','i1',join(home,'issue-1'));
+ git(main,'worktree','add','-q','-b','s',join(worktrees,'r-fill-0553'));
+ git(main,'worktree','add','-q','-b','t',join(base,'elsewhere','pr-9'));
+ const plan=await planTidy({repo:'o/r',checkout:main,worktrees,exec});
+ assert.equal(plan.main.to,join(home,'checkout'));
+ assert.deepEqual(plan.moves.map(m=>m.to).sort(),[join(home,'pr-9'),join(home,'issue-1'),join(home,'r-fill-0553')].sort());
+ const seen=[],r=await applyTidy(plan,{exec,moved:(a,b)=>seen.push([a,b])});
+ assert.deepEqual(r.failed,[]);
+ for(const d of ['checkout','issue-1','r-fill-0553','pr-9'])git(join(home,d),'status','--porcelain');
+ assert.doesNotMatch(git(join(home,'checkout'),'worktree','list','--porcelain'),/prunable/);
+ assert.equal(existsSync(join(worktrees,'r-fill-0553')),false);
+ assert.deepEqual((await planTidy({repo:'o/r',checkout:join(home,'checkout'),worktrees,exec})).moves,[],'a tidy project has nothing to move');
+ const state=relocate({settings:{workspaces:{'o/r':join(worktrees,'r-fill-0553')}},runs:[{workspace:join(worktrees,'r-fill-0553','sub'),dirs:[join(worktrees,'r-fill-0553')],output:`cd ${join(worktrees,'r-fill-0553')}`},{workspace:join(worktrees,'r-fill-05530')}]},join(worktrees,'r-fill-0553'),join(home,'r-fill-0553'));
+ assert.equal(state.runs[0].workspace,join(home,'r-fill-0553','sub'));assert.equal(state.runs[0].dirs[0],join(home,'r-fill-0553'));
+ assert.equal(state.runs[1].workspace,join(worktrees,'r-fill-05530'),'a path that only starts with the same letters stays');
+ assert.match(state.runs[0].output,/^cd .*worktrees\/r-fill-0553$/,'prose keeps the path it mentioned');
+});
+
+test('a checkout whose project folder would sit inside it steps aside and moves down into place',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-tidy2-'))),worktrees=join(base,'worktrees'),main=repo(join(worktrees,'r'));
+ const plan=await planTidy({repo:'o/r',checkout:main,worktrees,exec});
+ assert.equal(plan.main.to,join(worktrees,'o','r','checkout'));
+ const r=await applyTidy(plan,{exec});assert.deepEqual(r.failed,[]);
+ git(join(worktrees,'o','r','checkout'),'status');assert.equal(existsSync(main),false);
+ const nested=repo(join(base,'w2','leaflet')),p2=await planTidy({repo:'leaflet/leaflet',checkout:nested,worktrees:join(base,'w2'),exec});
+ assert.deepEqual((await applyTidy(p2,{exec})).failed,[]);
+ git(join(base,'w2','leaflet','leaflet','checkout'),'status');
 });

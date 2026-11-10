@@ -314,19 +314,34 @@ const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(Strin
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
 const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
 // Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
-// Where each project's checkout is, the source every worktree branches from; one outside the worktree folder can move in.
 const homePath=p=>String(p||'').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/,'~');
 // A path under the worktree folder reads relative to it; others start at ~.
 const shortPath=p=>{const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,'');return root&&String(p).startsWith(root+'/')?String(p).slice(root.length+1):homePath(p);};
-const outsideRoot=d=>{const root=String(state.settings.worktreeRoot||'').replace(/\/+$/,'');return !!root&&!String(d).startsWith(root+'/');};
-function checkoutList(){
- const rows=Object.entries(state.settings.workspaces||{}).sort(([a],[b])=>a.localeCompare(b));
- if(!rows.length)return '';
- const out=rows.filter(([,d])=>outsideRoot(d)),moving=ui.movingCheckout;
- const move=repo=>`<button type="button" class="link-button" data-do="moveCheckout" data-repo="${esc(repo)}" ${moving?'disabled':''}>${moving===repo?'Moving…':'Move into the worktree folder'}</button>`;
- return `<details class="checkout-list" ${out.length?'open':''}><summary>Project checkouts <small class="muted">${plural(rows.length,'project')}${out.length?` · ${out.length} outside the worktree folder`:''}</small></summary>
-  ${out.length>1?`<p class="hint">Each moves to &lt;folder&gt;/&lt;owner&gt;/&lt;repo&gt;/checkout, and its worktrees stay linked. <button type="button" class="link-button" data-do="moveCheckout" data-repo="*" ${moving?'disabled':''}>Move all ${out.length}</button></p>`:''}
-  <ul>${rows.map(([repo,d])=>`<li><strong>${esc(repo)}</strong><code title="${esc(d)}">${esc(shortPath(d))}</code>${outsideRoot(d)?`<small class="muted">outside the worktree folder</small> ${move(repo)}`:''}</li>`).join('')}</ul></details>`;
+/* Each project's checkout, the source every worktree branches from, and whether its folders sit where they belong:
+   <owner>/<repo>/checkout with each worktree beside it. Tidy moves the ones that do not; git stays linked. */
+let tidyAsked=false;
+const tidyCount=p=>(p.main?1:0)+(p.moves?.length||0);
+function tidyStatus(p){
+ if(p.error)return {text:`Could not read it: ${p.error}`,tone:'warn'};
+ const n=tidyCount(p),kept=(p.kept||[]).filter(k=>!/gone/i.test(k.reason));
+ if(!n)return {text:kept.length?kept[0].reason:'In place',tone:kept.length?'warn':'ok'};
+ const parts=[p.main?`checkout moves to ${shortPath(p.main.to)}`:'',p.moves.length?`${plural(p.moves.length,'worktree')} ${p.moves.length===1?'moves':'move'} next to it`:''].filter(Boolean).join(', ');
+ return p.busy?{text:`Waits for the run working here. Then ${parts}.`,tone:'muted'}:{text:`${parts[0].toUpperCase()+parts.slice(1)}.`,tone:'todo'};
+}
+function projectFolders(){
+ const dirs=state.settings.workspaces||{};if(!Object.keys(dirs).length)return '';
+ if(!tidyAsked){tidyAsked=true;api('/api/tidy').then(r=>{ui.tidy={...ui.tidy,plans:r.plans};renderSoon();},e=>{ui.tidy={...ui.tidy,error:e.message};renderSoon();});}
+ const t=ui.tidy||{},plans=new Map((t.plans||[]).map(p=>[p.repo,p]));
+ const ready=(t.plans||[]).filter(p=>tidyCount(p)&&!p.busy&&!p.error),folders=ready.reduce((n,p)=>n+tidyCount(p),0);
+ const rows=Object.entries(dirs).sort(([a],[b])=>a.localeCompare(b)).map(([repo,dir])=>{
+  const p=plans.get(repo),st=p?tidyStatus(p):{text:t.error?'':'Checking…',tone:'muted'};
+  return `<li><strong>${esc(repo)}</strong><span class="mono" title="${esc(dir)}">${esc(shortPath(dir))}</span><span class="folder-status ${st.tone}">${esc(st.text)}</span></li>`;}).join('');
+ const summary=!t.plans?t.error?`Could not check the folders: ${t.error}`:'Checking where each project\'s folders are…':ready.length?`${plural(ready.length,'project')} ${ready.length===1?'is':'are'} out of place. Tidy moves ${plural(folders,'folder')} and keeps git linked.`:'Every project is in place.';
+ return `<div class="project-folders">
+  <div class="setting-row"><span><strong>Project folders</strong><small>${esc(summary)}</small></span>${ready.length?`<button type="button" class="button ${t.confirming?'primary':'ghost'}" data-do="tidyRun" ${t.busy?'disabled':''}>${icon('folder')}${t.busy?'Moving folders…':t.confirming?`Confirm: move ${plural(folders,'folder')}`:'Tidy folders'}</button>`:''}</div>
+  ${t.confirming?`<p class="hint folder-confirm">Click again to move them. Close editors and terminals open in these folders first.</p>`:''}
+  <ul class="folder-list">${rows}</ul>
+ </div>`;
 }
 const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
 /* Worktrees of merged and closed PRs, found on request. Clean ones start ticked; one with uncommitted changes or
@@ -334,7 +349,7 @@ const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round
 function cleanupPanel(){
  const c=ui.cleanup||{},offers=c.offers||[],picked=c.picked||new Set(),chosen=offers.filter(o=>picked.has(o.path));
  const total=chosen.reduce((n,o)=>n+(o.bytes||0),0),risky=chosen.filter(o=>o.keep).length;
- const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><span><strong>${esc(o.repo)} #${esc(o.number)}</strong> <small class="muted">${o.state==='MERGED'?'merged':'closed'} · ${sizeText(o.bytes)}</small>${o.keep?` <small class="cleanup-keep">${esc(o.keep)}</small>`:''}<code title="${esc(o.path)}">${esc(shortPath(o.path))}</code></span></label></li>`).join('');
+ const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><strong>${esc(o.repo)} #${esc(o.number)}</strong><span class="mono" title="${esc(o.path)}">${esc(shortPath(o.path))}</span><small>${o.state==='MERGED'?'Merged':'Closed'} · ${sizeText(o.bytes)}${o.keep?` · <span class="cleanup-keep">${esc(o.keep)}</span>`:''}</small></label></li>`).join('');
  const note=c.offers?[c.offers.length?`${plural(offers.length,'worktree')} of merged or closed PRs, ${sizeText(offers.reduce((n,o)=>n+(o.bytes||0),0))} in all.`:'No worktrees of merged or closed PRs to delete.',c.reconnected?`Reconnected ${plural(c.reconnected,'moved worktree')} to its checkout.`:'',c.stale?`${plural(c.stale,'stale git entry','stale git entries')} for folders that are gone will be cleared.`:''].filter(Boolean).join(' '):'';
  return `<div class="cleanup-panel">
   <div class="setting-row"><span><strong>Disk cleanup</strong><small>Deletes worktrees of merged and closed PRs. Checkouts, open PRs and running agents are left alone.</small></span><button type="button" class="button ghost" data-do="cleanupScan" ${c.busy?'disabled':''}>${icon('search')}${c.busy==='scan'?'Looking… this can take a minute':c.offers?'Look again':'Find worktrees to delete'}</button></div>
@@ -6485,42 +6500,47 @@ function agentCard(id,c){
 }
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
+const SETTINGS_SECTIONS=[['connections','Connections'],['agent','AI agent'],['code','Where your code lives'],['you','You'],['appearance','Appearance'],['skills','Skill library']];
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
+ const nav=SETTINGS_SECTIONS.map(([id,name])=>`<button type="button" data-do="settingsJump" data-to="${id}">${name}</button>`).join('');
  return `${pageHeader('Settings','Connections, the AI agent, where your code lives, and how the page looks.')}
+ <div class="settings-layout">
+ <nav class="settings-nav" aria-label="Settings sections">${nav}</nav>
  <div class="settings-stack">
-  <section class="panel"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
+  <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
    <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Check again rechecks GitHub and both agents without starting one.</p>
   </section>
-  <section class="panel"><header class="panel-head"><h3>AI agent</h3></header>
+  <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
    <p class="hint pad agent-intro">Warp Speed starts this agent for reviews, repairs and commands. A change applies to new runs.</p>
    <div class="agent-list" role="radiogroup" aria-label="Agent Warp Speed runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
    ${row('Agents at once','Up to 20. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
    ${row('Keys for testing runs','Where testing runs read NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY. Other runs never get them.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
-  <section class="panel"><header class="panel-head"><h3>Where your code lives</h3></header>
+  <section class="panel" id="settings-code"><header class="panel-head"><h3>Where your code lives</h3></header>
    <form id="settings-form" class="settings-form">
     <label class="field-label" for="settings-worktrees">Worktree folder</label>
     <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
-    <p class="hint">Each project gets a folder here: <code>owner/repo/checkout</code> for its clone, and <code>pr-N</code> or <code>issue-N</code> for each run.</p>
+    <p class="hint">Each project gets its own folder here, named after its owner and repository. Its clone lives in checkout, and every run gets a folder beside it named after its PR or issue.</p>
     <p class="error-text" role="alert" data-form-error></p>
    </form>
-   ${checkoutList()}
+   ${projectFolders()}
    ${cleanupPanel()}
   </section>
-  ${profileCard()}
-  <section class="panel"><header class="panel-head"><h3>Appearance</h3></header>
+  <div id="settings-you">${profileCard()}</div>
+  <section class="panel" id="settings-appearance"><header class="panel-head"><h3>Appearance</h3></header>
    ${row('Theme','Auto is light from 7 AM to 7 PM. Saved on this device.',segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme))}
    ${row('Page style','Crayon looks hand drawn. Whiskers adds the cat.',segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle()))}
    <label class="setting-row switch-setting"><span><strong>Reduce motion</strong><small>Calmer animations and a still merge celebration.</small></span><input type="checkbox" role="switch" data-change="reducedMotion" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   </section>
-  <section class="panel"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>
+  <section class="panel" id="settings-skills"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>
    <p class="hint pad settings-foot">Skills and project guidance that agents and chat commands share.</p>
   </section>
+ </div>
  </div>`;
 }
 
@@ -7076,12 +7096,15 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
   await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
  },
- moveCheckout:async t=>{
-  const repos=t.dataset.repo==='*'?Object.entries(state.settings.workspaces||{}).filter(([,d])=>outsideRoot(d)).map(([r])=>r):[t.dataset.repo],moved=[];
-  try{for(const repo of repos){ui.movingCheckout=repo;render();const r=await api('/api/checkouts/move',{repo});state.settings=r.settings;moved.push(r);}
-   toast(moved.length===1?`Moved ${moved[0].repo} to ${moved[0].to}.`:`Moved ${plural(moved.length,'checkout')} into the worktree folder.`);}
-  catch(e){toast(moved.length?`Moved ${plural(moved.length,'checkout')}, then: ${e.message}`:e.message,'error');}
-  ui.movingCheckout=null;render();},
+ settingsJump:t=>document.getElementById(`settings-${t.dataset.to}`)?.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'}),
+ tidyRun:async()=>{const t=ui.tidy||{},repos=(t.plans||[]).filter(p=>tidyCount(p)&&!p.busy&&!p.error).map(p=>p.repo);
+  if(!t.confirming){ui.tidy={...t,confirming:true};render();return;}
+  ui.tidy={...t,busy:true,confirming:false};render();
+  try{const r=await api('/api/tidy',{repos}),done=r.results.reduce((n,x)=>n+x.done.length,0),failed=r.results.flatMap(x=>x.failed);
+   ui.tidy={plans:r.plans};ui.cleanup=null;
+   toast(failed.length?`Moved ${plural(done,'folder')}. ${plural(failed.length,'folder')} could not move: ${failed[0].error}`:`Moved ${plural(done,'folder')}. Every project now lives in its own folder.`,failed.length?'error':'');}
+  catch(e){ui.tidy={...t,busy:false,confirming:false};toast(e.message,'error');}
+  render();},
  cleanupScan:async()=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
   try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(r.offers.filter(o=>!o.keep).map(o=>o.path))};}
   catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}

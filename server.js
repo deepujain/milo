@@ -26,7 +26,7 @@ import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from 
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
 import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
-import {moveCheckout,findCleanup,removeWorktrees} from './lib/worktree-tidy.js';
+import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
@@ -670,6 +670,17 @@ const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
 // The last disk-cleanup scan; only worktrees it offered can be removed.
 let cleanupScan=null;
+const tidyExec=(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o});
+async function tidyPlans(){
+  const running=store.state.runs.filter(r=>processes.has(r.id)&&r.workspace).map(r=>r.workspace);
+  return Promise.all(Object.entries(store.state.settings.workspaces||{}).map(async([repo,checkout])=>{
+    try{
+      const plan=await planTidy({repo,checkout,worktrees:worktreeBase(),exec:tidyExec});
+      const paths=[plan.home,plan.repoDir,plan.main?.from,...plan.moves.map(m=>m.was)].filter(Boolean),inside=(p,d)=>p===d||p.startsWith(d+'/');
+      return {...plan,busy:writeBusy(repo)||running.some(w=>paths.some(p=>inside(w,p)||inside(p,w)))};
+    }catch(e){return {repo,error:String(e.stderr||e.message).trim().split('\n').pop(),moves:[],kept:[]};}
+  }));
+}
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
@@ -1671,14 +1682,6 @@ const server = http.createServer(async(req,res)=>{
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();return json(res,200,store.state.settings);
     }
-    if(url.pathname==='/api/checkouts/move'&&req.method==='POST'){
-      const data=await body(req),repo=String(data.repo||'').toLowerCase(),from=store.state.settings.workspaces?.[repo];
-      if(!from)throw new Error('That project has no saved checkout.');
-      if(writeBusy(repo))throw new Error(`An agent is working in ${repo}. Move its checkout when it finishes.`);
-      const to=await moveCheckout({repo,from,worktrees:worktreeBase(),exec});
-      store.state.settings.workspaces[repo]=to;store.save();broadcast();
-      return json(res,200,{repo,from,to,settings:store.state.settings});
-    }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
       cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
       return json(res,200,cleanupScan);
@@ -1689,6 +1692,17 @@ const server = http.createServer(async(req,res)=>{
       const offers=cleanupScan.offers.filter(o=>!writeBusy(o.repo,o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
       return json(res,200,{...result,offers:cleanupScan.offers});
+    }
+    if(url.pathname==='/api/tidy'&&req.method==='GET')return json(res,200,{plans:await tidyPlans()});
+    if(url.pathname==='/api/tidy'&&req.method==='POST'){
+      const data=await body(req),want=new Set((data.repos||[]).map(String)),results=[];
+      for(const plan of (await tidyPlans()).filter(p=>want.has(p.repo)&&!p.busy&&!p.error)){
+        const result=await applyTidy(plan,{exec:tidyExec,moved:(from,to)=>relocate(store.state,from,to)});
+        if(plan.main&&result.done.some(d=>d.to===plan.main.to))store.state.settings.workspaces[plan.repo]=plan.main.to;
+        results.push({repo:plan.repo,...result});store.save();
+      }
+      cleanupScan=null;broadcast();
+      return json(res,200,{results,plans:await tidyPlans()});
     }
     if(url.pathname==='/api/cursor-recheck'&&req.method==='POST'){
       const probe=await cursorWriteProbe(exec),s=store.state.settings,now=new Date().toISOString();
