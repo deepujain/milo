@@ -9,7 +9,13 @@ test('a Cursor team policy that disables Run Everything is recognised and explai
  assert.match(CURSOR_WRITE_BLOCKED,/Codex/);assert.doesNotMatch(CURSOR_WRITE_BLOCKED,/—/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const worker=[^;]+;assertCanWrite\(worker,spec\.readOnly&&!spec\.reviewTask\);/,'command runs refuse Cursor writes once the policy is known');
- assert.match(server,/const worker=runAgent\(\);assertCanWrite\(worker,action!=='fix'\);/,'local fixes refuse Cursor writes once the policy is known');
+ assert.match(server,/const worker=runAgent\(action!=='fix'\);assertCanWrite\(worker,action!=='fix'\);/,'local fixes pick their agent knowing they write');
+ const fn=/function runAgent\(readOnly=true\)\{[\s\S]*?\n\}\n/.exec(server)[0];
+ const settings={agent:'cursor',model:'claude-opus-5-5-medium',cursorWriteBlocked:'2026-11-10T19:43:45Z'};
+ const pick=new Function('store','selectedAgent','agentLabels','CODEX_WRITE_EFFORT',fn+';return runAgent;')({state:{settings}},s=>s.agent==='cursor'?'cursor':'codex',{codex:'Codex',cursor:'Cursor'},'xhigh');
+ assert.deepEqual([pick(false).agent,pick(false).insteadOf,pick(false).model],['codex','cursor',''],'with Run Everything off, a write run starts with Codex instead of failing');
+ assert.equal(pick(true).agent,'cursor','read-only runs keep Cursor');
+ delete settings.cursorWriteBlocked;assert.equal(pick(false).agent,'cursor','once Cursor allows it again, writes go back to Cursor');
  assert.match(server,/agentFailure\(worker,spec\.readOnly,e\.message\)/,'the raw Cursor error is replaced with the explanation');
 });
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
@@ -70,7 +76,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask\?spec\.issueUrls\|\|\[\]:\[\],spec\.issueTask\|\|''\)/,'unresolved PRs fall back to a repository lock; issue work holds its issues');
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
- assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(\)/,'local PR runs recheck after the GitHub fetch');
+ assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(/,'local PR runs recheck after the GitHub fetch');
  assert.match(server,/Parallel agents: other Warp Speed agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
