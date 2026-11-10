@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {checkDone,doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from '../lib/done.js';
+import {checkFactory} from '../lib/factory.js';
+
+const rubric=['Every required check passes on the head','Every review thread is answered','No test is skipped or deleted'];
+const block=o=>`Checked it.\n\n\`\`\`warpspeed-grade\n${JSON.stringify(o)}\n\`\`\``;
+const head='c0ffee1234567890';
+
+test('a factory definition of done is checked like every other factory key',()=>{
+ assert.deepEqual(checkFactory({version:1,done:{rubric,tries:2}}),[]);
+ assert.match(checkFactory({version:1,done:{rubric:[]}}).join(),/done\.rubric/);
+ assert.match(checkFactory({version:1,done:{rubric,tries:9}}).join(),/done\.tries/);
+ assert.match(checkFactory({version:1,done:{rubric,max:2}}).join(),/done\.max: unknown key/);
+ const errs=[];checkDone('yes',(p,w)=>errs.push(p));assert.deepEqual(errs,['done']);
+ assert.deepEqual(doneRubric({done:{rubric:[' a ','',' b']}}),['a','b']);assert.deepEqual(doneRubric({}),[]);
+});
+
+test('the grader prompt lists every criterion at the exact head and forbids writes',()=>{
+ const p=gradePrompt({url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,head,base:'main',rubric});
+ for(const [i,c] of rubric.entries())assert.ok(p.includes(`${i+1}. ${c}`));
+ assert.ok(p.includes(head));assert.match(p,/Read-only: do not edit, commit, push, comment or run anything/);
+ assert.match(p,/the evidence cannot show is not met/);assert.match(p,/```warpspeed-grade/);
+});
+
+test('Warp Speed fetches the evidence so a read-only grader needs no shell',async()=>{
+ const calls=[];
+ const gh=async args=>{calls.push(args.slice(0,2).join(' '));if(args[1]==='view')return JSON.stringify({title:'Fix x',body:'Why: y',headRefOid:head,isDraft:false,reviewDecision:'APPROVED',
+  statusCheckRollup:[{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'},{context:'lint',state:'FAILURE'}],files:[{path:'a.js',additions:3,deletions:1}]});return 'diff --git a/a.js b/a.js';};
+ const e=await gradeEvidence({gh,repo:'o/r',number:7,threads:async()=>({unresolved:2,humans:1,bots:1,url:'u'})});
+ assert.deepEqual(calls,['pr view','pr diff']);
+ assert.deepEqual(e.checks,[{name:'unit',status:'completed',conclusion:'success'},{name:'lint',status:'failure',conclusion:'failure'}]);
+ const p=gradePrompt({url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,head,base:'main',rubric,evidence:e});
+ assert.match(p,/- unit: completed \/ success/);assert.match(p,/- lint: failure \/ failure/);
+ assert.match(p,/Unresolved review threads: 2 \(1 from people, 1 from bots\)/);assert.match(p,/- a\.js \(\+3 -1\)/);
+ assert.match(p,/Why: y/);assert.match(p,/diff --git a\/a\.js/);assert.match(p,/do not edit, commit, push, comment or run anything/);
+ assert.match(gradePrompt({url:'u',repo:'o/r',number:7,head:'aaa',base:'main',rubric,evidence:{...e,head:'bbb'}}),/GitHub reports head bbb, not aaa/);
+ const none=await gradeEvidence({gh,repo:'o/r',number:7,threads:async()=>{throw new Error('x');}});assert.equal(none.threads,null);
+});
+
+test('a grade is met only when every criterion is listed and met',()=>{
+ const all=parseGrade(block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true,evidence:'ok'})),fix:''}),rubric);
+ assert.equal(all.met,true);assert.equal(all.criteria.length,3);
+ const missing=parseGrade(block({criteria:[{criterion:1,met:true},{criterion:2,met:true}]}),rubric);
+ assert.equal(missing.met,false,'a criterion the grader skipped is not met');assert.match(missing.criteria[2].evidence,/did not assess/);
+ const one=parseGrade(block({criteria:[{criterion:1,met:true},{criterion:2,met:false,evidence:'thread r1 open'},{criterion:3,met:'yes'}],fix:'Answer r1.'}),rubric);
+ assert.deepEqual(one.criteria.map(c=>c.met),[true,false,false],'only a literal true counts');
+ assert.equal(parseGrade('no block here',rubric),null);assert.equal(parseGrade('```warpspeed-grade\n{oops\n```',rubric),null);
+ const last=parseGrade(block({criteria:[]})+'\n'+block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true}))}),rubric);
+ assert.equal(last.met,true,'the last block is the verdict');
+});
+
+test('a failed grade goes another round with the evidence, then stops as not done when the tries run out',()=>{
+ const fail=parseGrade(block({criteria:[{criterion:1,met:true},{criterion:2,met:false,evidence:'thread r1 open'},{criterion:3,met:true}],fix:'Answer r1.'}),rubric);
+ const again=gradeDecision({grade:fail,head,used:0,tries:3});
+ assert.equal(again.stop,undefined);assert.match(again.signature,/^definition of done: Every review thread/);
+ assert.match(again.message,/1 of 3 criteria fail/);assert.match(again.message,/thread r1 open/);assert.match(again.message,/Answer r1\./);
+ const out=gradeDecision({grade:fail,head,used:2,tries:3});
+ assert.equal(out.stop,'unmet');assert.match(out.reason,/After 3 tries .* c0ffee1: Every review thread is answered/);
+ assert.equal(gradeDecision({grade:null,head,used:0}).stop,'unmet','no verdict is never called done');
+ const pass=gradeDecision({grade:{met:true,criteria:rubric.map(c=>({criterion:c,met:true}))},head,used:1});
+ assert.equal(pass.pass,true);assert.match(pass.note,/3 of 3 criteria hold/);
+ assert.deepEqual(DONE_STOPS,['rfr','draft']);assert.equal(DONE_TRIES,3);
+});
+
+// The server's gradeDone, run with its collaborators stubbed: the real wiring, without a model.
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+function loadGradeDone(stubs){
+ const src=/async function gradeDone\(\{[^)]*\}\)\{[\s\S]*?\n\}\n/.exec(server)?.[0];
+ assert.ok(src,'the server grades before a Goal stops');
+ const names=Object.keys(stubs);
+ return new Function(...names,src+'return gradeDone;')(...names.map(n=>stubs[n]));
+}
+function harness(replies){
+ const progress=[],prompts=[];let slots=0;
+ const stubs={doneRubric,gradeEvidence:async()=>({head,title:'t',body:'',draft:false,reviewDecision:'',checks:[],threads:null,files:[],diff:''}),gh:async()=>'',reviewThreads:async()=>null,gradePrompt,parseGrade,gradeDecision,DONE_TRIES,
+  agentSlot:async()=>{slots++;return ()=>{slots--;};},
+  readOnlyTurn:async({prompt})=>{prompts.push(prompt);return replies.shift();},
+  addProgress:(run,stage,text)=>progress.push(text),store:{save(){}},broadcast(){}};
+ return {gradeDone:loadGradeDone(stubs),progress,prompts,slots:()=>slots};
+}
+const pr={url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,headRefOid:head,baseRefName:'main'};
+const worker={agent:'codex',label:'Codex'};
+
+test('the Goal loop grades a ready PR, sends a miss back as a round, and skips a head that already passed',async()=>{
+ const failing=block({criteria:[{criterion:1,met:true},{criterion:2,met:false,evidence:'r1 open'},{criterion:3,met:true}]});
+ const passing=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true}))});
+ const h=harness([failing,passing]),run={goal:{}},factory={done:{rubric,tries:2}},stopped=()=>false;
+ const first=await h.gradeDone({run,pr,factory,worker,dir:'/w',stopped});
+ assert.match(first.message,/r1 open/);assert.equal(run.goal.grades.length,1);assert.equal(run.goal.grades[0].met,false);
+ assert.equal(h.slots(),0,'the agent slot is released');
+ const fixed={...pr,headRefOid:'beef'.repeat(10)};
+ assert.equal(await h.gradeDone({run,pr:fixed,factory,worker,dir:'/w',stopped}),null,'a pass lets the Goal stop as it meant to');
+ assert.equal(await h.gradeDone({run,pr:fixed,factory,worker,dir:'/w',stopped}),null);
+ assert.equal(h.prompts.length,2,'a head that passed is not graded again');
+ assert.match(h.progress.at(-1),/Definition of done met on beefbee/);
+ assert.equal(await harness([]).gradeDone({run:{goal:{}},pr,factory:{},worker,dir:'/w',stopped}),null,'no rubric, no grader');
+});
+
+test('a second miss with two tries stops the Goal as not done',async()=>{
+ const failing=block({criteria:[{criterion:1,met:false,evidence:'lint red'}]});
+ const h=harness([failing,failing]),run={goal:{}},factory={done:{rubric,tries:2}},stopped=()=>false;
+ assert.ok((await h.gradeDone({run,pr,factory,worker,dir:'/w',stopped})).message);
+ const d=await h.gradeDone({run,pr:{...pr,headRefOid:'d'.repeat(40)},factory,worker,dir:'/w',stopped});
+ assert.equal(d.stop,'unmet');assert.match(d.reason,/After 2 tries/);
+ assert.match(server,/if\(DONE_STOPS\.includes\(d\.stop\)\)\{const g=await gradeDone\(/,'the grade runs before the stop is recorded');
+ assert.ok(server.indexOf('if(DONE_STOPS.includes(d.stop))')<server.indexOf("run.goal.state='done';run.goal.end={kind:d.stop"));
+});

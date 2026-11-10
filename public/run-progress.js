@@ -13,7 +13,7 @@ export function journeySteps(run){
  if(run.status==='running'&&run.goal?.state==='waiting'&&checks)checks.note='Waiting on GitHub';
  return out;
 }
-export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',budget:'Round budget',stuck:'Stuck'};
+export const GOAL_EXIT={rfr:'Ready for review',draft:'Ready except draft',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Round limit',budget:'Round budget',stuck:'Stuck',unmet:'Not done'};
 // What the Goal band says: the round, and what Warp Speed is waiting for while the agent is paused.
 export function goalBand(run){
  if(run?.action!=='goal')return null;

@@ -29,6 +29,7 @@ import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan}
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
+import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
@@ -1348,6 +1349,10 @@ async function mergedCheckout(d,head,base){
 }
 // A separate read-only agent turn in the repair worktree; the findings it reports, or null when it gave none.
 async function reviewLocally({run,worker,dir,prompt,stopped}){
+ const last=await readOnlyTurn({run,worker,dir,prompt,stopped});return last==null?null:parseLocalReview(last);
+}
+// One read-only agent turn apart from the run's conversation; its last message, or null when it could not run.
+async function readOnlyTurn({run,worker,dir,prompt,stopped}){
  try{
   const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
   appendRunLog(dataDir,run.id,'prompt',prompt);
@@ -1356,13 +1361,30 @@ async function reviewLocally({run,worker,dir,prompt,stopped}){
   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const e=agentEvent(worker.agent,JSON.parse(line));if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
   child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
   await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);}).finally(()=>{clearTimeout(timer);clearInterval(watch);});
-  return parseLocalReview(last);
+  return last;
  }catch{return null;}
+}
+/* Before a Goal stops as ready for review, a separate read-only agent grades the PR head against the project's
+   definition of done. Returns the decision to use instead, or null when the project has none or this head passed. */
+async function gradeDone({run,pr,factory,worker,dir,stopped}){
+ const rubric=doneRubric(factory);if(!rubric.length)return null;
+ const grades=run.goal.grades||=[];
+ if(grades.some(g=>g.head===pr.headRefOid&&g.met))return null;
+ const release=await agentSlot(run,stopped);if(!release)return null;
+ run.phase='Grading against the definition of done';addProgress(run,'delivery',`Checking ${String(pr.headRefOid).slice(0,7)} against the definition of done (${rubric.length} criteria) with a separate read-only ${worker.label} turn.`);store.save();broadcast();
+ let text;try{
+  const evidence=await gradeEvidence({gh,repo:pr.repo,number:pr.number,threads:()=>reviewThreads(gh,pr.repo,pr.number)}).catch(()=>null);
+  text=await readOnlyTurn({run,worker,dir,stopped,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head:pr.headRefOid,base:pr.baseRefName||'main',rubric,evidence})});}finally{release();}
+ if(stopped())return null;
+ const grade=parseGrade(text,rubric),used=grades.filter(g=>!g.met).length,d=gradeDecision({grade,head:pr.headRefOid,used,tries:factory.done.tries||DONE_TRIES});
+ grades.push({head:pr.headRefOid,at:new Date().toISOString(),met:Boolean(grade?.met),criteria:grade?.criteria||[],fix:grade?.fix||''});
+ addProgress(run,'delivery',d.pass?d.note:d.stop?d.reason:d.message);store.save();broadcast();
+ return d.pass?null:d;
 }
 // A final Goal verdict supersedes the agent's earlier waiting observation before the report is saved or archived.
 function finalizeGoalReport(run,pr){
  const end=run.goal?.end;if(run.goal?.state!=='done'||!end?.head)return;
- const labels={rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back'};
+ const labels={rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met'};
  const ev=pr.headRefOid===end.head&&pr.evidence?.head===end.head?pr.evidence:null;
  const evidence=[...(ev?.linked||[]),...(ev?.dispatched||[]).filter(w=>!w.earlier)].map(w=>`- ${w.label||w.name}: ${w.status}${w.conclusion?` / ${w.conclusion}`:''}${w.url?` (${w.url})`:''}`);
  run.agentReport??=run.report||run.output||'';
@@ -1483,10 +1505,11 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.resumeGoal=true;run.status='interrupted';addProgress(run,'checks',`${d.reason}. The polling window ended; its continuation is saved.`);store.save();broadcast();return;
   }
   delete run.goal.waitingFor;
+  if(DONE_STOPS.includes(d.stop)){const g=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});if(stopped())return;if(g)d=g;}
   if(d.stop){
    run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:pr.headRefOid,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci};
    finalizeGoalReport(run,pr);
-   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back'}[d.stop]+`. ${d.reason}`);
+   addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
    if(d.dependsOn?.length)await noteDependency(run,pr,d).catch(e=>{run.goal.end.noteError=e.message;store.save();});
    return;

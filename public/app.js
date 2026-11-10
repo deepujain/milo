@@ -6046,7 +6046,7 @@ function prHarness(pr){
 }
 // Explain is offered once CI has failed and no run is working on the PR.
 const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
-const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',budget:'used the PR round budget',stuck:'hit the same failure again',merged:'saw it merge',closed:'saw it close'};
+const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',budget:'used the PR round budget',stuck:'hit the same failure again',unmet:'did not meet the definition of done',merged:'saw it merge',closed:'saw it close'};
 const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.goal?.end?RUN_END[r.goal.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
