@@ -2386,7 +2386,7 @@ async function backfillRepairSizes(){
 function archive(run){
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(await rememberRun(run).catch(()=>false))store.save();
-  if(run.agentStartedAt&&run.spend?.v!==2){run.spend=await spendRecord(run);store.save();}
+  if(run.agentStartedAt&&run.spend?.v!==2){const rec=await spendRecord(run);run.spend=rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};store.save();}
   if(run.judgeAsked&&!run.judged){const j=parseJudge(runReportText(run)||run.output);run.judged=j?j.rounds.length:0;
    if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
    store.save();}

@@ -37,6 +37,11 @@ test('a project day adds up every run on it since the day started, the running o
  assert.deepEqual(daySpend(runs,'o/r',since,prices),{tokens:1000000,usd:1.25,runs:2});
 });
 
+test('a finished run measured from its session counts, and one that could not be measured adds nothing',()=>{
+ const now=new Date().toISOString(),runs=[{scope:['o/r'],startedAt:now,spend:{v:2,measured:false}},{scope:['o/r'],startedAt:now,spend:{v:2,measured:true,model:'',tokens:{input:100000,cached:0,output:1000}}}];
+ assert.deepEqual(daySpend(runs,'o/r',0,prices),{tokens:101000,usd:0.14,runs:2});
+ assert.equal(usdOf({v:2,measured:false},prices),null);
+});
 test('the first limit reached is named, in words a person can act on',()=>{
  const run={spend:{tokens:{input:1500000,cached:0,output:20000},turns:3,model:'m'}};
  assert.equal(overBudget({},{run,prices}),null,'no budget, no limit');
