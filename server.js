@@ -720,11 +720,11 @@ async function startRun(pr, action) {
   if (pr.watch) throw new Error(`#${pr.number} is watched: an agent outside Warp Speed owns it. Stop watching first to let Warp Speed work on it.`);
   if (shuttingDown) throw new Error('Warp Speed is shutting down.');
   assertAgentSlot([pr.repo],[pr.id]);
+  {const over=await spendingLimit(null,pr.repo);if(over)throw new Error(`${over.text} Warp Speed starts no more runs on this project today.`);}
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
   assertAgentSlot([pr.repo],[pr.id]);
-  {const over=await spendingLimit(null,pr.repo);if(over)throw new Error(`${over.text} Warp Speed starts no more runs on this project today.`);}
   const worker=runAgent();
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
