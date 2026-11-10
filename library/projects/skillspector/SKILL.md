@@ -44,18 +44,15 @@ policy or overlap can change quickly.
 - Python package source is `src/skillspector`; CLI is `skillspector.cli:app`.
   The LangGraph path is resolve input → build context → parallel analyzers →
   meta analyzer → report. See the bootstrap report for boundaries.
-- Python is `>=3.12,<3.15`; `uv` is preferred when available. Use `make
-  install-dev`, then `uv run make lint`, `uv run make format-check`, and the
-  focused `uv run pytest ...` lane. `make test-ci` is the public unit-test
-  equivalent; integration/provider tests need credentials or internal CI.
+- Python is `>=3.12,<3.15`; in prepared worktrees, run lint, format and focused tests
+  (`uv run make lint`, `uv run make format-check`, `uv run pytest ...`), then canonical serial `uv run make test-ci`.
+  Compare optional parallel-only failures with serial results and baseline evidence before blocking unrelated repairs.
+  Integration/provider tests may need credentials or internal CI.
 - New Python source needs SPDX headers. New analyzers need unit tests and,
   where applicable, fixtures. Preserve public CLI/JSON/SARIF contracts.
-- Graph-proxy / lazy-export tests: simulate submodule clobber and package restore
-  directly; do not rely on `patch.dict(sys.modules)` mid-suite when the compiled
-  graph may already be loaded. Temporarily clear any cached `lazy_graph.__dict__["invoke"]` before assertions,
-  then restore its exact prior value or absence on teardown; CLI monkeypatch undo
-  can cache the real bound method on the shared singleton. A raw pop without
-  restoration leaks fixture state (see the learning log).
+- Before narrowing analyzer detection, validate structural syntax against literal and inline text
+  through the actual candidate path, including folded host values; retain conservative detection without proved source ownership
+  ([inline-span review](https://github.com/NVIDIA/SkillSpector/pull/944#pullrequestreview-5731424394), [folded-host review](https://github.com/NVIDIA/SkillSpector/pull/944#pullrequestreview-5756573079), [source-context approval](https://github.com/NVIDIA/SkillSpector/pull/944#pullrequestreview-5830895855)).
 - Public PR CI runs lint, format, unit coverage, DCO, and conditional Docker
   smoke tests. Address current maintainer feedback in that PR’s repair workstream;
   pending review or CI on it does not block independent qualified replenishment.
