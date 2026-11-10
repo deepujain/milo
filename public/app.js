@@ -1591,8 +1591,24 @@ function journeyStrip(run,{logs:withLogs=true}={}){
 function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
- const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
- return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${statusPin(run)}${doneCard(run)}`;
+ const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendMeter?'':run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
+ return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${spendGauge(run)}${statusPin(run)}${doneCard(run)}`;
+}
+/* What the run has spent as a dial against its limit, the cost of each turn as bars, and the project's day as a bar.
+   A run without a limit shows the dial empty, so the amount still reads at a glance. */
+const usdText=n=>n==null?'–':n<100?`$${n.toFixed(2)}`:`$${Math.round(n)}`;
+const tokText=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n);
+function spendShare(used,limit){const f=[limit?.usd&&used.usd!=null?used.usd/limit.usd:0,limit?.tokens?used.tokens/limit.tokens:0];return Math.max(...f);}
+const spendTone=f=>f>=0.85?'ruby':f>=0.6?'topaz':'emerald';
+function spendGauge(run){
+ const m=run.spendMeter;if(!m)return '';
+ const f=m.limit?Math.min(1,spendShare(m,m.limit)):0,tone=spendTone(f),r=26,arc=Math.PI*r,a=Math.PI*(1-f),nx=32+r*Math.cos(a),ny=32-r*Math.sin(a);
+ const of=m.limit?[m.limit.usd&&`of ${usdText(m.limit.usd)}`,m.limit.tokens&&`${tokText(m.limit.tokens)} tokens`].filter(Boolean).join(' · '):'no limit';
+ const dial=`<svg class="spend-dial tone-${tone}" width="64" height="40" viewBox="0 0 64 40" aria-hidden="true"><path class="spend-track" d="M6 32 A26 26 0 0 1 58 32" pathLength="${arc.toFixed(1)}"/>${m.limit?`<path class="spend-red" d="M6 32 A26 26 0 0 1 58 32" pathLength="100" stroke-dasharray="0 85 15 0"/>${[0,.25,.5,.75,1].map(t=>{const q=Math.PI*(1-t),c=Math.cos(q),s=Math.sin(q);return `<line class="spend-tick" x1="${(32+36*c/1.0*0.53).toFixed(1)}" y1="${(32-36*s*0.53).toFixed(1)}" x2="${(32+15.5*c).toFixed(1)}" y2="${(32-15.5*s).toFixed(1)}"/>`;}).join('')}`:''}${m.limit?`<path class="spend-fill" d="M6 32 A26 26 0 0 1 58 32" pathLength="${arc.toFixed(1)}" stroke-dasharray="${(arc*f).toFixed(1)} ${arc.toFixed(1)}"/><line class="spend-needle" x1="32" y1="32" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/><circle class="spend-hub" cx="32" cy="32" r="2.5"/>`:''}</svg>`;
+ const turns=m.perTurn||[],top=Math.max(0.01,...turns),bars=turns.length>1?`<span class="spend-turns" title="Cost of each of the last ${turns.length} turns">${turns.map((u,i)=>`<i style="height:${Math.max(8,Math.round(100*u/top))}%" title="Turn ${m.turns-turns.length+i+1}: ${usdText(u)}"></i>`).join('')}</span>`:'';
+ const d=m.day,df=d?Math.min(1,spendShare(d,d.limit)):0;
+ const day=d?`<span class="spend-day tone-${spendTone(df)}" title="Everything run on this project since midnight"><small>Today ${usdText(d.usd)} of ${d.limit.usd?usdText(d.limit.usd):`${tokText(d.limit.tokens)} tokens`}</small><b><i style="width:${(100*df).toFixed(1)}%"></i></b></span>`:'';
+ return `<div class="spend-gauge${run.spendStop?' is-stopped':''}" aria-label="Spent ${usdText(m.usd)}, ${of}">${dial}<span class="spend-read"><strong>${usdText(m.usd)}</strong><small>${esc(of)}${run.spendStop?' · stopped here':''}</small><small>${tokText(m.tokens)} tokens · ${plural(m.turns,'turn')}</small></span>${bars}${day}</div>`;
 }
 // The agent's latest status line: where it is, what is done, what comes next and about how many rounds are left.
 function statusPin(run,{compact=false}={}){

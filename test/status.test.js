@@ -56,7 +56,7 @@ test('the status is pinned under the agent header and shown on the run and PR li
  assert.match(statusPin({...run,agentStatus:{...run.agentStatus,blocked:'Needs a maintainer label'}}),/class="status-pin is-blocked"/);
  assert.match(statusPin({...run,status:'completed'}),/last update 2m ago/);
  assert.match(statusPin(run,{compact:true}),/>Next: Wait for &lt;CI><\/small>$/);
- assert.match(app,/<\/dl>\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'pinned under the agent header');
+ assert.match(app,/<\/dl>\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'pinned under the agent header');
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');
 });

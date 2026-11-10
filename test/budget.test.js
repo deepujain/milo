@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,spendLine} from '../lib/budget.js';
+import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,spendLine,spendMeter} from '../lib/budget.js';
 import {checkFactory} from '../lib/factory.js';
 
 const prices={'*':{input:1.25,cachedInput:0.125,output:10}};
@@ -24,7 +24,7 @@ test('both agents report usage when a turn ends, counted the same way',()=>{
  assert.equal(turnUsage('cursor',{type:'assistant'}),null);assert.equal(turnUsage('codex',{type:'item.completed'}),null);
  assert.equal(turnUsage('cursor',{type:'result',result:'x'}),null,'a result without usage counts nothing');
  const run={};addUsage(run,turnUsage('codex',codexTurn),'gpt-5.6');addUsage(run,turnUsage('codex',codexTurn));
- assert.deepEqual(run.spend,{tokens:{input:29436,cached:0,output:10},turns:2,model:'gpt-5.6'});
+ assert.deepEqual(run.spend,{tokens:{input:29436,cached:0,output:10},turns:2,model:'gpt-5.6',perTurn:[[14718,0,5],[14718,0,5]]});
  assert.equal(tokensOf(run.spend.tokens),29446);
  assert.equal(usdOf(run.spend,prices),0.04,'priced at the factory rate, cached input at its own rate');
 });
@@ -64,7 +64,7 @@ function load(names,stubs){
 }
 test('a turn that takes a run over its limit stops the agent and says which limit',async()=>{
  const factory={budget:{run:{tokens:20000}},prices};let killed=0,saves=0;const progress=[];
- const runs=[];const stubs={turnUsage,addUsage,spendLine,daySpend,overBudget,dayStart:()=>0,root:'/r',
+ const runs=[];const stubs={turnUsage,addUsage,spendLine,spendMeter,daySpend,overBudget,dayStart:()=>0,root:'/r',
   loadFactory:async()=>({config:factory}),runProjectId:()=>'o--r',store:{state:{runs,projects:[]},save(){saves++;}},broadcast(){},addProgress:(r,s,t)=>progress.push(t)};
  const {countTurn}=load(['spendingLimit','countTurn'],stubs);
  const run={id:'r1',scope:['o/r'],startedAt:new Date().toISOString()};runs.push(run);
@@ -84,4 +84,25 @@ test('the server checks the day before a run starts and the limits before every 
  assert.equal((server.match(/if\(await spent\(\)\)return;\n\s+const release=await agentSlot\(run,stopped\);/g)||[]).length,2,'both kinds of Goal round');
  assert.equal((server.match(/if\(code!==0&&run\.spendStop&&await spent\(\)\)return;/g)||[]).length,2);
  assert.equal((server.match(/countTurn\(run,worker,m,child\);/g)||[]).length,3,'work turns, PR reviews and read-only turns');
+});
+
+test('the spend gauge reads the run against its limit, each turn\'s cost and the project\'s day',async()=>{
+ const {addUsage,spendMeter}=await import('../lib/budget.js');
+ const run={},prices={'*':{input:1.25,cachedInput:0.125,output:10}};
+ for(let i=0;i<45;i++)addUsage(run,{input:50000,cached:40000,output:i===44?50000:2000},'m');
+ const m=spendMeter(run.spend,prices,{run:{usd:10},day:{usd:25}},{usd:4.2,tokens:9e5});
+ assert.equal(m.perTurn.length,40,'the last 40 turns');assert.ok(m.perTurn.at(-1)>m.perTurn[0]*5,'an expensive turn stands out');
+ assert.deepEqual([m.limit,m.day],[{usd:10},{usd:4.2,tokens:9e5,limit:{usd:25}}]);
+ assert.equal(spendMeter(run.spend,prices,{},null).limit,null);assert.equal(spendMeter(run.spend,prices,{},null).day,undefined);assert.equal(spendMeter({v:2,measured:false},prices,{}),null);
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),line=n=>{const i=app.indexOf(`\nconst ${n}=`)+1;return app.slice(i,app.indexOf('\n',i)+1);},one=n=>{const i=app.indexOf(`\nfunction ${n}(`)+1;return app.slice(i,app.indexOf('\n',i)+1);};
+ const i=app.indexOf('\nfunction spendGauge(')+1,src=line('usdText')+line('tokText')+one('spendShare')+line('spendTone')+app.slice(i,app.indexOf('\n}\n',i)+3);
+ const {spendGauge,usdText}=new Function('esc','plural',src+'return {spendGauge,usdText};')(s=>String(s),(n,w)=>`${n} ${n===1?w:w+'s'}`);
+ assert.equal(spendGauge({}),'');assert.deepEqual([usdText(1.1),usdText(10.3),usdText(240.4)],['$1.10','$10.30','$240']);
+ const low=spendGauge({spendMeter:{...m,usd:1.1}}),near=spendGauge({spendMeter:{...m,usd:8.7}}),stop=spendGauge({spendStop:{},spendMeter:{...m,usd:10.3}}),free=spendGauge({spendMeter:{...m,limit:null,day:undefined}});
+ assert.match(low,/spend-dial tone-emerald/);assert.match(near,/spend-dial tone-ruby/);assert.match(low,/<strong>\$1\.10<\/strong><small>of \$10\.00<\/small>/);
+ assert.match(stop,/class="spend-gauge is-stopped"/);assert.match(stop,/stopped here/);
+ assert.match(free,/no limit/);assert.doesNotMatch(free,/spend-needle|spend-day/,'no limit, no needle and no day bar');
+ assert.equal((low.match(/<i style="height/g)||[]).length,40);assert.match(low,/Today \$4\.20 of \$25\.00/);
+ assert.match(app,/<\/dl>\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');assert.match(server,/run\.spendMeter=spendMeter\(run\.spend,f\.prices,f\.budget,/);
 });

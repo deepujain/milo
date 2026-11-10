@@ -3066,6 +3066,44 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .status-pin header small{color:var(--muted);font-size:11px}
 .status-pin p{margin:2px 0 0;color:var(--ink)}
 .status-pin p b{display:inline-block;min-width:56px;color:var(--muted);font-weight:600}
+.spend-gauge{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.spend-gauge.is-stopped{border-color:color-mix(in srgb,var(--ruby) 45%,var(--line));background:color-mix(in srgb,var(--ruby) 5%,var(--surface))}
+.spend-dial{flex:none;overflow:visible}
+.spend-dial path{fill:none;stroke-width:7;stroke-linecap:round}
+.spend-track{stroke:color-mix(in srgb,var(--muted) 20%,transparent)}
+.spend-fill{stroke:var(--tone);transition:stroke-dasharray .6s ease}
+.spend-red{stroke:color-mix(in srgb,var(--ruby) 30%,transparent)!important;stroke-linecap:butt!important}
+.spend-tick{stroke:color-mix(in srgb,var(--muted) 60%,transparent);stroke-width:1.2}
+.spend-needle{stroke:var(--ink);stroke-width:2;stroke-linecap:round}
+.spend-hub{fill:var(--ink)}
+.spend-read{display:grid;line-height:1.25}
+.spend-read strong{font-size:18px;font-variant-numeric:tabular-nums}
+.spend-read small{color:var(--muted);font-size:11px}
+.spend-turns{display:flex;align-items:flex-end;gap:2px;height:30px;padding-left:12px;border-left:1px solid var(--line)}
+.spend-turns i{width:5px;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--sapphire) 70%,transparent)}
+.spend-turns i:last-child{background:var(--sapphire)}
+.spend-day{display:grid;gap:4px;min-width:120px;margin-left:auto}
+.spend-day small{color:var(--muted);font-size:11px}
+.spend-day b{display:block;height:6px;border-radius:999px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
+.spend-day b i{display:block;height:100%;border-radius:inherit;background:var(--tone)}
+.spend-gauge{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:8px 14px 8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.spend-gauge.is-stopped{border-color:color-mix(in srgb,var(--ruby) 45%,var(--line));background:color-mix(in srgb,var(--ruby) 5%,var(--surface))}
+.spend-dial{flex:none;overflow:visible}
+.spend-dial path{fill:none;stroke-width:7;stroke-linecap:round}
+.spend-track{stroke:color-mix(in srgb,var(--muted) 20%,transparent)}
+.spend-fill{stroke:var(--tone);transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1)}
+.spend-needle{stroke:var(--ink);stroke-width:2;stroke-linecap:round}
+.spend-hub{fill:var(--ink)}
+.spend-read{display:grid;gap:1px;line-height:1.15;min-width:92px}
+.spend-read strong{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.spend-read small{color:var(--muted);font-size:11px}
+.spend-turns{display:flex;align-items:flex-end;gap:2px;height:30px;padding:0 2px;border-bottom:1px solid var(--line)}
+.spend-turns i{width:5px;min-height:2px;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--sapphire) 55%,transparent)}
+.spend-turns i:last-child{background:var(--sapphire)}
+.spend-day{display:grid;gap:4px;margin-left:auto;min-width:150px}
+.spend-day small{color:var(--muted);font-size:11px;text-align:right}
+.spend-day b{display:block;height:6px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
+.spend-day b i{display:block;height:100%;border-radius:inherit;background:var(--tone)}
 .dod{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .dod.is-done{background:color-mix(in srgb,var(--emerald) 7%,var(--surface));border-color:color-mix(in srgb,var(--emerald) 35%,var(--line))}
 .dod-ring{flex:none;transform:rotate(-90deg);overflow:visible}

@@ -29,7 +29,7 @@ import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan}
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
-import {turnUsage,addUsage,daySpend,overBudget,spendLine} from './lib/budget.js';
+import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused} from './lib/schedules.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
@@ -1500,7 +1500,8 @@ function countTurn(run,worker,m,child){
  const u=turnUsage(worker.agent,m);if(!u)return;
  addUsage(run,u,run.agentModel||worker.model||'');
  void loadFactory(root,runProjectId(run)).then(async({config:f})=>{
-  run.spendText=spendLine(run.spend,f.prices,f.budget);store.save();broadcast();
+  run.spendText=spendLine(run.spend,f.prices,f.budget);
+  run.spendMeter=spendMeter(run.spend,f.prices,f.budget,f.budget?.day&&run.scope?.[0]?daySpend(store.state.runs,run.scope[0],dayStart(),f.prices):null);store.save();broadcast();
   const over=await spendingLimit(run);
   if(over&&!run.spendStop){run.spendStop=over;run.error=`Stopped at the spending limit. ${over.text}`;addProgress(run,'result',run.error);store.save();broadcast();try{child?.kill('SIGTERM');}catch{}}
  }).catch(()=>{});
