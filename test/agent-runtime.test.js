@@ -1,22 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
  assert.ok(cursorWriteBlocked('disabled the Run Everything option'));
  assert.equal(cursorWriteBlocked('Cursor exited with code 1.'),false);
- assert.match(CURSOR_WRITE_BLOCKED,/Codex/);assert.doesNotMatch(CURSOR_WRITE_BLOCKED,/—/);
+ assert.match(CURSOR_WRITE_BLOCKED,/sandbox/);assert.doesNotMatch(CURSOR_WRITE_BLOCKED,/—/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const worker=[^;]+;assertCanWrite\(worker,spec\.readOnly&&!spec\.reviewTask\);/,'command runs refuse Cursor writes once the policy is known');
- assert.match(server,/const worker=runAgent\(action!=='fix'\);assertCanWrite\(worker,action!=='fix'\);/,'local fixes pick their agent knowing they write');
- const fn=/function runAgent\(readOnly=true\)\{[\s\S]*?\n\}\n/.exec(server)[0];
- const settings={agent:'cursor',model:'claude-opus-5-5-medium',cursorWriteBlocked:'2026-11-10T19:43:45Z'};
- const pick=new Function('store','selectedAgent','agentLabels','CODEX_WRITE_EFFORT',fn+';return runAgent;')({state:{settings}},s=>s.agent==='cursor'?'cursor':'codex',{codex:'Codex',cursor:'Cursor'},'xhigh');
- assert.deepEqual([pick(false).agent,pick(false).insteadOf,pick(false).model],['codex','cursor',''],'with Run Everything off, a write run starts with Codex instead of failing');
- assert.equal(pick(true).agent,'cursor','read-only runs keep Cursor');
- delete settings.cursorWriteBlocked;assert.equal(pick(false).agent,'cursor','once Cursor allows it again, writes go back to Cursor');
+ assert.match(server,/configureCursor\(\{runEverything:\(\)=>!store\.state\.settings\.cursorWriteBlocked\}\);/,'the command builder reads the stored policy');
+ assert.doesNotMatch(server,/assertCanWrite/,'a known policy no longer refuses Cursor write runs');
  assert.match(server,/agentFailure\(worker,spec\.readOnly,e\.message\)/,'the raw Cursor error is replaced with the explanation');
+});
+test('with Run Everything off, Cursor write runs drop --force and stay in its sandbox, even when full access was asked for',()=>{
+ let on=true;configureCursor({runEverything:()=>on});
+ const write=o=>agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'p',...o}).args,resume=o=>agentResumeCommand({agent:'cursor',threadId:'t',cwd:'/w',prompt:'p',...o}).args;
+ const sandbox=a=>a[a.indexOf('--sandbox')+1];
+ assert.ok(write().includes('--force'));assert.equal(sandbox(write({fullAccess:true})),'disabled');
+ on=false;
+ for(const a of [write(),write({fullAccess:true}),resume(),resume({fullAccess:true})]){assert.ok(!a.includes('--force'),a.join(' '));assert.equal(sandbox(a),'enabled');}
+ const ro=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',prompt:'p'}).args;assert.ok(ro.includes('--mode')&&!ro.includes('--force'));
+ assert.ok(agentCommand({agent:'codex',readOnly:false,cwd:'/w',prompt:'p'}).args.includes('exec'),'Codex is unaffected');
+ configureCursor({runEverything:()=>true});
 });
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';

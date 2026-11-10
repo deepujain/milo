@@ -6393,7 +6393,7 @@ async function loadConnections(){try{connections=await api('/api/connections');r
 const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
 const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
 const cursorWriteBlocked=()=>selectedAgent()==='cursor'&&Boolean(state.settings?.cursorWriteBlocked);
-const CURSOR_BLOCKED_NOTE='Your Cursor team admin has turned off Run Everything, so runs that edit or push use Codex. Read-only runs still use Cursor.';
+const CURSOR_BLOCKED_NOTE='Your Cursor team admin has turned off Run Everything, so Cursor edits and runs commands in its sandbox, and Warp Speed pushes its commits. Full access is not available with Cursor.';
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});

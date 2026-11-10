@@ -24,7 +24,7 @@ import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,go
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -650,13 +650,9 @@ async function tidyText(text){
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.WARPSPEED_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 // Settings shows the one folder every project's worktrees and fresh clones live under, so it is saved from the start.
 store.state.settings.worktreeRoot||=worktreeBase();
-/* With Cursor chosen but its team admin's Run Everything off, a run that edits or pushes starts with Codex instead of
-   failing on Cursor's refusal; read-only runs keep Cursor. */
-function runAgent(readOnly=true){
- const chosen=selectedAgent(store.state.settings),agent=chosen==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked?'codex':chosen;
- return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':'',effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT,...(agent!==chosen?{insteadOf:chosen}:{})};
-}
-const insteadNote=worker=>worker.insteadOf==='cursor'?"Cursor's team admin has Run Everything turned off, so this run uses Codex. Read-only runs still use Cursor.":'';
+function runAgent(){const agent=selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':'',effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};}
+configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
+const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked?`Your Cursor team admin has Run Everything turned off, so Cursor edits and runs commands in its sandbox${fullAccess?' (full access needs Run Everything)':''}, and Warp Speed pushes its commits.`:'';
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
@@ -680,7 +676,6 @@ function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  throw busyError(`An agent is already working in ${repo}. ${prIds.length?'It holds the whole repository, so':'This action needs the whole repository, so'} start this when it finishes.`);
 }
 // A team policy that blocks Cursor's Run Everything is remembered so later write runs fail before any preparation.
-function assertCanWrite(worker,readOnly){if(worker.agent==='cursor'&&!readOnly&&store.state.settings.cursorWriteBlocked)throw new Error(CURSOR_WRITE_BLOCKED);}
 function agentFailure(worker,readOnly,message){
  if(worker.agent!=='cursor'||readOnly||!cursorWriteBlocked(message))return message;
  store.state.settings.cursorWriteBlocked=new Date().toISOString();return CURSOR_WRITE_BLOCKED;
@@ -695,11 +690,11 @@ async function startRun(pr, action) {
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
   assertAgentSlot([pr.repo],[pr.id]);
-  const worker=runAgent(action!=='fix');assertCanWrite(worker,action!=='fix');
+  const worker=runAgent();
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null); store.state.runs.unshift(run); store.save();
-  if(insteadNote(worker))event('agent',insteadNote(worker),pr.id);
+  if(sandboxNote(worker,action!=='fix'))event('agent',sandboxNote(worker,action!=='fix'),pr.id);
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
   (async()=>{
     let timer;
@@ -886,11 +881,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw new Error(shuttingDown?'Warp Speed is shutting down.':agentLimitMessage());
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
- const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(spec.readOnly&&!spec.reviewTask);assertCanWrite(worker,spec.readOnly&&!spec.reviewTask);
+ const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent();
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
- if(insteadNote(worker))addProgress(run,'prepare',insteadNote(worker));
+ {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
  (async()=>{let timer;try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
