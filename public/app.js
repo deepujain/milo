@@ -1339,7 +1339,7 @@ function prRowProgress(pr){
   if(!launch)return '<span class="muted">No runs yet</span>';
   const [label,tone]=launch.status==='running'?['Running','purple']:runState(launch);
   return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="tab" data-value="issues" title="Opened by the launch of issue #${from.number}; its journey is in the Research tab">${gemDot(tone)}Launch #${esc(from.number)}</button><small>${esc(label)} · ${relative(launch.finishedAt||launch.startedAt)}</small>`;}
- if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`;
+ if(run.status==='running')return `<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>${statusPin(run,{compact:true})}`;
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
@@ -1504,13 +1504,13 @@ function runSummary(run){
  if(run.issueShortlist)return issueRunResult(run);
  return runExplanation(run);
 }
-const STAGE_STATUS={prepare:'Getting ready',review:'Reviewing the change',repair:'Repairing',checks:'Checking CI and reviews',delivery:'Checking delivery gates'};
+const STAGE_STATUS={prepare:'Getting ready',review:'Reviewing the change',repair:'Repairing',checks:'Checking CI and reviews',delivery:'Checking delivery gates',research:'Researching',implement:'Implementing'};
 function runLogEntries(run){return run.progress?.length?run.progress:run.output?[{text:run.output,at:run.lastActivityAt||run.startedAt}]:[];}
 function runLiveLine(run){
  const entries=run.progress||[],stage=entries.at(-1)?.stage;
  const note=[...entries].reverse().find(e=>e.stage!=='result'&&!isCommandEntry(run,e));
  const line=stripStage(note?.text||'').split('\n').find(l=>l.trim())||'';
- return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${inline(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span>${contextButton(run)}</p>`;
+ return `<p class="run-live-line" role="status"><span class="spinner tiny" aria-hidden="true"></span><span><strong>${esc(STAGE_STATUS[stage]||run.phase||'Working')}</strong>${line?` <span>${inline(line.length>180?line.slice(0,177)+'...':line)}</span>`:''}</span>${contextButton(run)}</p>${statusPin(run,{compact:true})}`;
 }
 const hasContext=run=>Boolean(run?.threadId&&run.agent!=='cursor');
 const contextButton=(run,cls='button ghost small')=>hasContext(run)?`<button type="button" class="${cls}" data-do="runContext" data-run="${esc(run.id)}" title="What filled the agent's context window during this run${run.status==='running'?', updating while it runs':''}">${icon('layers')}<span>Context</span></button>`:'';
@@ -1592,7 +1592,14 @@ function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
  const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
- return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+ return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${statusPin(run)}`;
+}
+// The agent's latest status line: where it is, what is done, what comes next and about how many rounds are left.
+function statusPin(run,{compact=false}={}){
+ const s=run.agentStatus;if(!s)return '';
+ if(compact)return `<small class="status-pin-line" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`].filter(Boolean).join('\n'))}">${esc(s.blocked?`Blocked: ${s.blocked}`:s.next?`Next: ${s.next}`:`Done: ${s.done}`)}</small>`;
+ const left=s.roundsLeft==null?'':s.roundsLeft?`about ${plural(s.roundsLeft,'round')} left`:'no rounds left';
+ return `<div class="status-pin${s.blocked?' is-blocked':''}" role="status"><header><strong>${esc(STAGE_STATUS[s.station]||s.station||'Status')}</strong><small>${esc([left,run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`].filter(Boolean).join(' · '))}</small></header>${[['Done',s.done],['Next',s.next],['Blocked',s.blocked]].filter(([,v])=>v).map(([k,v])=>`<p><b>${k}</b> ${esc(v)}</p>`).join('')}</div>`;
 }
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);

@@ -3034,3 +3034,10 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .agent-header{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 20px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface-3));font-size:12.5px}
 .agent-header dt{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 .agent-header dd{margin:2px 0 0;color:var(--ink);overflow-wrap:anywhere}
+.status-pin{--c:var(--sapphire);position:sticky;top:0;z-index:1;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--c) 6%,var(--surface));font-size:12.5px}
+.status-pin.is-blocked{--c:var(--topaz)}
+.status-pin header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:2px}
+.status-pin header small{color:var(--muted);font-size:11px}
+.status-pin p{margin:2px 0 0;color:var(--ink)}
+.status-pin p b{display:inline-block;min-width:56px;color:var(--muted);font-weight:600}
+.status-pin-line{display:block;max-width:42ch;overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap}

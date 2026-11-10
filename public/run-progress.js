@@ -56,7 +56,21 @@ export function slimProgress(list){
  const out=list.map(slimEntry);
  return out.some((e,i)=>e!==list[i])?out:list;
 }
-export function stripStage(text){return String(text||'').replace(/\[WARPSPEED_STAGE:\w+\]\s*/g,'').trim();}
+/* The agent's status line: one line of JSON it writes at each milestone, kept on the run and pinned to it, and never
+   shown as message text. */
+export const STATUS_NOTE='\nSTATUS: at each milestone (a stage finished, a push made, a wait starting, a blocker found) put one line in your message: [WARPSPEED_STATUS] {"station":"review|repair|checks|delivery|research|implement","done":"what is finished now","next":"what you do next","roundsLeft":1,"blocked":""}. Keep it on one line, each field under 140 characters; roundsLeft is your estimate of repair rounds left, or null when you cannot tell; blocked says why only when you are blocked. Warp Speed pins the latest one to the run for the person watching.\n';
+const STATUS_LINE=/^[ \t]*\[WARPSPEED_STATUS\][ \t]*(\{[^\n]*\})[ \t]*$/gm;
+const field=(v,n=160)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,n):'';
+export function agentStatus(text){
+ let last=null;
+ for(const m of String(text||'').matchAll(STATUS_LINE)){
+  let v;try{v=JSON.parse(m[1]);}catch{continue;}
+  const s={station:field(v?.station,40),done:field(v?.done),next:field(v?.next),blocked:field(v?.blocked),roundsLeft:Number.isInteger(v?.roundsLeft)&&v.roundsLeft>=0&&v.roundsLeft<100?v.roundsLeft:null};
+  if(s.done||s.next||s.blocked)last=s;
+ }
+ return last;
+}
+export function stripStage(text){return String(text||'').replace(STATUS_LINE,'').replace(/\[WARPSPEED_STAGE:\w+\]\s*/g,'').replace(/\n{3,}/g,'\n\n').trim();}
 // The final answer is the agent messages after the last tool call; command output never joins it.
 export function reportTracker(){
  let text='',fresh=true;
@@ -95,7 +109,7 @@ export function agentProgress(run,text){
  if(stage==='prepare')stage='review';
  // Explicit agent stage announcements, not keyword guesses from arbitrary tool output.
  const valid=new Set(['review','repair','checks',...(['autopilot','chain'].includes(run.action)?['delivery']:[])]);
- const parts=String(text).split(/(\[WARPSPEED_STAGE:(?:review|repair|checks|delivery)\])/g);
+ const parts=String(text).replace(STATUS_LINE,'').split(/(\[WARPSPEED_STAGE:(?:review|repair|checks|delivery)\])/g);
  for(const part of parts){const marker=/^\[WARPSPEED_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
 }
 
