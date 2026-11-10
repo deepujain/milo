@@ -1572,7 +1572,7 @@ function agentLogEntry(run,entry,key,{clock=true}={}){
 }
 function agentLog(run,entries,key,openByDefault=false){
  const shown=entries.filter(e=>e.text).slice(-40);
- return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key,openByDefault)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
+ return `<details class="agent-log" data-key="${esc(key)}" ${isOpen(key,openByDefault)?'open':''}><summary><span class="when-closed">Show agent log</span><span class="when-open">Hide agent log</span></summary>${agentHeader(run)}${shown.length?`${entries.length>shown.length?`<p class="hint">Showing the last ${shown.length} of ${entries.length} entries.</p>`:''}${shown.map((log,i)=>agentLogEntry(run,log,`${key}-${log.at||''}-${i}`)).join('')}`:'<p class="hint">No agent activity was recorded.</p>'}</details>`;
 }
 function journeyStrip(run,{logs:withLogs=true}={}){
  if(!run||run.issueTask||!['autopilot','goal','repair','chain'].includes(run.action))return '';
@@ -1587,11 +1587,18 @@ function journeyStrip(run,{logs:withLogs=true}={}){
  <div class="journey-logs"><div class="row-between"><strong>Log</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time datetime="${esc(log.at||'')}" title="${esc(exactTime(log.at))}">${esc(clockTime(log.at))}</time><pre>${esc(tightLog(log.text))}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
 }
 /* One agent's whole log as a terminal; picking a stage in the diagram narrows it to that stage. */
+/* The coding agent a run used, at the top of its log. Runs from before Warp Speed recorded it show what they saved. */
+function agentHeader(run){
+ const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
+ const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
+ const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
+ return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+}
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
  const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
  return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?`${esc(step.label)} log`:'Log'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
-  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
+  <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${agentHeader(run)}${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div></section>`;
 }
 function blockCallout(run){
  const b=runBlock(run);if(!b)return '';

@@ -128,12 +128,13 @@ if(name==='gh') {
  await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
- const workers=calls.filter(c=>c.name==='codex');assert.equal(workers.length,3);
+ const workers=calls.filter(c=>c.name==='codex'&&c.args[0]==='exec');assert.equal(workers.length,3);
+ assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
 
 
  assert.ok(workers[0].args.includes('default_permissions="warpspeed-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
- const cursors=calls.filter(c=>c.name==='cursor-agent');assert.equal(cursors.length,2);
+ const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,2);
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
  assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');

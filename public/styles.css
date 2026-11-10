@@ -3034,3 +3034,6 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .folder-status.todo{color:var(--ink-2)}
 .folder-status.warn{color:var(--topaz-ink)}
 @media (max-width:760px){.folder-list li,.cleanup-row{grid-template-columns:1fr}.folder-status,.cleanup-row small{text-align:left}}
+.agent-header{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 20px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface-3));font-size:12.5px}
+.agent-header dt{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.agent-header dd{margin:2px 0 0;color:var(--ink);overflow-wrap:anywhere}

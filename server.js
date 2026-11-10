@@ -24,7 +24,7 @@ import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,go
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor} from './lib/agent-runtime.js';
+import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -591,6 +591,20 @@ async function connections() {
 }
 // Codex does not report its model in the event stream; the run uses the top-level model of the user's Codex config.
 // --ignore-user-config drops the config's reasoning effort, so only write runs, which pass their own, name one.
+// The agent's version and sign-in for the log header, asked once every ten minutes; either may be blank.
+const identities=new Map();
+async function agentIdentity(agent,runtime){
+  const hit=identities.get(agent);if(hit&&Date.now()-hit.at<600000)return hit;
+  const ask=args=>exec(runtime.binary,args,{env:runtime.env,timeout:10000}).then(r=>`${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g,''),()=>'');
+  const [v,status]=await Promise.all([ask(['--version']),ask(agent==='cursor'?['status']:['login','status'])]);
+  const signIn=agent==='cursor'?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
+  const id={at:Date.now(),version:v.trim().split('\n')[0].slice(0,60),signIn};identities.set(agent,id);return id;
+}
+async function noteAgent(run,worker,runtime,args,readOnly){
+  const id=await agentIdentity(worker.agent,runtime).catch(()=>({}));
+  const model=worker.agent==='cursor'?worker.model||'':(await codexConfiguredModel(true))||'';
+  run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly?worker.effort:''});
+}
 async function codexConfiguredModel(readOnly,chosen=CODEX_WRITE_EFFORT){
   const text=await readFile(join(homedir(),'.codex','config.toml'),'utf8').catch(()=>'');
   const top=text.split(/^\s*\[/m)[0],model=/^\s*model\s*=\s*"([^"\n]{1,80})"/m.exec(top)?.[1],effort=readOnly?'':chosen;
@@ -738,6 +752,7 @@ async function startRun(pr, action) {
       const runtime=await agentRuntime(worker.agent,exec);
       await refreshYou();
       const cmd=agentCommand({agent:worker.agent,readOnly:action!=='fix',cwd:work,model:worker.model,effort:worker.effort,prompt:withYou(prompt),ephemeral:true});
+      await noteAgent(run,worker,runtime,cmd.args,action!=='fix');store.save();broadcast();
       const child = spawn(runtime.binary,cmd.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe']});
       processes.set(run.id,child);
       let buffer='', errorText='';
@@ -994,6 +1009,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt});
    const cmd=command(prompt);
+   await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[r.retryKeys.join(','),{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at}])).values()];}
    const carried=!waited&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
    if(carried){run.threadId=carried.threadId;run.stageManifest=carried.stageManifest;run.guidanceStage=carried.guidanceStage;run.conversationFrom=carried.id;store.save();}

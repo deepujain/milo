@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentLabels} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -234,4 +234,18 @@ test('asking Cursor again reads the Run Everything setting from Cursor itself, w
  const other=await cursorWriteProbe(async()=>{const e=new Error('x');e.stderr='network down';throw e;},rt);
  assert.equal(other.blocked,null,'any other failure leaves the setting unknown, not cleared');assert.match(other.message,/network down/);
  assert.equal((await cursorWriteProbe(refuse,async()=>{throw new Error('Cursor CLI could not be found.');})).blocked,null);
+});
+
+test('the log header names the access each agent was really started with',()=>{
+ const access=(agent,o)=>agentInfo({agent,label:agentLabels[agent],args:agentCommand({agent,cwd:'/w',prompt:'p',...o}).args}).access;
+ assert.match(access('codex',{readOnly:true}),/^Read only/);
+ assert.match(access('codex',{readOnly:false}),/workspace-write/);
+ assert.match(access('codex',{readOnly:false,fullAccess:true}),/^Full access/);
+ assert.match(access('codex',{readOnly:true,fullAccess:true}),/^Read only/,'full access never reaches a read-only run');
+ assert.match(access('cursor',{readOnly:true}),/^Read only/);
+ assert.match(access('cursor',{readOnly:false}),/^Cursor sandbox: edits/);
+ configureCursor({runEverything:()=>false});
+ try{assert.match(access('cursor',{readOnly:false,fullAccess:true}),/Run Everything is off/);}finally{configureCursor({runEverything:()=>true});}
+ const info=agentInfo({agent:'codex',label:'Codex',args:[],version:'codex-cli 1.2.3',signIn:'ChatGPT account',model:'gpt-5.5',effort:'xhigh'});
+ assert.deepEqual(Object.keys(info),['agent','name','version','signIn','model','effort','access']);
 });
