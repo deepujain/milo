@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {launchBranch,handoffPrompt,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
+import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
 
 test('a Cursor launch branch follows the fix/<issue>-<slug> names earlier launches used',()=>{
  assert.equal(launchBranch(14067,'[Ubuntu 24.04][Onboard] Hermes onboarding passes with a 32K-context model, then Hermes cannot start'),'fix/14067-hermes-onboarding-passes-with-a');
@@ -26,7 +26,7 @@ test('the agent commits in the prepared worktree and leaves the push and the PR 
 test('the server prepares Cursor launches before the prompt and publishes them before the Goal carries on',()=>{
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;\n   if\(spec\.issueTask==='implement'&&worker\.agent==='cursor'&&dirs\[0\]\)prompt\+=handoffPrompt\(await prepareLaunch\(run,spec,dirs\[0\],placed\),spec\.publish\);/,'after the launch goal, so it overrides its push step');
- assert.match(s,/const sent=spec\.publish&&run\.handoff\?\.length\?await publishHandoff\(run,spec\):0;if\(!sent\)await noteSavedWork\(run\);/,'a published branch is not also saved work, which would stop the Goal');
+ assert.match(s,/let sent=spec\.publish&&run\.handoff\?\.length\?await publishHandoff\(run,spec\):0;[\s\S]*?if\(!sent\)await noteSavedWork\(run\);/,'a published branch is not also saved work, which would stop the Goal');
  const pub=/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0];
  for(const gate of [/status','--porcelain','--untracked-files=no'/,/s!=='G'/,/'push','origin',`HEAD:refs\/heads\/\$\{h\.branch\}`/,/'pr','list','-R',repo,'--head',h\.branch/,/'pr','create','-R',repo,'--draft'/,/'ls-files','--others','--exclude-standard','--directory'/,/pr:\{number,action:open\.length\?'continued':'opened'\}/])assert.match(pub,gate);
  const prep=/async function prepareLaunch[\s\S]*?\n}\n/.exec(s)[0];
@@ -43,4 +43,17 @@ test('a launch worktree gets the checkout\'s installed packages, and a push miss
  assert.match(s,/if\(copied\)\{say\([\s\S]*?try\{await push\(\);failed='';\}/,'one retry, only after copying');
  assert.match(s,/url\.pathname\.match\(\/\^\\\/api\\\/runs\\\/\(\[\\w-\]\+\)\\\/publish\$\/\)/);
  assert.match(s,/launchGoals:true\}\);\n      store\.save\(\);broadcast\(\);void carryOnGoals\(\);/,'the PR then gets its own Goal');
+});
+
+test('a failed publish goes back to the agent, up to twice, and PR text that names the user is refused',()=>{
+ assert.equal(HANDOFF_BACKS,2);
+ const back=handoffBackPrompt('body lines must not be longer than 100 characters');
+ assert.match(back,/^Warp Speed could not publish your branch: body lines/);assert.match(back,/Do not push or open the PR\./);
+ const who={login:'deepujain',name:'Deepak Jain',home:'/Users/dejain'};
+ assert.deepEqual(prTextProblems('Fixes #1.\n\nSigned-off-by: Deepak Jain <d@x>',who),[],'the sign-off may carry the name');
+ assert.equal(prTextProblems('Scope choice for @deepujain \u2014 see /Users/dejain/x. Deepak Jain decided.',who).length,4);
+ const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(s,/for\(let back=0;!sent&&run\.handoffFailure&&run\.threadId&&back<HANDOFF_BACKS[\s\S]*?prompt:handoffBackPrompt\(run\.handoffFailure\)[\s\S]*?sent=await publishHandoff\(run,spec\);\}/);
+ assert.match(s,/const wrong=prTextProblems\(`\$\{title\}\\n\$\{body\}`,\{login:you\.github,name:you\.name,home:homedir\(\)\}\)/);
+ assert.doesNotMatch(/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0],/no PR text from the agent[^\n]*fail\(/,'a launch the agent stopped on purpose is not handed back');
 });

@@ -31,7 +31,7 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
-import {launchBranch,handoffPrompt,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
+import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
@@ -1138,7 +1138,12 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    run.exitCode=code;
    if(code!==0&&run.screenEnough)run.error=undefined;else if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||(run.screenEnough?liveShortlist(run.output,spec.scope[0].repo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){const sent=spec.publish&&run.handoff?.length?await publishHandoff(run,spec):0;if(!sent)await noteSavedWork(run);await noteHandover(run);}}
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||(run.screenEnough?liveShortlist(run.output,spec.scope[0].repo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){let sent=spec.publish&&run.handoff?.length?await publishHandoff(run,spec):0;
+    for(let back=0;!sent&&run.handoffFailure&&run.threadId&&back<HANDOFF_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
+     const c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:handoffBackPrompt(run.handoffFailure)});
+     if(await once(c,`Resumed ${worker.label} to fix what stopped Warp Speed's push (${back+1} of ${HANDOFF_BACKS})`)!==0)break;
+     run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||run.issueShortlist;sent=await publishHandoff(run,spec);}
+    if(!sent)await noteSavedWork(run);await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(()=>null);
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
@@ -1361,19 +1366,20 @@ async function prepareLaunch(run,spec,checkout,placed){
    open for the branch is updated, not duplicated. The issue then names the PR, so the launch carries it on as a Goal. */
 async function publishHandoff(run,spec){
  const repo=spec.scope[0].repo,git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024}).then(r=>r.stdout.trim());
- let published=0;
+ let published=0;run.handoffFailure='';
  for(const h of run.handoff||[]){
-  const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();};
+  const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();},fail=(t,detail='')=>{say(t);run.handoffFailure+=`${t}${detail?`\n${detail}`:''}\n`;};
   try{
    if(!existsSync(h.prFile)){say(`#${h.number} has no PR text from the agent, so nothing was pushed.`);continue;}
    await git(h.path,['fetch','--quiet','origin',h.base],180000).catch(()=>{});
    const commits=(await git(h.path,['log','--format=%G?',`origin/${h.base}..HEAD`])).split('\n').filter(Boolean);
    if(!commits.length){say(`#${h.number} has no commits on ${h.branch}, so nothing was pushed.`);continue;}
-   if(await git(h.path,['status','--porcelain','--untracked-files=no'])){say(`${h.branch} has uncommitted changes, so Warp Speed did not push it.`);continue;}
+   if(await git(h.path,['status','--porcelain','--untracked-files=no'])){fail(`${h.branch} has uncommitted changes, so Warp Speed did not push it.`);continue;}
    const stray=(await git(h.path,['ls-files','--others','--exclude-standard','--directory'])).split('\n').filter(Boolean);
-   if(stray.length){say(`${h.path} has untracked files (${stray.slice(0,5).join(', ')}), which the repository's push hooks refuse, so Warp Speed did not push it.`);continue;}
-   if(commits.some(s=>s!=='G')){say(`A commit on ${h.branch} is not signed with a valid signature, so Warp Speed did not push it.`);continue;}
-   const {title,body}=parsePRText(await readFile(h.prFile,'utf8'));if(!title){say(`The PR text for #${h.number} has no title, so nothing was pushed.`);continue;}
+   if(stray.length){fail(`${h.path} has untracked files (${stray.slice(0,5).join(', ')}), which the repository's push hooks refuse, so Warp Speed did not push it.`);continue;}
+   if(commits.some(s=>s!=='G')){fail(`A commit on ${h.branch} is not signed with a valid signature, so Warp Speed did not push it.`);continue;}
+   const {title,body}=parsePRText(await readFile(h.prFile,'utf8'));if(!title){fail(`The PR text for #${h.number} has no title, so nothing was pushed.`);continue;}
+   const wrong=prTextProblems(`${title}\n${body}`,{login:you.github,name:you.name,home:homedir()});if(wrong.length){fail(`The PR text for #${h.number} cannot be published: ${wrong.join('; ')}.`);continue;}
    say(`Warp Speed is pushing ${h.branch} (${commits.length} signed commit${commits.length>1?'s':''}) with the repository's hooks.`);
    const push=()=>git(h.path,['push','origin',`HEAD:refs/heads/${h.branch}`],45*60000);
    try{await push();}
@@ -1382,7 +1388,7 @@ async function publishHandoff(run,spec){
     const copied=missing.length&&checkout?await cloneModules(checkout,h.path,missing).catch(()=>0):0;
     let failed=text;
     if(copied){say(`The push hooks could not find ${missing.join(', ')}, which the sandbox could not install, so Warp Speed copied ${copied>1?'them':'it'} from the checkout and is pushing again.`);try{await push();failed='';}catch(e2){failed=`${e2.stdout||''}\n${e2.stderr||e2.message||e2}`;}}
-    if(failed){say(`Warp Speed's push of ${h.branch} failed: ${failed.split('\n').filter(l=>l.trim()).slice(-6).join(' ').slice(0,400)}`);continue;}
+    if(failed){const lines=failed.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$|^npm warn /.test(l));fail(`Warp Speed's push of ${h.branch} failed: ${lines.slice(-6).join(' ').slice(0,400)}`,lines.slice(-60).join('\n'));continue;}
    }
    const open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
    let number=open[0]?.number;
