@@ -521,7 +521,7 @@ function readRoute(){
  ui.projectId=repo?name.toLowerCase().replaceAll('/','--')+(branch?`--${branch.toLowerCase().replace(/[^\w.-]+/g,'-')}`:''):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
  const pr=Number(q.get('pr')),issue=Number(q.get('issue'));ui.focus=pr>0?{pr}:issue>0?{issue}:null;
@@ -911,6 +911,7 @@ function workspaceTabs(prCount,p=null){
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
+ if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
@@ -1254,7 +1255,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 const PR_GROUP_TONE={you:'amber',motion:'purple',watching:'blue',waiting:'muted'};
@@ -1593,7 +1594,7 @@ function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
  const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendMeter?'':run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
- return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${spendGauge(run)}${statusPin(run)}${doneCard(run)}`;
+ return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 /* What the run has spent as a dial against its limit, the cost of each turn as bars, and the project's day as a bar.
    A run without a limit shows the dial empty, so the amount still reads at a glance. */
@@ -1647,10 +1648,15 @@ function doneCard(run,{compact=false}={}){
   <div class="dod-body"><header><strong>Definition of done</strong><span>${esc(word)}</span><small>${when}</small><span class="dod-tries" title="${plural(misses,'miss','misses')} of ${tries} allowed">${dots}<small>${misses?`${misses} of ${tries} tries used`:`${tries} tries`}</small></span></header>
   <ul class="dod-chips">${rubric.map(chip).join('')}</ul>${last&&!last.met&&last.fix&&!checking?`<p class="dod-next"><b>Next</b>${esc(last.fix)}</p>`:''}</div></section>`;
 }
+// Spend, status and the definition of done stay in view above the log instead of scrolling away with it.
+function runInstruments(run){
+ const cards=`${spendGauge(run)}${statusPin(run)}${doneCard(run)}`;
+ return cards?`<div class="run-instruments">${cards}</div>`:'';
+}
 function agentTerminal(run){
  const picked=journeySelection.get(run.id),step=picked&&journeySteps(run).find(s=>s.id===picked);
  const entries=(step?step.logs:runLogEntries(run)).filter(e=>e.text).slice(-200);
- return `<section class="agent-terminal-wrap" aria-label="Agent terminal"><div class="row-between"><strong>${step?`${esc(step.label)} log`:'Log'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
+ return `<section class="agent-terminal-wrap" aria-label="Agent terminal">${runInstruments(run)}<div class="row-between"><strong>${step?`${esc(step.label)} log`:'Log'}</strong>${step?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Show all stages</button>`:run.status==='running'?'<small class="muted">Following live</small>':''}</div>
   <div class="agent-terminal" data-run="${esc(run.id)}" tabindex="0">${agentHeader(run)}${entries.length?entries.map((log,i)=>agentLogEntry(run,log,`term-${run.id}-${log.at||''}-${i}`)).join(''):'<p class="hint">No agent activity recorded yet.</p>'}</div>${steerBox(run)}</section>`;
 }
 /* A note to the running agent: it goes with the agent's next turn, or now, by stopping the current turn and resuming
@@ -3036,10 +3042,11 @@ async function loadHistory(force=false){
 function prDetail(id){
  const draw=()=>{
   const pr=state.prs.find(p=>p.id===id);if(!pr)return '<p>This PR is no longer available.</p>';
-  const p=projectOf(pr),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr);
+  const p=projectOf(pr),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr),live=(r=>r?.status==='running'?r:null)(prRun(pr));
   const e=evidenceCache.get(id);
   return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
-  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Warp Speed suggest and run work on this PR again':'Another agent owns this PR: Warp Speed shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>
+  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Warp Speed suggest and run work on this PR again':'Another agent owns this PR: Warp Speed shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>  ${live?runInstruments(live):''}
+
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
   ${pr.state==='OPEN'&&!pr.watch?decisionPanel(pr,p):''}
@@ -3527,7 +3534,6 @@ function factoryPage(){
  const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
  const improve=im?fxImprove(im,p,panel):'';
  const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
- const schedules=p?fxSchedules(p,panel):'';
  const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
  const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
   const maxUSD=Math.max(0.01,...pts.map(x=>x.usdPerCase||0)),W=320,H=160,X=v=>24+(W-40)*(v/maxUSD),Y=v=>H-20-(H-36)*v;
@@ -3542,7 +3548,7 @@ function factoryPage(){
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- ${scorers}${improve}${memory}${schedules}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ ${scorers}${improve}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
  const expanded=expandedRuns.has(id)||status==='running',inner=`<span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}`;

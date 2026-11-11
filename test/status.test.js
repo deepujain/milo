@@ -64,7 +64,7 @@ test('the status is pinned under the agent header and shown on the run and PR li
  assert.match(statusPin({status:'running',agentStatus:{station:'bootstrap',at:'x',next:'n'}}),/<p class="metro-off">Setting up<\/p>/,'a station off the line is still named');
  const mini=statusPin(run,{compact:true});
  assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>">/);assert.match(mini,/<i class="is-past"><\/i><i class="is-past"><\/i><i class="is-now"><\/i><i class="is-next"><\/i>/);assert.match(mini,/<small>Next: Wait for &lt;CI><\/small><\/span>$/);
- assert.match(app,/<\/dl>\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'pinned under the agent header');
+ assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'spend, status and done together');assert.match(app,/aria-label=\"Agent terminal\">\$\{runInstruments\(run\)\}<div class=\"row-between\">/,'above the log, not inside it');assert.match(app,/\$\{live\?runInstruments\(live\):''\}/,'in the PR panel while it runs');assert.match(app,/<\/dl>`;/);
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');
 });

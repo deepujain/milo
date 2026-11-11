@@ -76,7 +76,7 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.match(server,/throw shuttingDown\?new Error\('Warp Speed is shutting down\.'\):busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 
-test('the Performance page lists each schedule with its next time, last runs and pause switch',()=>{
+test('the Schedules tab of a project lists each schedule with its next time, last runs and pause switch',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const i=app.indexOf('\nconst SCHED_KINDS='),src=app.slice(i+1,app.indexOf('\n}\n',app.indexOf('function fxSchedules('))+3);
  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -91,7 +91,7 @@ test('the Performance page lists each schedule with its next time, last runs and
  assert.match(html,/data-act="resume">Resume/);assert.match(html,/\[green\]<span>Mon 9:00 AM<\/span><small>Completed<\/small>/);
  assert.match(html,/\[red\]<span>Mon 9:00 AM<\/span><small>Did not start · Contributions are paused for this project\.<\/small>/);
  assert.match(html,/<pick id="sched-day" change="schedPick" value="1">/,'weekly asks for the day, Monday first');assert.doesNotMatch(html,/sched-publish/,'only Repair asks whether to push');
- assert.match(app,/\$\{memory\}\$\{schedules\}\$\{bench\}/);
+ assert.match(app,/ui\.tab==='schedules'&&p\?fxSchedules\(p,/);assert.match(app,/tabs\.push\(\['schedules','clock','Schedules'/);assert.doesNotMatch(app,/\$\{memory\}\$\{schedules\}/,'not on the Performance page');
  const i2=app.indexOf(' schedPick:t=>'),changes=new Function('ui','render',`return {${app.slice(i2,app.indexOf('\n',i2))}};`);let drawn=0;const u={};const c=changes(u,()=>drawn++);
  c.schedPick({id:'sched-every',value:'week'});c.schedPick({id:'sched-publish',value:'yes'});c.schedPick({id:'other',value:'x'});
  assert.deepEqual([u,drawn],[{schedEvery:'week',schedPublish:'yes'},2],'a choice redraws the form so the fields that depend on it appear');

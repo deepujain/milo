@@ -3166,3 +3166,6 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .steer-send{display:inline-flex;align-items:center;gap:6px;border-radius:999px}
 .steer-now{border-radius:999px;font-size:12px}
 @media (prefers-reduced-motion:reduce){.steer-tick i{animation:none}}
+.run-instruments{display:grid;gap:10px;margin:0 0 12px}
+.run-instruments>*{margin:0!important}
+.drawer .run-instruments,.next-step+.run-instruments{margin:12px 0}

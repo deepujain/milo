@@ -103,6 +103,6 @@ test('the spend gauge reads the run against its limit, each turn\'s cost and the
  assert.match(stop,/class="spend-gauge is-stopped"/);assert.match(stop,/stopped here/);
  assert.match(free,/no limit/);assert.doesNotMatch(free,/spend-needle|spend-day/,'no limit, no needle and no day bar');
  assert.equal((low.match(/<i style="height/g)||[]).length,40);assert.match(low,/Today \$4\.20 of \$25\.00/);
- assert.match(app,/<\/dl>\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}/);
+ assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');assert.match(server,/run\.spendMeter=spendMeter\(run\.spend,f\.prices,f\.budget,/);
 });
