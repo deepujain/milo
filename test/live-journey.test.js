@@ -507,4 +507,5 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   assert.match(notes[0],/one Brev n2d-standard-4 \(None\) at \$0\.13\/hr and deletes it when the test ends/);
   follow(run,{gpu:'n2d-standard-4'});assert.equal(started.length,1,'a run on Brev never starts another');
   follow({...run,prNext:{14252:{next:'approve-gpu',gpu:{type:'a100',price:40}}}},{gpu:null});assert.equal(started.length,1,'an expensive box is left for the user to start');
+  assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*brevFollowUp\(run,spec\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished, not when it starts');
 });
