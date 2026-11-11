@@ -31,6 +31,7 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
+import {launchBranch,handoffPrompt,parsePRText,prFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
@@ -1020,6 +1021,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let stall='',prompt=commandPrompt(spec,root,{pool,testingDir:tDir,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced warpspeed-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [WARPSPEED_STAGE:review], [WARPSPEED_STAGE:repair], or [WARPSPEED_STAGE:checks]. For Autopilot or Chain only, use [WARPSPEED_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Warp Speed verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works (tools for other services, such as Slack, are not covered); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Warp Speed checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Warp Speed. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Warp Speed agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree: the hooks of the repository run from those on this machine. If a shared git lock is busy, wait briefly and retry.':'');
    prompt+=await memoryText(spec.scope.map(p=>p.id))+STATUS_NOTE+keysNote;
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
+   if(spec.issueTask==='implement'&&worker.agent==='cursor'&&dirs[0])prompt+=handoffPrompt(await prepareLaunch(run,spec,dirs[0],placed),spec.publish);
    if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
     if(spec.publish&&spec.scope.some(p=>p.localReview||p.localTests))prompt+=`\n${LOCAL_GATE}`;
     const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),e2e=pr&&dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
@@ -1136,7 +1138,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    run.exitCode=code;
    if(code!==0&&run.screenEnough)run.error=undefined;else if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error('The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||(run.screenEnough?liveShortlist(run.output,spec.scope[0].repo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){await noteSavedWork(run);await noteHandover(run);}}
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,spec.scope[0].repo)||(run.screenEnough?liveShortlist(run.output,spec.scope[0].repo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error('The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){const sent=spec.publish&&run.handoff?.length?await publishHandoff(run,spec):0;if(!sent)await noteSavedWork(run);await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(()=>null);
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
@@ -1320,6 +1322,61 @@ async function settleLocalClaim(run,pr){
   if(!trees.length||!trees.every(t=>t.ahead===0&&!t.dirty))return;
   run.prNext[pr.number]={...entry,outcome:'nothing-to-fix',reported:'local'};
   store.save();
+}
+// A Cursor launch's branches, made outside its sandbox: an issue worktree already there is reused as it is.
+async function prepareLaunch(run,spec,checkout,placed){
+ const repo=spec.scope[0].repo,base=spec.scope[0].branch||'main',git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
+ await git(checkout,['fetch','--quiet','origin',base],180000).catch(()=>{});
+ const out=[];
+ for(const url of spec.issueUrls||[]){
+  const n=Number(String(url).split('/').pop()),path=placed.find(x=>x.label===`issue #${n}`)?.path;if(!path)continue;
+  try{
+   let branch;
+   if(existsSync(path))branch=await git(path,['branch','--show-current']);
+   else{
+    const title=await gh(['issue','view',String(n),'-R',repo,'--json','title','--jq','.title']).then(s=>s.trim()).catch(()=>'');
+    branch=launchBranch(n,title);
+    const known=await git(checkout,['rev-parse','--verify','--quiet',`refs/heads/${branch}`]).then(()=>true,()=>false);
+    await git(checkout,['worktree','add','--quiet',...(known?[path,branch]:['-b',branch,path,`origin/${base}`])]);
+   }
+   if(!branch)throw new Error(`${path} is not on a branch.`);
+   out.push({issue:url,number:n,path,branch,base,prFile:prFileFor(path)});
+   addProgress(run,'prepare',`Warp Speed made branch ${branch} in ${path} for #${n}: Cursor's sandbox cannot add worktrees or push, so Warp Speed pushes and opens the PR.`);
+  }catch(e){addProgress(run,'prepare',`Warp Speed could not prepare a worktree for #${n}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
+ }
+ run.handoff=out;store.save();broadcast();
+ return out;
+}
+/* Publishes what a Cursor launch left: a clean, signed branch ahead of its base with the PR text written. A PR already
+   open for the branch is updated, not duplicated. The issue then names the PR, so the launch carries it on as a Goal. */
+async function publishHandoff(run,spec){
+ const repo=spec.scope[0].repo,git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024}).then(r=>r.stdout.trim());
+ let published=0;
+ for(const h of run.handoff||[]){
+  const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();};
+  try{
+   if(!existsSync(h.prFile)){say(`#${h.number} has no PR text from the agent, so nothing was pushed.`);continue;}
+   await git(h.path,['fetch','--quiet','origin',h.base],180000).catch(()=>{});
+   const commits=(await git(h.path,['log','--format=%G?',`origin/${h.base}..HEAD`])).split('\n').filter(Boolean);
+   if(!commits.length){say(`#${h.number} has no commits on ${h.branch}, so nothing was pushed.`);continue;}
+   if(await git(h.path,['status','--porcelain','--untracked-files=no'])){say(`${h.branch} has uncommitted changes, so Warp Speed did not push it.`);continue;}
+   if(commits.some(s=>s!=='G')){say(`A commit on ${h.branch} is not signed with a valid signature, so Warp Speed did not push it.`);continue;}
+   const {title,body}=parsePRText(await readFile(h.prFile,'utf8'));if(!title){say(`The PR text for #${h.number} has no title, so nothing was pushed.`);continue;}
+   say(`Warp Speed is pushing ${h.branch} (${commits.length} signed commit${commits.length>1?'s':''}) with the repository's hooks.`);
+   try{await git(h.path,['push','origin',`HEAD:refs/heads/${h.branch}`],45*60000);}
+   catch(e){const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.split('\n').filter(l=>l.trim()).slice(-6).join(' ');say(`Warp Speed's push of ${h.branch} failed: ${output.slice(0,400)}`);continue;}
+   const open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
+   let number=open[0]?.number;
+   if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
+    try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',h.branch,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
+   if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
+   const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
+   if(issue)Object.assign(issue,{status:'ready',reason:'',pr:{number,action:open.length?'continued':'opened'}});
+   await rm(h.prFile,{force:true});published++;
+   say(`Warp Speed ${open.length?'pushed to':'opened draft'} #${number} for #${h.number}.`);
+  }catch(e){say(`Warp Speed could not publish #${h.number}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
+ }
+ return published;
 }
 /* A signed, committed repair the agent could not push, because its sandbox broke the repository's hooks or the push
    was killed, is pushed by Warp Speed outside the sandbox with every hook running. An agent that says nothing is left to
