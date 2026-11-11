@@ -746,7 +746,7 @@ test('a PR has a daily round budget across its Goals; past it the Goal stops and
  assert.match(server,/&&\(Date\.parse\(r\.at\)\|\|0\)>=from\)\.length;/,'and only today');
  assert.match(server,/budget:'Stopped at the PR round budget'/);
  assert.match(server,/const atBudget = last\?\.goal\?\.end\?\.kind === 'budget' && \(Date\.parse\(last\.finishedAt \|\| 0\) < dayStart\(new Date\(now\)\) \|\| earlierRounds\(\{ id: null \}, pr\) < PR_ROUND_BUDGET\);/,'a budget stop carries on once a new day starts, or as soon as a raised budget leaves rounds today');
- assert.match(server,/\|\| !atBudget && !atRabbit && now - Date\.parse\(last\.finishedAt \|\| 0\) > CARRY_DAY\)\) continue;/,'however long ago it stopped');
+ assert.match(server,/\|\| !atBudget && !atRabbit && !atTesting && now - Date\.parse\(last\.finishedAt \|\| 0\) > CARRY_DAY\)\) continue;/,'however long ago it stopped');
 });
 
 test('a saved repair the agent did not push is pushed by Warp Speed, even when the agent said nothing is left, and retried once',()=>{

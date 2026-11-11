@@ -36,6 +36,31 @@ test('a Goal stopped on a missing CodeRabbit review carries on once that review 
  await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/that review is on the PR now/);assert.equal(last.carriedOn,true);
 });
 
+test('a Goal stopped before ready for review carries on once a before and after test of the same head saved evidence',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main'};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01T00:00:00Z',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',reason:'Advisor E2E coverage unresolved in delivery-flow.'}}};
+ const tested={id:'t',kind:'command',action:'repair',intent:'testing',status:'failed',head:'head',startedAt:'2026-01-02T00:00:00Z',prIds:['p']};
+ let proof={images:[],comment:'',at:null};const calls=[];
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[tested,last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,dataDir:'/d',
+  testingDir:()=>'/d/testing',readTesting:async()=>proof,gh:async()=>'{}',startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){},Date:{now:()=>Date.parse('2026-01-02T01:00:00Z'),parse:Date.parse}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,0,'a failed test carries nothing');
+ tested.status='completed';await context.invoke();assert.equal(calls.length,0,'no evidence saved');
+ proof={images:[{name:'7-after.png'}],comment:'Before: stuck. After: the turn completes.',at:'2026-01-02T00:30:00Z'};
+ await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/1 picture and a comment[\s\S]*the turn completes[\s\S]*mark the PR ready for review/);assert.equal(last.carriedOn,true);
+});
+
+test('a Goal that named the PR it waits on carries on with that reason once it lands',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'v1'};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',owner:'upstream',head:'head',reason:"Copy #8's final reporter here once #8 merges."}}};
+ const calls=[];let merged=false;
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,dependencies:(r,p)=>[...r.matchAll(/#(\d+)/g)].map(m=>+m[1]).filter((n,i,a)=>n!==p.number&&a.indexOf(n)===i),
+  gh:async args=>JSON.stringify(args[0]==='pr'?pr:args[1].includes('/pulls/')?{merged_at:merged?'today':null,merge_commit_sha:'fix'}:{status:'ahead'}),startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,0,'#8 is still open');
+ merged=true;await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/#8 has landed\. The previous Repair stopped waiting on #8: Copy #8's final reporter/);
+});
+
 test('saved polling continuation resumes the same run once with unchanged permissions',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,markReady:false,fullAccess:false},direction:'Original scope',standing:'maintainer'};
  const calls=[],context={store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
