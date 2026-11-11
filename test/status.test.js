@@ -65,3 +65,16 @@ test('the status is pinned under the agent header and shown on the run and PR li
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');
 });
+test('the Pull requests row and PR Journey show the run without opening it',()=>{
+ assert.match(app,/<div class="pr-meta">[\s\S]*?\n   \$\{pr\.state==='OPEN'\?prPulse\(pr\):''\}\n  <\/div>/,'a thin line under the PR title');
+ assert.match(app,/const bits=`\$\{statusPin\(run,\{compact:true\}\)\}\$\{spendChip\(run\)\}\$\{doneCard\(run,\{compact:true\}\)\}`;/);
+ assert.match(app,/extra:isLive&&entry\?\.run\?jlDoneBadge\(entry\.run\):''/,'the definition of done rides the Approval stop');
+ assert.match(app,/style="left:\$\{stationX\(JS\.queue\)\};top:\$\{JL_Y\}px"/);
+ assert.match(app,/<div class="jl-caption" aria-live="polite"><h3><\/h3><p><\/p><\/div>[\s\S]*?\$\{isLive&&entry\?\.run\?jlInstruments\(entry\.run\):''\}\n  \$\{tl\}/,'spend and the agent\'s notes under the journey\'s status sentence');
+ const i=app.indexOf('\nfunction spendChip(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
+ const esc=s=>String(s),chip=new Function('esc','usdText','tokText','plural','spendShare','spendTone',src+'return spendChip;')(esc,n=>`$${n.toFixed(2)}`,n=>String(n),(n,w)=>`${n} ${w}s`,(u,l)=>u.usd/l.usd,f=>f>=0.85?'ruby':f>=0.6?'topaz':'emerald');
+ assert.equal(chip({}),'');
+ assert.match(chip({spendMeter:{usd:1.7,tokens:9,turns:2,limit:{usd:10}}}),/class="spend-chip tone-emerald"[^>]*>\$1\.70 of \$10\.00<\/span>/);
+ assert.match(chip({spendMeter:{usd:9,tokens:9,turns:2,limit:{usd:10}}}),/tone-ruby/);
+ assert.match(chip({spendMeter:{usd:10.2,tokens:9,turns:2,limit:{usd:10}},goal:{end:{kind:'spend'}}}),/tone-ruby[^>]*>\$10\.20 of \$10\.00 · stopped</);
+});

@@ -1311,6 +1311,7 @@ function workspaceRow(pr,{motion=false}={}){
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
    <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'&&(!round||motion)?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
   <div class="pr-next ${mine?'mine':''} ${next.running?'running':''}" title="${esc(next.detail)}"><small>${nextLabel(next)}</small><span>${esc(next.label)}</span>${next.asked?.length?`<em class="pr-next-who">from ${esc(nameList(next.asked.map(l=>'@'+l)))}</em>`:''}${next.action==='repair'&&next.fromRun&&!next.running&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button></span>`:next.action==='request-review'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="${pr.maintainer?'Pick reviewers and post a handoff comment':'Post a handoff comment asking for a review'}">${icon('eye')}${pr.maintainer?'Request review':'Ask for review'}</button></span>`:next.action==='rerun-gate'&&pr.state==='OPEN'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:''}</div>
@@ -1602,6 +1603,28 @@ const usdText=n=>n==null?'–':n<100?`$${n.toFixed(2)}`:`$${Math.round(n)}`;
 const tokText=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n);
 function spendShare(used,limit){const f=[limit?.usd&&used.usd!=null?used.usd/limit.usd:0,limit?.tokens?used.tokens/limit.tokens:0];return Math.max(...f);}
 const spendTone=f=>f>=0.85?'ruby':f>=0.6?'topaz':'emerald';
+// The run's spend as one chip: what it used against its limit, coloured as it nears it.
+function spendChip(run){
+ const m=run.spendMeter;if(!m)return '';
+ const f=m.limit?Math.min(1,spendShare(m,m.limit)):0,stopped=run.goal?.end?.kind==='spend';
+ return `<span class="spend-chip tone-${stopped?'ruby':m.limit?spendTone(f):'sapphire'}" title="${esc(`${tokText(m.tokens)} tokens over ${plural(m.turns,'turn')}`)}">${usdText(m.usd)}${m.limit?.usd?` of ${usdText(m.limit.usd)}`:''}${stopped?' · stopped':''}</span>`;
+}
+// Under a running PR's title: the agent's next step, the run's spend and its definition of done, without opening it.
+function prPulse(pr){
+ const run=(r=>r?.status==='running'?r:null)(prRun(pr));if(!run)return '';
+ const bits=`${statusPin(run,{compact:true})}${spendChip(run)}${doneCard(run,{compact:true})}`;
+ return bits?`<div class="pr-pulse">${bits}</div>`:'';
+}
+// PR Journey: the run's spend and the agent's Done and Next under the journey's own status sentence.
+// The definition of done sits on the Approval stop: it is what must pass before the PR goes to review.
+function jlDoneBadge(run){
+ const d=doneCard(run,{compact:true});
+ return d?`<span class="jl-dod" style="left:${stationX(JS.queue)};top:${JL_Y}px">${d}</span>`:'';
+}
+function jlInstruments(run){
+ const cards=[spendGauge(run),statusPin(run)].filter(Boolean);
+ return cards.length?`<div class="jl-instruments n-${cards.length}">${cards.join('')}</div>`:'';
+}
 function spendGauge(run){
  const m=run.spendMeter;if(!m)return '';
  const f=m.limit?Math.min(1,spendShare(m,m.limit)):0,tone=spendTone(f),r=26,arc=Math.PI*r,a=Math.PI*(1-f),nx=32+r*Math.cos(a),ny=32-r*Math.sin(a);
@@ -5820,7 +5843,7 @@ function journeyResolve(){
 }
 /* Live draws no arrows back to Repair: every failing station sends the PR back to one repair pass, which the red
    station captions and the glowing Repair station already show. The demos keep theirs to teach the loop. */
-function jlTrack({key,arcs,at,chain=false}){
+function jlTrack({key,arcs,at,chain=false,extra=''}){
  const Y=JL_Y,H=JL_H,k=1,ist=jlRoots.get(key)?.island,io=islandOpen(ist)?islandOrb(ist):null;
  const wave=`M0 ${Y} L1000 ${Y}`,clip=`jl-lit-${String(key).replace(/[^\w-]/g,'')}`;
   return `<div class="jl-track ${io?"island-open island-restore":""}" ${io?`style="--n:${ist.cats.length}"`:""}><div class="jl-inner">
@@ -5834,7 +5857,7 @@ function jlTrack({key,arcs,at,chain=false}){
    ${JL_GROUPS.map(([ids,why])=>{const g=ids.filter(i=>!jlHidden.has(i));return g.length<2?'':`<i class="jl-par" style="left:calc(${stationX(g[0])} - 54px);width:calc(${(jlFrac(g.at(-1))-jlFrac(g[0]))*100}% + 108px);top:${Y-44}px" title="${esc(why(nameList(g.map(i=>JOURNEY_STATIONS[i][1]))))}" aria-hidden="true"><b>run together</b></i>`;}).join('')}
    <svg class="jl-sky jl-forks" viewBox="0 0 1000 ${H}" aria-hidden="true"><path class="jl-fork" d=""/></svg>
    <ol class="jl-stations">${JOURNEY_STATIONS.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===JL_LAST?'crown':''} ${i===JS.ci?'has-island':''}" style="left:${stationX(i)};top:${Y}px"${jlHidden.has(i)?' hidden':''} data-do="jlStationGo" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===JL_LAST?'<span class="jl-burst" aria-hidden="true"></span>':''}</li>`).join('')}<li class="jl-self off" style="left:${stationX(JL_SELF)};top:${Y}px" data-do="selfImprove"><span class="jl-gem">${icon('sparkles')}</span><span class="jl-label"><strong>Self-improve</strong><small></small></span></li></ol>
-   <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>
+   <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>${extra}
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px;--room:${ist.room||210}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
    <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
@@ -6098,9 +6121,10 @@ function journeyLive({compact=false,project=null}={}){
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?`in-par ${jlRoots.get('guide').par.busy.length?'forked':''}`:''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${parNow?jlRoots.get('guide').par.x:jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
-  ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive})}
+  ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive,extra:isLive&&entry?.run?jlDoneBadge(entry.run):''})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e)||e.pr?.watch)?`<div class="jl-ask" hidden><b class="jl-watching" hidden>${icon('eye')}Watch only · another agent owns this PR</b><b class="jl-halt" hidden></b><small></small></div>`:''}
+  ${isLive&&entry?.run?jlInstruments(entry.run):''}
   ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>
