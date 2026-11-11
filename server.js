@@ -31,7 +31,7 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
-import {launchBranch,handoffPrompt,parsePRText,prFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
+import {launchBranch,handoffPrompt,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
@@ -1323,6 +1323,15 @@ async function settleLocalClaim(run,pr){
   run.prNext[pr.number]={...entry,outcome:'nothing-to-fix',reported:'local'};
   store.save();
 }
+/* Dependencies some repositories fetch with their own scripts, or from hosts the sandbox blocks, never reach an install
+   run inside it, and the repository's push hooks then fail outside it. The checkout's installed packages are cloned in
+   (copy-on-write on APFS), whole or by name; the agent's own install still updates anything the branch changed. */
+async function cloneModules(from,to,names=[]){
+ const pairs=names.length?names.map(n=>[join(from,'node_modules',n),join(to,'node_modules',n)]).filter(([a,b])=>existsSync(a)&&!existsSync(b)):[[join(from,'node_modules'),join(to,'node_modules')]];
+ for(const [a,b] of pairs){await mkdir(dirname(b),{recursive:true});await exec('cp',['-cR',a,b],{timeout:10*60000}).catch(()=>exec('cp',['-R',a,b],{timeout:20*60000}));}
+ return pairs.length;
+}
+const missingModules=text=>[...new Set([...String(text).matchAll(/Cannot find module '((?:@[\w.-]+\/)?[\w.-]+)/g)].map(m=>m[1]))];
 // A Cursor launch's branches, made outside its sandbox: an issue worktree already there is reused as it is.
 async function prepareLaunch(run,spec,checkout,placed){
  const repo=spec.scope[0].repo,base=spec.scope[0].branch||'main',git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
@@ -1338,9 +1347,10 @@ async function prepareLaunch(run,spec,checkout,placed){
     branch=launchBranch(n,title);
     const known=await git(checkout,['rev-parse','--verify','--quiet',`refs/heads/${branch}`]).then(()=>true,()=>false);
     await git(checkout,['worktree','add','--quiet',...(known?[path,branch]:['-b',branch,path,`origin/${base}`])]);
+    if(existsSync(join(checkout,'node_modules'))&&existsSync(join(path,'package.json')))await cloneModules(checkout,path).catch(()=>{});
    }
    if(!branch)throw new Error(`${path} is not on a branch.`);
-   out.push({issue:url,number:n,path,branch,base,prFile:prFileFor(path)});
+   out.push({issue:url,number:n,path,branch,base,checkout,prFile:prFileFor(path)});
    addProgress(run,'prepare',`Warp Speed made branch ${branch} in ${path} for #${n}: Cursor's sandbox cannot add worktrees or push, so Warp Speed pushes and opens the PR.`);
   }catch(e){addProgress(run,'prepare',`Warp Speed could not prepare a worktree for #${n}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  }
@@ -1360,11 +1370,20 @@ async function publishHandoff(run,spec){
    const commits=(await git(h.path,['log','--format=%G?',`origin/${h.base}..HEAD`])).split('\n').filter(Boolean);
    if(!commits.length){say(`#${h.number} has no commits on ${h.branch}, so nothing was pushed.`);continue;}
    if(await git(h.path,['status','--porcelain','--untracked-files=no'])){say(`${h.branch} has uncommitted changes, so Warp Speed did not push it.`);continue;}
+   const stray=(await git(h.path,['ls-files','--others','--exclude-standard','--directory'])).split('\n').filter(Boolean);
+   if(stray.length){say(`${h.path} has untracked files (${stray.slice(0,5).join(', ')}), which the repository's push hooks refuse, so Warp Speed did not push it.`);continue;}
    if(commits.some(s=>s!=='G')){say(`A commit on ${h.branch} is not signed with a valid signature, so Warp Speed did not push it.`);continue;}
    const {title,body}=parsePRText(await readFile(h.prFile,'utf8'));if(!title){say(`The PR text for #${h.number} has no title, so nothing was pushed.`);continue;}
    say(`Warp Speed is pushing ${h.branch} (${commits.length} signed commit${commits.length>1?'s':''}) with the repository's hooks.`);
-   try{await git(h.path,['push','origin',`HEAD:refs/heads/${h.branch}`],45*60000);}
-   catch(e){const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.split('\n').filter(l=>l.trim()).slice(-6).join(' ');say(`Warp Speed's push of ${h.branch} failed: ${output.slice(0,400)}`);continue;}
+   const push=()=>git(h.path,['push','origin',`HEAD:refs/heads/${h.branch}`],45*60000);
+   try{await push();}
+   catch(e){
+    const text=`${e.stdout||''}\n${e.stderr||e.message||e}`,missing=missingModules(text),checkout=h.checkout||await git(h.path,['rev-parse','--path-format=absolute','--git-common-dir']).then(dirname,()=>'');
+    const copied=missing.length&&checkout?await cloneModules(checkout,h.path,missing).catch(()=>0):0;
+    let failed=text;
+    if(copied){say(`The push hooks could not find ${missing.join(', ')}, which the sandbox could not install, so Warp Speed copied ${copied>1?'them':'it'} from the checkout and is pushing again.`);try{await push();failed='';}catch(e2){failed=`${e2.stdout||''}\n${e2.stderr||e2.message||e2}`;}}
+    if(failed){say(`Warp Speed's push of ${h.branch} failed: ${failed.split('\n').filter(l=>l.trim()).slice(-6).join(' ').slice(0,400)}`);continue;}
+   }
    const open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
    let number=open[0]?.number;
    if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
@@ -1372,7 +1391,7 @@ async function publishHandoff(run,spec){
    if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
    const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
    if(issue)Object.assign(issue,{status:'ready',reason:'',pr:{number,action:open.length?'continued':'opened'}});
-   await rm(h.prFile,{force:true});published++;
+   await rm(h.prFile,{force:true});await rm(scratchFor(h.path),{recursive:true,force:true});published++;
    say(`Warp Speed ${open.length?'pushed to':'opened draft'} #${number} for #${h.number}.`);
   }catch(e){say(`Warp Speed could not publish #${h.number}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  }
@@ -1795,6 +1814,19 @@ const server = http.createServer(async(req,res)=>{
       if(hit&&Date.now()-hit.at<5*60*1000)return json(res,200,hit.data);
       const data=await projectHarness({library:join(root,'library'),project,checkout:store.state.settings.workspaces?.[project.repo.toLowerCase()],gh,home:homedir()});
       harnessCache.set(project.id,{at:Date.now(),data});return json(res,200,data);
+    }
+    // A Cursor launch whose push failed is published again once what failed is fixed; its PR then gets its own Goal.
+    const again=req.method==='POST'&&url.pathname.match(/^\/api\/runs\/([\w-]+)\/publish$/);
+    if(again){
+      const run=store.state.runs.find(r=>r.id===again[1]);
+      if(!run?.handoff?.length||run.status!=='completed'||!run.permissions?.publish||run.openedPRs?.length)return json(res,409,{error:'Only a finished publishing launch with an unpublished branch can be published again.'});
+      const spec={scope:[{repo:run.scope[0]}]};
+      if(!await publishHandoff(run,spec))return json(res,200,{published:0});
+      const own=[];
+      for(const n of launchPRNumbers(run)){const u=`https://github.com/${run.scope[0]}/pull/${n}`;let pr=store.state.prs.find(p=>p.url.toLowerCase()===u.toLowerCase());if(!pr){pr=await fetchPR({...parsePR(u),id:crypto.randomUUID(),mode:'goal'});store.state.prs.push(pr);}own.push(pr);}
+      Object.assign(run,{openedPRs:own.map(p=>p.number),prIds:[...new Set([...(run.prIds||[]),...own.map(p=>p.id)])],launchGoals:true});
+      store.save();broadcast();void carryOnGoals();
+      return json(res,200,{published:own.length,prs:run.openedPRs});
     }
     const ctx=url.pathname.match(/^\/api\/runs\/([\w-]+)\/context$/);
     if(ctx&&req.method==='GET'){
