@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {dependencyLanded} from '../lib/goal.js';
+import {dependencyLanded,codeRabbitReceipt} from '../lib/goal.js';
 const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
 test('automatic dependency continuation verifies landing and preserves scope and original authorization',async()=>{
@@ -20,6 +20,20 @@ test('automatic dependency continuation verifies landing and preserves scope and
  assert.equal(next.publish,false);assert.equal(next.merge,false);assert.equal(next.fullAccess,false);assert.equal(next.markReady,false);
  assert.equal(next.standing,last.standing);assert.equal(next.direction,last.direction);
  assert.match(next.continuationMessage,/verified on main/);assert.equal(last.carriedOn,true);assert.equal(pr.dependsOn.carried,true);
+});
+
+test('a Goal stopped on a missing CodeRabbit review carries on once that review of the same head is on the PR, days later too',async()=>{
+ const rabbit=[{name:'CodeRabbit',status:'COMPLETED',conclusion:'SUCCESS',description:'Finished'}];
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main',statusCheckRollup:rabbit,reviews:[],comments:[]};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',reason:'CodeRabbit has no terminal review covering head; obtain its review before RFR.'}}};
+ const calls=[];
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,codeRabbitReceipt,
+  gh:async()=>'{}',startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ pr.comments=[{author:{login:'coderabbitai[bot]'},body:'Reviews paused.'}];
+ await context.invoke();assert.equal(calls.length,0,'still no review');
+ pr.comments=[{author:{login:'coderabbitai[bot]'},body:'Reviewing files between abc1234 and head.'}];
+ await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/that review is on the PR now/);assert.equal(last.carriedOn,true);
 });
 
 test('saved polling continuation resumes the same run once with unchanged permissions',async()=>{

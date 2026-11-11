@@ -120,6 +120,16 @@ test('RFR requires a terminal CodeRabbit receipt on the final head, including pa
  assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[],readinessFacts:{head,coderabbitConfig:true}})).ok,false);
 });
 
+test('an incremental CodeRabbit summary of the head counts, and its command reply is no pause notice',()=>{
+ const rabbit={name:'CodeRabbit',status:'COMPLETED',conclusion:'SUCCESS',description:'Finished'},bot={login:'coderabbitai[bot]'};
+ const reply={author:bot,updatedAt:'2026-11-06T23:00:28Z',body:'<!-- This is an auto-generated reply by CodeRabbit -->\nReview finished.\n> Note: This command is applicable only when automatic reviews are paused.'};
+ const summary={author:bot,updatedAt:'2026-11-06T23:00:24Z',body:`Reviewing files that changed from the base of the PR and between c1417f9ace167018b3d79b4aa8e3e868bd6be65b and ${head}.`};
+ const old={author:{login:'coderabbitai'},state:'COMMENTED',body:'Reviewed',commit:{oid:'old'}};
+ assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[rabbit],reviews:[old],comments:[summary,reply]})).ok,true);
+ assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[rabbit],reviews:[old],comments:[reply]})).ok,true,'a green status with only a command reply is not paused');
+ assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[rabbit],reviews:[old],comments:[reply,{author:bot,updatedAt:'2026-11-07',body:'Reviews paused.'}]})).ok,false);
+});
+
 test('a superseded successful prerequisite cannot hide its newer failed attempt',async()=>{
  const p=pr(),f=fixture({log:'##[error] prerequisite Managed images is missing'});
  await refreshFailures(p,async args=>args[1].includes('/actions/runs?')?JSON.stringify({workflow_runs:[

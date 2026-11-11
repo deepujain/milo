@@ -502,6 +502,11 @@ test('Warp Speed creates the Brev box, waits until its shell is ready, and delet
   assert.deepEqual(brevReady(ls('box'),'box'),{running:true,ready:false,status:'RUNNING'});
   assert.equal(brevReady(ls('box').replace('NOT READY','READY'),'box').ready,true);
   assert.equal(brevReady(ls('box'),'missing'),null);
+  const {brevCatalog}=await import('../lib/testing.js');
+  const row=(type,price,o={})=>({type,gpu_name:'RTXPro6000',gpu_count:1,vram_per_gpu_gb:96,capability:12,arch:'x86_64',price_per_hour:price,...o});
+  assert.deepEqual(brevCatalog(JSON.stringify([row('g7e.2xlarge',4.04),row('massedcompute_RTXPro6000',2.628),row('big',40,{gpu_count:8}),row('bad type',1,{gpu_name:'L4'})]),10),
+   ['massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB each, compute 12.0, x86_64, $2.63/hr'],'cheapest per GPU shape, under the cap, safe type names only');
+  assert.deepEqual(brevCatalog('not signed in',10),[]);
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   const src=['brevUp','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
   const calls=[];let polls=0;

@@ -155,6 +155,9 @@ test('testing checks the machine first, proposes a priced Brev box instead of a 
   assert.match(p,/every line that shows the problem or the fix must carry one/);
   assert.match(p,/"next":"none\|wait-maintainer\|approve-gpu"[^\n]*"gpu":\{"type"/);
   assert.doesNotMatch(p,/brev create/,'nothing is created without approval');
+  const listed=commandPrompt({...spec,brevCatalog:['massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB each, compute 12.0, x86_64, $2.63/hr']},'/lib',{testingDir:'/t'});
+  assert.match(listed,/Warp Speed read Brev's GPU catalog for you[^\n]*\n- massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB/,'the sandbox cannot reach Brev, so the catalog comes in the prompt');
+  assert.match(listed,/Do not run brev commands\. Create nothing,/);assert.doesNotMatch(listed,/brev search with the filters/);
   const ok=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known);
   assert.equal(ok.gpu,'g2-standard-4:nvidia-l4:1');
   const q=commandPrompt({...ok,brevHost:'ws-1-test-x'},'/lib',{testingDir:'/t'});
