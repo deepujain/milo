@@ -782,9 +782,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
  .activity-layout{--activity-h:calc(100vh - 134px);height:var(--activity-h);align-items:stretch}
  .activity-layout>.activity-spaces{position:static;height:100%;max-height:none}
  .activity-layout>.timeline{height:100%;overflow:auto;padding-right:4px;overscroll-behavior:contain}
- .activity-layout>.agent-focus{display:flex;flex-direction:column;height:100%;overflow:hidden}
+ .activity-layout>.agent-focus{display:flex;flex-direction:column;height:100%;overflow:auto;overscroll-behavior:contain}
  .agent-focus>.agent-terminal-wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
  .agent-focus .agent-terminal{flex:1 1 auto;height:auto;min-height:160px}
+ .agent-focus .steer-thread{max-height:min(320px,24vh)}
 }
 .activity-spaces{position:sticky;top:80px;display:flex;flex-direction:column;padding:12px 8px;height:calc(100vh - 110px)}
 .activity-spaces nav{display:grid;gap:2px;align-content:start;flex:1 1 0;min-height:0;overflow:auto}
@@ -3149,12 +3150,13 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .metro-mini-dots .is-now{background:var(--sapphire);box-shadow:0 0 0 2.5px color-mix(in srgb,var(--sapphire) 25%,transparent)}
 .metro-mini.is-blocked .is-now{background:var(--topaz);box-shadow:0 0 0 2.5px color-mix(in srgb,var(--topaz) 25%,transparent)}
 @media (prefers-reduced-motion:reduce){.metro-line .is-now i::before{animation:none}}
-.steer{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--sapphire) 3%,var(--surface))}
+.steer{flex:none;display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--sapphire) 3%,var(--surface))}
 .steer header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px}
 .steer header small{color:var(--muted);font-size:11px}
 .steer-thread{display:grid;gap:8px;margin:0;padding:0;list-style:none;max-height:320px;overflow:auto}
-.steer-you{justify-self:end;display:grid;justify-items:end;gap:2px;max-width:78%}
-.steer-you p{margin:0;padding:8px 12px;border-radius:16px 16px 4px 16px;background:var(--sapphire);color:#fff;font-size:13px;line-height:1.4;white-space:pre-wrap;box-shadow:0 1px 2px color-mix(in srgb,var(--sapphire) 30%,transparent)}
+.steer-you{justify-self:end;display:grid;grid-template-columns:minmax(0,auto);justify-items:end;gap:2px;max-width:78%;min-width:0}
+.steer-you p{max-width:100%}
+.steer-you p{margin:0;padding:8px 12px;border-radius:16px 16px 4px 16px;background:var(--sapphire);color:#fff;font-size:13px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px color-mix(in srgb,var(--sapphire) 30%,transparent)}
 .steer-you.is-queued p,.steer-you.is-cutting p{background:color-mix(in srgb,var(--sapphire) 70%,var(--surface))}
 .steer-you small{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10.5px}
 .steer-tick{font-weight:700;letter-spacing:-.15em;color:var(--muted)}
@@ -3163,7 +3165,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .steer-you.is-cutting .steer-tick{color:var(--topaz)}
 .steer-agent{display:flex;align-items:flex-end;gap:7px;max-width:82%}
 .steer-avatar{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--amethyst) 18%,var(--surface));color:var(--amethyst);font-size:11px;font-weight:700}
-.steer-agent p{margin:0;padding:8px 12px;border-radius:16px 16px 16px 4px;background:color-mix(in srgb,var(--muted) 12%,var(--surface));color:var(--ink);font-size:13px;line-height:1.4}
+.steer-agent p{margin:0;padding:8px 12px;border-radius:16px 16px 16px 4px;background:color-mix(in srgb,var(--muted) 12%,var(--surface));color:var(--ink);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 .steer-compose{display:flex;align-items:flex-end;gap:8px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .steer-compose textarea{flex:1;min-height:36px;max-height:160px;resize:vertical;border:0;background:transparent;box-shadow:none}
 .steer-compose textarea:focus{outline:none}
