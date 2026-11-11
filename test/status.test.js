@@ -45,25 +45,22 @@ test('the server pins the latest status to the run and keeps the last thirty',()
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 test('the status is pinned under the agent header and shown on the run and PR lines',()=>{
- const line=n=>{const i=app.indexOf(`\nconst ${n}=`)+1;return app.slice(i,app.indexOf('\n',i)+1);};
- const i=app.indexOf('\nfunction statusPin(')+1,src=line('METRO_LINES')+line('METRO_NAMES')+app.slice(i,app.indexOf('\n}\n',i)+3);
+ const i=app.indexOf('\nfunction statusPin(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
- const {statusPin}=new Function('esc','plural','relative','STAGE_STATUS',src+'return {statusPin};')(esc,(n,w)=>`${n} ${n===1?w:w+'s'}`,()=>'2m ago',{checks:'Checking CI and reviews',implement:'Implementing',bootstrap:'Setting up'});
- const stops=h=>[...h.matchAll(/<li class="is-(\w+)"><i aria-hidden="true"><\/i><span>(\w+)<\/span>/g)].map(m=>`${m[2]}:${m[1]}`);
+ const {statusPin}=new Function('esc','plural','relative','AGENT_NAMES',src+'return {statusPin};')(esc,(n,w)=>`${n} ${n===1?w:w+'s'}`,()=>'2m ago',{cursor:'Cursor'});
  assert.equal(statusPin({}),'');
- const run={status:'running',agentStatus:{station:'checks',done:'Pushed 1a2b3c4',next:'Wait for <CI>',blocked:'',roundsLeft:1,at:'x'},statusLog:[{station:'review'},{station:'checks'}]};
+ const run={status:'running',agent:'cursor',goal:{round:2,max:12},agentStatus:{station:'checks',done:'Pushed 1a2b3c4',next:'Wait for <CI>',blocked:'',roundsLeft:1,at:'x'}};
  const pin=statusPin(run);
- assert.deepEqual(stops(pin),['Review:past','Repair:past','Checks:now','Delivery:next'],'the train is at the agent\'s station, the line behind it travelled');
- assert.match(pin,/<strong>Checking CI and reviews<\/strong><span class="metro-rounds"[^>]*><i><\/i><small>1 round left<\/small><\/span><small>updated 2m ago<\/small>/);
+ assert.doesNotMatch(pin,/<li /,'no second station line under the step row');
+ assert.match(pin,/<strong>Latest from Cursor<\/strong><span class="metro-rounds" title="Round 2 of 12">10 rounds left<\/span><small>updated 2m ago<\/small>/,'rounds left are the Goal\'s own count, not the agent\'s guess');
  assert.match(pin,/<p class="metro-done"><b>Done<\/b>Pushed 1a2b3c4<\/p><p class="metro-next"><b>Next<\/b>Wait for &lt;CI><\/p>/);assert.doesNotMatch(pin,/metro-block/);
  const blocked=statusPin({...run,agentStatus:{...run.agentStatus,blocked:'Needs a maintainer label'}});
  assert.match(blocked,/class="metro is-blocked"/);assert.match(blocked,/<strong>Blocked<\/strong>/);assert.match(blocked,/<p class="metro-block"><b>Blocked<\/b>Needs a maintainer label<\/p>/);assert.doesNotMatch(blocked,/metro-next/,'a blocker replaces the next step');
  assert.match(statusPin({...run,status:'completed'}),/last update 2m ago/);
- assert.match(statusPin({...run,agentStatus:{...run.agentStatus,roundsLeft:0}}),/<small>last round<\/small>/);
- assert.deepEqual(stops(statusPin({status:'running',agentStatus:{station:'implement',at:'x'}})),['Research:past','Implement:now','Checks:next','Delivery:next'],'issue work rides its own line');
- assert.match(statusPin({status:'running',agentStatus:{station:'bootstrap',at:'x',next:'n'}}),/<p class="metro-off">Setting up<\/p>/,'a station off the line is still named');
+ assert.match(statusPin({...run,goal:{round:12,max:12}}),/>last round<\/span>/);
+ assert.doesNotMatch(statusPin({...run,goal:undefined}),/metro-rounds/,'no Goal, no rounds');
  const mini=statusPin(run,{compact:true});
- assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>">/);assert.match(mini,/<i class="is-past"><\/i><i class="is-past"><\/i><i class="is-now"><\/i><i class="is-next"><\/i>/);assert.match(mini,/<small>Next: Wait for &lt;CI><\/small><\/span>$/);
+ assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>"><small>Next: Wait for &lt;CI><\/small><\/span>$/);
  assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'spend, status and done together');assert.match(app,/aria-label=\"Agent terminal\">\$\{runInstruments\(run\)\}<div class=\"row-between\">/,'above the log, not inside it');assert.match(app,/\$\{live\?runInstruments\(live\):''\}/,'in the PR panel while it runs');assert.match(app,/<\/dl>`;/);
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');

@@ -3107,9 +3107,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .metro.is-blocked{--c:var(--topaz)}
 .metro header{display:flex;align-items:center;gap:10px;font-size:13px}
 .metro header>small{margin-left:auto;color:var(--muted);font-size:11px}
-.metro-rounds{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:11px}
-.metro-rounds i{width:6px;height:6px;border-radius:50%;border:1.5px solid var(--c)}
-.metro-rounds small{margin-left:3px}
+.metro-rounds{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c);font-size:11px;font-weight:600}
 .metro-off{margin:6px 0 0;font-size:12px;color:var(--muted)}
 .metro-line{display:grid;grid-template-columns:repeat(var(--stops),1fr);margin:12px 0 4px;padding:0;list-style:none}
 .metro-line li{position:relative;display:grid;justify-items:center;gap:6px;font-size:11px;color:var(--muted)}
