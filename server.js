@@ -24,7 +24,7 @@ import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,go
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
-import {agentResumeCommand,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
+import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -1029,7 +1029,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
        writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!saved.includes(w)&&!dirs.some(x=>w===x||w.startsWith(x+'/'))){saved.push(w);try{gitDirs.push((await exec('git',['-C',w,'rev-parse','--absolute-git-dir'],{timeout:10000})).stdout.trim());}catch{}}}catch{}
    }
-   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt});
+   const cursorHome=cursorWorkspace([...dirs,...saved,...homes],dirs.length===1?dirs[0]:root,homedir());
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt});
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[r.retryKeys.join(','),{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at}])).values()];}
@@ -1046,7 +1047,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
      const code=await turn(c,label);
      if(run.status!=='stopped'&&!shuttingDown&&run.threadId&&(run.steerCut||code===0&&pendingNotes(run).length)){
       const cut=Boolean(run.steerCut);run.steerCut=false;run.error=undefined;run.diagnostics='';
-      c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
+      c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
       label=`Resumed ${worker.label} in the same conversation with your note`;n--;continue;
      }
      const why=String(run.error||run.diagnostics||'');
@@ -1056,7 +1057,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
      for(const until=Date.now()+mins*60000;Date.now()<until&&run.status!=='stopped'&&!shuttingDown;)await new Promise(r=>setTimeout(r,5000));
      if(run.status==='stopped'||shuttingDown)return code;
      run.error=undefined;run.diagnostics='';
-     if(run.threadId)c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:'Your last turn was cut off by a model service error before it finished. Continue from where you stopped. Check the current state first (git status, the PR head, what already ran and was pushed) and do not repeat a step that already completed. Then finish the turn as it asked, ending with the same report and warpspeed-prs block.'});
+     if(run.threadId)c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:'Your last turn was cut off by a model service error before it finished. Continue from where you stopped. Check the current state first (git status, the PR head, what already ran and was pushed) and do not repeat a step that already completed. Then finish the turn as it asked, ending with the same report and warpspeed-prs block.'});
      label=`Resumed ${worker.label} after a model error`;
     }
    };
@@ -1101,7 +1102,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
-   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
+   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
    const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
@@ -1141,7 +1142,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(direct)run.prNext={...run.prNext,[direct.number]:direct.entry};
    if(kept)run.prNext=waitedNext;
    if(goalRun){
-    await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'&&dirs.length===1?dirs[0]:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
+    await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
@@ -2858,7 +2859,10 @@ async function carryOnGoals() {
     // A Goal that used its day of rounds carries on once a new day starts, whenever it stopped.
     const atBudget = last?.goal?.end?.kind === 'budget' && (Date.parse(last.finishedAt || 0) < dayStart(new Date(now)) || earlierRounds({ id: null }, pr) < PR_ROUND_BUDGET);
     // Warp Speed's own sandbox refusing a write is not the PR's problem or the user's; the next Goal runs with it fixed.
-    const atSandbox = last?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(last.goal.end.reason || ''));
+    /* A sandbox block is carried on once, after Warp Speed fixed what blocked it; the same block again on the same head
+       means nothing changed, so it waits for the person instead of retrying. */
+    const sandboxBlocked = r => r?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(r.goal.end.reason || ''));
+    const atSandbox = sandboxBlocked(last) && !(last.carriedFrom && (p => sandboxBlocked(p) && p.goal.end.head === last.goal.end.head)(store.state.runs.find(r => r.id === last.carriedFrom)));
     // A saved dependency continues only after its repair is verified on the selected base.
     const dep = pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried ? pr.dependsOn : last?.dependencyContinuation?.head===pr.headRefOid?{...last.dependencyContinuation,jobs:last.goal?.end?.jobs||[]}:null;
     /* A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them. One that

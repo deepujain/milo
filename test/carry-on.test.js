@@ -22,7 +22,7 @@ test('a Goal or Launch that ended on an error is carried on by Warp Speed, a few
   assert.match(server,/if \(!atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
-  assert.match(server,/const atSandbox = last\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test/,'a Goal blocked by warpspeed\'s sandbox carries on');
+  assert.match(server,/const sandboxBlocked = r => r\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test[\s\S]*const atSandbox = sandboxBlocked\(last\)/,'a Goal blocked by warpspeed\'s sandbox carries on');
   assert.match(server,/atSandbox \? `The previous Repair could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
   assert.match(server,/!dirs\.some\(x=>w===x\|\|w\.startsWith\(x\+'\/'\)\)/,'a worktree inside a writable checkout is not listed as its own root');
   assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Warp Speed take the PR out');
@@ -51,8 +51,8 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   let clock=0;
   const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
   // Execute the server's retry closure, advancing its wait without wall-clock delay.
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'');
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p');
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,2);
   assert.ok(calls[1].args.includes('published-session'));
