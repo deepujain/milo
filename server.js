@@ -32,7 +32,7 @@ import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText} from './lib/review-rule.js';
+import {reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -1856,6 +1856,7 @@ const server = http.createServer(async(req,res)=>{
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
+      if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
@@ -2078,6 +2079,7 @@ const server = http.createServer(async(req,res)=>{
         throw e;
       }
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
+      if(!commentOnly){(store.state.settings.reviewers||={})[pr.repo.toLowerCase()]=reviewers;store.save();}
       event(commentOnly?'handoff-comment':'review-requested',commentOnly?`Posted your handoff comment on #${pr.number}.`:`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false,{asked:commentOnly?[]:reviewers}));
     }
@@ -2385,7 +2387,9 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/schedules'&&req.method==='POST'){
       const input=await body(req),repo=store.state.projects.find(p=>p.id===input?.projectId)?.repo||'';
       const list=store.state.schedules||=[],next=checkSchedule(input,{projects:store.state.projects.filter(p=>!p.branchOf),schedules:list,id:()=>crypto.randomUUID().slice(0,8),inReview:inReview(store.state.prs,repo)});
-      const at=list.findIndex(x=>x.id===next.id);if(at>=0)list[at]=next;else list.push(next);store.save();broadcast();return json(res,200,next);
+      const at=list.findIndex(x=>x.id===next.id);if(at>=0)list[at]=next;else list.push(next);
+      if(next.reviewers&&repo)(store.state.settings.reviewers||={})[repo.toLowerCase()]=next.reviewers;
+      store.save();broadcast();return json(res,200,next);
     }
     const schedRoute=/^\/api\/schedules\/([\w-]+)\/(pause|resume|run|delete)$/.exec(url.pathname);
     if(schedRoute&&req.method==='POST'){

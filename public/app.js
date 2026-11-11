@@ -3238,7 +3238,9 @@ function decisionPanel(pr,p){
  </section>`;
 }
 // The reviewers the project's "Launch next issue" rule asks, for any line of the same repository.
-const projectReviewers=pr=>(state.schedules||[]).find(s=>s.kind==='review'&&state.projects.find(p=>p.id===s.projectId)?.repo?.toLowerCase()===pr.repo.toLowerCase())?.reviewers||[];
+// Without a rule, the reviewers last saved or requested through Warp Speed for the repository.
+const repoReviewers=repo=>(state.schedules||[]).find(s=>s.kind==='review'&&state.projects.find(p=>p.id===s.projectId)?.repo?.toLowerCase()===String(repo).toLowerCase())?.reviewers||state.settings?.reviewers?.[String(repo).toLowerCase()]||[];
+const projectReviewers=pr=>repoReviewers(pr.repo);
 // Repositories where GitHub refused this user's reviewer request, for this session.
 const noReviewRights=new Set();
 function requestReviewDialog(id,prefill=null){
@@ -3482,7 +3484,7 @@ function fxSchedules(p,panel){
    ${s.history.length?`<ol class="fx-sched-history">${[...s.history].reverse().slice(0,5).map(past).join('')}</ol>`:'<p class="hint">Not run yet.</p>'}</li>`).join('')}</ul>`:'<p class="hint pad">Nothing scheduled yet.</p>';
  const pick=(key,label,value,options)=>`<div><span>${esc(label)}</span>${themedPick({id:`sched-${key}`,change:'schedPick',label,value,options:options.map(([v,l])=>({value:v,label:l}))})}</div>`;
  const review=f.kind==='review',rule=mine.find(s=>s.kind==='review');
- const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${review?`<label><span>Reviewers</span><input class="field" id="sched-reviewers" placeholder="login, login" value="${esc(ui.schedReviewers??(rule?.reviewers||[]).join(', '))}" data-input="schedReviewers"></label>`:pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
+ const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${review?`<label><span>Reviewers</span><input class="field" id="sched-reviewers" placeholder="login, login" value="${esc(ui.schedReviewers??repoReviewers(p.repo).join(', '))}" data-input="schedReviewers"></label>`:pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
   ${review?'':f.every==='hours'?`<label><span>Hours</span><input class="field" id="sched-hours" type="number" min="1" max="168" value="${esc(f.hours)}" data-input="schedHours"></label>`:`${f.every==='week'?pick('day','Day',f.day,WEEKDAYS.map((d,i)=>[String(i),d])):''}<label><span>At</span><input class="field" id="sched-at" type="time" value="${esc(f.at)}" data-input="schedAt"></label>`}
   ${f.kind==='repair'?pick('publish','Push fixes',f.publish,[['no','No, leave them local'],['yes','Yes, push and update the PR']]):''}
   <button type="button" class="button primary" data-do="schedAdd"${review&&rule?` data-id="${esc(rule.id)}"`:''}>${review?rule?'Save reviewers':'Add rule':'Add schedule'}</button></div>
