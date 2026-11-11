@@ -3237,16 +3237,19 @@ function decisionPanel(pr,p){
   <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment&&d.decision!=='close'?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
+// The reviewers the project's "When a PR goes to review" rule asks, for any line of the same repository.
+const projectReviewers=pr=>(state.schedules||[]).find(s=>s.kind==='review'&&state.projects.find(p=>p.id===s.projectId)?.repo?.toLowerCase()===pr.repo.toLowerCase())?.reviewers||[];
 // Repositories where GitHub refused this user's reviewer request, for this session.
 const noReviewRights=new Set();
 function requestReviewDialog(id,prefill=null){
  const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.rows)return;
  const denied=noReviewRights.has(pr.repo.toLowerCase());
- const human=x.rows.find(r=>r.id==='human'),picked=(prefill?.reviewers||[]).map(r=>r.login),suggested=[...new Set([...picked,...(human?.suggested||[])])],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
+ const ruled=prefill?.reviewers?.length?[]:projectReviewers(pr);
+ const human=x.rows.find(r=>r.id==='human'),picked=prefill?.reviewers?.length?prefill.reviewers.map(r=>r.login):ruled,suggested=[...new Set([...picked,...(human?.suggested||[])])],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Warp Speed requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
-   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${(src=>picked.length?`Checked: suggested by the decision. Others: ${src[0].toLowerCase()}${src.slice(1)}`:src)(human?.suggestedBy==='github'?'Suggested by GitHub for this PR.':'Most active approvers on PRs merged in the last 7 days.')}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
+   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${(src=>picked.length?`Checked: ${ruled.length?"this project's review rule":'suggested by the decision'}. Others: ${src[0].toLowerCase()}${src.slice(1)}`:src)(human?.suggestedBy==='github'?'Suggested by GitHub for this PR.':'Most active approvers on PRs merged in the last 7 days.')}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
   </section>
   <section class="dialog-section"><h3>Handoff comment</h3>
@@ -3478,12 +3481,12 @@ function fxSchedules(p,panel){
    <span class="toolbar"><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="${s.paused?'resume':'pause'}">${s.paused?'Resume':'Pause'}</button><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="run">Run now</button><button type="button" class="link-button" data-do="schedAct" data-id="${esc(s.id)}" data-act="delete">${ui.schedConfirm===s.id?'Delete it and its history':'Delete'}</button></span></header>
    ${s.history.length?`<ol class="fx-sched-history">${[...s.history].reverse().slice(0,5).map(past).join('')}</ol>`:'<p class="hint">Not run yet.</p>'}</li>`).join('')}</ul>`:'<p class="hint pad">Nothing scheduled yet. A schedule starts its command on time; a rule starts work when something happens. Both use the same agent and spending limits as a run you start yourself.</p>';
  const pick=(key,label,value,options)=>`<div><span>${esc(label)}</span>${themedPick({id:`sched-${key}`,change:'schedPick',label,value,options:options.map(([v,l])=>({value:v,label:l}))})}</div>`;
- const review=f.kind==='review';
- const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${review?`<label><span>Reviewers</span><input class="field" id="sched-reviewers" placeholder="login, login" value="${esc(ui.schedReviewers||'')}" data-input="schedReviewers"></label>`:pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
+ const review=f.kind==='review',rule=mine.find(s=>s.kind==='review');
+ const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${review?`<label><span>Reviewers</span><input class="field" id="sched-reviewers" placeholder="login, login" value="${esc(ui.schedReviewers??(rule?.reviewers||[]).join(', '))}" data-input="schedReviewers"></label>`:pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
   ${review?'':f.every==='hours'?`<label><span>Hours</span><input class="field" id="sched-hours" type="number" min="1" max="168" value="${esc(f.hours)}" data-input="schedHours"></label>`:`${f.every==='week'?pick('day','Day',f.day,WEEKDAYS.map((d,i)=>[String(i),d])):''}<label><span>At</span><input class="field" id="sched-at" type="time" value="${esc(f.at)}" data-input="schedAt"></label>`}
-  ${f.kind==='repair'?pick('publish','Push fixes',f.publish,[['no','No, leave them local'],['yes','Yes, push and update the PR']]):review?pick('publish','New PRs',f.publish,[['no','No, keep the work local'],['yes','Yes, push and open the PR']]):''}
-  <button type="button" class="button primary" data-do="schedAdd">${review?'Add rule':'Add schedule'}</button></div>
-  ${review?`<p class="hint">When a PR here is ready for review on its current head, Warp Speed asks these reviewers, then starts the next ready issue from the latest triage, or triages first. Each PR does this once. PRs already in review do not count. The project's open PR limit and spending limit apply.</p>`:''}`;
+  ${f.kind==='repair'?pick('publish','Push fixes',f.publish,[['no','No, leave them local'],['yes','Yes, push and update the PR']]):''}
+  <button type="button" class="button primary" data-do="schedAdd"${review&&rule?` data-id="${esc(rule.id)}"`:''}>${review?rule?'Save reviewers':'Add rule':'Add schedule'}</button></div>
+  ${review?`<p class="hint">When a PR here is ready for review on its current head, Warp Speed asks these reviewers, then launches the next ready issue from the latest triage (or triages first) and races its PR to ready for review. Each PR does this once; PRs already in review do not count. The project's open PR limit and spending limit apply.</p>`:''}`;
  return `${panel('schedules')}<header class="panel-head fx-sched-head"><h3>Schedules and rules</h3><small>${(n=>`${plural(mine.length-n,'schedule')}${n?` · ${plural(n,'rule')}`:''}`)(mine.filter(s=>s.kind==='review').length)} · this machine's local time · a time missed while Warp Speed was off runs once when it is back</small></header><div class="fx-compute">${rows}${form}</div></section>`;
 }
 function factoryPage(){
@@ -7028,9 +7031,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
- schedAdd:async()=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
+ schedAdd:async t=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
   const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
-  try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers||''})});toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
+  try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
  schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
   try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},
  steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}

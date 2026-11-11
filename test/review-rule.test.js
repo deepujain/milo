@@ -24,6 +24,8 @@ test('the review rule is a schedule that fires on an event, one per project, and
  assert.equal(s.label,'When a PR goes to review');assert.equal(s.nextAt,null);assert.equal(s.cadence,undefined);
  assert.deepEqual(s.reviewers,['prekshivyas','rsliter']);assert.deepEqual(s.fired,[14251,14358]);assert.equal(s.publish,true);
  assert.throws(()=>checkSchedule({kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'x'},{projects,schedules:[s]}),/already has that rule/);
+ const edited=checkSchedule({id:'r1',kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'rsliter',publish:false},{projects,schedules:[s]});
+ assert.deepEqual(edited.reviewers,['rsliter']);assert.equal(edited.publish,true,'what it launches always pushes and races to ready for review');assert.deepEqual(edited.fired,[14251,14358]);
  assert.deepEqual(dueSchedules([s],Date.now()+1e12),[],'a time never makes it due');
  assert.equal(setPaused(s,false).nextAt,null,'resuming does not give it a time');
  const spec=commandSpec({...scheduleData(s),issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/7']},projects,'',[]);
@@ -81,5 +83,8 @@ test('the Schedules tab offers the rule with a reviewers field instead of a time
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/\['review','When a PR goes to review'\]/);
  assert.match(app,/id="sched-reviewers"[^>]*data-input="schedReviewers"/);
- assert.match(app,/ui\.schedKind==='review'&&\{reviewers:ui\.schedReviewers\|\|''\}/);
+ assert.match(app,/value="\$\{esc\(ui\.schedReviewers\?\?\(rule\?\.reviewers\|\|\[\]\)\.join\(', '\)\)\}"/,'the rule\'s reviewers fill the box');
+ assert.match(app,/rule\?'Save reviewers':'Add rule'/,'a project has one rule, edited in place');
+ assert.doesNotMatch(app,/'New PRs'/,'no question about pushing: the goal is ready for review');
+ assert.match(app,/const ruled=prefill\?\.reviewers\?\.length\?\[\]:projectReviewers\(pr\)/,'Request review ticks the rule\'s reviewers');
 });
