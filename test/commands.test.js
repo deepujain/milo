@@ -157,8 +157,9 @@ test('testing checks the machine first, proposes a priced Brev box instead of a 
   assert.doesNotMatch(p,/brev create/,'nothing is created without approval');
   const ok=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known);
   assert.equal(ok.gpu,'g2-standard-4:nvidia-l4:1');
-  const q=commandPrompt(ok,'/lib',{testingDir:'/t'});
-  assert.match(q,/one Brev instance of type g2-standard-4:nvidia-l4:1/);assert.match(q,/brev delete <name> before you finish, whether the run succeeds or fails/);assert.match(q,/Never create a second instance or touch any other one/);
+  const q=commandPrompt({...ok,brevHost:'ws-1-test-x'},'/lib',{testingDir:'/t'});
+  assert.match(q,/Warp Speed created one Brev instance of type g2-standard-4:nvidia-l4:1 for this run, named ws-1-test-x, and deletes it when the run ends/);
+  assert.match(q,/ssh ws-1-test-x /);assert.match(q,/Do not run brev commands/,'the sandbox cannot write brev sign-in, so the agent only uses ssh');assert.match(q,/Never create another instance or touch any other one/);
   assert.throws(()=>commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'l4; rm -rf /'},projects,'',known),/Approve a Brev instance type/);
   assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known),/Approve a Brev instance type/,'only Testing takes a box');
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

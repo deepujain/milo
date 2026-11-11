@@ -495,6 +495,25 @@ test('Repair names requested changes, says why each station fails now, and carri
   });
 });
 
+test('Warp Speed creates the Brev box, waits until its shell is ready, and deletes only that box', async ()=>{
+  const {brevName,brevReady}=await import('../lib/testing.js');
+  assert.equal(brevName(14358,36**3),'ws-14358-test-1000');
+  const ls=n=>` NAME STATUS BUILD SHELL ID MACHINE\n other RUNNING COMPLETED READY a n2d\n ${n} RUNNING COMPLETED NOT READY b n2d`;
+  assert.deepEqual(brevReady(ls('box'),'box'),{running:true,ready:false,status:'RUNNING'});
+  assert.equal(brevReady(ls('box').replace('NOT READY','READY'),'box').ready,true);
+  assert.equal(brevReady(ls('box'),'missing'),null);
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const src=['brevUp','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
+  const calls=[];let polls=0;
+  const exec=async(c,a)=>{calls.push(a.join(' '));if(a[0]==='ls'){polls++;return {stdout:polls>1?ls('ws-14358-test-x').replace('NOT READY','READY'):ls('ws-14358-test-x')};}return {stdout:''};};
+  const [up,down]=new Function('exec','brevName','brevReady','addProgress','store','broadcast','shuttingDown','setTimeout','BREV_WAIT_MS',src+';return [brevUp,brevDown];')(exec,n=>`ws-${n}-test-x`,brevReady,()=>{},{save(){}},()=>{},false,f=>f(),60000);
+  const run={status:'running'};
+  assert.equal(await up(run,{gpu:'n2d-standard-8',prs:[{number:14358}]}),'ws-14358-test-x');
+  assert.deepEqual(calls,['create ws-14358-test-x --type n2d-standard-8','ls','ls','refresh']);
+  await down(run);await down(run);
+  assert.deepEqual(calls.slice(4),['delete ws-14358-test-x'],'deleted once, by its own name');
+  assert.ok(run.brev.deletedAt);
+});
 test('a testing run that needs a Brev box goes on to test there without asking, and the page uses no browser popups', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.doesNotMatch(app,/window\.(confirm|alert|prompt)\(/);
@@ -507,5 +526,6 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   assert.match(notes[0],/one Brev n2d-standard-4 \(None\) at \$0\.13\/hr and deletes it when the test ends/);
   follow(run,{gpu:'n2d-standard-4'});assert.equal(started.length,1,'a run on Brev never starts another');
   follow({...run,prNext:{14252:{next:'approve-gpu',gpu:{type:'a100',price:40}}}},{gpu:null});assert.equal(started.length,1,'an expensive box is left for the user to start');
-  assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*brevFollowUp\(run,spec\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished, not when it starts');
+  assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
+  assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Warp Speed creates the box before the agent starts');
 });

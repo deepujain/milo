@@ -40,7 +40,7 @@ import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
-import {readTesting,testingDir,testingType,TESTING_IMAGE} from './lib/testing.js';
+import {readTesting,testingDir,testingType,TESTING_IMAGE,brevName,brevReady} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -864,7 +864,30 @@ function drainPRQueue(){
 // Top up runs belong to its batch but report through their own triage and launch results, not a warpspeed-project block.
 /* A testing run that finds this machine cannot run its scenario proposes one Brev instance; Warp Speed starts the same
    test on it right away, without asking, and that run deletes the instance when it ends. A run on Brev never chains. */
-const BREV_AUTO_MAX=10;
+const BREV_AUTO_MAX=10,BREV_WAIT_MS=20*60000;
+async function brevUp(run,spec){
+ const name=brevName(spec.prs[0]?.number||'pr');
+ run.brev={name,type:spec.gpu,at:new Date().toISOString()};run.phase=`Starting one Brev ${spec.gpu}`;
+ addProgress(run,'prepare',`Starting one Brev ${spec.gpu} for this test. Warp Speed deletes it when the run ends.`);store.save();broadcast();
+ await exec('brev',['create',name,'--type',spec.gpu],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024});
+ for(const end=Date.now()+BREV_WAIT_MS;;){
+  if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
+  const s=brevReady((await exec('brev',['ls'],{timeout:60000}).catch(()=>({stdout:''}))).stdout,name);
+  if(s?.ready)break;
+  if(Date.now()>end)throw new Error(`The Brev ${spec.gpu} was not ready after ${BREV_WAIT_MS/60000} minutes${s?` (${s.status})`:''}.`);
+  await new Promise(f=>setTimeout(f,15000));
+ }
+ await exec('brev',['refresh'],{timeout:120000}).catch(()=>{});
+ run.brev.readyAt=new Date().toISOString();addProgress(run,'prepare',`The Brev ${spec.gpu} is ready.`);store.save();broadcast();
+ return name;
+}
+async function brevDown(run){
+ if(!run.brev?.name||run.brev.deletedAt)return;
+ try{await exec('brev',['delete',run.brev.name],{timeout:180000});run.brev.deletedAt=new Date().toISOString();
+  addProgress(run,'result',`Deleted the Brev ${run.brev.type} after ${Math.max(1,Math.round((Date.parse(run.brev.deletedAt)-Date.parse(run.brev.at))/60000))} minutes.`);}
+ catch(e){addProgress(run,'result',`Could not delete the Brev ${run.brev.type} (${run.brev.name}): ${String(e.message).split('\n')[0]}. Delete it with brev delete ${run.brev.name}.`);}
+ store.save();broadcast();
+}
 function brevFollowUp(run,spec){
  if(run.intent!=='testing'||run.status!=='completed'||spec.gpu||!run.prIds?.length)return;
  const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;
@@ -972,6 +995,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if((await loadFactory(root,spec.scope[0]?.id||'')).config.secrets?.real===true){run.testKeys='real';addProgress(run,'prepare',`Real inference keys for this test, as the project's factory file allows: ${names}. Their values are scrubbed from the run's output.`);}
     else{await keyProxy.start();secrets=keyProxy.lease(run.id,keys).env;keysNote=KEYS_NOTE(keyProxy.url);run.testKeys='placeholder';addProgress(run,'prepare',`Placeholder inference keys for this test: ${names}. Warp Speed's proxy puts the real key back only on requests to ${SECRET_HOSTS.join(' and ')}.`);}
    }else if(run.intent==='testing')addProgress(run,'prepare','No inference key is saved in the Keychain, so a scenario that needs hosted inference cannot run.');
+   if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtime=await agentRuntime(worker.agent,exec,secrets);
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
    if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
@@ -1148,7 +1172,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});brevFollowUp(run,spec);}})();
+ finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
