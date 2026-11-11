@@ -32,7 +32,7 @@ import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
+import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -611,7 +611,7 @@ async function agentIdentity(agent,runtime){
 async function noteAgent(run,worker,runtime,args,readOnly){
   const id=await agentIdentity(worker.agent,runtime).catch(()=>({}));
   const model=worker.agent==='cursor'?worker.model||'':(await codexConfiguredModel(true))||'';
-  run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly?worker.effort:''});
+  run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly?worker.effort:'',readOnly});
 }
 async function codexConfiguredModel(readOnly,chosen=CODEX_WRITE_EFFORT){
   const text=await readFile(join(homedir(),'.codex','config.toml'),'utf8').catch(()=>'');
@@ -955,7 +955,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent();
- const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';
+ const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
@@ -1008,6 +1008,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const reviewSkill=spec.reviewTask?await access(REVIEW_SKILL).then(()=>REVIEW_SKILL,()=>''):'';
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
+   if(readDir)await mkdir(readDir,{recursive:true});
    const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    // A fresh triage leaves out what earlier triages of this project screened, unless the issue changed since.
@@ -1057,7 +1058,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!saved.includes(w)&&!dirs.some(x=>w===x||w.startsWith(x+'/'))){saved.push(w);try{gitDirs.push((await exec('git',['-C',w,'rev-parse','--absolute-git-dir'],{timeout:10000})).stdout.trim());}catch{}}}catch{}
    }
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
-   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt});
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,readDir:w.agent==='cursor'?readDir:''});
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[r.retryKeys.join(','),{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at}])).values()];}
@@ -1173,7 +1174,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -2304,9 +2305,7 @@ const server = http.createServer(async(req,res)=>{
       const numbers=[...new Set((Array.isArray(data.numbers)?data.numbers:[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))].slice(0,20);
       const me=String(await githubIdentity().catch(()=>'')).toLowerCase(),issues=[];
       for(const n of numbers){
-        try{const i=JSON.parse(await gh(['issue','view',String(n),'-R',p.repo,'--json','state,assignees,closedByPullRequestsReferences']));
-          const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===p.repo.toLowerCase()),others=(i.assignees||[]).map(a=>a.login).filter(a=>a&&a.toLowerCase()!==me);
-          issues.push({number:n,taken:i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:''});}
+        try{issues.push({number:n,taken:await issueTaken(p.repo,n,me)});}
         catch(e){issues.push({number:n,error:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
       }
       return json(res,200,{issues});
@@ -2778,10 +2777,23 @@ function reviewNote(rule,entry){
  if(rule.history.length>20)rule.history.splice(0,rule.history.length-20);
 }
 // Start the next issue for the rule: the latest fresh triage's next ready issue, or a triage first when there is none.
+// Why an issue is no longer free on GitHub: closed, a PR is open for it, or someone else is assigned; '' when free.
+async function issueTaken(repo,n,me){
+ const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json','state,assignees,closedByPullRequestsReferences']));
+ const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===repo.toLowerCase()),others=(i.assignees||[]).map(a=>a.login).filter(a=>a&&a.toLowerCase()!==me);
+ return i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:'';
+}
+const NEXT_CHECKS=10;
+async function nextIssue(project){
+ const me=String(await githubIdentity().catch(()=>'')).toLowerCase();
+ for(const i of launchCandidates(project.id,{runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{}}).slice(0,NEXT_CHECKS))
+  if(!await issueTaken(project.repo,i.number||Number(String(i.url).split('/').pop()),me).catch(()=>'unreadable'))return i.url;
+ return '';
+}
 async function reviewLaunch(rule,project,pr=null){
  const skip=topUpSkip(project,store.state.prs);
  if(skip){reviewNote(rule,{pr:pr?.number,error:skip,waiting:skip==='No free slots'});return skip!=='No free slots';}
- const url=nextIssue(project.id,{runs:store.state.runs,prs:store.state.prs});
+ const url=await nextIssue(project);
  if(url){const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr:pr?.number,runId:run.id,issue:url});return true;}
  const t=await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]});t.scheduleId=rule.id;
  rule.pending={triageRunId:t.id,pr:pr?.number};reviewNote(rule,{pr:pr?.number,runId:t.id,triage:true});return true;
@@ -2791,7 +2803,7 @@ async function reviewTick(rule){
  if(rule.pending){
   const t=store.state.runs.find(r=>r.id===rule.pending.triageRunId);
   if(t&&!t.finishedAt)return;
-  const pr=rule.pending.pr,url=t?.status==='completed'?nextIssue(project.id,{runs:store.state.runs,prs:store.state.prs}):'';rule.pending=null;
+  const pr=rule.pending.pr,url=t?.status==='completed'?await nextIssue(project):'';rule.pending=null;
   if(!url){reviewNote(rule,{pr,error:t?.status==='completed'?'Triage found no ready issue.':`Triage ${t?.status||'is gone'}.`});return;}
   const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr,runId:run.id,issue:url});return;
  }

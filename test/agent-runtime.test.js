@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentLabels} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -20,6 +20,10 @@ test('with Run Everything off, Cursor write runs drop --force and stay in its sa
  on=false;
  for(const a of [write(),write({fullAccess:true}),resume(),resume({fullAccess:true})]){assert.ok(!a.includes('--force'),a.join(' '));assert.equal(sandbox(a),'enabled');}
  const ro=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',prompt:'p'}).args;assert.ok(ro.includes('--mode')&&!ro.includes('--force'));
+ const box=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',prompt:'p',readDir:'/d/reads/1'}).args;
+ assert.ok(!box.includes('--mode')&&!box.includes('--force')&&box[box.indexOf('--workspace')+1]==='/d/reads/1','commands run, but the sandbox writes only to the empty folder');
+ assert.match(agentAccess('cursor',box,true),/^Read only: Cursor sandbox writes only to an empty scratch folder/);
+ assert.ok(agentCommand({agent:'codex',readOnly:true,cwd:'/w',prompt:'p',readDir:'/d'}).args.includes('-C'),'Codex keeps its own read-only sandbox');
  assert.ok(agentCommand({agent:'codex',readOnly:false,cwd:'/w',prompt:'p'}).args.includes('exec'),'Codex is unaffected');
  configureCursor({runEverything:()=>true});
 });

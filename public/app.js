@@ -1717,9 +1717,11 @@ function issueRuns(p){return state.runs.filter(r=>r.kind==='command'&&runInProje
 function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Triage still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
 // The latest triage and the triage runs it continues: their available issues stay pickable while Research or Launch
 // runs come and go.
-function currentIssueRuns(p){const runs=issueRuns(p),head=runs.find(r=>r.issueTask==='discover');if(!head)return [];const ids=new Set([head.id,...(head.triageChain||[])]);return runs.filter(r=>ids.has(r.id));}
+// A failed or stopped triage hides nothing: the newest running or finished one leads.
+const triageHead=runs=>runs.find(r=>r.issueTask==='discover'&&['running','completed'].includes(r.status));
+function currentIssueRuns(p){const runs=issueRuns(p),head=triageHead(runs);if(!head)return [];const ids=new Set([head.id,...(head.triageChain||[])]);return runs.filter(r=>ids.has(r.id));}
 // A later Research or Launch verdict replaces the triage one, so an issue research blocked is no longer offered.
-function laterVerdicts(p){const head=issueRuns(p).find(r=>r.issueTask==='discover'),since=Date.parse(head?.startedAt||0)||0,out=new Map();
+function laterVerdicts(p){const head=triageHead(issueRuns(p)),since=Date.parse(head?.startedAt||0)||0,out=new Map();
  for(const r of issueRuns(p))if(r.issueTask!=='discover'&&Date.parse(r.startedAt)>=since)for(const i of r.issueShortlist?.issues||[])if(!out.has(i.url))out.set(i.url,i.status);
  return out;}
 // A candidate leaves Triage once research or a launch has started on it, or a PR already closes it.

@@ -95,5 +95,6 @@ test('a triage row says where a handed-on issue went instead of a blanket In Lau
   assert.match(app,/`Researched · \$\{failedGate\(v,p\.repo\)\|\|triageReasonLabel\(v\.reason\)\}`/);
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/url\.pathname==='\/api\/issues\/recheck'/);
-  assert.match(server,/taken:i\.state!=='OPEN'\?'closed':pr\?`PR #\$\{pr\.number\} is open for it`/);
+  assert.match(server,/return i\.state!=='OPEN'\?'closed':pr\?`PR #\$\{pr\.number\} is open for it`/);
+  assert.match(server,/issues\.push\(\{number:n,taken:await issueTaken\(p\.repo,n,me\)\}\)/);
 });

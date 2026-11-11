@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText,SHORTLIST_FRESH_MS} from '../lib/review-rule.js';
+import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText} from '../lib/review-rule.js';
 import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS} from '../lib/schedules.js';
 import {topUpSkip} from '../lib/top-up.js';
 import {commandSpec} from '../lib/commands.js';
@@ -46,13 +46,20 @@ test('a PR fires once: reviewers asked when it is ready on its head, then the ne
  assert.deepEqual(markFired({fired:[1]},1).fired,[1]);
 });
 
-test('the next issue comes from a fresh triage and skips issues a run took or an open PR closes',()=>{
- const now=Date.parse('2026-11-10T20:00:00Z'),at=new Date(now-3600e3).toISOString(),u=n=>`https://github.com/NVIDIA/NemoClaw/issues/${n}`;
- const triage={issueTask:'discover',status:'completed',projectIds:['NVIDIA--NemoClaw'],startedAt:at,finishedAt:at,issueShortlist:{issues:[{url:u(1),status:'ready'},{url:u(2),status:'blocked'},{url:u(3),status:'ready'},{url:u(4),status:'ready'}]}};
- const runs=[triage,{issueTask:'implement',issueUrls:[u(1)]}],prs=[pr(9,{closingIssuesReferences:[{url:u(3)}]})];
- assert.equal(nextIssue('NVIDIA--NemoClaw',{runs,prs,now}),u(4));
- assert.equal(nextIssue('NVIDIA--NemoClaw',{runs,prs,now:now+SHORTLIST_FRESH_MS}),'','a stale shortlist is triaged again');
- assert.equal(nextIssue('other',{runs,prs,now}),'');
+test('launch candidates match Triage: research first, quick wins first, a failed triage hides nothing, age is no bar',()=>{
+ const u=n=>`https://github.com/NVIDIA/NemoClaw/issues/${n}`,P=['NVIDIA--NemoClaw'],run=(o)=>({kind:'command',projectIds:P,status:'completed',...o});
+ const triage=run({id:'t',issueTask:'discover',startedAt:'2026-10-21T00:00:00Z',issueShortlist:{issues:[{url:u(1),status:'ready'},{url:u(2),status:'blocked'},{url:u(3),status:'ready'},{url:u(4),status:'ready'},{url:u(5),status:'ready',quick:'small'},{url:u(6),status:'ready'},{url:u(7),status:'ready'}]}});
+ const runs=[run({id:'f',issueTask:'discover',status:'failed',startedAt:'2026-11-11T04:45:00Z'}),run({issueTask:'implement',issueUrls:[u(1)],startedAt:'2026-10-22T00:00:00Z'}),
+  run({issueTask:'assess',issueUrls:[u(6)],startedAt:'2026-10-23T00:00:00Z',issueShortlist:{issues:[{url:u(6),status:'blocked'}]}}),
+  run({issueTask:'assess',issueUrls:[u(8)],startedAt:'2026-10-24T00:00:00Z',issueShortlist:{issues:[{url:u(8),status:'ready'}]}}),triage];
+ const prs=[pr(9,{closingIssuesReferences:[{url:u(3)}]})];
+ assert.deepEqual(launchCandidates(P[0],{runs,prs,dropped:{[u(7)]:{}}}).map(i=>i.url),[u(5),u(8),u(4)]);
+ assert.equal(triageHead(runs).id,'t','the failed triage does not replace the finished one');
+ assert.deepEqual(launchCandidates('other',{runs,prs}),[]);
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/function currentIssueRuns\(p\)\{const runs=issueRuns\(p\),head=triageHead\(runs\);/,'Triage uses the same head');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/async function nextIssue\(project\)\{[\s\S]*?launchCandidates\([\s\S]*?issueTaken\(/,'GitHub is read again before launching');
 });
 
 test('the server asks the reviewers, then starts the next issue or a triage, and waits for a free PR slot',async()=>{
@@ -60,7 +67,7 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
  const make=state=>{const calls=[],started=[];
   const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewersFor','markFired','scheduleData','inFlight','waitText',src+';return {reviewTick,reviewLaunch};')(
-   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,nextIssue,reviewSteps,reviewersFor,markFired,scheduleData,inFlight,waitText);
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,reviewersFor,markFired,scheduleData,inFlight,waitText);
   return {...fns,calls,started};};
  const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:5};
  const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};
