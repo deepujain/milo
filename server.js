@@ -871,7 +871,8 @@ async function brevUp(run,spec){
  const name=brevName(spec.prs[0]?.number||'pr');
  run.brev={name,type:spec.gpu,at:new Date().toISOString()};run.phase=`Starting one Brev ${spec.gpu}`;
  addProgress(run,'prepare',`Starting one Brev ${spec.gpu} for this test. Warp Speed deletes it when the run ends.`);store.save();broadcast();
- await exec('brev',['create',name,'--type',spec.gpu],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024});
+ // brev prints why a create failed on stdout, not stderr.
+ await exec('brev',['create',name,'--type',spec.gpu],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024}).catch(e=>{throw new Error(`Brev could not create a ${spec.gpu}: ${cleanDiagnostic(`${e.stderr||''}\n${e.stdout||''}`).trim().split('\n').slice(-3).join(' ')||e.message}`);});
  for(const end=Date.now()+BREV_WAIT_MS;;){
   if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
   const s=brevReady((await exec('brev',['ls'],{timeout:60000}).catch(()=>({stdout:''}))).stdout,name);
