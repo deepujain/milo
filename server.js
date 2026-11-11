@@ -31,7 +31,8 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
-import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused} from './lib/schedules.js';
+import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
+import {reviewSteps,reviewersFor,nextIssue,markFired,inReview} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -2382,7 +2383,8 @@ const server = http.createServer(async(req,res)=>{
     if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
     if(url.pathname==='/api/schedules'&&req.method==='POST'){
-      const list=store.state.schedules||=[],next=checkSchedule(await body(req),{projects:store.state.projects.filter(p=>!p.branchOf),schedules:list,id:()=>crypto.randomUUID().slice(0,8)});
+      const input=await body(req),repo=store.state.projects.find(p=>p.id===input?.projectId)?.repo||'';
+      const list=store.state.schedules||=[],next=checkSchedule(input,{projects:store.state.projects.filter(p=>!p.branchOf),schedules:list,id:()=>crypto.randomUUID().slice(0,8),inReview:inReview(store.state.prs,repo)});
       const at=list.findIndex(x=>x.id===next.id);if(at>=0)list[at]=next;else list.push(next);store.save();broadcast();return json(res,200,next);
     }
     const schedRoute=/^\/api\/schedules\/([\w-]+)\/(pause|resume|run|delete)$/.exec(url.pathname);
@@ -2390,6 +2392,7 @@ const server = http.createServer(async(req,res)=>{
       const list=store.state.schedules||[],sch=list.find(x=>x.id===schedRoute[1]);if(!sch)return json(res,404,{error:'That schedule no longer exists.'});
       const act=schedRoute[2];
       if(act==='delete')store.state.schedules=list.filter(x=>x!==sch);
+      else if(act==='run'&&SCHEDULE_KINDS[sch.kind]?.trigger){const project=store.state.projects.find(p=>p.id===sch.projectId);if(!project)return json(res,404,{error:'That project no longer exists.'});if(sch.pending)return json(res,409,{error:'Its triage is still running.'});const last=sch.history.length;await reviewLaunch(sch,project);if(sch.history.length>last)sch.history.at(-1).now=true;}
       else if(act==='run'){const run=await startCommand({...scheduleData(sch)});run.scheduleId=sch.id;sch.history.push({at:new Date().toISOString(),runId:run.id,now:true});if(sch.history.length>20)sch.history.shift();}
       else setPaused(sch,act==='pause');
       store.save();broadcast();return json(res,200,{schedules:store.state.schedules});
@@ -2763,7 +2766,50 @@ async function scheduleTick(now=Date.now()){
   store.save();broadcast();
  }
 }
-setInterval(()=>{void scheduleTick().catch(e=>console.error('Schedules:',e.message));},60000).unref();
+function reviewNote(rule,entry){
+ const last=rule.history.at(-1);
+ if(entry.waiting&&last?.waiting&&last.error===entry.error&&last.pr===entry.pr)return;
+ if(last?.waiting&&last.pr===entry.pr)rule.history.pop();
+ rule.history.push({at:new Date().toISOString(),...entry});
+ if(rule.history.length>20)rule.history.splice(0,rule.history.length-20);
+}
+// Start the next issue for the rule: the latest fresh triage's next ready issue, or a triage first when there is none.
+async function reviewLaunch(rule,project,pr=null){
+ const skip=topUpSkip(project,store.state.prs);
+ if(skip){reviewNote(rule,{pr:pr?.number,error:skip,waiting:skip==='No free slots'});return skip!=='No free slots';}
+ const url=nextIssue(project.id,{runs:store.state.runs,prs:store.state.prs});
+ if(url){const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr:pr?.number,runId:run.id,issue:url});return true;}
+ const t=await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]});t.scheduleId=rule.id;
+ rule.pending={triageRunId:t.id,pr:pr?.number};reviewNote(rule,{pr:pr?.number,runId:t.id,triage:true});return true;
+}
+async function reviewTick(rule){
+ const project=store.state.projects.find(p=>p.id===rule.projectId);if(!project)return;
+ if(rule.pending){
+  const t=store.state.runs.find(r=>r.id===rule.pending.triageRunId);
+  if(t&&!t.finishedAt)return;
+  const pr=rule.pending.pr,url=t?.status==='completed'?nextIssue(project.id,{runs:store.state.runs,prs:store.state.prs}):'';rule.pending=null;
+  if(!url){reviewNote(rule,{pr,error:t?.status==='completed'?'Triage found no ready issue.':`Triage ${t?.status||'is gone'}.`});return;}
+  const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr,runId:run.id,issue:url});return;
+ }
+ const {ask,launch}=reviewSteps(rule,{prs:store.state.prs,runs:store.state.runs,repo:project.repo});
+ for(const pr of ask){
+  const who=reviewersFor(rule,pr);if(!who.length){markFired(rule,pr.number);reviewNote(rule,{pr:pr.number,error:'The only reviewer listed is the PR author.'});continue;}
+  try{await gh(['pr','edit',String(pr.number),'-R',pr.repo,...who.flatMap(r=>['--add-reviewer',r])]);
+   pr.reviewRequests=[...(pr.reviewRequests||[]),...who.map(login=>({__typename:'User',login}))];
+   reviewNote(rule,{pr:pr.number,asked:who});event('review-requested',`Review requested on #${pr.number} from ${who.join(', ')}, by the project's review rule.`,pr.id);launch.push(pr);}
+  catch(e){markFired(rule,pr.number);reviewNote(rule,{pr:pr.number,error:`Could not request reviewers: ${String(e.stderr||e.message).split('\n')[0].slice(0,200)}`});}
+ }
+ const pr=launch[0];if(!pr)return;
+ if(await reviewLaunch(rule,project,pr))markFired(rule,pr.number);
+}
+async function reviewRulesTick(){
+ for(const rule of (store.state.schedules||[]).filter(s=>SCHEDULE_KINDS[s.kind]?.trigger&&!s.paused)){
+  if(shuttingDown)return;
+  try{await reviewTick(rule);}catch(e){if(!e.busy)reviewNote(rule,{error:String(e.message||e).slice(0,300)});}
+  store.save();broadcast();
+ }
+}
+setInterval(()=>{void scheduleTick().then(reviewRulesTick).catch(e=>console.error('Schedules:',e.message));},60000).unref();
 // Self-improve runs from before context totals were kept read them back from their PR's timeline.
 void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='self-improve'&&r.selfTimeline?.ledger&&!r.selfTimeline.context)){const pr=store.state.prs.find(p=>r.prIds?.includes(p.id));if(!pr)continue;
  try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();

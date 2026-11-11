@@ -72,7 +72,7 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.deepEqual(a.history,[{at:new Date(now).toISOString(),runId:'run-1'}]);
  assert.equal(b.history[0].waiting,true);assert.equal(Date.parse(b.nextAt),now+300000);
  assert.equal(c.history[0].error,'This project is untracked.');assert.ok(Date.parse(c.nextAt)>now+864e5-60000);
- assert.match(server,/setInterval\(\(\)=>\{void scheduleTick\(\)\.catch/);
+ assert.match(server,/setInterval\(\(\)=>\{void scheduleTick\(\)\.then\(reviewRulesTick\)\.catch/);
  assert.match(server,/throw shuttingDown\?new Error\('Warp Speed is shutting down\.'\):busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 

@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,nextIssue,markFired,inReview,SHORTLIST_FRESH_MS} from '../lib/review-rule.js';
+import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS} from '../lib/schedules.js';
+import {topUpSkip} from '../lib/top-up.js';
+import {commandSpec} from '../lib/commands.js';
+
+const projects=[{id:'NVIDIA--NemoClaw',name:'NemoClaw',repo:'NVIDIA/NemoClaw',adapter:'/a'}];
+const repo='NVIDIA/NemoClaw';
+const pr=(number,extra={})=>({id:`p${number}`,number,repo,state:'OPEN',isDraft:false,headRefOid:`h${number}`,author:{login:'me'},reviewRequests:[],...extra});
+const rfr=(p,head=p.headRefOid,at='2026-11-10T10:00:00Z')=>({id:`r${p.number}${head}`,status:'completed',prIds:[p.id],finishedAt:at,goal:{end:{kind:'rfr',head}}});
+
+test('reviewers are GitHub logins, written with commas or spaces',()=>{
+ assert.deepEqual(checkReviewers('prekshivyas, @rsliter rsliter'),['prekshivyas','rsliter']);
+ assert.deepEqual(checkReviewers(['a-b']),['a-b']);
+ assert.throws(()=>checkReviewers(''),/at least one reviewer/);
+ assert.throws(()=>checkReviewers('ok bad;name'),/"bad;name" is not a GitHub login/);
+ assert.throws(()=>checkReviewers(Array.from({length:11},(_,i)=>`u${i}`)),/Keep to 10/);
+});
+
+test('the review rule is a schedule that fires on an event, one per project, and leaves PRs already in review alone',()=>{
+ const s=checkSchedule({kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'prekshivyas, rsliter',publish:true},{projects,id:()=>'r1',now:Date.parse('2026-11-10T20:00:00Z'),inReview:[14251,14358]});
+ assert.equal(s.label,'When a PR goes to review');assert.equal(s.nextAt,null);assert.equal(s.cadence,undefined);
+ assert.deepEqual(s.reviewers,['prekshivyas','rsliter']);assert.deepEqual(s.fired,[14251,14358]);assert.equal(s.publish,true);
+ assert.throws(()=>checkSchedule({kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'x'},{projects,schedules:[s]}),/already has that rule/);
+ assert.deepEqual(dueSchedules([s],Date.now()+1e12),[],'a time never makes it due');
+ assert.equal(setPaused(s,false).nextAt,null,'resuming does not give it a time');
+ const spec=commandSpec({...scheduleData(s),issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/7']},projects,'',[]);
+ assert.equal(spec.command,'launch');assert.equal(spec.issueTask,'implement');assert.equal(spec.merge,false);assert.equal(spec.publish,true);
+ assert.ok(SCHEDULE_KINDS.review.trigger);
+});
+
+test('a PR fires once: reviewers asked when it is ready on its head, then the next issue once someone is asked',()=>{
+ const a=pr(1),b=pr(2,{reviewRequests:[{login:'rsliter'}]}),c=pr(3),d=pr(4,{isDraft:true}),e=pr(5,{reviewRequests:[{login:'x'}]}),f=pr(6);
+ const runs=[rfr(a),rfr(c,'old'),rfr(d),{status:'running',prIds:[e.id]},rfr(f)];
+ const {ask,launch}=reviewSteps({fired:[6]},{prs:[a,b,c,d,e,f,pr(7,{repo:'other/repo'})],runs,repo});
+ assert.deepEqual(ask.map(p=>p.number),[1],'ready on its current head and nobody asked yet');
+ assert.deepEqual(launch.map(p=>p.number),[2],'reviewers already asked, by the rule or by hand');
+ assert.equal(readyOnHead(c,runs),false,'ready on an older head is not ready now');
+ assert.equal(readyOnHead(a,[...runs,{status:'completed',prIds:[a.id],finishedAt:'2026-11-10T11:00:00Z',goal:{end:{kind:'blocked'}}}]),false,'the latest word counts');
+ assert.deepEqual(reviewersFor({reviewers:['me','rsliter']},a),['rsliter'],'never the author');
+ assert.deepEqual(inReview([a,b,d,e],repo),[2,5]);
+ assert.deepEqual(markFired({fired:[1]},1).fired,[1]);
+});
+
+test('the next issue comes from a fresh triage and skips issues a run took or an open PR closes',()=>{
+ const now=Date.parse('2026-11-10T20:00:00Z'),at=new Date(now-3600e3).toISOString(),u=n=>`https://github.com/NVIDIA/NemoClaw/issues/${n}`;
+ const triage={issueTask:'discover',status:'completed',projectIds:['NVIDIA--NemoClaw'],startedAt:at,finishedAt:at,issueShortlist:{issues:[{url:u(1),status:'ready'},{url:u(2),status:'blocked'},{url:u(3),status:'ready'},{url:u(4),status:'ready'}]}};
+ const runs=[triage,{issueTask:'implement',issueUrls:[u(1)]}],prs=[pr(9,{closingIssuesReferences:[{url:u(3)}]})];
+ assert.equal(nextIssue('NVIDIA--NemoClaw',{runs,prs,now}),u(4));
+ assert.equal(nextIssue('NVIDIA--NemoClaw',{runs,prs,now:now+SHORTLIST_FRESH_MS}),'','a stale shortlist is triaged again');
+ assert.equal(nextIssue('other',{runs,prs,now}),'');
+});
+
+test('the server asks the reviewers, then starts the next issue or a triage, and waits for a free PR slot',async()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
+ const make=state=>{const calls=[],started=[];
+  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewersFor','markFired','scheduleData',src+';return {reviewTick,reviewLaunch};')(
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,nextIssue,reviewSteps,reviewersFor,markFired,scheduleData);
+  return {...fns,calls,started};};
+ const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:3};
+ const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};
+ const rule={id:'r',kind:'review',projectId:p.id,reviewers:['rsliter','me'],publish:true,history:[],fired:[]};
+ const m=make(state);await m.reviewTick(rule);
+ assert.deepEqual(m.calls,['pr edit 1 -R NVIDIA/NemoClaw --add-reviewer rsliter']);
+ assert.deepEqual(m.started[0],{command:'status',target:p.id,issueTask:'discover',issueUrls:[]},'no fresh triage, so it triages first');
+ assert.deepEqual(rule.fired,[1]);assert.equal(rule.pending.pr,1);
+ await m.reviewTick(rule);assert.equal(m.started.length,1,'it waits for its triage');
+ const t=state.runs.find(r=>r.id==='run0');Object.assign(t,{status:'completed',finishedAt:new Date().toISOString(),startedAt:new Date().toISOString(),projectIds:[p.id],issueShortlist:{issues:[{url:'https://github.com/NVIDIA/NemoClaw/issues/8',status:'ready'}]}});
+ await m.reviewTick(rule);
+ assert.deepEqual(m.started[1],{command:'launch',issueTask:'implement',publish:true,merge:false,target:p.id,issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/8']});
+ assert.equal(rule.pending,null);assert.deepEqual(rule.history.map(h=>h.asked?'asked':h.triage?'triage':h.issue?'issue':h.error),['asked','triage','issue']);
+ const full={projects:[{...p,contributionLimit:1}],prs:[pr(2,{reviewRequests:[{login:'x'}]})],runs:[]},r2={...rule,history:[],fired:[],pending:null};
+ const m2=make(full);await m2.reviewTick(r2);await m2.reviewTick(r2);
+ assert.deepEqual(r2.fired,[],'no free PR slot: it tries again later');assert.equal(r2.history.length,1,'and says so once');assert.equal(r2.history[0].waiting,true);
+});
+
+test('the Schedules tab offers the rule with a reviewers field instead of a time',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/\['review','When a PR goes to review'\]/);
+ assert.match(app,/id="sched-reviewers"[^>]*data-input="schedReviewers"/);
+ assert.match(app,/ui\.schedKind==='review'&&\{reviewers:ui\.schedReviewers\|\|''\}/);
+});
