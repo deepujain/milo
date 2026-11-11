@@ -1615,11 +1615,12 @@ function prPulse(pr){
  const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.meter?spendChip(i.meter):''}${i.done?doneCard(i.done,{compact:true}):''}`;
  return bits?`<div class="pr-pulse">${bits}</div>`:'';
 }
-/* The runs each card reads: a running run alone, so nothing stale mixes in; with nothing running, the PR's latest spend,
-   status and definition of done stay up, each from the last run that had one. */
+/* The runs each card reads: a running run alone, so nothing stale mixes in; with nothing running, the PR's latest spend
+   and definition of done stay up, each from the last run that had one. The agent's Done and Next only describe a live
+   run: once it ends, checks, review and the timeline move on without it. */
 function prInstruments(pr,run=prRunning(pr)){
- const rs=run?.status==='running'?[run]:state.runs.filter(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&runCoversPR(r,pr));
- return {meter:rs.find(r=>r.spendMeter),status:rs.find(r=>r.agentStatus),done:rs.find(r=>r.goal?.done?.rubric?.length||r.goal?.grades?.length)};
+ const live=run?.status==='running',rs=live?[run]:state.runs.filter(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&runCoversPR(r,pr));
+ return {meter:rs.find(r=>r.spendMeter),status:live?rs.find(r=>r.agentStatus):undefined,done:rs.find(r=>r.goal?.done?.rubric?.length||r.goal?.grades?.length)};
 }
 // PR Journey: the run's spend and the agent's Done and Next under the journey's own status sentence.
 // The definition of done sits on the Approval stop: it is what must pass before the PR goes to review.

@@ -74,7 +74,7 @@ test('the Pull requests row and PR Journey show the run without opening it',()=>
  const k=app.indexOf('\nfunction prInstruments(')+1,isrc=app.slice(k,app.indexOf('\n}\n',k)+3),cover=(r,pr)=>r.prIds?.includes(pr.id);
  const inst=(runs,run)=>new Function('state','sideRun','runCoversPR','prRunning',isrc+'return prInstruments;')({runs},()=>false,cover,()=>run)({id:'p'});
  const meter={kind:'command',prIds:['p'],status:'completed',spendMeter:{usd:3}},status={kind:'command',prIds:['p'],status:'completed',agentStatus:{done:'x'}},goal={kind:'command',prIds:['p'],status:'completed',goal:{done:{rubric:['a']}}};
- assert.deepEqual(inst([meter,status,goal]),{meter,status,done:goal},'idle: each card keeps the last run that had it');
+ assert.deepEqual(inst([meter,status,goal]),{meter,status:undefined,done:goal},'idle: spend and done keep the last run that had them; the agent\'s Next would be stale');
  const live={kind:'command',prIds:['p'],status:'running'};
  assert.deepEqual(inst([live,meter,status,goal],live),{meter:undefined,status:undefined,done:undefined},'running: only the live run, nothing stale');
  const i=app.indexOf('\nfunction spendChip(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
