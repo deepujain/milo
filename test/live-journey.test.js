@@ -530,13 +530,17 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   assert.doesNotMatch(app,/window\.(confirm|alert|prompt)\(/);
   const fn=/function brevFollowUp[\s\S]*?\n}\n/.exec(server)[0];
   const started=[],notes=[];
-  const follow=new Function('addProgress','store','broadcast','startCommand','setTimeout','BREV_AUTO_MAX',fn+';return brevFollowUp;')((r,k,t)=>notes.push(t),{save(){}},()=>{},d=>{started.push(d);return Promise.resolve();},f=>f(),10);
+  const refused=new Set(['cursor']);
+  const follow=new Function('addProgress','store','broadcast','startCommand','setTimeout','BREV_AUTO_MAX','agentLabels','sshRefused',fn+';return brevFollowUp;')((r,k,t)=>notes.push(t),{save(){}},()=>{},d=>{started.push(d);return Promise.resolve();},f=>f(),10,{codex:'Codex',cursor:'Cursor'},a=>refused.has(a));
   const run={intent:'testing',status:'completed',prIds:['p'],projectIds:['nvidia--nemoclaw'],permissions:{fullAccess:true},prNext:{14252:{next:'approve-gpu',gpu:{type:'n2d-standard-4',price:0.13,gpu:'None'}}}};
   follow(run,{gpu:null});
   assert.equal(started.length,1);assert.equal(started[0].gpu,'n2d-standard-4');assert.equal(started[0].intent,'testing');assert.deepEqual(started[0].prIds,['p']);
   assert.match(notes[0],/one Brev n2d-standard-4 \(None\) at \$0\.13\/hr and deletes it when the test ends/);
   follow(run,{gpu:'n2d-standard-4'});assert.equal(started.length,1,'a run on Brev never starts another');
   follow({...run,prNext:{14252:{next:'approve-gpu',gpu:{type:'a100',price:40}}}},{gpu:null});assert.equal(started.length,1,'an expensive box is left for the user to start');
+  follow({...run,agent:'cursor'},{gpu:null});assert.equal(started.length,1,'Cursor may not use ssh');
+  refused.add('codex');follow({...run,agent:'codex'},{gpu:null});assert.equal(started.length,1,'an agent whose approval refused ssh gets no box');
+  assert.match(notes.at(-1),/Codex may not use ssh on this machine/);
   assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
   assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Warp Speed creates the box before the agent starts');
 });

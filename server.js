@@ -908,6 +908,8 @@ async function brevUp(run,spec){
 async function brevDelete(name){
  const deleting=exec('brev',['delete',name],{timeout:180000});deleting.child?.stdin?.end();await deleting;
 }
+// An agent whose own approval refused ssh to a ready box is refused the same way next time; no box is started for it again.
+const sshRefused=agent=>agent==='cursor'||store.state.runs.some(r=>r.agent===agent&&r.brev?.readyAt&&Object.values(r.prNext||{}).some(e=>e?.outcome==='tooling'&&/\bssh\b/i.test(e.reason||'')));
 async function brevDown(run){
  if(!run.brev?.name||run.brev.deletedAt)return;
  let last;
@@ -936,7 +938,7 @@ function brevFollowUp(run,spec){
  const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;
  if(!g||!(Number(g.price)<=BREV_AUTO_MAX))return;
  // Cursor's sandbox on this team blocks ssh, so a box would bill while its agent cannot reach it.
- if(run.agent==='cursor'){addProgress(run,'result',`This test needs one Brev ${g.type}, but Cursor's sandbox on your team blocks ssh, so its agent could not reach the box. Warp Speed starts none; run this test with an agent that can use ssh.`);store.save();broadcast();return;}
+ if(sshRefused(run.agent)){addProgress(run,'result',`This test needs one Brev ${g.type}, but ${agentLabels[run.agent]||run.agent} may not use ssh on this machine, so its agent could not reach the box. Warp Speed starts none; run this test with an agent that can use ssh.`);store.save();broadcast();return;}
  addProgress(run,'checks',`This machine cannot run the scenario, so Warp Speed tests it on one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${Number(g.price).toFixed(2)}/hr and deletes it when the test ends.`);store.save();broadcast();
  setTimeout(()=>startCommand({command:'repair',intent:'testing',target:run.projectIds?.[0],prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type,agent:run.agent})
   .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
@@ -1041,7 +1043,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if((await loadFactory(root,spec.scope[0]?.id||'')).config.secrets?.real===true){run.testKeys='real';addProgress(run,'prepare',`Real inference keys for this test, as the project's factory file allows: ${names}. Their values are scrubbed from the run's output.`);}
     else{await keyProxy.start();secrets=keyProxy.lease(run.id,keys).env;keysNote=KEYS_NOTE(keyProxy.url);run.testKeys='placeholder';addProgress(run,'prepare',`Placeholder inference keys for this test: ${names}. Warp Speed's proxy puts the real key back only on requests to ${SECRET_HOSTS.join(' and ')}.`);}
    }else if(run.intent==='testing')addProgress(run,'prepare','No inference key is saved in the Keychain, so a scenario that needs hosted inference cannot run.');
-   if(spec.testing&&spec.gpu&&worker.agent==='cursor')throw new Error(`Cursor's sandbox on your team blocks ssh, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
+   if(spec.testing&&spec.gpu&&sshRefused(worker.agent))throw new Error(`${worker.label} may not use ssh on this machine, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtime=await agentRuntime(worker.agent,exec,secrets);
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
@@ -3107,7 +3109,7 @@ async function carryOnGoals() {
     const atRabbit = last?.goal?.end?.kind === 'blocked' && /^CodeRabbit has no terminal review/.test(String(last.goal.end.reason || '')) && last.goal.end.head === pr.headRefOid && Boolean(codeRabbitReceipt(pr)?.ok) && last.permissions?.publish;
     // A Goal that stopped before ready for review carries on once a before and after test of this head saved its evidence.
     const tested = mine.find(r => r.intent === 'testing');
-    const proof = last?.goal?.end?.kind === 'blocked' && !last.carriedOn && last.permissions?.publish && tested?.status === 'completed' && tested.head === pr.headRefOid && Date.parse(tested.startedAt || 0) > Date.parse(last.finishedAt || 0) ? await readTesting(testingDir(dataDir, pr, store.state.projects)) : null;
+    const proof = last?.goal?.end?.kind === 'blocked' && !last.carriedOn && last.permissions?.publish && tested?.status === 'completed' && (tested.head || tested.prHeads?.[pr.id]) === pr.headRefOid && Date.parse(tested.startedAt || 0) > Date.parse(last.finishedAt || 0) ? await readTesting(testingDir(dataDir, pr, store.state.projects)) : null;
     const atTesting = Boolean(proof && (proof.comment || proof.images.length) && Date.parse(proof.at || 0) > Date.parse(last.finishedAt || 0));
     if (!atDependency && !atLaunch && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview || atRabbit || atTesting) || last.carriedOn || last.resumeGoal || !atBudget && !atRabbit && !atTesting && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
