@@ -87,7 +87,7 @@ test('the Schedules tab of a project lists each schedule with its next time, las
  const html=fxSchedules({id:'P'},()=>'<section>');
  assert.match(html,/2 schedules/);assert.doesNotMatch(html,/>x</,'another project is not listed');
  assert.match(html,/<strong>Issue triage<\/strong><span>Mondays at 09:00<\/span><small>Next Mon 9:00 AM<\/small>/);
- assert.match(html,/data-act="pause">Pause<\/button>/);assert.match(html,/class="is-paused"><header><strong>Repair open PRs <small>may push<\/small><\/strong><span>Daily at 02:00<\/span><small>Paused<\/small>/);
+ assert.match(html,/data-act="pause">Pause<\/button>/);assert.match(html,/class="is-paused"><header><strong>Repair open PRs <small>pushes fixes<\/small><\/strong><span>Daily at 02:00<\/span><small>Paused<\/small>/);
  assert.match(html,/data-act="resume">Resume/);assert.match(html,/\[green\]<span>Mon 9:00 AM<\/span><small>Completed<\/small>/);
  assert.match(html,/\[red\]<span>Mon 9:00 AM<\/span><small>Did not start · Contributions are paused for this project\.<\/small>/);
  assert.match(html,/<pick id="sched-day" change="schedPick" value="1">/,'weekly asks for the day, Monday first');assert.doesNotMatch(html,/sched-publish/,'only Repair asks whether to push');

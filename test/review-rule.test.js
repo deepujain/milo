@@ -21,7 +21,7 @@ test('reviewers are GitHub logins, written with commas or spaces',()=>{
 
 test('the review rule is a schedule that fires on an event, one per project, and leaves PRs already in review alone',()=>{
  const s=checkSchedule({kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'prekshivyas, rsliter',publish:true},{projects,id:()=>'r1',now:Date.parse('2026-11-10T20:00:00Z'),inReview:[14251,14358]});
- assert.equal(s.label,'When a PR goes to review');assert.equal(s.nextAt,null);assert.equal(s.cadence,undefined);
+ assert.equal(s.label,'Launch next issue');assert.equal(s.when,'When a PR is ready for review');assert.equal(s.nextAt,null);assert.equal(s.cadence,undefined);
  assert.deepEqual(s.reviewers,['prekshivyas','rsliter']);assert.deepEqual(s.fired,[14251,14358]);assert.equal(s.publish,true);
  assert.throws(()=>checkSchedule({kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'x'},{projects,schedules:[s]}),/already has that rule/);
  const edited=checkSchedule({id:'r1',kind:'review',projectId:'NVIDIA--NemoClaw',reviewers:'rsliter',publish:false},{projects,schedules:[s]});
@@ -89,7 +89,8 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
 
 test('the Schedules tab offers the rule with a reviewers field instead of a time',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/\['review','When a PR goes to review'\]/);
+ assert.match(app,/\['review','Launch next issue'\]/);
+ assert.doesNotMatch(app,/may push/,'a rule that always pushes says nothing about it');
  assert.match(app,/id="sched-reviewers"[^>]*data-input="schedReviewers"/);
  assert.match(app,/value="\$\{esc\(ui\.schedReviewers\?\?\(rule\?\.reviewers\|\|\[\]\)\.join\(', '\)\)\}"/,'the rule\'s reviewers fill the box');
  assert.match(app,/rule\?'Save reviewers':'Add rule'/,'a project has one rule, edited in place');

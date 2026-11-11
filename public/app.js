@@ -3237,7 +3237,7 @@ function decisionPanel(pr,p){
   <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment&&d.decision!=='close'?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
-// The reviewers the project's "When a PR goes to review" rule asks, for any line of the same repository.
+// The reviewers the project's "Launch next issue" rule asks, for any line of the same repository.
 const projectReviewers=pr=>(state.schedules||[]).find(s=>s.kind==='review'&&state.projects.find(p=>p.id===s.projectId)?.repo?.toLowerCase()===pr.repo.toLowerCase())?.reviewers||[];
 // Repositories where GitHub refused this user's reviewer request, for this session.
 const noReviewRights=new Set();
@@ -3471,13 +3471,13 @@ function fxMemory(mem,p,panel){
  return `${panel('memory')}${head}<div class="fx-compute">${list}${tidy}${proposals}</div></section>`;
 }
 // Scheduled runs for the project: what runs when, what each time did, and a pause switch.
-const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','When a PR goes to review']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','Launch next issue']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 function fxSchedules(p,panel){
  const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
  const what=h=>[h.pr&&`#${h.pr}`,h.asked&&`asked ${h.asked.join(', ')} to review`,h.triage&&'triaging for the next issue',h.issue&&`started #${h.issue.split('/').pop()}`].filter(Boolean).join(' · ');
  const past=h=>{const run=h.runId&&state.runs.find(r=>r.id===h.runId),[label,tone]=run?run.status==='running'?['Running','purple']:runState(run):h.asked?['Reviewers requested','green']:h.waiting?[h.error==='No free slots'?'Waiting for a free PR slot':/^Waiting for/.test(h.error||'')?h.error:'Waiting for a free agent','amber']:['Did not start','red'];
   return `<li title="${esc(h.error||'')}">${gemDot(tone)}<span>${esc(dayLabel(h.at))} ${esc(clock(h.at))}</span><small>${esc(label)}${what(h)?` · ${esc(what(h))}`:''}${h.now?' · run by hand':''}${h.error&&!run&&!h.waiting?` · ${esc(h.error.slice(0,120))}`:''}</small></li>`;};
- const rows=mine.length?`<ul class="fx-schedules">${mine.map(s=>`<li class="${s.paused?'is-paused':''}"><header><strong>${esc(s.label)}${s.publish?' <small>may push</small>':''}</strong><span>${esc(s.when)}</span><small>${s.paused?'Paused':s.kind==='review'?`Reviewers: ${esc((s.reviewers||[]).join(', '))}`:`Next ${esc(dayLabel(s.nextAt))} ${esc(clock(s.nextAt))}`}</small>
+ const rows=mine.length?`<ul class="fx-schedules">${mine.map(s=>`<li class="${s.paused?'is-paused':''}"><header><strong>${esc(s.kind==='review'?'Launch next issue':s.label)}${s.publish&&s.kind!=='review'?' <small>pushes fixes</small>':''}</strong><span>${esc(s.kind==='review'?'When a PR is ready for review':s.when)}</span><small>${s.paused?'Paused':s.kind==='review'?`Reviewers: ${esc((s.reviewers||[]).join(', '))}`:`Next ${esc(dayLabel(s.nextAt))} ${esc(clock(s.nextAt))}`}</small>
    <span class="toolbar"><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="${s.paused?'resume':'pause'}">${s.paused?'Resume':'Pause'}</button><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="run">Run now</button><button type="button" class="link-button" data-do="schedAct" data-id="${esc(s.id)}" data-act="delete">${ui.schedConfirm===s.id?'Delete it and its history':'Delete'}</button></span></header>
    ${s.history.length?`<ol class="fx-sched-history">${[...s.history].reverse().slice(0,5).map(past).join('')}</ol>`:'<p class="hint">Not run yet.</p>'}</li>`).join('')}</ul>`:'<p class="hint pad">Nothing scheduled yet.</p>';
  const pick=(key,label,value,options)=>`<div><span>${esc(label)}</span>${themedPick({id:`sched-${key}`,change:'schedPick',label,value,options:options.map(([v,l])=>({value:v,label:l}))})}</div>`;
