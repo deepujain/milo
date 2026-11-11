@@ -507,11 +507,17 @@ test('Warp Speed creates the Brev box, waits until its shell is ready, and delet
   assert.deepEqual(brevCatalog(JSON.stringify([row('g7e.2xlarge',4.04),row('massedcompute_RTXPro6000',2.628),row('big',40,{gpu_count:8}),row('bad type',1,{gpu_name:'L4'})]),10),
    ['massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB each, compute 12.0, x86_64, $2.63/hr'],'cheapest per GPU shape, under the cap, safe type names only');
   assert.deepEqual(brevCatalog('not signed in',10),[]);
+  const {brevFallbacks}=await import('../lib/testing.js');
+  const cat=JSON.stringify([row('massedcompute_RTXPro6000',2.628),row('g7e.2xlarge',4.04,{capability:0}),row('g7e.4xlarge',4.8,{capability:0}),row('g7e.8xlarge',6.3,{capability:0}),row('old',1,{capability:9}),row('two',3,{gpu_count:2}),row('pricey',11)]);
+  assert.deepEqual(brevFallbacks(cat,'massedcompute_RTXPro6000',10),['massedcompute_RTXPro6000','g7e.2xlarge','g7e.4xlarge'],'same GPU shape, no lower compute, under the cap, cheapest two');
+  assert.deepEqual(brevFallbacks('',  'g6.xlarge',10),['g6.xlarge']);
+  const gone=JSON.stringify(JSON.parse(cat).filter(r=>r.type!=='massedcompute_RTXPro6000'));
+  assert.deepEqual(brevFallbacks(gone,'massedcompute_RTXPro6000',10,2,[row('massedcompute_RTXPro6000',2.628)]),['massedcompute_RTXPro6000','g7e.2xlarge','g7e.4xlarge'],'a type with no capacity left the catalog; its remembered shape finds the same GPU');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  const src=['brevUp','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
+  const src=['brevUp','brevDelete','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
   const calls=[];let polls=0;
   const exec=async(c,a)=>{calls.push(a.join(' '));if(a[0]==='ls'){polls++;return {stdout:polls>1?ls('ws-14358-test-x').replace('NOT READY','READY'):ls('ws-14358-test-x')};}return {stdout:''};};
-  const [up,down]=new Function('exec','brevName','brevReady','addProgress','store','broadcast','shuttingDown','setTimeout','BREV_WAIT_MS',src+';return [brevUp,brevDown];')(exec,n=>`ws-${n}-test-x`,brevReady,()=>{},{save(){}},()=>{},false,f=>f(),60000);
+  const [up,down]=new Function('exec','brevSearch','brevName','brevReady','brevFallbacks','cleanDiagnostic','addProgress','store','broadcast','shuttingDown','setTimeout','BREV_WAIT_MS','BREV_AUTO_MAX',src+';return [brevUp,brevDown];')(exec,async()=>({json:'',seen:[]}),n=>`ws-${n}-test-x`,brevReady,brevFallbacks,String,()=>{},{save(){}},()=>{},false,f=>f(),60000,10);
   const run={status:'running'};
   assert.equal(await up(run,{gpu:'n2d-standard-8',prs:[{number:14358}]}),'ws-14358-test-x');
   assert.deepEqual(calls,['create ws-14358-test-x --type n2d-standard-8','ls','ls','refresh']);

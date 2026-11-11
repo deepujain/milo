@@ -42,7 +42,8 @@ import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt
 import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
-import {readTesting,testingDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog} from './lib/testing.js';
+import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
+import {readTesting,testingDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -867,13 +868,33 @@ function drainPRQueue(){
 /* A testing run that finds this machine cannot run its scenario proposes one Brev instance; Warp Speed starts the same
    test on it right away, without asking, and that run deletes the instance when it ends. A run on Brev never chains. */
 const BREV_AUTO_MAX=10,BREV_WAIT_MS=20*60000;
+async function clearStuckShells(run,root){
+ const ps=(await exec('ps',['-axo','pid=,ppid=,etime=,command='],{timeout:20000,maxBuffer:32*1024*1024}).catch(()=>({stdout:''}))).stdout;
+ const pids=stuckSandboxShells(ps,root);if(!pids.length)return;
+ for(const pid of pids){try{process.kill(pid,'SIGTERM');}catch{}}
+ addProgress(run,run.progress?.at(-1)?.stage||'review',`Ended a Cursor sandbox shell that had been stuck for over ${STUCK_SHELL_MS/60000} minutes before running its command, so the agent can go on.`);store.save();broadcast();
+}
+// Every Brev type Warp Speed has seen listed, so a type that later drops out of the catalog keeps its GPU shape.
+const brevSeenPath=()=>join(dataDir,'brev-types.json');
+async function brevSearch(){
+ const json=(await exec('brev',['search','gpu','--json'],{timeout:60000,maxBuffer:16*1024*1024}).catch(()=>({stdout:''}))).stdout;
+ const seen=await readFile(brevSeenPath(),'utf8').then(JSON.parse,()=>[]);
+ let rows=[];try{rows=JSON.parse(json||'[]');}catch{}
+ if(Array.isArray(rows)&&rows.length){const all=new Map([...(Array.isArray(seen)?seen:[]),...rows].filter(r=>r?.type).map(r=>[r.type,r]));await writeFile(brevSeenPath(),JSON.stringify([...all.values()])).catch(()=>{});return {json,seen:[...all.values()]};}
+ return {json,seen:Array.isArray(seen)?seen:[]};
+}
 async function brevUp(run,spec){
  const name=brevName(spec.prs[0]?.number||'pr');
  run.brev={name,type:spec.gpu,at:new Date().toISOString()};run.phase=`Starting one Brev ${spec.gpu}`;
  addProgress(run,'prepare',`Starting one Brev ${spec.gpu} for this test. Warp Speed deletes it when the run ends.`);store.save();broadcast();
- // brev prints why a create failed on stdout, not stderr.
- await exec('brev',['create',name,'--type',spec.gpu],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024}).catch(e=>{throw new Error(`Brev could not create a ${spec.gpu}: ${cleanDiagnostic(`${e.stderr||''}\n${e.stdout||''}`).trim().split('\n').slice(-3).join(' ')||e.message}`);});
- for(const end=Date.now()+BREV_WAIT_MS;;){
+ const listed=await brevSearch(),types=brevFallbacks(listed.json,spec.gpu,BREV_AUTO_MAX,2,listed.seen);
+ if(types.length>1)addProgress(run,'prepare',`If Brev has no ${spec.gpu}, it tries ${types.slice(1).join(' then ')}, the same GPU under $${BREV_AUTO_MAX}/hr.`);
+ // brev prints why a create failed on stdout, not stderr. An expired sign-in asks to press enter, so stdin is closed to end it.
+ const creating=exec('brev',['create',name,'--type',types.join(',')],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024});creating.child?.stdin?.end();
+ await creating.catch(e=>{
+  const out=cleanDiagnostic(`${e.stderr||''}\n${e.stdout||''}`).trim();
+  if(/Starting Login|Press enter to continue|brev login/i.test(out))throw new Error('Brev needs a fresh sign-in. Run brev login in a terminal, then start the test again.');
+  throw new Error(`Brev could not create a ${types.join(' or ')}: ${out.split('\n').slice(-3).join(' ')||(e.killed?`no instance after ${BREV_WAIT_MS/60000} minutes, so none of those types had capacity`:e.message)}`);}); for(const end=Date.now()+BREV_WAIT_MS;;){
   if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
   const s=brevReady((await exec('brev',['ls'],{timeout:60000}).catch(()=>({stdout:''}))).stdout,name);
   if(s?.ready)break;
@@ -884,17 +905,38 @@ async function brevUp(run,spec){
  run.brev.readyAt=new Date().toISOString();addProgress(run,'prepare',`The Brev ${spec.gpu} is ready.`);store.save();broadcast();
  return name;
 }
+async function brevDelete(name){
+ const deleting=exec('brev',['delete',name],{timeout:180000});deleting.child?.stdin?.end();await deleting;
+}
 async function brevDown(run){
  if(!run.brev?.name||run.brev.deletedAt)return;
- try{await exec('brev',['delete',run.brev.name],{timeout:180000});run.brev.deletedAt=new Date().toISOString();
-  addProgress(run,'result',`Deleted the Brev ${run.brev.type} after ${Math.max(1,Math.round((Date.parse(run.brev.deletedAt)-Date.parse(run.brev.at))/60000))} minutes.`);}
- catch(e){addProgress(run,'result',`Could not delete the Brev ${run.brev.type} (${run.brev.name}): ${String(e.message).split('\n')[0]}. Delete it with brev delete ${run.brev.name}.`);}
+ let last;
+ for(let i=0;i<3;i++){
+  try{await brevDelete(run.brev.name);last=null;break;}catch(e){last=e;if(i<2)await new Promise(f=>setTimeout(f,30000));}
+ }
+ if(!last){run.brev.deletedAt=new Date().toISOString();addProgress(run,'result',`Deleted the Brev ${run.brev.type} after ${Math.max(1,Math.round((Date.parse(run.brev.deletedAt)-Date.parse(run.brev.at))/60000))} minutes.`);}
+ else addProgress(run,'result',`Could not delete the Brev ${run.brev.type} (${run.brev.name}) yet: ${cleanDiagnostic(`${last.stdout||''} ${last.stderr||''}`).trim().split('\n').pop()||String(last.message).split('\n')[0]}. Warp Speed keeps trying every 10 minutes.`);
  store.save();broadcast();
 }
+/* A box whose delete failed keeps billing, so every 10 minutes Warp Speed deletes any instance it named for a test that no
+   running run is using. It never touches an instance it did not name. */
+async function sweepBrev(){
+ if(shuttingDown)return;
+ const owed=store.state.runs.filter(r=>r.brev?.name&&!r.brev.deletedAt&&!['running','queued'].includes(r.status));if(!owed.length)return;
+ const ls=(await exec('brev',['ls'],{timeout:60000}).catch(()=>({stdout:''}))).stdout;
+ for(const run of owed){
+  if(!brevReady(ls,run.brev.name)){if(ls.trim()){run.brev.deletedAt=new Date().toISOString();}continue;}
+  await brevDelete(run.brev.name).then(()=>{run.brev.deletedAt=new Date().toISOString();addProgress(run,'result',`Deleted the Brev ${run.brev.type} (${run.brev.name}) that was left running.`);},()=>{});
+ }
+ store.save();broadcast();
+}
+setInterval(()=>{void sweepBrev().catch(()=>{});},600000);
 function brevFollowUp(run,spec){
  if(run.intent!=='testing'||run.status!=='completed'||spec.gpu||!run.prIds?.length)return;
  const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;
  if(!g||!(Number(g.price)<=BREV_AUTO_MAX))return;
+ // Cursor's sandbox on this team blocks ssh, so a box would bill while its agent cannot reach it.
+ if(run.agent==='cursor'){addProgress(run,'result',`This test needs one Brev ${g.type}, but Cursor's sandbox on your team blocks ssh, so its agent could not reach the box. Warp Speed starts none; run this test with an agent that can use ssh.`);store.save();broadcast();return;}
  addProgress(run,'checks',`This machine cannot run the scenario, so Warp Speed tests it on one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${Number(g.price).toFixed(2)}/hr and deletes it when the test ends.`);store.save();broadcast();
  setTimeout(()=>startCommand({command:'repair',intent:'testing',target:run.projectIds?.[0],prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type})
   .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
@@ -990,7 +1032,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    for(const h of homes)await mkdir(h,{recursive:true});
    const tDir=spec.testing?(p=>p?testingDir(dataDir,p,store.state.projects):'')(store.state.prs.find(p=>p.url===spec.prs[0]?.url)):'',outs=tDir?[tDir]:[];
    if(tDir)await mkdir(tDir,{recursive:true});
-   if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await exec('brev',['search','gpu','--sort','price','--json'],{timeout:60000,maxBuffer:16*1024*1024}).catch(()=>({stdout:''}))).stdout,BREV_AUTO_MAX);
+   if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const keys=run.intent==='testing'?await testSecrets(exec,{source:testKeySource(store.state.settings)}):{},names=Object.keys(keys).join(', ');
@@ -999,6 +1041,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if((await loadFactory(root,spec.scope[0]?.id||'')).config.secrets?.real===true){run.testKeys='real';addProgress(run,'prepare',`Real inference keys for this test, as the project's factory file allows: ${names}. Their values are scrubbed from the run's output.`);}
     else{await keyProxy.start();secrets=keyProxy.lease(run.id,keys).env;keysNote=KEYS_NOTE(keyProxy.url);run.testKeys='placeholder';addProgress(run,'prepare',`Placeholder inference keys for this test: ${names}. Warp Speed's proxy puts the real key back only on requests to ${SECRET_HOSTS.join(' and ')}.`);}
    }else if(run.intent==='testing')addProgress(run,'prepare','No inference key is saved in the Keychain, so a scenario that needs hosted inference cannot run.');
+   if(spec.testing&&spec.gpu&&worker.agent==='cursor')throw new Error(`Cursor's sandbox on your team blocks ssh, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtime=await agentRuntime(worker.agent,exec,secrets);
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
@@ -1118,7 +1161,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;child.kill('SIGTERM');return;}
-    if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');}},60000);
+    if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);child.kill('SIGTERM');return;}
+    if(worker.agent==='cursor'&&!remote&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    let errBuffer='';child.stderr.on('data',chunk=>{errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));

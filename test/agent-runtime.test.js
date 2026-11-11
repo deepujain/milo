@@ -216,7 +216,7 @@ test('inference keys come from the Keychain only for a testing run and never lea
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
- assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,900}const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
+ assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
  assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
 });
