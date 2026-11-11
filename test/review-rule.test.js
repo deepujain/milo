@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,nextIssue,markFired,inReview,SHORTLIST_FRESH_MS} from '../lib/review-rule.js';
+import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText,SHORTLIST_FRESH_MS} from '../lib/review-rule.js';
 import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS} from '../lib/schedules.js';
 import {topUpSkip} from '../lib/top-up.js';
 import {commandSpec} from '../lib/commands.js';
@@ -59,10 +59,10 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
  const make=state=>{const calls=[],started=[];
-  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewersFor','markFired','scheduleData',src+';return {reviewTick,reviewLaunch};')(
-   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,nextIssue,reviewSteps,reviewersFor,markFired,scheduleData);
+  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewersFor','markFired','scheduleData','inFlight','waitText',src+';return {reviewTick,reviewLaunch};')(
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,nextIssue,reviewSteps,reviewersFor,markFired,scheduleData,inFlight,waitText);
   return {...fns,calls,started};};
- const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:3};
+ const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:5};
  const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};
  const rule={id:'r',kind:'review',projectId:p.id,reviewers:['rsliter','me'],publish:true,history:[],fired:[]};
  const m=make(state);await m.reviewTick(rule);
@@ -74,6 +74,14 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  await m.reviewTick(rule);
  assert.deepEqual(m.started[1],{command:'launch',issueTask:'implement',publish:true,merge:false,target:p.id,issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/8']});
  assert.equal(rule.pending,null);assert.deepEqual(rule.history.map(h=>h.asked?'asked':h.triage?'triage':h.issue?'issue':h.error),['asked','triage','issue']);
+ const launched=state.runs.find(r=>r.id==='run1'),b=pr(2,{reviewRequests:[{login:'x'}]});state.prs.push(b);
+ await m.reviewTick(rule);await m.reviewTick(rule);
+ assert.equal(m.started.length,2,'one at a time: #2 waits while the last launch has no PR at ready for review yet');
+ assert.equal(rule.history.at(-1).error,'Waiting for #8 to reach ready for review');assert.equal(rule.history.filter(h=>h.waiting).length,1,'said once');
+ const c=pr(3,{closingIssuesReferences:[{url:'https://github.com/NVIDIA/NemoClaw/issues/8'}]});state.prs.push(c);launched.finishedAt=new Date().toISOString();
+ await m.reviewTick(rule);assert.equal(rule.history.at(-1).error,'Waiting for #3 to reach ready for review','the launch opened #3');
+ c.reviewRequests=[{login:'rsliter'}];await m.reviewTick(rule);
+ assert.equal(m.started.length,3,'#3 reached review, so the next issue starts');assert.ok(rule.fired.includes(2));
  const full={projects:[{...p,contributionLimit:1}],prs:[pr(2,{reviewRequests:[{login:'x'}]})],runs:[]},r2={...rule,history:[],fired:[],pending:null};
  const m2=make(full);await m2.reviewTick(r2);await m2.reviewTick(r2);
  assert.deepEqual(r2.fired,[],'no free PR slot: it tries again later');assert.equal(r2.history.length,1,'and says so once');assert.equal(r2.history[0].waiting,true);

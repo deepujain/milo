@@ -32,7 +32,7 @@ import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,nextIssue,markFired,inReview} from './lib/review-rule.js';
+import {reviewSteps,reviewersFor,nextIssue,markFired,inReview,inFlight,waitText} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -2392,7 +2392,7 @@ const server = http.createServer(async(req,res)=>{
       const list=store.state.schedules||[],sch=list.find(x=>x.id===schedRoute[1]);if(!sch)return json(res,404,{error:'That schedule no longer exists.'});
       const act=schedRoute[2];
       if(act==='delete')store.state.schedules=list.filter(x=>x!==sch);
-      else if(act==='run'&&SCHEDULE_KINDS[sch.kind]?.trigger){const project=store.state.projects.find(p=>p.id===sch.projectId);if(!project)return json(res,404,{error:'That project no longer exists.'});if(sch.pending)return json(res,409,{error:'Its triage is still running.'});const last=sch.history.length;await reviewLaunch(sch,project);if(sch.history.length>last)sch.history.at(-1).now=true;}
+      else if(act==='run'&&SCHEDULE_KINDS[sch.kind]?.trigger){const project=store.state.projects.find(p=>p.id===sch.projectId);if(!project)return json(res,404,{error:'That project no longer exists.'});const busy=inFlight(sch,{runs:store.state.runs,prs:store.state.prs});if(busy)return json(res,409,{error:`${waitText(busy)}.`});const last=sch.history.length;await reviewLaunch(sch,project);if(sch.history.length>last)sch.history.at(-1).now=true;}
       else if(act==='run'){const run=await startCommand({...scheduleData(sch)});run.scheduleId=sch.id;sch.history.push({at:new Date().toISOString(),runId:run.id,now:true});if(sch.history.length>20)sch.history.shift();}
       else setPaused(sch,act==='pause');
       store.save();broadcast();return json(res,200,{schedules:store.state.schedules});
@@ -2800,6 +2800,8 @@ async function reviewTick(rule){
   catch(e){markFired(rule,pr.number);reviewNote(rule,{pr:pr.number,error:`Could not request reviewers: ${String(e.stderr||e.message).split('\n')[0].slice(0,200)}`});}
  }
  const pr=launch[0];if(!pr)return;
+ const busy=inFlight(rule,{runs:store.state.runs,prs:store.state.prs});
+ if(busy){reviewNote(rule,{pr:pr.number,error:waitText(busy),waiting:true});return;}
  if(await reviewLaunch(rule,project,pr))markFired(rule,pr.number);
 }
 async function reviewRulesTick(){
