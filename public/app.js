@@ -1611,18 +1611,24 @@ function spendChip(run){
 }
 // Under a running PR's title: the agent's next step, the run's spend and its definition of done, without opening it.
 function prPulse(pr){
- const run=(r=>r?.status==='running'?r:null)(prRun(pr));if(!run)return '';
- const bits=`${statusPin(run,{compact:true})}${spendChip(run)}${doneCard(run,{compact:true})}`;
+ const i=prInstruments(pr);
+ const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.meter?spendChip(i.meter):''}${i.done?doneCard(i.done,{compact:true}):''}`;
  return bits?`<div class="pr-pulse">${bits}</div>`:'';
+}
+/* The runs each card reads: a running run alone, so nothing stale mixes in; with nothing running, the PR's latest spend,
+   status and definition of done stay up, each from the last run that had one. */
+function prInstruments(pr,run=prRunning(pr)){
+ const rs=run?.status==='running'?[run]:state.runs.filter(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&runCoversPR(r,pr));
+ return {meter:rs.find(r=>r.spendMeter),status:rs.find(r=>r.agentStatus),done:rs.find(r=>r.goal?.done?.rubric?.length||r.goal?.grades?.length)};
 }
 // PR Journey: the run's spend and the agent's Done and Next under the journey's own status sentence.
 // The definition of done sits on the Approval stop: it is what must pass before the PR goes to review.
-function jlDoneBadge(run){
- const d=doneCard(run,{compact:true});
+function jlDoneBadge(pr,run){
+ const r=prInstruments(pr,run).done,d=r?doneCard(r,{compact:true}):'';
  return d?`<span class="jl-dod" style="left:${stationX(JS.queue)};top:${JL_Y}px">${d}</span>`:'';
 }
-function jlInstruments(run){
- const cards=[spendGauge(run),statusPin(run)].filter(Boolean);
+function jlInstruments(pr,run){
+ const i=prInstruments(pr,run),cards=[i.meter&&spendGauge(i.meter),i.status&&statusPin(i.status)].filter(Boolean);
  return cards.length?`<div class="jl-instruments n-${cards.length}">${cards.join('')}</div>`:'';
 }
 function spendGauge(run){
@@ -6131,10 +6137,10 @@ function journeyLive({compact=false,project=null}={}){
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?`in-par ${jlRoots.get('guide').par.busy.length?'forked':''}`:''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${parNow?jlRoots.get('guide').par.x:jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
-  ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive,extra:isLive&&entry?.run?jlDoneBadge(entry.run):''})}
+  ${jlTrack({key:'guide',arcs,at,chain:jl.mode==='chain'&&!isLive,extra:isLive&&entry&&!entry.issue?jlDoneBadge(entry.pr,entry.run):''})}
   <div class="jl-caption" aria-live="polite"><h3></h3><p></p></div>
   ${isLive&&live.some(e=>e.frame.step||liveFailing(e)||agentStopped(e)||e.pr?.watch)?`<div class="jl-ask" hidden><b class="jl-watching" hidden>${icon('eye')}Watch only · another agent owns this PR</b><b class="jl-halt" hidden></b><small></small></div>`:''}
-  ${isLive&&entry?.run?jlInstruments(entry.run):''}
+  ${isLive&&entry&&!entry.issue?jlInstruments(entry.pr,entry.run):''}
   ${tl}
   <div class="jl-controls ${isLive?'live':''}">${controls}</div>
  </div>

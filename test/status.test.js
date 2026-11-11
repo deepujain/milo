@@ -67,10 +67,16 @@ test('the status is pinned under the agent header and shown on the run and PR li
 });
 test('the Pull requests row and PR Journey show the run without opening it',()=>{
  assert.match(app,/<div class="pr-meta">[\s\S]*?\n   \$\{pr\.state==='OPEN'\?prPulse\(pr\):''\}\n  <\/div>/,'a thin line under the PR title');
- assert.match(app,/const bits=`\$\{statusPin\(run,\{compact:true\}\)\}\$\{spendChip\(run\)\}\$\{doneCard\(run,\{compact:true\}\)\}`;/);
- assert.match(app,/extra:isLive&&entry\?\.run\?jlDoneBadge\(entry\.run\):''/,'the definition of done rides the Approval stop');
+ assert.match(app,/const bits=`\$\{i\.status\?statusPin\(i\.status,\{compact:true\}\):''\}\$\{i\.meter\?spendChip\(i\.meter\):''\}\$\{i\.done\?doneCard\(i\.done,\{compact:true\}\):''\}`;/);
+ assert.match(app,/extra:isLive&&entry&&!entry\.issue\?jlDoneBadge\(entry\.pr,entry\.run\):''/,'the definition of done rides the Approval stop');
  assert.match(app,/style="left:\$\{stationX\(JS\.queue\)\};top:\$\{JL_Y\}px"/);
- assert.match(app,/<div class="jl-caption" aria-live="polite"><h3><\/h3><p><\/p><\/div>[\s\S]*?\$\{isLive&&entry\?\.run\?jlInstruments\(entry\.run\):''\}\n  \$\{tl\}/,'spend and the agent\'s notes under the journey\'s status sentence');
+ assert.match(app,/<div class="jl-caption" aria-live="polite"><h3><\/h3><p><\/p><\/div>[\s\S]*?\$\{isLive&&entry&&!entry\.issue\?jlInstruments\(entry\.pr,entry\.run\):''\}\n  \$\{tl\}/,'spend and the agent\'s notes under the journey\'s status sentence');
+ const k=app.indexOf('\nfunction prInstruments(')+1,isrc=app.slice(k,app.indexOf('\n}\n',k)+3),cover=(r,pr)=>r.prIds?.includes(pr.id);
+ const inst=(runs,run)=>new Function('state','sideRun','runCoversPR','prRunning',isrc+'return prInstruments;')({runs},()=>false,cover,()=>run)({id:'p'});
+ const meter={kind:'command',prIds:['p'],status:'completed',spendMeter:{usd:3}},status={kind:'command',prIds:['p'],status:'completed',agentStatus:{done:'x'}},goal={kind:'command',prIds:['p'],status:'completed',goal:{done:{rubric:['a']}}};
+ assert.deepEqual(inst([meter,status,goal]),{meter,status,done:goal},'idle: each card keeps the last run that had it');
+ const live={kind:'command',prIds:['p'],status:'running'};
+ assert.deepEqual(inst([live,meter,status,goal],live),{meter:undefined,status:undefined,done:undefined},'running: only the live run, nothing stale');
  const i=app.indexOf('\nfunction spendChip(')+1,src=app.slice(i,app.indexOf('\n}\n',i)+3);
  const esc=s=>String(s),chip=new Function('esc','usdText','tokText','plural','spendShare','spendTone',src+'return spendChip;')(esc,n=>`$${n.toFixed(2)}`,n=>String(n),(n,w)=>`${n} ${w}s`,(u,l)=>u.usd/l.usd,f=>f>=0.85?'ruby':f>=0.6?'topaz':'emerald');
  assert.equal(chip({}),'');
