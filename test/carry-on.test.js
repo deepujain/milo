@@ -51,8 +51,8 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   let clock=0;
   const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
   // Execute the server's retry closure, advancing its wait without wall-clock delay.
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p');
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[]);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,2);
   assert.ok(calls[1].args.includes('published-session'));

@@ -53,8 +53,8 @@ test('the turn loop resumes the same conversation for a note, after a finished t
    if(calls.length===1){addNote(run,'Fix lint first.',{id:'a'});return 0;}
    if(calls.length===2){takeNotes(run);addNote(run,'Now stop.',{id:'b',now:true});run.steerCut=true;run.error='killed';return null;}
    takeNotes(run);return 0;};
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume);
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume,'/p',[]);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,3,`${agent}: the first turn, one for the note after it, one for the interrupting note`);
   const prompt=c=>agent==='cursor'?c.args.at(-1):c.input;
@@ -64,8 +64,8 @@ test('the turn loop resumes the same conversation for a note, after a finished t
   assert.equal(run.error,undefined,'an interrupted turn is not an error');assert.equal(run.steerCut,false);
  }
  const stopped={threadId:'s',status:'stopped',notes:[{id:'x',state:'waiting'}]};let n=0;
- const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome',body+'return once;')(
-  async()=>{n++;return 0;},stopped,false,()=>false,[1],()=>{},{agent:'codex',label:'Codex'},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume);
+ const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
+  async()=>{n++;return 0;},stopped,false,()=>false,[1],()=>{},{agent:'codex',label:'Codex'},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume,'/p',[]);
  await once({args:[],input:''},'x');assert.equal(n,1,'a stopped run does not resume for a note');
 });
 

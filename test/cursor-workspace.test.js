@@ -11,6 +11,16 @@ test('a Cursor run works in the project folder that holds the checkout and its P
  assert.equal(cursorWorkspace([`${home}/checkout`,'/Users/me/other/repo'],'/fallback','/Users/me'),'/fallback','never the whole home folder');
  assert.equal(cursorWorkspace(['/a/x','/b/y'],'/fallback'),'/fallback','never the root');
 });
+test('a testing run can write its pictures and notes in the PR archive folder',()=>{
+ const notes='/Users/me/oss/worktrees/warpspeed/.warpspeed/archive/nvidia--nemoclaw/14358/testing';
+ const ws=cursorWorkspace([`${home}/checkout`,home,notes],`${home}/checkout`);
+ assert.ok(notes.startsWith(ws+'/')&&`${home}/checkout`.startsWith(ws+'/'),ws);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/outs=tDir\?\[tDir\]:\[\]/);
+ assert.match(server,/if\(tDir\)await mkdir\(tDir,\{recursive:true\}\)/);
+ assert.ok(server.split('[...dirs,...saved,...homes,...outs]').length-1>=6,'every agent turn lists the testing folder as writable');
+ assert.doesNotMatch(server,/\[\.\.\.dirs,\.\.\.saved,\.\.\.homes\]/);
+});
 test('every Cursor turn of a run, fresh or resumed, uses the same workspace',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(server,/agent==='cursor'&&dirs\.length===1\?dirs\[0\]:root/);
