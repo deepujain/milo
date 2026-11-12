@@ -27,6 +27,7 @@ import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR
 import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
 import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
+import {diskUsage} from './lib/disk-usage.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
@@ -946,6 +947,15 @@ async function autoCleanup(){
  if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
 }
 setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
+// Measuring every worktree takes minutes, so the sizes are kept on disk and measured again in the background.
+const DISK_STALE_MS=6*3600000,diskFile=()=>join(dataDir,'disk-usage.json');let diskBusy=false;
+const diskRead=()=>readFile(diskFile(),'utf8').then(JSON.parse,()=>null);
+async function diskRefresh(){
+ diskBusy=true;
+ try{const projects=await diskUsage({workspaces:store.state.settings.workspaces||{},prs:store.state.prs,busy:(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path),exec});
+  await writeFile(diskFile(),JSON.stringify({at:new Date().toISOString(),projects}));}
+ catch{}finally{diskBusy=false;broadcast();}
+}
 function brevFollowUp(run,spec){
  if(run.intent!=='testing'||run.status!=='completed'||spec.gpu||!run.prIds?.length)return;
  const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;
@@ -2046,6 +2056,10 @@ const server = http.createServer(async(req,res)=>{
         const m=await updateMemory(file,m=>({...m,facts:m.facts.filter(f=>!drop.has(f.id)),proposals:(m.proposals||[]).filter((_,i)=>!dropP.has(i))}));return json(res,200,m);}
     }
     if(url.pathname==='/api/tidy'&&req.method==='GET')return json(res,200,{plans:await tidyPlans()});
+    if(url.pathname==='/api/disk'&&req.method==='GET'){
+     const disk=await diskRead();if(!diskBusy&&(!disk||Date.now()-Date.parse(disk.at)>DISK_STALE_MS||url.searchParams.has('refresh')))void diskRefresh();
+     return json(res,200,{...(disk||{}),busy:diskBusy});
+    }
     if(url.pathname==='/api/tidy'&&req.method==='POST'){
       const data=await body(req),want=new Set((data.repos||[]).map(String)),results=[];
       for(const plan of (await tidyPlans()).filter(p=>want.has(p.repo)&&!p.busy&&!p.error)){
@@ -2569,7 +2583,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});

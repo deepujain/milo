@@ -18,6 +18,7 @@ import './tooltip.js';
 import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
+import {treemap} from './treemap.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
@@ -334,15 +335,45 @@ function projectFolders(){
  if(!tidyAsked){tidyAsked=true;api('/api/tidy').then(r=>{ui.tidy={...ui.tidy,plans:r.plans};renderSoon();},e=>{ui.tidy={...ui.tidy,error:e.message};renderSoon();});}
  const t=ui.tidy||{},plans=new Map((t.plans||[]).map(p=>[p.repo,p]));
  const ready=(t.plans||[]).filter(p=>tidyCount(p)&&!p.busy&&!p.error),folders=ready.reduce((n,p)=>n+tidyCount(p),0);
- const rows=Object.entries(dirs).sort(([a],[b])=>a.localeCompare(b)).map(([repo,dir])=>{
-  const p=plans.get(repo),st=p?tidyStatus(p):{text:t.error?'':'Checking…',tone:'muted'};
-  return `<li><strong>${esc(repo)}</strong><span class="mono" title="${esc(dir)}">${esc(shortPath(dir))}</span><span class="folder-status ${st.tone}">${esc(st.text)}</span></li>`;}).join('');
- const summary=!t.plans?t.error?`Could not check the folders: ${t.error}`:'Checking where each project\'s folders are…':ready.length?`${plural(ready.length,'project')} ${ready.length===1?'is':'are'} out of place. Tidy moves ${plural(folders,'folder')} and keeps git linked.`:'Every project is in place.';
+ // Only a project that needs something is listed; one in place is just counted.
+ const rows=Object.keys(dirs).sort().map(repo=>({repo,p:plans.get(repo)})).filter(({p})=>p&&(tidyCount(p)||p.busy||p.error)).map(({repo,p})=>{
+  const st=tidyStatus(p);
+  return `<li><strong>${esc(repo)}</strong><span class="folder-status ${st.tone}">${esc(st.text)}</span></li>`;}).join('');
+ const n=Object.keys(dirs).length;
+ const summary=!t.plans?t.error?`Could not check the folders: ${t.error}`:'Checking…':ready.length?`${plural(ready.length,'project')} of ${n} ${ready.length===1?'is':'are'} out of place. Tidy moves ${plural(folders,'folder')} and keeps git linked.`:`All ${plural(n,'project')} in place.`;
  return `<div class="project-folders">
   <div class="setting-row"><span><strong>Project folders</strong><small>${esc(summary)}</small></span>${ready.length?`<button type="button" class="button ${t.confirming?'primary':'ghost'}" data-do="tidyRun" ${t.busy?'disabled':''}>${icon('folder')}${t.busy?'Moving folders…':t.confirming?`Confirm: move ${plural(folders,'folder')}`:'Tidy folders'}</button>`:''}</div>
   ${t.confirming?`<p class="hint folder-confirm">Click again to move them. Close editors and terminals open in these folders first.</p>`:''}
-  <ul class="folder-list">${rows}</ul>
+  ${rows?`<ul class="folder-list">${rows}</ul>`:''}
+  ${diskMap()}
  </div>`;
+}
+/* Disk use as boxes: one per project, sized by what it takes, filled by worktrees of PRs being worked on, older
+   worktrees, and its clone. Sizes are measured in the background and kept, so the map shows the last measurement. */
+let diskAsked=false,diskTimer=null;
+function askDisk(refresh){
+ api(`/api/disk${refresh?'?refresh':''}`).then(r=>{ui.disk=r;renderSoon();clearTimeout(diskTimer);if(r.busy)diskTimer=setTimeout(()=>askDisk(),15000);},e=>{ui.disk={error:e.message};renderSoon();});
+}
+const DISK_W=300,DISK_H=100,DISK_KIND=[['active','Open PRs','var(--amethyst)'],['older','Older worktrees','var(--topaz)'],['checkout','Clones','var(--sapphire)']];
+const diskTotal=p=>p.checkout+p.active+p.older;
+function diskMap(){
+ if(!diskAsked){diskAsked=true;askDisk();}
+ const d=ui.disk||{},all=d.projects||[];
+ if(!all.length)return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring disk use. The first time takes a few minutes.'}</p></div>`;
+ const total=all.reduce((n,p)=>n+diskTotal(p),0),sum=k=>all.reduce((n,p)=>n+p[k],0);
+ // Projects too small to label share one tile, so the map stays readable.
+ const big=all.filter(p=>diskTotal(p)>=total*0.015),small=all.filter(p=>!big.includes(p));
+ const tiles=small.length>1?[...big,{repo:`${small.length} more`,more:small.map(p=>p.repo),...Object.fromEntries(['checkout','active','older','activeTrees','olderTrees'].map(k=>[k,small.reduce((n,p)=>n+p[k],0)]))}]:all;
+ const boxes=treemap(tiles.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p},i)=>{
+  const name=p.more?p.repo:p.repo.split('/').pop(),roomy=w>20&&h>12,tip=`${p.more?p.more.join(', '):p.repo}: ${sizeText(p.value)}\nOpen PRs ${sizeText(p.active)} in ${plural(p.activeTrees,'worktree')}\nOlder worktrees ${sizeText(p.older)} in ${plural(p.olderTrees,'worktree')}\n${p.more?'Clones':'Clone'} ${sizeText(p.checkout)}`;
+  const bands=DISK_KIND.map(([k,,c])=>p[k]?`<i style="flex:${p[k]} 1 0;--c:${c}"></i>`:'').join('');
+  return `<div class="disk-tile fx-pop" title="${esc(tip)}" style="${fxD(120+i*45)};left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%"><div class="disk-bands">${bands}</div>${roomy?`<span class="disk-tag"><b>${esc(name)}</b><small>${esc(sizeText(p.value))}</small></span>`:''}</div>`;}).join('');
+ const older=sum('older');
+ const chart=`${fxShare(DISK_KIND.map(([k,name,color])=>({name,value:sum(k),color,hint:sizeText(sum(k))})))}<div class="disk-map">${boxes}</div>`;
+ return `<div class="disk-wrap">${fxCard({title:'Disk use',cls:'is-wide',
+  head:`${fxNum(total/2**30,{suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
+  caption:`${plural(all.length,'project')} · ${d.busy?'measuring now':`measured ${relative(d.at)}`}`,chart,
+  insight:older>total*0.25?`Older worktrees hold ${Math.round(100*older/total)}% of it. Disk cleanup below lists the ones safe to remove.`:''})}</div>`;
 }
 const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
 /* Worktrees of merged and closed PRs, found on request. Clean ones start ticked; one with uncommitted changes or
@@ -7266,6 +7297,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}
   render();},
  cleanupPick:t=>{const c=ui.cleanup;if(!c)return;const p=new Set(c.picked);t.checked?p.add(t.dataset.path):p.delete(t.dataset.path);ui.cleanup={...c,picked:p,confirming:false};render();},
+ diskRefresh:()=>{ui.disk={...ui.disk,busy:true};render();askDisk(true);},
  cleanupAll:t=>{const c=ui.cleanup;if(!c)return;ui.cleanup={...c,picked:new Set(t.dataset.on?c.offers.map(o=>o.path):[]),confirming:false};render();},
  cleanupRun:async()=>{const c=ui.cleanup,paths=c.offers.filter(o=>c.picked.has(o.path)).map(o=>o.path);
   if(!c.confirming){ui.cleanup={...c,confirming:true};render();return;}
