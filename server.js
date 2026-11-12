@@ -933,6 +933,19 @@ async function sweepBrev(){
  store.save();broadcast();
 }
 setInterval(()=>{void sweepBrev().catch(()=>{});},600000);
+/* Once a day, worktrees with nothing to lose (no uncommitted changes, no commits missing from their PR or the default
+   branch) are deleted without asking. Ones offered with a reason wait for the person in Disk cleanup. */
+async function autoCleanup(){
+ const s=store.state.settings;if(shuttingDown)return;
+ if(!s.autoCleanupAt){s.autoCleanupAt=new Date().toISOString();store.save();return;}
+ if(Date.now()-Date.parse(s.autoCleanupAt)<864e5)return;
+ s.autoCleanupAt=new Date().toISOString();store.save();
+ const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+ const safe=scan.offers.filter(o=>!o.keep&&!writeBusy(o.repo,o.path));if(!safe.length)return;
+ const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec});
+ if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
+}
+setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
 function brevFollowUp(run,spec){
  if(run.intent!=='testing'||run.status!=='completed'||spec.gpu||!run.prIds?.length)return;
  const e=Object.values(run.prNext||{}).find(x=>x?.next==='approve-gpu'&&x.gpu?.type),g=e?.gpu;

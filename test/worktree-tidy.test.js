@@ -31,6 +31,18 @@ test('cleanup offers worktrees of merged and closed PRs, and never the checkout,
  assert.match(git(checkout,'branch','--list','fix-1'),/fix-1/,'the branch stays');
 });
 
+test('a worktree made for no PR is offered once its commit is on the default branch, or unticked once it sat idle',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-loose-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
+ git(checkout,'update-ref','refs/remotes/origin/main','HEAD');
+ const add=(name,flag,ref)=>{git(checkout,'worktree','add','-q',...flag,join(home,name),...ref);return join(home,name);};
+ add('r7-base-check',['--detach'],['main']);
+ const work=add('issue-9',['-b','issue-9'],[]);commit(work,'w');
+ const dirty=add('local-e2e',['--detach'],['main']);writeFileSync(join(dirty,'scratch'),'x');
+ const scan=async now=>(await findCleanup({checkouts:[checkout],folders:[base],prs:[],exec,now})).offers.map(o=>[o.path.split('/').pop(),o.state,o.keep&&o.keep.replace(/\d+ days/,'N days')]).sort();
+ assert.deepEqual(await scan(Date.now()),[['r7-base-check','LANDED',null]],'nothing lost: ticked; fresh work and uncommitted files are left alone');
+ assert.deepEqual(await scan(Date.now()+20*864e5),[['issue-9','IDLE','No PR, and its commits are not on origin/main; untouched for N days'],['r7-base-check','LANDED',null]]);
+});
+
 test('a worktree is matched to its PR by branch, head or the PR number in its folder name',()=>{
  const prs=[{number:12,headRefName:'b',headRefOid:'h'},{number:345,headRefName:'x'}];
  assert.equal(worktreePR({path:'/w/any',branch:'b'},prs).number,12);
