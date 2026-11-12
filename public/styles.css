@@ -3187,7 +3187,14 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-group-head b{overflow:hidden;font-weight:600;text-overflow:ellipsis;color:var(--ink)}
 .disk-group-head small{color:var(--muted);font-variant-numeric:tabular-nums}
 .disk-group.is-tiny .disk-group-head{flex-direction:column;gap:0}
-.disk-tile{position:absolute;box-sizing:border-box;padding:2px;transition:opacity .2s}
+.disk-tile{position:absolute;box-sizing:border-box;padding:2px;overflow:hidden;transition:opacity .2s}
+.disk-tile.is-small .disk-face{padding:0}
+.disk-tile.can-pick{cursor:pointer}
+.disk-tile.can-pick:hover .disk-face{filter:brightness(1.06);box-shadow:0 4px 14px color-mix(in srgb,var(--c) 40%,transparent)}
+.disk-tile.is-picked .disk-face{box-shadow:inset 0 0 0 3px var(--ruby);filter:saturate(.8)}
+.disk-tile.is-waiting .disk-face{opacity:.55}
+.disk-check{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--ruby);color:#fff}
+.disk-check svg{width:12px;height:12px}
 .disk-map:has(.disk-tile:hover) .disk-tile:not(:hover){opacity:.55}
 .disk-face{display:flex;flex-direction:column;gap:1px;width:100%;height:100%;box-sizing:border-box;padding:6px 8px;overflow:hidden;border-radius:9px;line-height:1.25;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .disk-face b{overflow:hidden;font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
@@ -3198,3 +3205,6 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-top:12px}
 .disk-actions{margin:0;align-items:center}
 .disk-note{display:flex;gap:6px;align-items:center;margin:8px 0 0}
+.disk-progress{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:12px;color:var(--muted)}
+.disk-progress-bar{height:8px;border-radius:999px;background:var(--muted-soft);overflow:hidden}
+.disk-progress-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--ruby),color-mix(in srgb,var(--ruby) 70%,#fff));transition:width .4s ease}

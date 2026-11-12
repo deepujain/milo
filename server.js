@@ -950,6 +950,14 @@ setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
 // Measuring every worktree takes minutes, so the sizes are kept on disk and measured again in the background.
 const DISK_STALE_MS=6*3600000,diskFile=()=>join(dataDir,'disk-usage.json');let diskBusy=false;
 const diskRead=()=>readFile(diskFile(),'utf8').then(JSON.parse,()=>null);
+// Deleted folders leave the kept measurement at once, so the map matches the disk without measuring again.
+async function diskForget(paths){
+ const disk=await diskRead(),gone=new Set(paths);if(!disk?.projects)return;
+ for(const p of disk.projects){const out=(p.trees||[]).filter(t=>gone.has(t.path));if(!out.length)continue;
+  p.trees=p.trees.filter(t=>!gone.has(t.path));
+  for(const t of out){const g=t.kind==='open'||t.kind==='busy'?'active':'older';p[g]-=t.bytes;p[`${g}Trees`]--;p.cache-=t.cache||0;}}
+ await writeFile(diskFile(),JSON.stringify(disk));
+}
 async function diskRefresh(){
  diskBusy=true;
  try{const projects=await diskUsage({workspaces:store.state.settings.workspaces||{},prs:store.state.prs,busy:(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path),exec});
@@ -2035,7 +2043,8 @@ const server = http.createServer(async(req,res)=>{
       store.save();broadcast();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
-      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+      const sizes=new Map((((await diskRead())?.projects)||[]).flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
+      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
       return json(res,200,cleanupScan);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='POST'){
@@ -2043,6 +2052,7 @@ const server = http.createServer(async(req,res)=>{
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
       const offers=cleanupScan.offers.filter(o=>!writeBusy(o.repo,o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
+      if(result.removed.length)await diskForget(result.removed.map(r=>r.path));
       return json(res,200,{...result,offers:cleanupScan.offers});
     }
     const memRoute=/^\/api\/memory\/([\w.-]+)(\/tidy)?$/.exec(url.pathname);
