@@ -198,3 +198,13 @@ test('a newer readiness pass that finds a station Repair can fix outranks the la
  const n=nextAction(pr);
  assert.equal(n.action,'repair');assert.equal(n.label,'Resolve CodeRabbit findings');
 });
+test('E2E coverage a Repair on this head found it cannot give is a question for reviewers, not another Repair',()=>{
+ const pr={state:'OPEN',headRefOid:'h1',isDraft:false,reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'Tests',conclusion:'SUCCESS'}]};
+ const detail='Advisor after CI: No code findings. E2E coverage unresolved in 1 area (delivery-flow).';
+ pr.readiness={state:'blocked',gate:'gate:Advisor after CI',gateName:'Advisor after CI',coverage:true,detail,head:'h1',at:'2026-01-02',rows:[{id:'dispatch',state:'passed'},{id:'gate:Advisor after CI',state:'failed'}]};
+ pr.readiness.key=agentStateKey(pr);
+ assert.equal(nextAction(pr).action,'repair','before any Repair tried, Repair clears it');
+ pr.agentNext={next:'wait-maintainer',owner:'maintainer',reason:'It needs a live DGX Spark turn this run cannot execute.',head:'h1',key:agentStateKey(pr),runId:'r',at:'2026-01-01'};
+ const n=nextAction(pr);
+ assert.equal(n.action,'request-review');assert.equal(n.label,'Ask reviewers about the uncovered E2E');assert.match(n.detail,/live DGX Spark turn[\s\S]*Reviewers decide it/);
+});
