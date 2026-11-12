@@ -3013,14 +3013,6 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .model-pick .pick-option .pick-check{order:2;margin-left:auto}
 .model-pick .pick-option[aria-selected="true"]{font-weight:500}
 /* Settings panels: one line between every two sections, none under the last one, and the same spacing around actions. */
-.cleanup-note{padding:0 20px 10px;margin:0}
-.cleanup-list{list-style:none;margin:0;padding:8px 20px;display:grid;gap:2px;max-height:420px;overflow:auto}
-.cleanup-row{display:grid;grid-template-columns:auto minmax(200px,max-content) minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
-.cleanup-row input{align-self:center}
-.cleanup-row small{color:var(--muted);text-align:right}
-.cleanup-keep{color:var(--topaz-ink)}
-.cleanup-actions{padding:12px 20px 16px;justify-content:flex-end;gap:16px;align-items:center}
-.cleanup-confirm{padding:0 20px 16px;margin:0;color:var(--topaz-ink);justify-content:flex-end}
 
 /* Settings: one column of sections, each a list of rows with the control on the right. */
 .settings-stack{display:grid;gap:18px;min-width:0}
@@ -3046,8 +3038,6 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .switch-setting input:checked+.switch{background:var(--amethyst)}
 .switch-setting input:checked+.switch::after{transform:translateX(16px)}
 .switch-setting input:focus-visible+.switch{box-shadow:var(--focus)}
-.cleanup-panel{border-top:1px solid var(--line)}
-.cleanup-panel>.setting-row{border-top:0}
 
 .project-folders{border-top:1px solid var(--line)}
 .project-folders>.setting-row{border-top:0}
@@ -3057,7 +3047,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .folder-status{font-size:12.5px;text-align:right;color:var(--muted)}
 .folder-status.todo{color:var(--ink-2)}
 .folder-status.warn{color:var(--topaz-ink)}
-@media (max-width:760px){.folder-list li,.cleanup-row{grid-template-columns:1fr}.folder-status,.cleanup-row small{text-align:left}}
+@media (max-width:760px){.folder-list li{grid-template-columns:1fr}.folder-status,.cleanup-row small{text-align:left}}
 .agent-header{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 20px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface-3));font-size:12.5px}
 .agent-header dt{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 .agent-header dd{margin:2px 0 0;color:var(--ink);overflow-wrap:anywhere}
@@ -3191,13 +3181,20 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-wrap{padding:4px 20px 18px}
 .disk-wrap .fx-card{box-shadow:none}
 .disk-refresh{margin-left:auto;align-self:center}
-.disk-map{position:relative;width:100%;aspect-ratio:7/2;margin-top:16px}
-.disk-wrap .fx-share-legend{grid-template-columns:repeat(3,minmax(0,1fr))}
+.disk-map{position:relative;width:100%;aspect-ratio:2/1;margin-top:16px}
+.disk-group{position:absolute;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--muted) 7%,var(--surface))}
+.disk-group-head{position:absolute;left:9px;right:9px;top:6px;display:flex;gap:6px;align-items:baseline;overflow:hidden;white-space:nowrap;font-size:12px;line-height:1.2}
+.disk-group-head b{overflow:hidden;font-weight:600;text-overflow:ellipsis;color:var(--ink)}
+.disk-group-head small{color:var(--muted);font-variant-numeric:tabular-nums}
+.disk-group.is-tiny .disk-group-head{flex-direction:column;gap:0}
 .disk-tile{position:absolute;box-sizing:border-box;padding:2px;transition:opacity .2s}
-.disk-map:has(.disk-tile:hover) .disk-tile:not(:hover){opacity:.5}
-.disk-bands{display:flex;flex-direction:column-reverse;width:100%;height:100%;overflow:hidden;border-radius:10px;background:var(--muted-soft)}
-.disk-bands i{min-height:0;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 78%,#fff),var(--c))}
-.disk-bands i+i{box-shadow:0 1px 0 color-mix(in srgb,var(--surface) 60%,transparent)}
-.disk-tag{position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);display:flex;flex-direction:column;padding:3px 7px;border-radius:7px;background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(6px);line-height:1.25;pointer-events:none}
-.disk-tag b{overflow:hidden;font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
-.disk-tag small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.disk-map:has(.disk-tile:hover) .disk-tile:not(:hover){opacity:.55}
+.disk-face{display:flex;flex-direction:column;gap:1px;width:100%;height:100%;box-sizing:border-box;padding:6px 8px;overflow:hidden;border-radius:9px;line-height:1.25;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.disk-face b{overflow:hidden;font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.disk-face small{font-size:11px;font-variant-numeric:tabular-nums;opacity:.85}
+.disk-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+.disk-legend li{display:inline-flex;align-items:center;gap:6px}
+.disk-legend i{width:10px;height:10px;border-radius:3px;background:var(--c)}
+.disk-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-top:12px}
+.disk-actions{margin:0;align-items:center}
+.disk-note{display:flex;gap:6px;align-items:center;margin:8px 0 0}

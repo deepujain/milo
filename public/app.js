@@ -350,46 +350,58 @@ function projectFolders(){
 }
 /* Disk use as boxes: one per project, sized by what it takes, filled by worktrees of PRs being worked on, older
    worktrees, and its clone. Sizes are measured in the background and kept, so the map shows the last measurement. */
-let diskAsked=false,diskTimer=null;
+let diskAsked=false,diskTimer=null,diskScanned=false;
 function askDisk(refresh){
  api(`/api/disk${refresh?'?refresh':''}`).then(r=>{ui.disk=r;renderSoon();clearTimeout(diskTimer);if(r.busy)diskTimer=setTimeout(()=>askDisk(),15000);},e=>{ui.disk={error:e.message};renderSoon();});
 }
-const DISK_W=300,DISK_H=100,DISK_KIND=[['active','Open PRs','var(--amethyst)'],['older','Older worktrees','var(--topaz)'],['checkout','Clones','var(--sapphire)']];
-const diskTotal=p=>p.checkout+p.active+p.older;
+const DISK_W=300,DISK_H=150,DISK_HEAD=9,diskTotal=p=>p.checkout+p.active+p.older;
+// What a folder's color says: in use by an open PR or a running agent, old, or the project clone.
+const DISK_KIND={open:['Open PR','var(--amethyst)'],busy:['Agent working','var(--emerald)'],old:['Old','var(--topaz)'],clone:['Clone','var(--sapphire)']};
+const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
+const diskWhen=d=>d.busy?'measuring now':`measured ${relative(d.at)}`;
+/* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
+   colored by whether it is in use or old. One button deletes every old one. */
 function diskMap(){
  if(!diskAsked){diskAsked=true;askDisk();}
- const d=ui.disk||{},all=d.projects||[];
- if(!all.length)return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring disk use. The first time takes a few minutes.'}</p></div>`;
- const total=all.reduce((n,p)=>n+diskTotal(p),0),sum=k=>all.reduce((n,p)=>n+p[k],0);
- // Projects too small to label share one tile, so the map stays readable.
- const big=all.filter(p=>diskTotal(p)>=total*0.015),small=all.filter(p=>!big.includes(p));
- const tiles=small.length>1?[...big,{repo:`${small.length} more`,more:small.map(p=>p.repo),...Object.fromEntries(['checkout','active','older','activeTrees','olderTrees'].map(k=>[k,small.reduce((n,p)=>n+p[k],0)]))}]:all;
- const boxes=treemap(tiles.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p},i)=>{
-  const name=p.more?p.repo:p.repo.split('/').pop(),roomy=w>20&&h>12,tip=`${p.more?p.more.join(', '):p.repo}: ${sizeText(p.value)}\nOpen PRs ${sizeText(p.active)} in ${plural(p.activeTrees,'worktree')}\nOlder worktrees ${sizeText(p.older)} in ${plural(p.olderTrees,'worktree')}\n${p.more?'Clones':'Clone'} ${sizeText(p.checkout)}`;
-  const bands=DISK_KIND.map(([k,,c])=>p[k]?`<i style="flex:${p[k]} 1 0;--c:${c}"></i>`:'').join('');
-  return `<div class="disk-tile fx-pop" title="${esc(tip)}" style="${fxD(120+i*45)};left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%"><div class="disk-bands">${bands}</div>${roomy?`<span class="disk-tag"><b>${esc(name)}</b><small>${esc(sizeText(p.value))}</small></span>`:''}</div>`;}).join('');
- const older=sum('older');
- const chart=`${fxShare(DISK_KIND.map(([k,name,color])=>({name,value:sum(k),color,hint:sizeText(sum(k))})))}<div class="disk-map">${boxes}</div>`;
+ const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{};
+ if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
+ if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
+ const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],risky=old.filter(o=>o.keep);
+ const kindOf=t=>t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:'old';
+ const total=all.reduce((n,p)=>n+diskTotal(p),0),cache=all.reduce((n,p)=>n+(p.cache||0),0);
+ const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':'old'):kindOf(t),o=offers.get(t.path),label=t.kind==='clone'?'Clone':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
+  const why=t.small?`${t.small} small folders`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',k==='old'?(o?.keep?`Old. ${o.keep}.`:o?'Old. Nothing in it is lost when deleted.':c.offers?'Old. Waits for the agent running in this project.':'Old.'):DISK_KIND[k][0]].filter(Boolean).join('\n');
+  return `<div class="disk-tile is-${k}" title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span></div>`;};
+ const boxes=treemap(all.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
+  const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))}</small></span>`;
+  if(w<24||h<DISK_HEAD+8)return `<div class="disk-group is-tiny" title="${esc(`${p.repo}: ${sizeText(p.value)}`)}" style="${diskPos(x,y,w,h)}">${w>14&&h>7?head:''}</div>`;
+  const folders=[{path:p.repo,name:'checkout',kind:'clone',bytes:p.checkout},...p.trees].filter(t=>t.bytes>0);
+  const big=folders.filter(t=>t.bytes>=p.value*0.02),small=folders.filter(t=>!big.includes(t));
+  const lump=(list,inUse)=>list.length>1?[{path:`${p.repo}#small-${inUse}`,small:list.length,inUse,bytes:list.reduce((n,t)=>n+t.bytes,0)}]:list;
+  const isOld=t=>t.kind!=='clone'&&kindOf(t)==='old';
+  const items=[...big,...lump(small.filter(isOld),false),...lump(small.filter(t=>!isOld(t)),true)].map(t=>({...t,value:t.bytes}));
+  const ix=x+1,iy=y+DISK_HEAD,iw=w-2,ih=h-DISK_HEAD-1;
+  return `<div class="disk-group" style="${diskPos(x,y,w,h)}">${head}</div>${treemap(items,iw,ih).map(r=>folder(r.item,ix+r.x,iy+r.y,r.w,r.h)).join('')}`;
+ }).join('');
+ const legend=`<ul class="disk-legend">${Object.entries(DISK_KIND).map(([,[l,col]])=>`<li style="--c:${col}"><i></i>${esc(l)}</li>`).join('')}</ul>`;
+ const freed=old.reduce((n,o)=>n+(o.bytes||0),0),waiting=all.reduce((n,p)=>n+p.trees.filter(t=>kindOf(t)==='old'&&!offers.has(t.path)).length,0);
+ const act=c.busy==='scan'||!c.offers?`<span class="hint">Checking the old folders…</span>`
+  :old.length?`<button type="button" class="button primary danger" data-do="diskClean" ${c.busy?'disabled':''}>${icon('trash')}${c.busy==='run'?'Deleting…':c.confirming?`Confirm: delete ${plural(old.length,'old folder')}`:`Delete ${plural(old.length,'old folder')} · frees ${sizeText(freed)}`}</button>`
+  :'<span class="hint">No old folders to delete.</span>';
+ const note=c.confirming?`Branches stay.${risky.length?` ${plural(risky.length,'of them has','of them have')} uncommitted changes or commits that are not pushed, and those are lost.`:''} Click again to delete.`
+  :c.offers&&waiting?`${plural(waiting,'old folder waits','old folders wait')} until the agent running in ${waiting===1?'its':'their'} project stops.`:'';
  return `<div class="disk-wrap">${fxCard({title:'Disk use',cls:'is-wide',
   head:`${fxNum(total/2**30,{suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
-  caption:`${plural(all.length,'project')} · ${d.busy?'measuring now':`measured ${relative(d.at)}`}`,chart,
-  insight:older>total*0.25?`Older worktrees hold ${Math.round(100*older/total)}% of it. Disk cleanup below lists the ones safe to remove.`:''})}</div>`;
+  caption:`${plural(all.length,'project')}${cache?` · ${sizeText(cache)} of it is build output and caches`:''} · ${diskWhen(d)}`,
+  chart:`<div class="disk-map">${boxes}</div><div class="disk-foot">${legend}<div class="row-actions disk-actions">${act}</div></div>${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
+}
+// Drops deleted folders from the last measurement so the map matches what is on disk.
+function diskForget(paths){
+ const gone=new Set(paths);if(!ui.disk?.projects||!gone.size)return;
+ ui.disk={...ui.disk,projects:ui.disk.projects.map(p=>{const out=(p.trees||[]).filter(t=>gone.has(t.path));if(!out.length)return p;
+  const q={...p,trees:p.trees.filter(t=>!gone.has(t.path))};for(const t of out){const g=t.kind==='open'||t.kind==='busy'?'active':'older';q[g]-=t.bytes;q[`${g}Trees`]--;q.cache-=t.cache||0;}return q;})};
 }
 const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
-/* Worktrees of merged and closed PRs, found on request. Clean ones start ticked; one with uncommitted changes or
-   commits that are not on the PR starts unticked and says why. */
-function cleanupPanel(){
- const c=ui.cleanup||{},offers=c.offers||[],picked=c.picked||new Set(),chosen=offers.filter(o=>picked.has(o.path));
- const total=chosen.reduce((n,o)=>n+(o.bytes||0),0),risky=chosen.filter(o=>o.keep).length;
- const rows=offers.map(o=>`<li><label class="cleanup-row"><input type="checkbox" data-do="cleanupPick" data-path="${esc(o.path)}" ${picked.has(o.path)?'checked':''} ${c.busy?'disabled':''}><strong>${esc(o.repo)} ${o.number?`#${esc(o.number)}`:esc(o.title)}</strong><span class="mono" title="${esc(o.path)}">${esc(shortPath(o.path))}</span><small>${{MERGED:'Merged',CLOSED:'Closed',LANDED:'No PR, on the default branch',IDLE:'No PR'}[o.state]||o.state} · ${sizeText(o.bytes)}${o.keep?` · <span class="cleanup-keep">${esc(o.keep)}</span>`:''}</small></label></li>`).join('');
- const note=c.offers?[c.offers.length?`${plural(offers.length,'worktree')} of merged or closed PRs or with nothing left to lose, ${sizeText(offers.reduce((n,o)=>n+(o.bytes||0),0))} in all.`:'No worktrees to delete.',c.reconnected?`Reconnected ${plural(c.reconnected,'moved worktree')} to its checkout.`:'',c.stale?`${plural(c.stale,'stale git entry','stale git entries')} for folders that are gone will be cleared.`:''].filter(Boolean).join(' '):'';
- return `<div class="cleanup-panel">
-  <div class="setting-row"><span><strong>Disk cleanup</strong><small>Deletes worktrees of merged and closed PRs, and ones made for no PR once their commit is on the default branch. Once a day Warp Speed deletes the ones with nothing to lose by itself. Checkouts, open PRs and running agents are left alone.</small></span><button type="button" class="button ghost" data-do="cleanupScan" ${c.busy?'disabled':''}>${icon('search')}${c.busy==='scan'?'Looking… this can take a minute':c.offers?'Look again':'Find worktrees to delete'}</button></div>
-  ${note?`<p class="hint cleanup-note">${esc(note)}</p>`:''}
-  ${offers.length?`<ul class="cleanup-list">${rows}</ul><div class="row-actions cleanup-actions"><button type="button" class="link-button" data-do="cleanupAll" data-on="1" ${c.busy?'disabled':''}>Tick all</button><button type="button" class="link-button" data-do="cleanupAll" ${c.busy?'disabled':''}>Untick all</button><button type="button" class="button primary danger" data-do="cleanupRun" ${!chosen.length||c.busy?'disabled':''}>${icon('trash')}${c.busy==='run'?'Deleting…':!chosen.length?'Delete worktrees':c.confirming?`Confirm: delete ${plural(chosen.length,'worktree')}`:`Delete ${plural(chosen.length,'worktree')} · frees ${sizeText(total)}`}</button></div>
-  ${c.confirming&&chosen.length?`<p class="hint cleanup-confirm">${icon('alert')}${esc(`Click again to delete. Branches and the project checkouts stay.${risky?` ${plural(risky,'ticked worktree has','ticked worktrees have')} uncommitted changes or commits that are not on the PR, and that work is lost.`:''}`)}</p>`:''}`:''}
- </div>`;
-}
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
 let herdrInfo=null,herdrAsked=false;
@@ -6706,7 +6718,6 @@ function settingsPage(){
     <p class="error-text" role="alert" data-form-error></p>
    </form>
    ${projectFolders()}
-   ${cleanupPanel()}
   </section>
   <div id="settings-you">${profileCard()}</div>
   <section class="panel" id="settings-appearance"><header class="panel-head"><h3>Appearance</h3></header>
@@ -7292,17 +7303,16 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    toast(failed.length?`Moved ${plural(done,'folder')}. ${plural(failed.length,'folder')} could not move: ${failed[0].error}`:`Moved ${plural(done,'folder')}. Every project now lives in its own folder.`,failed.length?'error':'');}
   catch(e){ui.tidy={...t,busy:false,confirming:false};toast(e.message,'error');}
   render();},
- cleanupScan:async()=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
-  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(r.offers.filter(o=>!o.keep).map(o=>o.path))};}
+ cleanupScan:async(_,{pickNone=false}={})=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
+  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(pickNone?[]:r.offers.filter(o=>!o.keep).map(o=>o.path))};}
   catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}
   render();},
- cleanupPick:t=>{const c=ui.cleanup;if(!c)return;const p=new Set(c.picked);t.checked?p.add(t.dataset.path):p.delete(t.dataset.path);ui.cleanup={...c,picked:p,confirming:false};render();},
  diskRefresh:()=>{ui.disk={...ui.disk,busy:true};render();askDisk(true);},
- cleanupAll:t=>{const c=ui.cleanup;if(!c)return;ui.cleanup={...c,picked:new Set(t.dataset.on?c.offers.map(o=>o.path):[]),confirming:false};render();},
+ diskClean:()=>{const c=ui.cleanup;if(!c?.offers)return;ui.cleanup={...c,picked:new Set(c.offers.map(o=>o.path))};return actions.cleanupRun();},
  cleanupRun:async()=>{const c=ui.cleanup,paths=c.offers.filter(o=>c.picked.has(o.path)).map(o=>o.path);
   if(!c.confirming){ui.cleanup={...c,confirming:true};render();return;}
   ui.cleanup={...c,busy:'run',confirming:false};render();
-  try{const r=await api('/api/cleanup',{paths});ui.cleanup={...c,busy:null,confirming:false,offers:r.offers,picked:new Set([...c.picked].filter(p=>r.offers.some(o=>o.path===p)))};
+  try{const r=await api('/api/cleanup',{paths});ui.cleanup={...c,busy:null,confirming:false,offers:r.offers,picked:new Set([...c.picked].filter(p=>r.offers.some(o=>o.path===p)))};diskForget(r.removed.map(x=>x.path));
    toast(r.failed.length?`Deleted ${plural(r.removed.length,'worktree')} (${sizeText(r.freed)}). ${plural(r.failed.length,'worktree')} could not be deleted: ${r.failed[0].error}`:`Deleted ${plural(r.removed.length,'worktree')} and freed ${sizeText(r.freed)}.`,r.failed.length?'error':'');}
   catch(e){ui.cleanup={...c,busy:null,confirming:false};toast(e.message,'error');}
   render();},

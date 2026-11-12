@@ -39,8 +39,20 @@ test('a worktree made for no PR is offered once its commit is on the default bra
  const work=add('issue-9',['-b','issue-9'],[]);commit(work,'w');
  const dirty=add('local-e2e',['--detach'],['main']);writeFileSync(join(dirty,'scratch'),'x');
  const scan=async now=>(await findCleanup({checkouts:[checkout],folders:[base],prs:[],exec,now})).offers.map(o=>[o.path.split('/').pop(),o.state,o.keep&&o.keep.replace(/\d+ days/,'N days')]).sort();
- assert.deepEqual(await scan(Date.now()),[['r7-base-check','LANDED',null]],'nothing lost: ticked; fresh work and uncommitted files are left alone');
- assert.deepEqual(await scan(Date.now()+20*864e5),[['issue-9','IDLE','No PR, and its commits are not on origin/main; untouched for N days'],['r7-base-check','LANDED',null]]);
+ assert.deepEqual(await scan(Date.now()),[['issue-9','IDLE','No PR, and its commits are not on origin/main'],['local-e2e','IDLE','Has uncommitted changes'],['r7-base-check','LANDED',null]],'nothing lost: ticked; fresh work and uncommitted files are offered with what would be lost');
+ assert.deepEqual(await scan(Date.now()+20*864e5),[['issue-9','IDLE','No PR, and its commits are not on origin/main; untouched for N days'],['local-e2e','IDLE','Has uncommitted changes'],['r7-base-check','LANDED',null]]);
+});
+
+test('an earlier worktree of an open PR is offered once another worktree holds the PR branch',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-copy-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
+ const add=(name,branch)=>{git(checkout,'worktree','add','-q','-b',branch,join(home,name));return join(home,name);};
+ const old=add('pr-88','repair/88-old'),pushed=commit(old,'r');
+ const current=add('pr-88-2','fix-88');git(current,'reset','-q','--hard',pushed);commit(current,'more');
+ const lone=add('pr-99','repair/99-old');
+ const prs=[{repo:'o/r',number:88,state:'OPEN',headRefName:'fix-88',headRefOid:git(current,'rev-parse','HEAD')},{repo:'o/r',number:99,state:'OPEN',headRefName:'fix-99'}];
+ const scan=await findCleanup({checkouts:[checkout],folders:[base],prs,exec});
+ assert.deepEqual(scan.offers.map(o=>[o.path.split('/').pop(),o.state,o.keep]),[['pr-88','COPY',null]],'its commits are on the PR, so nothing is lost; the PR branch itself and a copy with no sibling stay');
+ assert.ok(lone);
 });
 
 test('a worktree is matched to its PR by branch, head or the PR number in its folder name',()=>{
