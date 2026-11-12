@@ -4901,7 +4901,7 @@ function testingDialog(pr){
  <div class="testing${t.images.length?'':' no-shots'}">
   <div class="testing-text">
    ${t.problem?`<section class="testing-problem"><h3>${t.images.length||t.comment?'The problem':'Why there are no pictures'}</h3><p>${esc(t.problem)}</p></section>`:''}
-   ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}Copy</button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
+   ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}<span>Copy</span></button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
    <p class="hint">Warp Speed posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
   </div>
   ${t.images.length?`<div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>`:''}
@@ -6923,7 +6923,7 @@ const actions={
    onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
  openTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)openModal(testingDialog(pr),{kind:'wide testing-dialog',label:'dialog-title',render:()=>testingDialog(pr)});},
- copyTesting:async t=>{const c=testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await navigator.clipboard.writeText(c);toast('Comment copied.');}catch{toast('Could not copy: select the comment and copy it.');}},
+ copyTesting:async t=>{const c=testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await navigator.clipboard.writeText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
  downloadTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);for(const f of testingCache.get(t.dataset.id)?.data?.images||[]){const a=document.createElement('a');a.href=testingSrc(pr,f,true);a.download=f.name;document.body.append(a);a.click();a.remove();}},
  laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
