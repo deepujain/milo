@@ -692,6 +692,8 @@ const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start th
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 // A write agent running in the repository, or any running agent whose worktree is this path, holds it.
+// A running agent works in this exact folder.
+const runningIn=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path);
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
 // The last disk-cleanup scan; only worktrees it offered can be removed.
 let cleanupScan=null;
@@ -960,7 +962,7 @@ async function diskForget(paths){
 }
 async function diskRefresh(){
  diskBusy=true;
- try{const projects=await diskUsage({workspaces:store.state.settings.workspaces||{},prs:store.state.prs,busy:(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path),exec});
+ try{const projects=await diskUsage({workspaces:store.state.settings.workspaces||{},prs:store.state.prs,busy:(repo,path)=>runningIn(path),exec});
   await writeFile(diskFile(),JSON.stringify({at:new Date().toISOString(),projects}));}
  catch{}finally{diskBusy=false;broadcast();}
 }
@@ -2044,13 +2046,13 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
       const sizes=new Map((((await diskRead())?.projects)||[]).flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
-      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
       return json(res,200,cleanupScan);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='POST'){
       const data=await body(req);
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
-      const offers=cleanupScan.offers.filter(o=>!writeBusy(o.repo,o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
+      const offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
       if(result.removed.length)await diskForget(result.removed.map(r=>r.path));
       return json(res,200,{...result,offers:cleanupScan.offers});

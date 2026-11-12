@@ -55,6 +55,16 @@ test('an earlier worktree of an open PR is offered once another worktree holds t
  assert.ok(lone);
 });
 
+test('while an agent runs in the project, only its folder and ones changed in the last two hours are left alone',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-active-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
+ const add=(name,branch)=>{git(checkout,'worktree','add','-q','-b',branch,join(home,name));return join(home,name);};
+ add('pr-11','fix-11');add('pr-12','fix-12');const working=add('pr-13','fix-13');
+ const prs=[11,12,13].map(n=>({repo:'o/r',number:n,state:'MERGED',headRefName:`fix-${n}`}));
+ const scan=async now=>(await findCleanup({checkouts:[checkout],folders:[base],prs,exec,now,busy:(r,p)=>p===working,active:r=>r==='o/r'})).offers.map(o=>o.number).sort();
+ assert.deepEqual(await scan(Date.now()),[],'just made: the running agent may be using them');
+ assert.deepEqual(await scan(Date.now()+3*3600000),[11,12],'hours later they go; the agent\'s own folder stays');
+});
+
 test('a worktree is matched to its PR by branch, head or the PR number in its folder name',()=>{
  const prs=[{number:12,headRefName:'b',headRefOid:'h'},{number:345,headRefName:'x'}];
  assert.equal(worktreePR({path:'/w/any',branch:'b'},prs).number,12);

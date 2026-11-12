@@ -350,7 +350,7 @@ function projectFolders(){
 }
 /* Disk use as boxes: one per project, sized by what it takes, filled by worktrees of PRs being worked on, older
    worktrees, and its clone. Sizes are measured in the background and kept, so the map shows the last measurement. */
-let diskAsked=false,diskTimer=null,diskScanned=false;
+let diskAsked=0,diskTimer=null,diskScanned=false;
 function askDisk(refresh){
  api(`/api/disk${refresh?'?refresh':''}`).then(r=>{ui.disk=r;renderSoon();clearTimeout(diskTimer);if(r.busy)diskTimer=setTimeout(()=>askDisk(),15000);},e=>{ui.disk={error:e.message};renderSoon();});
 }
@@ -362,7 +362,7 @@ const diskWhen=d=>d.busy?'measuring now':`measured ${relative(d.at)}`;
 /* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
 function diskMap(){
- if(!diskAsked){diskAsked=true;askDisk();}
+ if(Date.now()-diskAsked>120000&&!ui.cleanup?.run){diskAsked=Date.now();askDisk();}
  const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{};
  if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
@@ -7308,7 +7308,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   catch(e){ui.tidy={...t,busy:false,confirming:false};toast(e.message,'error');}
   render();},
  cleanupScan:async(_,{pickNone=false}={})=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
-  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(pickNone?[]:r.offers.filter(o=>!o.keep).map(o=>o.path))};}
+  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(pickNone?[]:r.offers.filter(o=>!o.keep).map(o=>o.path))};diskAsked=Date.now();askDisk();}
   catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}
   render();},
  diskRefresh:()=>{ui.disk={...ui.disk,busy:true};render();askDisk(true);},
