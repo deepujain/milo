@@ -4888,7 +4888,9 @@ function testingLane(pr){
 }
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
 function testingDialog(pr){
- const t=testingCache.get(pr.id)?.data||{images:[],comment:''};
+ const c=testingCache.get(pr.id);
+ if(!c?.data&&!c?.loading){testingCache.set(pr.id,{...c,loading:true});api(`/api/prs/${pr.id}/testing`).then(data=>{testingCache.set(pr.id,{data,at:Date.now()});refreshModal();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));}
+ const t=c?.data||{images:[],comment:''};
  const fig=f=>f?`<figure class="testing-shot"><figcaption><code title="${esc(f.name)}">${esc(f.name)}</code><a class="icon-button" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.name)}"${f.width&&f.height?` style="aspect-ratio:${f.width}/${f.height}"`:''}></a></figure>`:'<span class="testing-gap"></span>';
  // Pictures pair by name, 14127-before-2.png with 14127-after-2.png, so each row shows one scenario before and after.
  const ratio=f=>f?.width&&f?.height?f.height/f.width:.6,rows=[],key=f=>f.name.replace(/-(before|after)(?=[-.])/,'');

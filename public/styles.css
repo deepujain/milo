@@ -2822,11 +2822,12 @@ dialog.testing-dialog .dialog-head,dialog.testing-dialog .dialog-actions{flex:no
 dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px solid var(--line)}
 .testing{flex:0 1 auto;min-height:0;display:flex;gap:24px;align-items:flex-start}
 .testing-text{flex:none;width:clamp(340px,26vw,500px);display:flex;flex-direction:column;gap:14px;min-height:0;max-height:100%;align-self:stretch}
-/* On a screen too short for the whole comment, only the comment box scrolls; Copy still copies all of it. */
-.testing-comment{flex:0 1 auto;min-height:96px;display:flex;flex-direction:column}
+/* The comment gets the room; a long problem scrolls first. On a screen too short for the whole comment, only the
+   comment box scrolls; Copy still copies all of it. */
+.testing-comment{flex:1 1 auto;min-height:240px;display:flex;flex-direction:column}
 .testing.no-shots .testing-text{width:min(640px,calc(100vw - 96px))}
 .testing-text>*{margin:0}
-.testing-problem{border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
+.testing-problem{flex:0 4 auto;min-height:96px;overflow:auto;border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
 .testing-problem h3{margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .testing-problem p{margin:0;font-size:14px;line-height:1.5;white-space:pre-line}
 /* Before and after sit side by side, one row per scenario; the column is the widest that fits the rows in the screen's
@@ -2843,7 +2844,7 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 .testing-shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 .testing-comment header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .testing-comment h3{margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.testing-comment pre{flex:0 1 auto;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.testing-comment pre{flex:1 1 auto;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 
 /* Research board: each run as a group and each issue as one aligned line. */
 .li-line.open .li-note{display:none}
