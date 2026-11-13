@@ -126,8 +126,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/liveEntries\(project,\{all:true\}\)/,'the compact Live journey includes idle open PRs');
   assert.match(app,/Idle for \$\{span\}\. /,'idle captions say how long the PR has been idle');
-  assert.match(app,/<strong>PR Journey<\/strong><\/header>/,'the PR chips already say how many are open and moving');
-  assert.match(app,/tabs\.push\(\['live','activity','PR Journey',shown\.length\|\|''\]\)/,'the PR Journey tab counts the PRs on the journey, like Pull requests');
+  assert.match(app,/<strong>Journey<\/strong><\/header>/,'the PR chips already say how many are open and moving');
+  assert.match(app,/tabs\.push\(\['live','activity','Journey',shown\.length\|\|''\]\)/,'the PR Journey tab counts the PRs on the journey, like Pull requests');
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/caption:failLine\(where,`\$\{what\}\$\{still\}`\)/,'a failing check reads as its station failing');
@@ -417,7 +417,7 @@ test('both PR tables have a Screenshot button that pictures the table without it
 
 test('a PR in motion links its readiness table instead of repeating the verdict from before the run', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/motion\?readinessLink\(pr\):round\?'':readinessChip\(pr\)/);
+  assert.match(app,/cols\?readinessLink\(pr\):readinessChip\(pr\)/);
 });
 
 test('Warp Speed never names the next owner, or asks GitHub readers, as "a maintainer"', async ()=>{
@@ -566,10 +566,15 @@ test('the agent can name an E2E lane that fails outside the PR, only with the Gi
   assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
 });
 
-test('every PR row with a round shows its station and how that station is doing, from the PR journey frame', async ()=>{
+test('open PRs are one sortable table: one status per PR, and who acts next is a column, not a section', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/function roundCells[\s\S]*?\$\{stationCell\(pr\)\}/);
-  assert.match(app,/function stationCell\(pr\)\{\n const f=liveEntries\(projectOf\(pr\),\{all:true\}\)/);
+  const cols=/function prColumns[\s\S]*?\n}\n/.exec(app)[0];
+  assert.match(cols,/^function prColumns\(pr,gid,order\)\{\n const f=liveEntries\(projectOf\(pr\),\{all:true\}\)/,'the station and its status come from the PR journey frame');
+  assert.equal((cols.match(/data-k="Status"/g)||[]).length,1,'one status column');
+  for(const k of ['Round','Station','Duration','Next'])assert.match(cols,new RegExp(`data-k="${k}"`));
+  assert.match(cols,/keys:\{pr:pr\.number,round:[^}]*next:order\}/,'every column can sort');
+  assert.doesNotMatch(app,/class="pr-group/,'no group sections');
+  assert.match(app,/prSort:t=>\{[^\n]*\{key:'',dir:1\}/,'a third click goes back to the default order');
 });
 
 test('a picture of part of the page keeps the page width, so its layout matches what is on screen', async ()=>{

@@ -18,15 +18,15 @@ export const PAGE_SCRIPTS={
  ]},
  workspace:{title:'Warp Speed Workspace',steps:[
   {target:'.ws-header',say:'This is the Workspace. Here you act: pick projects or PRs, choose an action, and Warp Speed starts an agent for it.'},
-  {target:'#main .tabs',say:'The tabs follow an issue\'s path. Issues finds work you can take, Launch researches it and opens a PR, and PR Journey shows PRs in motion.'},
+  {target:'#main .tabs',say:'The tabs follow an issue\'s path. Issues finds work you can take, Launch researches it and opens a PR, and Journey shows PRs in motion.'},
   {target:'#main .tabs',say:'Pull requests lists the open PRs, to tick and repair, close or ask for review. Receipts shows what landed in the last week.'},
   {target:'#main .panel',say:'Each run shows its result here: what the agent did, what passed, and what still blocks it. Details opens the full report.'},
   {target:'.ws-header',say:'Nothing is pushed unless you allow it for that run, and a person still decides what merges.'}
  ]},
  // The Workspace's PR Journey tab. Record first picks the PR it films (journeyRecordPick in app.js); the presses play the
  // orb from Issue, the timeline and the failures while their lines are spoken.
- journey:{title:'Warp Speed PR Journey',steps:[
-  {target:'#journey-live .jl-picker',say:'This is PR Journey. Each chip is one of your PRs and where it stands. This one took the fewest repair rounds, so its whole path fits in one take.'},
+ journey:{title:'Warp Speed Journey',steps:[
+  {target:'#journey-live .jl-picker',say:'This is Journey. Each chip is one of your PRs and where it stands. This one took the fewest repair rounds, so its whole path fits in one take.'},
   {target:'#journey-live .jl-stage',press:'#journey-live .jl-station[data-station="0"]',restore:false,say:'The stations are the path every PR takes. The orb starts at the issue the agent researched, then moves through repair, commit and push.'},
   {target:'#journey-live .jl-stage',say:'CI and Images run together, because one push starts both. Each station the orb passes says what happened there.'},
   {target:'#journey-live .jl-stage',say:'The PR Advisor reviews once CI is done. Leaving draft starts CodeRabbit, and the E2E tests run beside it. A red station is where a check failed, and the orb goes back to repair for another round.'},
@@ -35,7 +35,7 @@ export const PAGE_SCRIPTS={
   {target:'#journey-live .jl-tl',say:'The totals at the top say where the time went, and stretches where nothing ran are marked idle.'},
   {target:'#journey-live .fr',press:'#journey-live [data-do="frPlay"]',restore:false,say:'Failures by repair round lists what failed after each push: a new problem, one the last fix caused, or one that came back.'},
   {target:'#journey-live .fr',say:'Read in order, it shows whether the repairs converge. Fewer failures each round means the agent is getting there.'},
-  {target:'#journey-live .jl-picker',say:'So PR Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
+  {target:'#journey-live .jl-picker',say:'So Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
  ]},
  prs:{title:'Warp Speed Pull requests',steps:[
   {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
@@ -100,7 +100,7 @@ const OVERVIEW=[
  ['projects',{target:'.hero',say:'Projects is home. Every repository you contribute to is a card: its open PRs, how many merged, and how many need you.'}],
  [null,{target:'.hero-gems',say:'Across all of them: the PRs merged, the PRs open, the PRs that need you, and the agents running now.'}],
  ['workspace',{target:'.ws-header',say:'Workspace is where you act. Pick projects or PRs, choose an action like Repair, and Warp Speed starts an agent.'}],
- [null,{target:'#main .tabs',say:'Its tabs follow the work: find an issue, launch a PR, watch it in PR Journey, and see what landed in Receipts.'}],
+ [null,{target:'#main .tabs',say:'Its tabs follow the work: find an issue, launch a PR, watch it in Journey, and see what landed in Receipts.'}],
  ['prs',{heading:'Pull requests',say:'Pull requests lists every PR you have authored, with its checks, what blocks it, and whose move it is.'}],
  [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
