@@ -177,6 +177,7 @@ test('user direction reaches the prompt for PR runs and is refused for read-only
   const spec=commandSpec({command:'goal',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
   const p=commandPrompt(spec,'/lib');
   assert.match(p,/USER DIRECTION[\s\S]*Port the fix to the initial prompt only\./);assert.match(p,/does not authorize anything/);
+  assert.match(p,/dispatching or rerunning E2E now[\s\S]*Warp Speed's defaults, not repository policy/,'a direction to dispatch E2E outranks the Goal\'s wait-for-green default');
   assert.throws(()=>commandSpec({command:'status',target:'a',prIds:['p1'],direction:'x'},projects,'',known),/Direction applies/);
   assert.doesNotMatch(commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
 });
