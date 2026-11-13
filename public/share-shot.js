@@ -39,10 +39,12 @@ function keepScroll(body,marked){
 }
 
 export async function pageSVG({hide='[data-shot-hide]',clip}={}){
+  // Measured before any wait: a live page can replace the element while fonts and styles load.
+  const box=clip?.getBoundingClientRect(),at=box&&{left:box.left+scrollX,top:box.top+scrollY,width:box.width,height:box.height};
   await document.fonts?.ready;
   const marked=[...(clip?[clip,...clip.querySelectorAll('*')]:[])].filter(el=>el.scrollLeft||el.scrollTop);
   marked.forEach((el,i)=>{el.dataset.shotScroll=i;el.querySelectorAll('*').forEach(c=>{const s=getComputedStyle(c);if(s.position==='sticky')c.dataset.shotSticky=`${s.left!=='auto'?'x':''}${s.top!=='auto'?'y':''}`;});});
-  try{return await draw({hide,clip,marked});}
+  try{return await draw({hide,clip:at,marked});}
   finally{document.querySelectorAll('[data-shot-scroll],[data-shot-sticky]').forEach(el=>{delete el.dataset.shotScroll;delete el.dataset.shotSticky;});}
 }
 
@@ -64,17 +66,18 @@ async function draw({hide,clip,marked}){
   const style=document.createElement('style');style.textContent=css;
   root.append(style,body);root.style.cssText=`width:${width}px;height:${height}px;overflow:hidden`;
   const xhtml=new XMLSerializer().serializeToString(root).replace(/^<div (?![^>]*\bxmlns=)/,`<div xmlns="${XHTML}" `);
-  const box=clip?.getBoundingClientRect(),x=box?Math.round(box.left+scrollX):0,y=box?Math.round(box.top+scrollY):0,w=box?Math.ceil(box.width):width,h=box?Math.ceil(box.height):height;
-  return {width:w,height:h,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="${-x}" y="${-y}" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`};
+  // The picture keeps the page's width, so its media queries match the page; the element is cut out when it is drawn.
+  const crop=clip?{x:Math.round(clip.left),y:Math.round(clip.top),width:Math.ceil(clip.width),height:Math.ceil(clip.height)}:{x:0,y:0,width,height};
+  return {width,height,crop,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`};
 }
 
 // clip: an element on the page; the picture is just that element, as it looks now.
 export async function capturePage({scale=2,hide,clip}={}){
-  const {width,height,svg}=await pageSVG({hide,clip});
+  const {width,height,crop,svg}=await pageSVG({hide,clip});
   const img=new Image();img.decoding='sync';
   await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(new Error('The page picture could not be drawn.'));img.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;});
-  const canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+  const canvas=document.createElement('canvas');canvas.width=Math.round(crop.width*scale);canvas.height=Math.round(crop.height*scale);
   const ctx=canvas.getContext('2d');ctx.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.scale(scale,scale);ctx.drawImage(img,0,0,width,height);
+  ctx.scale(scale,scale);ctx.drawImage(img,crop.x,crop.y,crop.width,crop.height,0,0,crop.width,crop.height);
   return new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(new Error('The page picture could not be saved.')),'image/png'));
 }

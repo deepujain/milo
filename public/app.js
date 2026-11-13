@@ -6094,8 +6094,16 @@ function roundCells(pr){
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const next=deps?`Next round when ${deps} lands`:STOP_OWNER[end?.owner]?esc(STOP_OWNER[end.owner]):why?esc(clipText(why,70)):'';
  return `<div class="pr-signals"><small class="round-cap">Round status</small>${chip}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
+  ${stationCell(pr)}
   <div class="pr-next ${live?'running':''}"><small>${live?'Time in round':'Round took'}</small><span>${esc(duration(last.a,live?null:run.finishedAt||run.updatedAt))}</span></div>
   <div class="pr-progress round-links"><button type="button" class="link-button" data-do="followLive" data-id="${esc(pr.id)}">${icon('activity')}PR journey</button>${readinessLink(pr)}</div>`;
+}
+// Where the PR's journey stands now and how that station is doing, read from the same frame as the PR journey.
+function stationCell(pr){
+ const f=liveEntries(projectOf(pr),{all:true}).find(e=>e.pr.id===pr.id)?.frame,at=f&&JOURNEY_STATIONS[f.station];
+ if(!at)return '<div class="pr-station"><small class="round-cap">Station</small><span class="mc-none">–</span></div>';
+ const said=stationStatus(f),status=said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
+ return `<div class="pr-station"><small class="round-cap">Station</small><span class="mc-station">${icon(at[0])}<span>${esc(at[1])}</span></span>${status?badge(status[0].toUpperCase()+status.slice(1),MOTION_TONE[f.tone]||'muted'):''}</div>`;
 }
 // In motion as columns: the round's number, status and duration, then the journey's station and what it is doing.
 const MOTION_TONE={ruby:'red',emerald:'green',amethyst:'purple',topaz:'amber',sapphire:'blue'};

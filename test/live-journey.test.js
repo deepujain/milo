@@ -565,3 +565,16 @@ test('the agent can name an E2E lane that fails outside the PR, only with the Gi
   const out='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
   assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
 });
+
+test('every PR row with a round shows its station and how that station is doing, from the PR journey frame', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/function roundCells[\s\S]*?\$\{stationCell\(pr\)\}/);
+  assert.match(app,/function stationCell\(pr\)\{\n const f=liveEntries\(projectOf\(pr\),\{all:true\}\)/);
+});
+
+test('a picture of part of the page keeps the page width, so its layout matches what is on screen', async ()=>{
+  const shot=await readFile(new URL('../public/share-shot.js',import.meta.url),'utf8');
+  assert.match(shot,/const box=clip\?\.getBoundingClientRect\(\)[^\n]*\n  await document\.fonts/,'measured before any wait, while the element is still on the page');
+  assert.match(shot,/<foreignObject x="0" y="0" width="\$\{width\}"/);
+  assert.match(shot,/drawImage\(img,crop\.x,crop\.y,crop\.width,crop\.height,0,0,crop\.width,crop\.height\)/);
+});
