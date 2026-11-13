@@ -32,6 +32,7 @@ import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
+import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -1122,6 +1123,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
    if(run.userCommitMessage)prompt+=commitMessageBrief(run,spec.publish);
+   if(!spec.readOnly&&!scratch)prompt+=SCRATCH_PROMPT;
    if(data.continuationMessage)prompt+='\nWARPSPEED CONTINUATION: '+data.continuationMessage;
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
@@ -1135,7 +1137,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    // Applying Self-improve fixes commits in Warp Speed's own checkout, so its git metadata must be writable too.
    if(spec.selfApply)for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',root,'rev-parse','--path-format=absolute',flag],{timeout:10000})).stdout.trim());}catch{}
    for(const d of dirs){
-    try{gitDirs.push((await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim());}catch{}
+    try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim();gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
     /* A worktree listed as its own writable root gets its git metadata made read-only by Codex, so one already inside a
        writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
