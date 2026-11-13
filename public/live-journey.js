@@ -122,6 +122,9 @@ export function parsePrNext(output,numbers=[]){
     // What the repair proved, as a review reports it: the regression test on the base, then on the head.
     const proof=(Array.isArray(item.proof)?item.proof:[]).filter(p=>PROOF_STEPS.includes(p?.step)&&PROOF_STATES.includes(p?.state)).slice(0,6).map(p=>({step:p.step,state:p.state,detail:clip(p.detail,240)}));
     if(proof.length)e.proof=proof;
+    // An E2E lane the agent showed fails outside this PR, with the GitHub run that shows it.
+    const exceptions=(Array.isArray(item.exceptions)?item.exceptions:[]).filter(x=>x?.job&&/^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+/.test(String(x.url||''))).slice(0,5).map(x=>({job:clip(x.job,120),url:String(x.url).slice(0,300),reason:clip(x.reason,240)}));
+    if(exceptions.length)e.exceptions=exceptions;
     if(e.outcome||e.next)out[n]=e;
   }
   return Object.keys(out).length?out:null;

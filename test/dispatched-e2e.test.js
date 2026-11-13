@@ -312,3 +312,15 @@ test('a dispatch rejected in setup is replaced by a later run on the head that g
  assert.equal(members[0].url,'u2');assert.deepEqual(members[0].history.map(h=>h.url),['u1']);
  assert.equal(dispatchMembers({number:7,headRefOid:H,evidence:{head:H,dispatched:[rejected]}}).length,1,'with no later run it still counts');
 });
+
+test('a failed E2E lane the agent showed fails outside the PR is excepted only once a later E2E on the head passed',()=>{
+  const w=(id,label,conclusion,startedAt)=>({id,label,name:`E2E PR #1 (${id})`,status:'completed',conclusion,startedAt,updatedAt:startedAt,url:`https://github.com/o/r/actions/runs/${id}`,jobs:conclusion==='failure'?{failedNames:[label]}:{},phases:conclusion==='failure'?['runtime']:[]});
+  const jetson=w(1,'jetson-nvmap-gpu','failure','2026-11-11T21:36:38Z'),shared=w(2,'Shared E2E','success','2026-11-13T16:33:49Z');
+  const exc={head:H,list:[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/9',reason:'the Jetson service could not be reached'}]};
+  const pr=d=>({headRefOid:H,evidence:{head:H,dispatched:d},e2eExceptions:exc});
+  const state=d=>Object.fromEntries(dispatchMembers(pr(d)).map(m=>[m.name,m.state]));
+  assert.deepEqual(state([shared,jetson]),{'Shared E2E':'passed','jetson-nvmap-gpu':'excepted'});
+  assert.equal(state([jetson])['jetson-nvmap-gpu'],'failed','with no later passing E2E there is nothing that qualified the head');
+  assert.equal(state([{...shared,startedAt:'2026-11-10T00:00:00Z'},jetson])['jetson-nvmap-gpu'],'failed','a pass from before the failure does not answer it');
+  assert.equal(dispatchMembers({...pr([shared,jetson]),e2eExceptions:{...exc,head:'b'.repeat(40)}}).find(m=>m.name==='jetson-nvmap-gpu').state,'failed','an exception shown on another head does not carry over');
+});

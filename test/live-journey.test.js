@@ -559,3 +559,9 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
   assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Warp Speed creates the box before the agent starts');
 });
+
+test('the agent can name an E2E lane that fails outside the PR, only with the GitHub run that shows it', async ()=>{
+  const {parsePrNext}=await import('../public/live-journey.js');
+  const out='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
+  assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
+});

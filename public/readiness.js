@@ -252,7 +252,14 @@ export function dispatchMembers(pr){
  for(const m of all){const s=successor(m);if(s)seen.get(s.name)?.history.push(past(m));}
  // Earlier-head results are the last batch dispatched before this head; older selections were replaced by it.
  const lastOld=Math.max(0,...all.filter(m=>m.earlier).map(m=>Date.parse(m.startedAt)||0));
- return [...seen.values()].filter(m=>!m.earlier||(Date.parse(m.startedAt)||0)>=lastOld-864e5).map(m=>m.earlier?{...m,ranState:m.state,state:'stale',note:`Not rerun on this head. Its last run, on an earlier head, ${m.state==='passed'?'passed':m.state==='failed'?'failed':`was ${m.state}`}: ${m.note}`}:m);
+ const lanes=[...seen.values()].filter(m=>!m.earlier||(Date.parse(m.startedAt)||0)>=lastOld-864e5).map(m=>m.earlier?{...m,ranState:m.state,state:'stale',note:`Not rerun on this head. Its last run, on an earlier head, ${m.state==='passed'?'passed':m.state==='failed'?'failed':`was ${m.state}`}: ${m.note}`}:m);
+ // A failed lane the agent showed fails outside this PR is excepted only once a later E2E on this head passed.
+ const exc=pr.e2eExceptions?.head===pr.headRefOid?pr.e2eExceptions.list||[]:[];
+ return lanes.map(m=>{
+  const x=m.state==='failed'&&exc.find(e=>e.job===m.name);
+  if(!x||!lanes.some(o=>o!==m&&!o.earlier&&o.state==='passed'&&at(o)>at(m)))return m;
+  return {...m,ranState:m.state,state:'excepted',note:`Fails outside this PR: ${x.reason||'see the run'} (${x.url}). A later E2E on this head passed. ${m.note}`.trim()};
+ });
 }
 /* The newest E2E dispatched for this head failed in setup, before any test, on selectors it was given: the planner
    rejected the inputs, so no PR code ran. A rerun repeats those inputs; only a new dispatch with inputs it accepts tests
@@ -308,9 +315,9 @@ export function dispatchRow(pr,facts={}){
  if(pr.evidence.dispatchError)return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'unknown',draft:'advisory',after:'unknown',state:'needs-assessment',reason:'Workflow runs dispatched for this PR could not be read.'};
  const members=dispatchMembers(pr);
  if(!members.length)return facts.dispatchElsewhere?{id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Other PRs in this repository run dispatched E2E.',draft:'advisory',after:'qualification',state:'pending',reason:'No dispatched E2E run has started for this head yet. Other PRs here run it, so runtime qualification is unverified.'}:null;
- const of=s=>members.filter(m=>s.includes(m.state)),failed=of(['failed','blocked']),busy=of(['running','pending']),ok=of(['passed']),old=of(['stale']);
+ const of=s=>members.filter(m=>s.includes(m.state)),failed=of(['failed','blocked']),busy=of(['running','pending']),ok=of(['passed']),old=of(['stale']),waived=of(['excepted']);
  const state=failed.length?'failed':busy.length?'running':old.length?'pending':rollUp(members),names=l=>l.map(m=>m.name).join('; ');
- const parts=[failed.length&&`${failed.length} failed (${names(failed)})`,busy.length&&`${busy.length} not finished (${names(busy)})`,old.length&&`${old.length} not rerun on this head (${names(old)})`,ok.length&&`${ok.length} passed`].filter(Boolean);
+ const parts=[failed.length&&`${failed.length} failed (${names(failed)})`,busy.length&&`${busy.length} not finished (${names(busy)})`,old.length&&`${old.length} not rerun on this head (${names(old)})`,ok.length&&`${ok.length} passed`,waived.length&&`${waived.length} failing outside this PR (${names(waived)})`].filter(Boolean);
  return {id:'dispatch',name:'Dispatched E2E',kind:'dispatch',applicability:'qualification',applicabilityReason:'Runs dispatched for this PR after its head was pushed. They are not in the PR checks list.',
   draft:'advisory',after:'qualification',state,owner:failed.length?(failed.every(m=>m.setup)?'Maintainer':'You'):old.length?'Maintainer':null,members,tally:{passed:ok.length,failed:failed.length,total:members.length},
   reason:`${members.length===1?'One selected E2E':`${members.length} selected E2E`}: ${parts.join(', ')}.`,url:'',at:members.map(m=>m.at).sort().at(-1)||''};

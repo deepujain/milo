@@ -217,7 +217,9 @@ function applyLiveStatus(items){
 const SIDE_RUNS=new Set(['testing']);
 function recordAgentNext(run,pr){
   if(SIDE_RUNS.has(run.intent))return;
-  const next=runNext(run,pr);
+  const next=runNext(run,pr),exceptions=run.prNext?.[pr.number]?.exceptions;
+  // An E2E exception holds for the head it was shown on, past later GitHub changes that expire the agent's step.
+  if(exceptions?.length)pr.e2eExceptions={head:pr.headRefOid,runId:run.id,list:exceptions};
   if(!next){delete pr.agentNext;return;}
   pr.agentNext={...next,runId:run.id,at:run.finishedAt||new Date().toISOString(),head:pr.headRefOid,key:agentStateKey(pr)};
 }
