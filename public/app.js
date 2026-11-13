@@ -5468,7 +5468,8 @@ const prWork=r=>!sideRun(r)&&!['self-improve','self-apply'].includes(r.intent);
 const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Warp Speed took the PR out of draft/;
 function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
  const pushed=laps.some(l=>{const t=Date.parse(l.at);return t>=a&&t<b;});
- return !pushed&&!ps.some(p=>p.stage==='repair');}
+ // Warp Speed's own push note counts too: GitHub's push history is read only for the last hours.
+ return !pushed&&!ps.some(p=>p.stage==='repair'||/^Warp Speed pushed [0-9a-f]{7,40} to /.test(String(p.text||'')));}
 // Hooks that are running now, not ones a message recalls from an earlier push.
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
@@ -5485,16 +5486,18 @@ function tlHooks(run,a,b,pushTimes){
  const fail=ps.find(p=>Date.parse(p.at)>h&&HOOKS_FAIL.test(String(p.text||'')));
  return fail?{a:h,b:Date.parse(fail.at),why:String(fail.text).replace(/\s+/g,' ').trim().split(/(?<=\.)\s+/).slice(0,2).join(' ').slice(0,260)}:{a:h,b};
 }
+// A run that has ended, interrupted ones included, owns no push after its last activity.
+const runEnd=r=>r.status==='running'?Infinity:Date.parse(r.finishedAt||r.lastActivityAt||r.updatedAt)||Infinity;
 function prStarts(pr,run){
  const laps=pr.issue?[]:lapsCache.get(pr.id)?.data?.laps||[];
  const base=(pr.issue?[run]:state.runs.filter(r=>r.kind==='command'&&prWork(r)&&r.startedAt&&(r.agentStartedAt||r.status==='running')&&runCoversPR(r,pr))).flatMap(r=>{
   const marks=(r.progress||[]).map(p=>[Date.parse(p.at),/^Round (\d+) of (\d+): (?:resumed|started)/.exec(String(p.text||''))]).filter(([t,m])=>m&&Number.isFinite(t)).sort((p,q)=>p[0]-q[0]);
   const turns=[[Date.parse(r.startedAt),1,marks[0]?.[1][2]],...marks.map(([t,m])=>[t,+m[1],m[2]])].filter(([t],i,a)=>Number.isFinite(t)&&(!i||a[i][1]!==a[i-1][1])),at=turns.map(([t])=>t);
-  const kept=turns.map(([a],i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??Infinity,laps));
+  const until=runEnd(r),kept=turns.map(([a],i)=>pr.issue||i===0||!noCodeTurn(r,a,at[i+1]??until,laps));
   return turns.filter((t,i)=>kept[i]).map(([a,goal,of],i)=>({a,run:r,n:i+1,goal,of:+of||undefined}));}).sort((p,q)=>p.a-q.a);
  /* A run keeps its own row, but one that begins by watching checks it did not cause carries on the round before it: it
     takes no round number until it repairs or pushes. */
- if(!pr.issue)base.forEach((s,i)=>{if(i&&s.n===1&&noCodeTurn(s.run,s.a,base.find((x,j)=>j>i&&x.run===s.run)?.a??Infinity,laps))s.cont=true;});
+ if(!pr.issue)base.forEach((s,i)=>{if(i&&s.n===1&&noCodeTurn(s.run,s.a,base.find((x,j)=>j>i&&x.run===s.run)?.a??runEnd(s.run),laps))s.cont=true;});
  return pr.issue?base:[...base,...pushRounds(pr,base)].sort((p,q)=>p.a-q.a);
 }
 // How many repair rounds the PR has had: a run carrying on the round before it is not one.
@@ -6110,7 +6113,7 @@ function prColumns(pr,gid,order){
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
  return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:f?f.station:-1,status:status||'',time:took,next:order},html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${no}</div>
-  <div class="mc mc-station" data-k="Station">${at?`${icon(at[0])}<span>${esc(at[1])}</span>`:none}</div>
+  <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
   <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
   <div class="mc mc-next" data-k="Next"><span title="${esc(nx.detail||'')}">${esc(PR_NEXT_COL[gid]||'–')}</span>${nextActs(pr,nx)}</div>
@@ -7213,6 +7216,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  tlByRound:t=>{tlByRound=t.dataset.value==='rounds';if(!tlByRound&&tlGame){tlGame=false;try{localStorage.setItem('warpspeed.cat.game','');}catch{}markGame();}try{localStorage.setItem('warpspeed.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
  tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){rgScroll.delete(id);tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
+ // The journey mounts after the tab renders, so the replay from the first station starts once its stage is there.
+ followJourney:t=>{actions.followLive(t);const play=n=>document.querySelector('#journey-live .jl-stage.mode-live')?journeyApply(true,{from:0}):n&&setTimeout(()=>play(n-1),100);setTimeout(()=>play(20),0);},
  dismissIssueDock:t=>{issueDockDismissed.add(t.dataset.id);render();},
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  launchGood:t=>{const p=project();if(!p)return;const want=t?.dataset?.urls||'',good=launchPick(goodToLaunch(p).good,want);if(!good.length)return;

@@ -174,11 +174,12 @@ test('a round is a repair attempt: a turn that only dispatched E2E or read check
   assert.equal(noCode(working,10,Infinity),true,'a turn still working opens no round until it repairs, so a number never appears and then goes');
   assert.equal(noCode(working,10,Infinity,[{at:new Date(15).toISOString()}]),false,'a turn that pushed is a round');
   assert.equal(noCode(working,10,Infinity,[{at:new Date(5).toISOString()}]),true,'a push before the turn is not its own');
-  assert.match(app, /const kept=turns\.map\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?Infinity,laps\)\)/);
+  assert.equal(noCode({status:'completed',progress:[p(10,'review','Round 5 of 12: resumed'),p(20,'delivery','Warp Speed pushed 6f05875 to fix/x with every hook passing.')]},10,Infinity),false,'Warp Speed\'s own push note is a push, older than GitHub\'s push history window');
+  assert.match(app, /const until=runEnd\(r\),kept=turns\.map\(\(\[a\],i\)=>pr\.issue\|\|i===0\|\|!noCodeTurn\(r,a,at\[i\+1\]\?\?until,laps\)\)/);
 });
 test('a run that starts by watching checks it did not cause carries on the round before it, with no number of its own', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /if\(!pr\.issue\)base\.forEach\(\(s,i\)=>\{if\(i&&s\.n===1&&noCodeTurn\(s\.run,s\.a,base\.find\(\(x,j\)=>j>i&&x\.run===s\.run\)\?\.a\?\?Infinity,laps\)\)s\.cont=true;\}\);/);
+  assert.match(app, /if\(!pr\.issue\)base\.forEach\(\(s,i\)=>\{if\(i&&s\.n===1&&noCodeTurn\(s\.run,s\.a,base\.find\(\(x,j\)=>j>i&&x\.run===s\.run\)\?\.a\?\?runEnd\(s\.run\),laps\)\)s\.cont=true;\}\);/);
   const roundCount=new Function(`${/const roundCount=[^\n]*\n/.exec(app)[0]}return roundCount;`)();
   assert.equal(roundCount([{a:1},{a:2,cont:true},{a:3}]),2);
   assert.match(app, /no:Math\.max\(1,roundCount\(starts\.slice\(0,i\+1\)\)\)/,'a continued row keeps the number of the round it carries on');

@@ -463,6 +463,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .mc-no .round-chip{display:inline-flex;align-items:center;gap:7px}.mc-no b{font-weight:700;color:var(--ink)}
 .mc-time{font-variant-numeric:tabular-nums;font-weight:600}.mc-time.running{color:var(--amethyst-ink)}
 .mc-station{display:flex;align-items:center;gap:6px;font-weight:600}.mc-station .icon{width:14px;height:14px;color:var(--muted);flex:none}
+.station-link{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;color:inherit;text-align:left}.station-link:hover span{color:var(--amethyst-ink);text-decoration:underline}
 .mc-status .badge{white-space:normal;border-radius:12px;max-width:100%}
 .mc-none{color:var(--muted)}
 .motion-head{display:grid;column-gap:14px;align-items:end;padding:8px 16px 6px;border-bottom:1px solid var(--line)}

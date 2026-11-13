@@ -589,3 +589,16 @@ test('an excepted E2E lane and a gate only waiting to start do not read as faile
   assert.match(app,/const GATE_STATE=\{[^}]*excepted:'warn'\}/,'an excepted lane is not a running one, so its old failed jobs cannot turn it red');
   assert.match(app,/running=hosted\.filter\(i=>!failed\.includes\(i\)&&f\.islands\?\.\[i\]\?\.some\(c=>!c\.stale&&!c\.waiting&&c\.state==='run'\)\)/);
 });
+
+test('a station opens the Journey on that PR and replays it from the first station', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/class="link-button station-link" data-do="followJourney" data-id="\$\{esc\(pr\.id\)\}"/);
+  assert.match(app,/followJourney:t=>\{actions\.followLive\(t\);[^\n]*journeyApply\(true,\{from:0\}\)/);
+});
+
+test('the round count does not change when the push history loads: an ended run owns no later push', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const runEnd=r=>r\.status==='running'\?Infinity:Date\.parse\(r\.finishedAt\|\|r\.lastActivityAt\|\|r\.updatedAt\)\|\|Infinity;/);
+  assert.match(app,/noCodeTurn\(r,a,at\[i\+1\]\?\?until,laps\)/);
+  assert.match(app,/\?\.a\?\?runEnd\(s\.run\),laps\)\)s\.cont=true/);
+});
