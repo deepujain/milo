@@ -1357,7 +1357,7 @@ function workspaceRow(pr,{motion=false}={}){
   <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state==='OPEN'&&(!round||motion)?readinessChip(pr):''}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state!=='OPEN'?'':motion?readinessLink(pr):round?'':readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Stalled</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
    ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
@@ -3236,7 +3236,7 @@ function handoffComment(pr,x,{focus=''}={}){
 // results. Returns the reason, or null.
 const PUSHING=['repair','goal','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
- if(pr.state!=='OPEN')return null;
+ if(pr.state!=='OPEN'||isBusy([pr.repo],[pr.id]))return null;
  // Ready for human review on its latest commit, it waits on reviewers, and runs that push nothing are expected.
  if(pr.readiness?.state==='handoff'&&pr.readiness.head===pr.headRefOid)return null;
  const still=noProgressRuns(pr);

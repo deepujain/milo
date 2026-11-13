@@ -394,15 +394,23 @@ test('Approval opens with a check that every station is green before a person is
   assert.match(app,/pass:'safe to ask'\}\[st\]/);
 });
 
-test('a PR ready for human review on its latest commit is waiting on reviewers, not stalled', async ()=>{
+test('a PR ready for human review on its latest commit, or with a run on it now, is not stalled', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const src=/const PUSHING=[^\n]*\nfunction prStall[\s\S]*?\n}\n/.exec(app)[0];
   const runs=Array.from({length:5},(_,i)=>({id:`r${i}`,prIds:['p'],action:'goal',status:'completed'}));
-  const prStall=new Function('state','noProgressRuns',src+'return prStall;')({runs},()=>4);
+  let busy=false;
+  const prStall=new Function('state','noProgressRuns','isBusy',src+'return prStall;')({runs},()=>4,()=>busy);
   const pr={id:'p',state:'OPEN',headRefOid:'a4e9e83',updatedAt:new Date().toISOString()};
   assert.match(prStall(pr),/No progress across the last 4/,'runs that change nothing still stall a PR that is not ready');
   assert.equal(prStall({...pr,readiness:{state:'handoff',head:'a4e9e83'}}),null);
   assert.match(prStall({...pr,readiness:{state:'handoff',head:'0ld0ld0'}}),/No progress/,'readiness judged on an older commit does not count');
+  busy=true;
+  assert.equal(prStall(pr),null,'a PR an agent is working on now is in motion, not stalled');
+});
+
+test('a PR in motion links its readiness table instead of repeating the verdict from before the run', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/motion\?readinessLink\(pr\):round\?'':readinessChip\(pr\)/);
 });
 
 test('Warp Speed never names the next owner, or asks GitHub readers, as "a maintainer"', async ()=>{
