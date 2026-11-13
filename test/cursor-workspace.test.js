@@ -17,7 +17,8 @@ test('a testing run can write its pictures and notes in the PR archive folder',(
  assert.ok(notes.startsWith(ws+'/')&&`${home}/checkout`.startsWith(ws+'/'),ws);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/outs=tDir\?\[tDir\]:\[\]/);
- assert.match(server,/if\(tDir\)await mkdir\(tDir,\{recursive:true\}\)/);
+ assert.match(server,/if\(tDir\)\{await rm\(tDir,\{recursive:true,force:true\}\);await mkdir\(tDir,\{recursive:true\}\);\}/);
+ assert.match(server,/if\(tDir\)await settleTesting\(tDir,testingDir\(/,'the run hands its folder over only when it ends');
  assert.ok(server.split('[...dirs,...saved,...homes,...outs]').length-1>=6,'every agent turn lists the testing folder as writable');
  assert.doesNotMatch(server,/\[\.\.\.dirs,\.\.\.saved,\.\.\.homes\]/);
 });

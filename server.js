@@ -44,7 +44,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {readTesting,testingDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {readTesting,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -1039,7 +1039,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  addProgress(run,waited?'checks':'prepare',waited?'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
- (async()=>{let timer;try{
+  (async()=>{let timer,tPr=null,tDir='';try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
     if(batchId)for(const p of spec.scope){const synced=await syncProject(p);if(synced.error)throw new Error(synced.error);}
     const targets=store.state.prs.filter(p=>spec.prs.length?spec.prs.some(q=>q.url===p.url):spec.scope.some(q=>inProject(p,q))&&p.state==='OPEN');
@@ -1065,8 +1065,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    }
    const homes=dirs.length?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
    for(const h of homes)await mkdir(h,{recursive:true});
-   const tDir=spec.testing?(p=>p?testingDir(dataDir,p,store.state.projects):'')(store.state.prs.find(p=>p.url===spec.prs[0]?.url)):'',outs=tDir?[tDir]:[];
-   if(tDir)await mkdir(tDir,{recursive:true});
+   tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(dataDir,tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
+   if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
@@ -1262,7 +1262,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)await settleTesting(tDir,testingDir(dataDir,tPr,store.state.projects)).catch(()=>{});run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to

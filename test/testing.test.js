@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pngSize,readTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+import {pngSize,readTesting,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+
+test('a testing run without pictures keeps the pictures an earlier run saved, and one with pictures replaces them', async()=>{
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-settle-')),dir=join(root,'testing'),next=join(root,'testing-next');
+ await mkdir(dir);await writeFile(join(dir,'1-before.png'),'x');await writeFile(join(dir,'comment.md'),'old');
+ await mkdir(next);await writeFile(join(next,'problem.md'),'blocked');
+ assert.equal(await settleTesting(next,dir),false);
+ assert.deepEqual((await readdir(dir)).sort(),['1-before.png','comment.md']);
+ assert.deepEqual(await readdir(root),['testing']);
+ await mkdir(next);await writeFile(join(next,'1-after.png'),'y');
+ assert.equal(await settleTesting(next,dir),true);
+ assert.deepEqual(await readdir(dir),['1-after.png']);
+ await mkdir(next);await writeFile(join(next,'problem.md'),'blocked');
+ const empty=join(root,'none');
+ assert.equal(await settleTesting(next,empty),true);
+ assert.deepEqual(await readdir(empty),['problem.md']);
+});
 
 test('testing evidence lists before before after, keeps the problem and the comment, and ignores other files', async()=>{
  const dir=await mkdtemp(join(tmpdir(),'warpspeed-testing-'));
