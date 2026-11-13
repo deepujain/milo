@@ -408,6 +408,13 @@ test('a PR ready for human review on its latest commit, or with a run on it now,
   assert.equal(prStall(pr),null,'a PR an agent is working on now is in motion, not stalled');
 });
 
+test('both PR tables have a Screenshot button that pictures the table without itself', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const SHOT_BUTTON=`<button[^`]*data-do="tableShot" data-shot-hide[^`]*Screenshot<\/button>`/);
+  assert.equal(app.match(/\$\{SHOT_BUTTON\}|\?SHOT_BUTTON:/g)?.length,2,'the project PR table and the all-projects PR table');
+  assert.match(app,/tableShot:t=>\{const table=t\.closest\('\.list-toolbar'\)\?\.parentElement;if\(table\)shoot\(/);
+});
+
 test('a PR in motion links its readiness table instead of repeating the verdict from before the run', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/motion\?readinessLink\(pr\):round\?'':readinessChip\(pr\)/);

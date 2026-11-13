@@ -1322,6 +1322,7 @@ function prWorkspace(p){
    ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['waiting','Waiting on others',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair or explain them</span>`:''}
+   ${rows.length?SHOT_BUTTON:''}
    ${ui.prFilter==='closed'?`<button class="button ghost small" data-do="loadHistory" ${ui.historyLoading?'disabled':''}>${icon('refresh',ui.historyLoading?'spin':'')}${ui.historyLoading?'Loading…':'Reload closed'}</button>`:''}
   </div>
   ${ui.historyError?`<p class="error-text pad">${esc(ui.historyError)}</p>`:''}
@@ -1366,6 +1367,7 @@ function workspaceRow(pr,{motion=false}={}){
   <button class="icon-button" data-do="prDetail" data-id="${esc(pr.id)}" aria-label="Details for PR #${pr.number}" title="Checks, reviews and history">${icon('right')}</button>
  </div>${pr.state==='OPEN'&&ui.readyOpen.has(pr.id)?`<div class="pr-ready-inline" role="listitem">${readinessPanel(pr,readinessCache.get(pr.id))}${prHarness(pr)}</div>`:''}`;
 }
+const SHOT_BUTTON=`<button type="button" class="button ghost small" data-do="tableShot" data-shot-hide title="Copy a picture of this table">${icon('camera')}Screenshot</button>`;
 function readinessChip(pr){
  const open=ui.readyOpen.has(pr.id),r=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
  const asked=r?.state==='handoff'?requestedReviewers(pr):[];
@@ -3016,7 +3018,7 @@ function bulkBar(shown){
    <span class="toolbar-spacer"></span>
    <button class="button ghost small" data-do="bulkClear">Clear</button>
    <button class="button primary small" data-do="bulkStart">${icon('zap')}Start</button>`
-  :`<span class="hint select-hint">${icon('check')}Tick PRs to repair, close or ask for review across projects. Each gets the step it needs.</span>`}
+  :`<span class="hint select-hint">${icon('check')}Tick PRs to repair, close or ask for review across projects. Each gets the step it needs.</span><span class="toolbar-spacer"></span>${SHOT_BUTTON}`}
  </div>`;
 }
 function quietChosen(){return ui.bulkPRs.map(id=>state.prs.find(p=>p.id===id)).filter(pr=>pr&&unanswered(pr)&&!pr.watch&&!prNext(pr).running&&!queuedItem(pr.id));}
@@ -6762,6 +6764,15 @@ modal.addEventListener('close',()=>{modalRender=null;});
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
 
 let toastTimer,sharing=false;
+// The clipboard gets the picture while the click still counts as a user gesture; a browser that refuses gets a download.
+async function shoot(t,el,what,name){
+ if(t.disabled)return;t.disabled=true;
+ const blob=import('./share-shot.js').then(m=>m.capturePage({clip:el}));
+ try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast(`${what} picture copied. Paste it into Codex.`);}
+ catch{try{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=`warpspeed-${name}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(`${what} picture downloaded. Attach it in Codex.`);}
+  catch(e){toast(e.message||`The ${what.toLowerCase()} picture could not be made.`,'error');}}
+ finally{t.disabled=false;}
+}
 function toast(message,tone='default'){
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
@@ -7135,14 +7146,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  frPlay:t=>frPlay(t.dataset.id),
  frPick:t=>{clearTimeout(frPlay.t);frShow(t.dataset.id,Number(t.dataset.i));},
  tlPlay:t=>jlTimelinePlay(t.dataset.id),
- tlShot:async t=>{
-  const tl=t.closest('.jl-tl');if(!tl||t.disabled)return;t.disabled=true;
-  const blob=import('./share-shot.js').then(m=>m.capturePage({clip:tl})),pr=tl.dataset.tlId?.match(/\d+$/)?.[0]||'pr';
-  try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('Timeline picture copied. Paste it into Codex.');}
-  catch{try{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=`warpspeed-timeline-${pr}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Timeline picture downloaded. Attach it in Codex.');}
-   catch(e){toast(e.message||'The timeline picture could not be made.','error');}}
-  finally{t.disabled=false;}
- },
+ tlShot:t=>{const tl=t.closest('.jl-tl');if(tl)shoot(t,tl,'Timeline',`timeline-${tl.dataset.tlId?.match(/\d+$/)?.[0]||'pr'}`);},
+ tableShot:t=>{const table=t.closest('.list-toolbar')?.parentElement;if(table)shoot(t,table,'Table','prs');},
  shareDashboard:async t=>{
   if(sharing)return;sharing=true;const label=t.innerHTML;t.disabled=true;t.innerHTML=`<span class="spinner" aria-hidden="true"></span>Preparing…`;
   try{
