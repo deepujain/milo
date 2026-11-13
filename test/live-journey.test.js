@@ -583,3 +583,9 @@ test('a picture of part of the page keeps the page width, so its layout matches 
   assert.match(shot,/<foreignObject x="0" y="0" width="\$\{width\}"/);
   assert.match(shot,/drawImage\(img,crop\.x,crop\.y,crop\.width,crop\.height,0,0,crop\.width,crop\.height\)/);
 });
+
+test('an excepted E2E lane and a gate only waiting to start do not read as failed or running', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const GATE_STATE=\{[^}]*excepted:'warn'\}/,'an excepted lane is not a running one, so its old failed jobs cannot turn it red');
+  assert.match(app,/running=hosted\.filter\(i=>!failed\.includes\(i\)&&f\.islands\?\.\[i\]\?\.some\(c=>!c\.stale&&!c\.waiting&&c\.state==='run'\)\)/);
+});

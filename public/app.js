@@ -4528,7 +4528,7 @@ function hostedLanes(pr,images,now=Date.now()){
 }
 /* Readiness gates that are not CI check categories, as island lanes on the station they belong to. */
 const GATE_ICON={merge:'merge','pull-ref':'merge',signatures:'shield',coderabbit:'scan',findings:'message',human:'user',promotion:'zap',dispatch:'rocket',protection:'layers'};
-const GATE_STATE={passed:'pass',advisory:'warn',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip'};
+const GATE_STATE={passed:'pass',advisory:'warn',failed:'fail',blocked:'fail',missing:'fail',running:'run',pending:'run',stale:'warn','needs-assessment':'warn',skipped:'skip',excepted:'warn'};
 // Mergeability in a stored snapshot can predate GitHub's answer; the synced PR carries the newer one.
 // Who approved and who asked for changes, from each person's latest review. Bots do not count, and a repository that
 // does not require approval leaves reviewDecision empty, so the reviews themselves decide.
@@ -6061,7 +6061,7 @@ function stationStatus(f){
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
  // The chip reports this head's round; a failure only on an earlier head stays in the station's history.
  const old=i=>Boolean(e2eFailedEarlier(f.islands?.[i]))&&!f.islands[i].some(c=>!c.stale&&c.state==='fail');
- const failed=hosted.filter(i=>f.subTones?.[i]==='fail'&&!old(i)),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&c.state==='run'));
+ const failed=hosted.filter(i=>f.subTones?.[i]==='fail'&&!old(i)),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&!c.waiting&&c.state==='run'));
  if(failed.length||running.length>1||running.length&&old(f.station))return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
  if(old(f.station))return `${name(f.station)} ${f.idle?'waiting':'running'}`;
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
