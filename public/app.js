@@ -3548,8 +3548,8 @@ function monitorWorkspace(){
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
-  return `<tr><td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
-   <td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
+  return `<tr><td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
+   <td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}</td>
@@ -3557,7 +3557,7 @@ function monitorWorkspace(){
  const log=(m.log||[]).slice(0,10).map(l=>`<li class="${l.win?'mon-win':''}"><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
  const winList=wins.length?`<div class="mon-wins"><h4>${icon('check')} ${m.wins||wins.length} win${(m.wins||wins.length)>1?'s':''} from nudges</h4><ol>${wins.slice(0,8).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('')}</ol></div>`:'';
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
-  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Pull request</th><th>Project</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
   ${winList}${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
 }
 function fxSchedules(p,panel){
