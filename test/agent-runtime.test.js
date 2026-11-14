@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -55,7 +55,7 @@ test('forwards verified GitHub login in environment without token in arguments',
  const runtime=await githubAgentRuntime({binary:'codex',env:{PATH:'/bin'}},async(bin,args,opts)=>{calls++;assert.equal(bin,'gh');if(args[0]==='auth')return {stdout:'gho_testsecret\n'};assert.equal(opts.env.GH_TOKEN,'gho_testsecret');return {stdout:'user'};});
  assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.warpspeed-read.filesystem={"/"="read"}'));
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
- await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');}),/GitHub connection failed/);
+ await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');},{sleep:async()=>{}}),e=>/^GitHub connection failed after 3 tries \(unknown\)/.test(e.message)&&!e.message.includes('secret'));
 });
 test('agent selection defaults to Codex and Codex command construction is unchanged',async()=>{
  const {selectedAgent,agentCommand,agentResumeCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
@@ -253,4 +253,17 @@ test('the log header names the access each agent was really started with',()=>{
  try{assert.match(access('cursor',{readOnly:false,fullAccess:true}),/Run Everything is off/);}finally{configureCursor({runEverything:()=>true});}
  const info=agentInfo({agent:'codex',label:'Codex',args:[],version:'codex-cli 1.2.3',signIn:'ChatGPT account',model:'gpt-5.5',effort:'xhigh'});
  assert.deepEqual(Object.keys(info),['agent','name','version','signIn','model','effort','access']);
+});
+
+test('the GitHub check retries a dropped connection with backoff and gives up at once when gh is signed out',async()=>{
+ const waits=[];let calls=0;
+ const flaky=async(bin,args)=>{calls++;if(calls<2)throw Object.assign(Error('Command failed: gh api user'),{stderr:'dial tcp: ECONNRESET'});return {stdout:args[0]==='auth'?'tok\n':'me\n'};};
+ const r=await githubAgentRuntime({env:{}},flaky,{sleep:async ms=>{waits.push(ms);}});
+ assert.equal(r.env.GH_TOKEN,'tok');assert.deepEqual(waits,[3000]);
+ waits.length=0;calls=0;
+ await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;throw Object.assign(Error('x'),{stderr:'connect ETIMEDOUT'});},{sleep:async ms=>{waits.push(ms);}}),/after 3 tries \(timed out\)\. Warp Speed retries the run on its own\./);
+ assert.deepEqual(waits,[3000,10000]);assert.equal(calls,3);
+ calls=0;
+ await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;return {stdout:''};},{sleep:async()=>{throw Error('no wait when signed out');}}),/gh is not signed in/);
+ assert.equal(calls,1);
 });

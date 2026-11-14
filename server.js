@@ -1046,7 +1046,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(data.agent);
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
- addProgress(run,waited?'checks':'prepare',waited?'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');
+ addProgress(run,waited?'checks':'prepare',waited?waited.resumeNote||'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');if(waited)delete run.resumeNote;
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
   (async()=>{let timer,tPr=null,tDir='';try{
@@ -3075,6 +3075,29 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
 function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1); }
+/* A Goal a crash or kill cut off (a clean stop already set resumeGoal) carries on in the same run, like one a restart
+   interrupted, and so does one that could not reach GitHub before its agent started, a few minutes later. Each run
+   gets at most RESUME_MAX of each, so a run that crashes Warp Speed every time does not loop. */
+const RESUME_MAX=3,GH_RETRY_MS=6*36e5;
+const supersededGoal=run=>store.state.runs.some(x=>x!==run&&goalTurn(x)&&x.prIds?.[0]===run.prIds?.[0]&&String(x.startedAt)>String(run.startedAt));
+function resumeCrashed(){
+  for(const run of store.state.runs.filter(r=>r.restartedAt&&r.restartHandledAt!==r.restartedAt)){
+    run.restartHandledAt=run.restartedAt;
+    if(!goalTurn(run)||!run.permissions||run.resumeGoal||supersededGoal(run)||Date.now()-Date.parse(run.startedAt||0)>864e5||(run.restartResumes||0)>=RESUME_MAX)continue;
+    const turn=run.goal?.rounds?.at(-1);if(turn&&!turn.ended)turn.interrupted=true;
+    Object.assign(run,{resumeGoal:true,restartResumes:(run.restartResumes||0)+1,resumeNote:'Warp Speed restarted during this run. Repair carries on where it was.',error:'Warp Speed restarted during this run; it carries on when Warp Speed starts.'});
+  }
+}
+function retryGitHub(){
+  let n=0;
+  for(const run of store.state.runs.filter(r=>r.status==='failed'&&/^GitHub connection failed after/.test(String(r.error||''))&&!r.resumeGoal&&goalTurn(r)&&r.permissions&&(r.ghRetries||0)<RESUME_MAX&&Date.now()-Date.parse(r.finishedAt||r.startedAt||0)<GH_RETRY_MS)){
+    if(supersededGoal(run))continue;
+    Object.assign(run,{resumeGoal:true,ghRetries:(run.ghRetries||0)+1,resumeNote:`GitHub could not be reached, so Warp Speed is trying this Repair again (${(run.ghRetries||0)+1} of ${RESUME_MAX}).`});n++;
+  }
+  if(n){store.save();void resumeGoals();}
+}
+resumeCrashed();store.save();
+setInterval(retryGitHub,3*60000).unref();
 async function resumeGoals() {
   for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running')) {
     // A server already stopping again leaves the Goal for the next one to pick up.
@@ -3229,7 +3252,7 @@ const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|
 const LAUNCH_RESUMES = 2;
 async function carryOnLaunches() {
   if (shuttingDown) return;
-  const now = Date.now(), cut = r => r.timedOut || /Run timed out after|was silent for|Local service stopped/.test(String(r.error || '')) || transientAgentError(String(r.error || ''));
+  const now = Date.now(), cut = r => r.timedOut || /Run timed out after|was silent for|Local service stopped|Warp Speed restarted\. Start a new run/.test(String(r.error || '')) || transientAgentError(String(r.error || ''));
   for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.threadId && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && (r.autoResumes || 0) < LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < CARRY_DAY)) {
     // A later launch of the same issues, running or done, has taken them over.
     if (store.state.runs.some(x => x !== r && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)))) continue;
