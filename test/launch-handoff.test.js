@@ -70,3 +70,12 @@ test('a launch whose commit hooks cannot run in the sandbox hands Warp Speed a s
   assert.match(server,/fail\(`#\$\{h\.number\} has a staged change but no commit\. Do not commit it in the sandbox/,'a staged change left without a commit goes back to the agent');
   assert.match(handoffBackPrompt('x'),/stage it and write the commit message file/);
 });
+
+test('a Goal commits a repair the agent staged because the hooks cannot run in its sandbox, before it pushes', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
+  assert.match(fn,/const msgFile=commitFileFor\(d\);\s*if\(existsSync\(msgFile\)&&await git\(d,\['diff','--cached','--name-only'\]\)/);
+  assert.match(fn,/exec\('git',\['-C',d,'commit','-S','-F',msgFile\]/,'signed, every hook running');
+  assert.match(fn,/return \{pushFailed:\{commit:before,output\}\};/,'a hook rejection goes back to the agent');
+  assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.indexOf("'merge-base','--is-ancestor',pr.headRefOid,'HEAD'"),'it commits before the push checks read HEAD');
+});

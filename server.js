@@ -1535,6 +1535,19 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
   for(const d of dirs||[])try{trees.push(...parseWorktrees(await git(d,['worktree','list','--porcelain'])).map(w=>w.path));}catch{}
   for(const d of [...new Set(trees)]){
     let head,remote,rebased=false;
+    // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
+    const msgFile=commitFileFor(d);
+    if(existsSync(msgFile)&&await git(d,['diff','--cached','--name-only']).catch(()=>'')){
+      const before=await git(d,['rev-parse','HEAD']).catch(()=>''),wrong=prTextProblems(await readFile(msgFile,'utf8'),{login:you.github,name:you.name,home:homedir()});
+      if(wrong.length)return {pushFailed:{commit:before,output:`The commit message in ${msgFile} cannot be published: ${wrong.join('; ')}.`}};
+      addProgress(run,'delivery',`Warp Speed is making the signed commit of the agent's staged repair with the repository's commit hooks, which the sandbox could not run.`);store.save();broadcast();
+      try{await exec('git',['-C',d,'commit','-S','-F',msgFile],{timeout:30*60000,maxBuffer:32*1024*1024});await rm(msgFile,{force:true});}
+      catch(e){
+        const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$/.test(l)).slice(-40).join('\n');
+        addProgress(run,'delivery',`The commit hooks rejected the agent's staged repair, so nothing was committed: ${(output.split('\n').find(l=>/Failed$|error|Error/.test(l))||output.split('\n').at(-1)||'').trim().slice(0,300)}`);store.save();broadcast();
+        return {pushFailed:{commit:before,output}};
+      }
+    }
     try{
       remote=pushTarget(await git(d,['remote','get-url','origin']),pr.repo,headRepo);if(!remote)continue;
       head=await git(d,['rev-parse','HEAD']);
