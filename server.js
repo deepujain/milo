@@ -3299,14 +3299,12 @@ async function monitorTick({only=null}={}){
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
-      if(e.escalated&&now-(Date.parse(e.escalated.at)||0)>=NUDGE_RECHECK_MS)delete e.escalated;
-      if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
       if(e.paused&&!only){delete e.hold;continue;}
       if(e.pingDraft&&!reviewPing({pr,entry:e,cls,now}))delete e.pingDraft;
       if(reviewPing({pr,entry:e,cls,now})){await monitorAskReview(m,pr,e,cls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
-      if(plan.act==='escalate'){e.escalated={key:cls.key,at:new Date(now).toISOString(),why:plan.why};e.state='needs-you';e.reason=plan.why;monitorLog(m,`#${pr.number} needs you: ${plan.why}`,pr);continue;}
+      if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
@@ -3316,21 +3314,29 @@ async function monitorTick({only=null}={}){
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
-        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures});
-        if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures});}
+        const role=await maintainerRole(pr.repo).catch(()=>'');
+        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures,role});
+        if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures,role});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Nudge looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Nudge tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
-      else if(d.action==='needs-you')closeDiag([`**Needs you.** ${d.why||d.direction}`]);
       if(weak)e.ungrounded=cls.key;else delete e.ungrounded;
       if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
-      if(d.action==='needs-you'){e.escalated={key:cls.key,at:e.checkedAt,why:d.why||d.direction};e.state='needs-you';e.reason=e.escalated.why;monitorLog(m,`#${pr.number} needs you: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='close'){
+        try{
+          if(pr.watch)throw new Error('Warp Speed only watches this PR.');
+          const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+          const why=String(d.why||d.direction).replace(/\u2014/g,', ').trim();
+          await gh(['pr','close',String(pr.number),'-R',pr.repo,...(quiet?[]:['--comment',`Closing this PR: ${why} Thank you for the reviews and the time spent on it.`])]);
+          closeDiag([`**Closed the PR.** ${why}`]);e.state='closed';e.reason=why;monitorLog(m,`Closed #${pr.number}: ${why}`,pr);event('goal',`Nudge closed #${pr.number}: ${why}`,pr.id);
+        }catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not close the PR:** ${e.error}`],'failed');}
+        store.save();continue;}
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Nudge was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
@@ -3377,6 +3383,8 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   await mkdir(dir,{recursive:true});
   return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})});
 }
+// Nudge no longer hands PRs to you: lift old escalations and the waits read before it knew your role, so each is read again.
+{const m=store.state.monitor;if(m&&!m.authority){for(const e of Object.values(m.prs||{})){delete e.escalated;delete e.waitKey;if(e.state==='needs-you')e.state='stalled';}m.authority=true;store.save();}}
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
 setInterval(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},90000).unref();

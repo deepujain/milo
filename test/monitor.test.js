@@ -36,14 +36,14 @@ test('working, held and landed PRs are left alone', ()=>{
   for(const state of ['working','held','landed'])assert.equal(nudgePlan({cls:{state}}).act,'skip');
 });
 
-test('Nudge nudges a stalled PR, spaces nudges out, caps them per day, and hands an unchanged PR to you', ()=>{
+test('Nudge nudges a stalled PR, spaces nudges out, caps them per day, and tries a different approach on an unchanged PR', ()=>{
   const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k',reason:'stuck'},at=m=>new Date(now-m*60000).toISOString();
   assert.equal(nudgePlan({cls,now}).act,'diagnose');
   assert.equal(nudgePlan({entry:{nudges:[{at:at(10),key:'old'}]},cls,now}).act,'skip','30 minutes between nudges');
   assert.equal(nudgePlan({entry:{nudges:[{at:at(120),key:'old'},{at:at(60),key:'other'}]},cls,now}).act,'diagnose');
-  assert.equal(nudgePlan({entry:{nudges:[{at:at(120),key:'k'},{at:at(60),key:'k'}]},cls,now}).act,'escalate','two nudges that changed nothing');
+  assert.match(nudgePlan({entry:{nudges:[{at:at(120),key:'k'},{at:at(60),key:'k'}]},cls,now}).repeat,/different approach/,'two nudges that changed nothing get a different approach, not you');
   assert.equal(nudgePlan({entry:{nudges:Array.from({length:NUDGES_PER_DAY},(_,i)=>({at:at(60*(i+1)),key:String(i)}))},cls,now}).act,'skip');
-  assert.equal(nudgePlan({entry:{escalated:{key:'k'}},cls,now}).act,'skip');
+  assert.equal(nudgePlan({entry:{escalated:{key:'k'}},cls,now}).act,'diagnose','an old escalation no longer parks a PR');
   const waiting={state:'waiting',owner:'maintainer',key:'k'};
   assert.equal(nudgePlan({cls:waiting,now}).act,'diagnose');
   assert.equal(nudgePlan({entry:{checkedAt:new Date(now-RECHECK_WAIT_MS+60000).toISOString()},cls:waiting,now}).act,'skip');
@@ -123,10 +123,15 @@ test("Nudge's own diagnosis does not count as an agent already on the PR", ()=>{
   assert.match(server,/owner=pr&&store\.state\.runs\.find\(r=>r\.kind!=='nudge'&&/);
 });
 
-test('Nudge hands you only what the author alone can do; maintainer steps wait and scope is the Goal\'s', ()=>{
-  for(const why of ['The remaining JIRA workflow changes require authorization that has not been granted.','Progress requires your scope or closure decision.','Waiting for a maintainer to approve and merge.'])
-    assert.match(weakDirection({action:'needs-you',why,direction:''}),/only for what the author alone can do/);
-  assert.equal(weakDirection({action:'needs-you',why:'The project requires a signed CLA before CI runs.',direction:''}),'');
+test('Nudge has full authority: it hands nobody a decision, owns maintainer steps where you maintain, and closes only with evidence', ()=>{
+  for(const why of ['The remaining JIRA workflow changes require authorization that has not been granted.','The project requires a signed CLA before CI runs.'])
+    assert.match(weakDirection({action:'needs-you',why,direction:''}),/full authority/);
+  assert.match(weakDirection({action:'close',why:'It is obsolete.',direction:''}),/names no merged PR/);
+  assert.equal(weakDirection({action:'close',why:'Superseded by #194112, landed as 60f968a.',direction:''}),'');
+  assert.match(weakDirection({action:'wait',why:'A maintainer must waive the advisory E2E.',direction:''},{role:'maintain'}),/you are a maintainer/);
+  assert.equal(weakDirection({action:'wait',why:'Hadoop maintainers own the JIRA workflow and merge.',direction:''}),'');
+  const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
+  assert.match(p,/full authority/);assert.doesNotMatch(p,/needs-you/);
   assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}}),/contributor \(no maintainer rights\)/);
   assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},role:'maintain'}),/maintainer \(maintain access\)/);
 });
