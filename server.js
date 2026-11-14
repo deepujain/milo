@@ -34,7 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {nudgeExperience,classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,nudgeExperience,classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -3287,11 +3287,11 @@ async function monitorTick({only=null}={}){
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
-      let cls=monitorClassify({pr,runs,busy}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      const role=await maintainerRole(pr.repo).catch(()=>'');
+      let cls=monitorClassify({pr,runs,busy,role}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
-      if(cls.state==='waiting'&&cls.owner==='reviewers')e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
       if(pr.state==='MERGED'){const n=(e.nudges||[]).filter(x=>x.runId).at(-1);if(n&&!n.landed){n.landed=true;n.landedAt=new Date(now).toISOString();monitorLog(m,`Landed #${pr.number}: ${n.why?`credit to the nudge "${String(n.why).slice(0,120)}"`:'credit to its last nudge'}.`,pr,true);}}
       e.paused=Boolean(m.offRepos?.[pr.repo]);
@@ -3299,9 +3299,12 @@ async function monitorTick({only=null}={}){
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
+      // A wait Nudge decided on is a wait on people, and is asked about like any other.
+      const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
+      if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       if(e.paused&&!only){delete e.hold;continue;}
-      if(e.pingDraft&&!reviewPing({pr,entry:e,cls,now}))delete e.pingDraft;
-      if(reviewPing({pr,entry:e,cls,now})){await monitorAskReview(m,pr,e,cls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
+      if(e.pingDraft&&!reviewPing({pr,entry:e,cls:askCls,now}))delete e.pingDraft;
+      if(reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
@@ -3314,7 +3317,6 @@ async function monitorTick({only=null}={}){
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
-        const role=await maintainerRole(pr.repo).catch(()=>'');
         d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures,role});
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures,role});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
@@ -3328,6 +3330,10 @@ async function monitorTick({only=null}={}){
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='review'){
+        try{await monitorReviewAction(m,pr,e,cls,d);closeDiag([`**Asked the reviewers.** ${d.why||''}`,String(d.comment||'')]);}
+        catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not ask the reviewers:** ${e.error}`],'failed');}
+        store.save();continue;}
       if(d.action==='close'){
         try{
           if(pr.watch)throw new Error('Warp Speed only watches this PR.');
@@ -3353,12 +3359,31 @@ async function monitorTick({only=null}={}){
 }
 /* A PR held at its spending limit carries on when its size allows more than every run on it has spent, with only what
    is left; otherwise it stays held and says how much it used of what its size gets. */
+/* The size budget is per run: a Goal that stopped at its spending limit is carried on by a fresh run with its size's
+   full budget, once a day, so a costly PR keeps moving without spending without end. */
 async function spendRoom(pr,last,runs){
   const f=(await loadFactory(root,runProjectId(last))).config,{run:b}=runBudget(f,[pr]);
-  const spent=runs.reduce((n,r)=>n+(usdOf(r.spend,f.prices)||0),0),left=Math.floor((b.usd-spent)*100)/100;
   const size=`a ${b.size} PR (${b.files} files, ${b.lines} lines)`;
-  return left>=5?{left,text:`Its last Goal stopped at an older limit; as ${size} it gets $${b.usd}, and its runs spent about $${spent.toFixed(2)}, so it carries on with $${left.toFixed(2)}.`}
-   :{left:0,text:`As ${size} it gets $${b.usd}, and its runs already spent about $${spent.toFixed(2)}.`};
+  const today=runs.filter(r=>r.monitorNudge&&r.goal?.end?.kind==='spend'&&Date.now()-(Date.parse(r.finishedAt||0)||0)<24*3600000).length;
+  return today?{left:0,text:`A nudged run already used a full $${b.usd} budget today; the next fresh run starts tomorrow.`}
+   :{left:b.usd,text:`Its last Goal reached its spending limit. As ${size} each run gets $${b.usd}, so a fresh run carries it on.`};
+}
+/* Nudge's review step: requests the reviewers it named and posts its note, or drafts the note where the project takes
+   no AI-written replies. The PR then waits on those reviewers, and the two-day ask follows if they stay quiet. */
+async function monitorReviewAction(m,pr,e,cls,d){
+  if(pr.watch)throw new Error('Warp Speed only watches this PR.');
+  const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+  const comment=String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
+  if(localReference(comment))throw new Error('Its note mentioned something only on this machine.');
+  const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
+  const add=[...new Set((Array.isArray(d.reviewers)?d.reviewers:[]).map(r=>String(r).replace(/^@/,'').trim()))].filter(r=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(r)&&r.toLowerCase()!==author&&!asked.includes(r)).slice(0,3);
+  if(add.length)await gh(['pr','edit',String(pr.number),'-R',pr.repo,...add.flatMap(r=>['--add-reviewer',r])]).catch(()=>{});
+  const reviewers=[...asked,...add],at=new Date().toISOString();
+  if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Nudge page.`,pr);}
+  else{const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment])).trim().split('\n').pop();
+   (e.pings||=[]).push({at,head:pr.headRefOid,reviewers,url,text:comment,kind:'review'});
+   monitorLog(m,`Asked the reviewers on #${pr.number}${reviewers.length?` (${reviewers.join(', ')})`:''}: ${d.why||''}`,pr);event('goal',`Nudge asked the reviewers on #${pr.number}.`,pr.id);}
+  e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting on its reviewers.';e.diagnosis={...d,owner:'reviewers',at};
 }
 /* Asks for review on GitHub, politely, once a PR has sat ready with no human review, after rereading it live.
    Where a project takes no AI-written replies, the request waits on the Nudge page as a draft you edit and post
@@ -3371,6 +3396,7 @@ async function monitorAskReview(m,pr,e,cls,now){
   const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
   const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
   const body=reviewPingComment({pr:live,...ask});
+  if(ask.kind==='approval'&&/kubernetes|kubernetes-sigs/i.test(pr.repo))return;
   if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Nudge page.`,pr);store.save();broadcast();return;}
   const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',body])).trim().split('\n').pop();
   (e.pings||=[]).push({at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,url,text:body});

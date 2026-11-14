@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -151,7 +151,7 @@ test('after two quiet days ready for review, Nudge asks reviewers politely, twic
   const day=864e5,now=Date.parse('2026-11-14T12:00:00Z');
   const ready=pr({isDraft:false,statusCheckRollup:[ok('unit')],reviewRequests:[{login:'rev1'}],reviews:[]});
   const cls={state:'waiting',owner:'reviewers'},entry={rfrSince:new Date(now-3*day).toISOString()};
-  assert.deepEqual(reviewPing({pr:ready,entry,cls,now}),{again:false,reviewers:['rev1']});
+  assert.deepEqual(reviewPing({pr:ready,entry,cls,now}),{again:false,kind:'review',reviewers:['rev1']});
   assert.equal(reviewPing({pr:ready,entry:{rfrSince:new Date(now-day).toISOString()},cls,now}),null,'not before two days');
   assert.equal(reviewPing({pr:{...ready,statusCheckRollup:[bad('unit')]},entry,cls,now}),null,'only with every check passing');
   const pinged={...entry,pings:[{at:new Date(now-day).toISOString()}]};
@@ -187,4 +187,30 @@ test('Nudge is rewarded for moving a stalled PR, more for ready for review, most
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},experience:x});
   assert.match(p,/Favor what earned points; do not repeat what earned none/);
   assert.ok(p.includes(x.best[0])&&p.includes(x.none[0]));
+});
+
+test('Nudge\'s charter is set: every open PR, always; ready for review, then human review, then landed; full authority; done once landed', ()=>{
+  assert.deepEqual(CHARTER,[
+   'Nudge is the babysitter of every open PR, across every project, around the clock, every day of the year.',
+   'Its goal for each PR, in order: carry it to ready for review (out of draft, every check passing); then push for human review, asking the reviewers politely once it has waited two days; then carry every round of review comments with a fresh Repair until the PR lands.',
+   'It has full authority to reach that goal and hands nobody a decision. Nobody has to nudge the nudger.',
+   'Its reward: points when a nudge moves a stalled PR, more when it reaches ready for review, the most when it lands.',
+   'Once a PR lands, Nudge\'s work on that PR is over.'
+  ]);
+  const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
+  assert.ok(p.startsWith('Your charter:'));for(const l of CHARTER)assert.ok(p.includes(l));
+});
+
+test('Nudge moves what used to park: a maintainer step where you maintain, any wait on people, and a spent-out PR', ()=>{
+  const blocked={action:'goal',status:'completed',finishedAt:new Date(0).toISOString(),goal:{end:{kind:'blocked',owner:'maintainer',reason:'Needs a maintainer to waive it.'}}};
+  const p=pr({statusCheckRollup:[ok('unit')]});
+  assert.equal(classify({pr:p,runs:[blocked]}).state,'waiting','a contributor waits on maintainers');
+  assert.equal(classify({pr:p,runs:[blocked],role:'maintain'}).state,'stalled','where you maintain, Nudge takes the step');
+  assert.ok(askable({state:'waiting',owner:'maintainer'})&&askable({state:'waiting',owner:''})&&!askable({state:'waiting',owner:'ci'})&&!askable({state:'waiting',owner:'upstream'}));
+  assert.match(pingText({pr:p,kind:'approval'}),/waiting for workflow approval/);
+  assert.match(pingText({pr:p,kind:'rereview',reviewers:['a']}),/^Hi @a, the requested changes are addressed/);
+  assert.match(weakDirection({action:'review',comment:'short'},{pr:p}),/needs the comment/);
+  assert.match(weakDirection({action:'review',comment:'x'.repeat(80)},{pr:{...p,isDraft:true}}),/not for a draft/);
+  assert.equal(weakDirection({action:'review',comment:'x'.repeat(80)},{pr:p}),'');
+  for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of|deepujain/);
 });
