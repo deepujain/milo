@@ -98,3 +98,15 @@ test('Nudge starts an agent only on a direction grounded in the failing checks a
   assert.match(p,/--log-failed[\s\S]*flaky or infrastructure[\s\S]*how to reproduce or verify it locally/);
   assert.match(p,/Your last answer was not usable: the direction was too short/);
 });
+
+test('a Goal that stopped while checks still run is read once they finish, not nudged blind', ()=>{
+  const running=pr({statusCheckRollup:[ok('unit'),{__typename:'CheckRun',name:'e2e',status:'IN_PROGRESS',conclusion:null}]});
+  const c=classify({pr:running,runs:[goal({kind:'stuck',reason:'x'})]});
+  assert.equal(c.state,'waiting');assert.equal(c.owner,'ci');assert.match(c.reason,/1 check is still running/);
+  assert.equal(nudgePlan({cls:c}).act,'skip');
+});
+
+test('the lessons cover what had to be nudged by hand', ()=>{
+  const all=LESSONS.join(' ');
+  for(const re of [/leaves draft/,/dispatch those E2E/,/no new round/,/saved locally is pushed/,/invent a permission/,/setup failure/,/fixed in this PR/,/Test before pushing/,/did not run there/])assert.match(all,re);
+});
