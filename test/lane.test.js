@@ -51,7 +51,7 @@ test('the own lane waits when it is off, paused, busy, full or at the day\'s tar
 test('the factory checks lane settings, and the server ticks the own lane and reports both lanes on Tokenomics',()=>{
  assert.deepEqual(checkFactory(JSON.parse(read('factory/default.json'))),[]);
  assert.deepEqual(checkFactory({version:1,lane:{own:{auto:'yes',open:0,x:1},upstream:{rfrPerDay:9999}}}),['lane.own.x: unknown key','lane.own.auto: true or false','lane.own.open: a whole number from 1 to 100','lane.upstream.rfrPerDay: a whole number from 1 to 500']);
- assert.equal(JSON.parse(read('factory/default.json')).lane.own.auto,false);
+ assert.equal(JSON.parse(read('factory/default.json')).lane.own.auto,true,'on for the repos the account owns or maintains');
  const server=read('server.js'),app=read('public/app.js');
  assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
  assert.match(server,/issueTask:'implement',issueUrls:\[next\.launch\],publish:true,merge:false/);
